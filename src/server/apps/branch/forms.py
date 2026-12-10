@@ -1,0 +1,55 @@
+from django import forms
+
+from apps.core.fields import AmountField, JalaliDateField
+from .models import PaymentSource
+
+
+class SourceSelect(forms.Select):
+    """Marks payment sources that need a note (e.g. «سایر موارد») so the page can show the note field.
+    Driven by PaymentSource.requires_note — no branch-specific names in code."""
+
+    def create_option(self, name, value, label, selected, index, subindex=None, attrs=None):
+        opt = super().create_option(name, value, label, selected, index, subindex, attrs)
+        instance = getattr(value, "instance", None)
+        if instance is not None and instance.requires_note:
+            opt["attrs"]["data-requires-note"] = "1"
+        return opt
+
+
+class ExpenseForm(forms.Form):
+    expense_date = JalaliDateField(label="تاریخ")
+    expense_time = forms.TimeField(label="ساعت", input_formats=["%H:%M", "%H:%M:%S"],
+                                   widget=forms.TimeInput(format="%H:%M", attrs={"type": "time", "dir": "ltr"}))
+    amount = AmountField(label="مبلغ (ریال)", allow_zero=False)
+    description = forms.CharField(label="شرح هزینه", max_length=300,
+                                  widget=forms.TextInput(attrs={"autocomplete": "off"}))
+    payment_source = forms.ModelChoiceField(label="منبع پرداخت", queryset=PaymentSource.objects.none(),
+                                            empty_label="— انتخاب منبع —", widget=SourceSelect)
+    source_note = forms.CharField(label="توضیح منبع (برای «سایر موارد»)", max_length=150, required=False)
+
+    def __init__(self, *args, location=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Only this branch's sources: a manager can never pick another branch's source.
+        self.fields["payment_source"].queryset = PaymentSource.objects.filter(location=location, is_active=True)
+
+    def clean(self):
+        d = super().clean()
+        src = d.get("payment_source")
+        if src and src.requires_note and not d.get("source_note", "").strip():
+            self.add_error("source_note", "برای «سایر موارد» توضیح منبع پرداخت را بنویسید.")
+        if src and not src.requires_note:
+            d["source_note"] = ""
+        return d
+
+
+class VoidForm(forms.Form):
+    reason = forms.CharField(label="دلیل ابطال", max_length=300, min_length=3)
+
+
+class LegacyReceivableForm(forms.Form):
+    customer_name = forms.CharField(label="نام مشتری (اختیاری)", max_length=120, required=False)
+    customer_phone = forms.CharField(label="شماره تماس (اختیاری)", max_length=30, required=False,
+                                     widget=forms.TextInput(attrs={"dir": "ltr", "inputmode": "tel"}))
+    amount = AmountField(label="مبلغ مانده‌ی بدهی (ریال)", allow_zero=False)
+    created_on = JalaliDateField(label="تاریخ ایجاد بدهی")
+    note = forms.CharField(label="توضیحات (اختیاری)", max_length=300, required=False)

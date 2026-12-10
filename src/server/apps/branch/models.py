@@ -1,0 +1,195 @@
+"""
+Branch operations: expenses, two-shift cash closing reports and customer receivables (وجه مانده).
+
+Design notes
+- Every record belongs to exactly one Location; every query in the views is filtered by it.
+- Amounts are integers in rial (BigIntegerField). No floating point.
+- Cash-closing fields are configuration rows (CashFieldDef) per branch, so other branches can
+  have their own field list (e.g. the four personal accounts exist only for Shahin).
+- Records are never deleted: they are voided with a reason, and every change is in the audit log.
+"""
+from django.conf import settings
+from django.db import models
+from django.db.models import Q, Sum
+
+from apps.core.models import Location
+
+USER = settings.AUTH_USER_MODEL
+
+
+class VoidableModel(models.Model):
+    created_by = models.ForeignKey(USER, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField("زمان ثبت", auto_now_add=True)
+    is_void = models.BooleanField("باطل‌شده", default=False, db_index=True)
+    voided_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    voided_at = models.DateTimeField(null=True, blank=True)
+    void_reason = models.CharField("دلیل ابطال", max_length=300, blank=True)
+
+    class Meta:
+        abstract = True
+
+
+class PaymentSource(models.Model):
+    location = models.ForeignKey(Location, on_delete=models.PROTECT, related_name="payment_sources")
+    code = models.SlugField(max_length=32)
+    name = models.CharField("منبع پرداخت", max_length=100)
+    requires_note = models.BooleanField(default=False)   # "سایر": the user must say what it is
+    sort_order = models.PositiveSmallIntegerField(default=0)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["sort_order", "id"]
+        constraints = [models.UniqueConstraint(fields=["location", "code"], name="uniq_payment_source")]
+
+    def __str__(self):
+        return self.name
+
+
+class Expense(VoidableModel):
+    location = models.ForeignKey(Location, on_delete=models.PROTECT, related_name="expenses")
+    expense_date = models.DateField("تاریخ", db_index=True)
+    expense_time = models.TimeField("ساعت")
+    amount = models.BigIntegerField("مبلغ (ریال)")
+    description = models.CharField("شرح هزینه", max_length=300)
+    payment_source = models.ForeignKey(PaymentSource, on_delete=models.PROTECT, verbose_name="منبع پرداخت")
+    source_note = models.CharField("توضیح منبع", max_length=150, blank=True)
+    updated_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    updated_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-expense_date", "-expense_time", "-id"]
+        constraints = [models.CheckConstraint(name="expense_amount_positive", condition=Q(amount__gt=0))]
+
+    def snapshot(self):
+        return {"date": self.expense_date.isoformat(), "time": self.expense_time.strftime("%H:%M"),
+                "amount": self.amount, "description": self.description,
+                "payment_source": self.payment_source.name, "source_note": self.source_note,
+                "is_void": self.is_void, "void_reason": self.void_reason}
+
+
+class CashFieldDef(models.Model):
+    """One line of a branch's cash-closing form, in display order."""
+
+    class Kind(models.TextChoices):
+        MANUAL = "manual", "ورود دستی"
+        RECEIVABLE_CREATED = "receivable_created", "جمع طلب‌های ایجادشده در شیفت"
+        RECEIVABLE_PAID = "receivable_paid", "جمع وصول طلب‌های قبلی در شیفت"
+        COMPUTED = "computed", "محاسبه‌ی خودکار"
+
+    class Role(models.TextChoices):
+        """The field's part in the shared cash-closing formulas (apps/branch/services.py).
+        Formulas use roles, never field codes, so every branch can have its own field list."""
+        POS = "pos", "پوز"
+        DEPOSIT = "deposit", "واریزی"
+        CASH = "cash", "دریافتی نقدی"
+        RECEIVABLE_CREATED = "receivable_created", "وجه مانده"
+        RECEIVABLE_PAID = "receivable_paid", "پرداختی وجه مانده"
+        RETURNED = "returned", "فیش مرجوعی"
+        TOTAL_SLIPS = "total_slips", "کل فیش"
+        TOTAL_REGISTER = "total_register", "کل صندوق (محاسبه‌ای)"
+        TOTAL_AFTER_RETURNS = "total_after_returns", "کل صندوق بعد از مرجوعی (محاسبه‌ای)"
+        OVER_SHORT = "over_short", "کسر و اضافه (محاسبه‌ای)"
+        INFO = "info", "فقط ثبت، خارج از محاسبات"
+
+    location = models.ForeignKey(Location, on_delete=models.PROTECT, related_name="cash_fields")
+    code = models.SlugField(max_length=40)
+    label = models.CharField(max_length=100)
+    sort_order = models.PositiveSmallIntegerField()
+    kind = models.CharField(max_length=24, choices=Kind.choices, default=Kind.MANUAL)
+    role = models.CharField(max_length=24, choices=Role.choices, default=Role.INFO)
+    allow_negative = models.BooleanField(default=False)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["sort_order", "id"]
+        constraints = [models.UniqueConstraint(fields=["location", "code"], name="uniq_cash_field")]
+
+    def __str__(self):
+        return self.label
+
+
+class CashClosing(models.Model):
+    class Shift(models.IntegerChoices):
+        FIRST = 1, "شیفت اول"
+        SECOND = 2, "شیفت دوم"
+
+    location = models.ForeignKey(Location, on_delete=models.PROTECT, related_name="cash_closings")
+    business_date = models.DateField("تاریخ", db_index=True)
+    shift = models.PositiveSmallIntegerField("شیفت", choices=Shift.choices)
+    note = models.CharField("توضیحات", max_length=500, blank=True)
+    created_by = models.ForeignKey(USER, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField("زمان ثبت", auto_now_add=True)
+    updated_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    updated_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-business_date", "-shift"]
+        constraints = [
+            # Shift 1 and shift 2 of the same day are two separate records and can never overwrite each other.
+            models.UniqueConstraint(fields=["location", "business_date", "shift"], name="uniq_closing_per_shift"),
+        ]
+
+
+class CashClosingValue(models.Model):
+    closing = models.ForeignKey(CashClosing, on_delete=models.PROTECT, related_name="values")
+    field = models.ForeignKey(CashFieldDef, on_delete=models.PROTECT, related_name="+")
+    amount = models.BigIntegerField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["closing", "field"], name="uniq_closing_value")]
+
+
+class Receivable(VoidableModel):
+    """A customer debt (وجه مانده). Customer identity is optional by design."""
+
+    class Origin(models.TextChoices):
+        CLOSING = "closing", "ثبت در گزارش صندوق"
+        LEGACY = "legacy", "طلب قبلی (پیش از سیستم)"
+
+    location = models.ForeignKey(Location, on_delete=models.PROTECT, related_name="receivables")
+    customer_name = models.CharField("نام مشتری", max_length=120, blank=True)
+    customer_phone = models.CharField("شماره تماس", max_length=30, blank=True)
+    amount = models.BigIntegerField("مبلغ طلب (ریال)")
+    created_on = models.DateField("تاریخ ایجاد", db_index=True)
+    origin = models.CharField(max_length=16, choices=Origin.choices)
+    closing = models.ForeignKey(CashClosing, null=True, blank=True, on_delete=models.PROTECT,
+                                related_name="receivables_created")
+    note = models.CharField("توضیحات", max_length=300, blank=True)
+
+    class Meta:
+        ordering = ["-created_on", "-id"]
+        constraints = [models.CheckConstraint(name="receivable_amount_positive", condition=Q(amount__gt=0))]
+
+    @property
+    def paid_total(self):
+        return self.payments.filter(is_void=False).aggregate(s=Sum("amount"))["s"] or 0
+
+    @property
+    def remaining(self):
+        return self.amount - self.paid_total
+
+    @property
+    def customer_label(self):
+        parts = [p for p in (self.customer_name, self.customer_phone) if p]
+        return " — ".join(parts) if parts else "بدون نام"
+
+    def snapshot(self):
+        return {"customer_name": self.customer_name, "customer_phone": self.customer_phone,
+                "amount": self.amount, "created_on": self.created_on.isoformat(), "origin": self.origin,
+                "closing_id": self.closing_id, "is_void": self.is_void, "void_reason": self.void_reason}
+
+
+class ReceivablePayment(VoidableModel):
+    receivable = models.ForeignKey(Receivable, on_delete=models.PROTECT, related_name="payments")
+    amount = models.BigIntegerField("مبلغ پرداختی (ریال)")
+    paid_on = models.DateField("تاریخ پرداخت", db_index=True)
+    closing = models.ForeignKey(CashClosing, null=True, blank=True, on_delete=models.PROTECT,
+                                related_name="receivable_payments")
+
+    class Meta:
+        ordering = ["-paid_on", "-id"]
+        constraints = [models.CheckConstraint(name="payment_amount_positive", condition=Q(amount__gt=0))]
+
+    def snapshot(self):
+        return {"receivable_id": self.receivable_id, "amount": self.amount, "paid_on": self.paid_on.isoformat(),
+                "closing_id": self.closing_id, "is_void": self.is_void, "void_reason": self.void_reason}

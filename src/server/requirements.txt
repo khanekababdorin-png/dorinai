@@ -1,0 +1,4 @@
+# DORIN AI — server dependencies (all free, open source). Python 3.12+.
+Django>=6.0,<6.1        # web framework: auth, sessions, CSRF, ORM, migrations
+whitenoise>=6.8,<7      # serves CSS/JS/font files efficiently
+waitress>=3.0,<4        # production WSGI server that also runs on Windows

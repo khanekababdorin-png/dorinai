@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}ثبت طلب قبلی{% endblock %}
+{% block content %}
+<div class="page-head"><h1>ثبت طلب قبلی</h1></div>
+<form method="post" class="card form narrow" novalidate>
+  {% csrf_token %}
+  <p class="hint">برای بدهی‌هایی که پیش از راه‌اندازی سیستم ایجاد شده‌اند. طلب‌های جدید را در گزارش صندوق ثبت کنید.</p>
+  {% for field in form %}
+  <div class="field{% if field.errors %} has-error{% endif %}">
+    <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+    {{ field }}
+    {% if field.name == "amount" %}<div class="amount-preview" data-for="{{ field.id_for_label }}"></div>{% endif %}
+    {% for e in field.errors %}<div class="field__error">{{ e }}</div>{% endfor %}
+  </div>
+  {% endfor %}
+  <div class="form__actions">
+    <button type="submit" class="btn btn--primary">ثبت طلب</button>
+    <a class="btn btn--ghost" href="{% url 'branch:receivable_list' request.location.code %}">انصراف</a>
+  </div>
+</form>
+{% endblock %}

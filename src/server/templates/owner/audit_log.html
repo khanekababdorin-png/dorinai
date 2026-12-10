@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}سوابق عملیات{% endblock %}
+{% block content %}
+<div class="page-head"><h1>سوابق عملیات</h1></div>
+<form method="get" class="daynav">
+  <select name="action" aria-label="نوع عملیات">
+    <option value="">همه‌ی عملیات</option>
+    {% for code, label in actions.items %}<option value="{{ code }}"{% if code == action %} selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select>
+  <button type="submit" class="btn btn--ghost btn--sm">فیلتر</button>
+</form>
+<section class="card">
+  <div class="table-wrap">
+  <table class="table table--cards">
+    <thead><tr><th>زمان</th><th>کاربر</th><th>عملیات</th><th>شعبه</th><th>شرح</th><th>نشانی IP</th></tr></thead>
+    <tbody>
+    {% for h in page %}
+      <tr>
+        <td data-label="زمان">{{ h.created_at|jdatetime }}</td>
+        <td data-label="کاربر">{% if h.actor_username %}<bdi dir="ltr">{{ h.actor_username }}</bdi>{% else %}—{% endif %}</td>
+        <td data-label="عملیات">{{ h.action|action_label }}</td>
+        <td data-label="شعبه">{{ h.location.name|default:"—" }}</td>
+        <td data-label="شرح"><bdi>{{ h.summary }}</bdi></td>
+        <td data-label="IP">{% if h.ip_address %}<bdi dir="ltr">{{ h.ip_address }}</bdi>{% else %}—{% endif %}</td>
+      </tr>
+    {% empty %}<tr><td colspan="6" class="empty-row">سابقه‌ای نیست.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if page.has_other_pages %}
+  <div class="pager">
+    {% if page.has_previous %}<a class="btn btn--ghost btn--sm" href="?action={{ action }}&page={{ page.previous_page_number }}">→ جدیدتر</a>{% endif %}
+    <span>صفحه‌ی {{ page.number|fa }} از {{ page.paginator.num_pages|fa }}</span>
+    {% if page.has_next %}<a class="btn btn--ghost btn--sm" href="?action={{ action }}&page={{ page.next_page_number }}">قدیمی‌تر ←</a>{% endif %}
+  </div>
+  {% endif %}
+</section>
+<p class="hint">این سوابق فقط قابل مشاهده‌اند و از داخل نرم‌افزار قابل ویرایش یا حذف نیستند.</p>
+{% endblock %}

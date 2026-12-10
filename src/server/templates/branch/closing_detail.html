@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% load fa branch_tags %}
+{% block title %}گزارش صندوق {{ closing.get_shift_display }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>گزارش صندوق — {{ closing.get_shift_display }}</h1>
+  <span class="date-chip">{{ closing.business_date|jdate:"weekday" }}</span>
+</div>
+<section class="card">
+  <dl class="kv kv--meta">
+    <div><dt>ثبت‌کننده</dt><dd>{{ closing.created_by.label }}</dd></div>
+    <div><dt>زمان ثبت</dt><dd>{{ closing.created_at|jdatetime }}</dd></div>
+    {% if closing.updated_at %}<div><dt>آخرین ویرایش</dt><dd>{{ closing.updated_by.label }} — {{ closing.updated_at|jdatetime }}</dd></div>{% endif %}
+  </dl>
+  <ol class="closing-view">
+    {% for row in rows %}
+    <li><span class="cf__no"><span class="num">{{ forloop.counter|fa }}</span></span><span class="cv__label"><bdi>{{ row.field.label }}</bdi></span><span class="cv__value">{{ row.amount|rial }}{% if row.field.role == "over_short" and row.amount is not None %} <span class="pill {% if row.amount < 0 %}pill--bad{% elif row.amount > 0 %}pill--warn{% else %}pill--good{% endif %}">{{ row.amount|over_short_label }}</span>{% endif %}{% if row.field.kind == "computed" %} <small>(محاسبه‌ای)</small>{% endif %}</span></li>
+    {% endfor %}
+  </ol>
+  {% if closing.note %}<p><strong>توضیحات:</strong> <bdi>{{ closing.note }}</bdi></p>{% endif %}
+</section>
+
+<section class="card">
+  <h2>فروش این شیفت</h2>
+  <div class="big-number">{{ sales|rial }} <small>ریال</small></div>
+  <p class="formula">فروش = کل صندوق بعد از مرجوعی. کل صندوق = جمع پوزها + جمع واریزی‌ها + دریافتی نقدی + وجه مانده − پرداختی وجه مانده؛ کل صندوق بعد از مرجوعی = کل صندوق − فیش مرجوعی؛ کسر و اضافه = کل صندوق − کل فیش.</p>
+</section>
+
+{% if created or paid %}
+<section class="card">
+  {% if created %}<h3>طلب‌های ایجادشده در این شیفت</h3>
+  <ul class="lines-static">{% for r in created %}<li{% if r.is_void %} class="is-void"{% endif %}><a href="{% url 'branch:receivable_detail' request.location.code r.pk %}"><bdi>{{ r.customer_label }}</bdi></a> — {{ r.amount|rial }} ریال{% if r.is_void %} <span class="pill pill--bad">باطل‌شده</span>{% endif %}</li>{% endfor %}</ul>{% endif %}
+  {% if paid %}<h3>وصول طلب‌های قبلی در این شیفت</h3>
+  <ul class="lines-static">{% for p in paid %}<li{% if p.is_void %} class="is-void"{% endif %}><a href="{% url 'branch:receivable_detail' request.location.code p.receivable_id %}"><bdi>{{ p.receivable.customer_label }}</bdi></a> — {{ p.amount|rial }} ریال{% if p.is_void %} <span class="pill pill--bad">باطل‌شده</span>{% endif %}</li>{% endfor %}</ul>{% endif %}
+</section>
+{% endif %}
+
+{% if can_edit %}<p><a class="btn btn--ghost" href="{% url 'branch:closing_edit' request.location.code closing.pk %}">ویرایش این گزارش</a></p>{% endif %}
+{% include "branch/_history.html" %}
+{% endblock %}

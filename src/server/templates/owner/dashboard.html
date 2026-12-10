@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}داشبورد مالک{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>داشبورد مالک</h1>
+  <span class="date-chip">{{ day|jdate:"weekday" }}</span>
+</div>
+{% include "branch/_daynav.html" %}
+
+<section class="branch-cards">
+  {% for b in branches %}
+  <article class="bcard">
+    <h2 class="bcard__title">شعبه {{ b.location.name }}</h2>
+    <dl class="bcard__rows">
+      <div class="bcard__row">
+        <dt>فروش</dt>
+        <dd>
+          {% if b.summary and b.summary.sales is not None %}
+            <span class="bcard__value">{{ b.summary.sales|rial }}</span> <small>ریال</small>
+            {% if not b.summary.sales_complete %}<div class="bcard__note"><span class="pill pill--warn">ناقص</span> فقط {% if 1 in b.summary.shifts %}شیفت اول{% else %}شیفت دوم{% endif %} ثبت شده است</div>{% endif %}
+          {% else %}<span class="missing">داده ثبت نشده</span>{% endif %}
+        </dd>
+      </div>
+      <div class="bcard__row">
+        <dt>هزینه‌ها</dt>
+        <dd>
+          {% if b.summary and b.summary.expenses is not None %}
+            <span class="bcard__value">{{ b.summary.expenses|rial }}</span> <small>ریال</small>
+            <div class="bcard__note muted">{{ b.summary.expense_count|fa }} مورد</div>
+          {% else %}<span class="missing">داده ثبت نشده</span>{% endif %}
+        </dd>
+      </div>
+    </dl>
+  </article>
+  {% endfor %}
+
+  <article class="bcard bcard--total">
+    <h2 class="bcard__title">مجموع سه شعبه</h2>
+    <dl class="bcard__rows">
+      <div class="bcard__row">
+        <dt>مجموع فروش</dt>
+        <dd>
+          {% if total_sales.value is not None %}
+            <span class="bcard__value">{{ total_sales.value|rial }}</span> <small>ریال</small>
+            {% if total_sales.count < total_sales.of %}<div class="bcard__note"><span class="pill pill--warn">ناقص</span> فقط {{ total_sales.count|fa }} شعبه از {{ total_sales.of|fa }} شعبه</div>{% endif %}
+          {% else %}<span class="missing">داده ثبت نشده</span>{% endif %}
+        </dd>
+      </div>
+      <div class="bcard__row">
+        <dt>مجموع هزینه‌ها</dt>
+        <dd>
+          {% if total_expenses.value is not None %}
+            <span class="bcard__value">{{ total_expenses.value|rial }}</span> <small>ریال</small>
+            {% if total_expenses.count < total_expenses.of %}<div class="bcard__note"><span class="pill pill--warn">ناقص</span> فقط {{ total_expenses.count|fa }} شعبه از {{ total_expenses.of|fa }} شعبه</div>{% endif %}
+          {% else %}<span class="missing">داده ثبت نشده</span>{% endif %}
+        </dd>
+      </div>
+    </dl>
+  </article>
+</section>
+<p class="hint">منبع: ثبت مدیران شعب در همین سامانه. فروش = کل صندوق بعد از مرجوعی (جمع دو شیفت). زمان نمایش: {{ updated_at|jdatetime }}</p>
+{% endblock %}

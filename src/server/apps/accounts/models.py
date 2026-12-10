@@ -1,0 +1,69 @@
+"""Users and roles. There is no public sign-up: only the owner creates accounts."""
+from django.contrib.auth.models import AbstractUser, UserManager
+from django.core.exceptions import ValidationError
+from django.db import models
+
+
+class Role(models.TextChoices):
+    OWNER = "owner", "مالک"
+    BRANCH_MANAGER = "branch_manager", "مدیر شعبه"
+    CENTRAL_MANAGER = "central_manager", "مدیر مرکزی"   # planned; dashboard not built yet
+
+
+class User(AbstractUser):
+    role = models.CharField("نقش", max_length=32, choices=Role.choices)
+    location = models.ForeignKey("core.Location", verbose_name="شعبه", null=True, blank=True,
+                                 on_delete=models.PROTECT, related_name="users")
+    display_name = models.CharField("نام نمایشی", max_length=100, blank=True)
+
+    objects = UserManager()
+
+    class Meta:
+        verbose_name = "کاربر"
+        constraints = [
+            models.CheckConstraint(
+                name="branch_manager_has_location",
+                condition=~models.Q(role="branch_manager") | models.Q(location__isnull=False),
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.role == Role.BRANCH_MANAGER and not self.location_id:
+            raise ValidationError({"location": "برای مدیر شعبه، انتخاب شعبه الزامی است."})
+        if self.role != Role.BRANCH_MANAGER:
+            self.location = None
+
+    @property
+    def is_owner(self):
+        return self.is_active and self.role == Role.OWNER
+
+    @property
+    def is_branch_manager(self):
+        return self.is_active and self.role == Role.BRANCH_MANAGER
+
+    @property
+    def label(self):
+        return self.display_name or self.username
+
+    def can_view_location(self, location) -> bool:
+        if not self.is_active:
+            return False
+        if self.role == Role.OWNER:
+            return True
+        return self.role == Role.BRANCH_MANAGER and self.location_id == location.id
+
+    def can_write_location(self, location) -> bool:
+        """The owner may create/edit/void in every branch (no date limit); a branch manager only in their own
+        branch, within the edit window (apps/branch/services.py → can_edit_day). The central manager: never."""
+        if self.is_owner:
+            return True
+        return self.is_branch_manager and self.location_id == location.id
+
+
+class LoginAttempt(models.Model):
+    """Used for brute-force protection. Successful and failed logins are also in the audit log."""
+    username = models.CharField(max_length=150, db_index=True)
+    ip_address = models.GenericIPAddressField(null=True, blank=True, db_index=True)
+    success = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)

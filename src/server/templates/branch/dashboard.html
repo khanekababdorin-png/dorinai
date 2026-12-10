@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% load fa branch_tags %}
+{% block title %}شعبه {{ request.location.name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>شعبه {{ request.location.name }}</h1>
+  <span class="date-chip">{{ today|jdate:"weekday" }}</span>
+</div>
+
+<section class="card">
+  <h2>گزارش بستن صندوق امروز</h2>
+  <div class="shift-grid">
+    {% for s in shifts %}
+    <div class="shift{% if s.closing %} shift--done{% endif %}">
+      <div class="shift__title">{{ s.label }}</div>
+      {% if s.closing %}
+        <div class="shift__status"><span class="pill pill--good">ثبت شده</span></div>
+        <div class="shift__meta">فروش: {{ s.sales|rial }} <small>ریال</small></div>
+        <div class="shift__meta muted">{{ s.closing.created_by.label }} — {{ s.closing.created_at|jdatetime }}</div>
+        <div class="shift__actions">
+          <a class="btn btn--ghost btn--sm" href="{% url 'branch:closing_detail' request.location.code s.closing.pk %}">مشاهده</a>
+          {% if s.closing.business_date|editable:request %}<a class="btn btn--ghost btn--sm" href="{% url 'branch:closing_edit' request.location.code s.closing.pk %}">ویرایش</a>{% endif %}
+        </div>
+      {% else %}
+        <div class="shift__status"><span class="pill pill--warn">ثبت نشده</span></div>
+        {% if request.can_write %}<a class="btn btn--primary btn--block" href="{% url 'branch:closing_new' request.location.code %}?shift={{ s.value }}">ثبت گزارش {{ s.label }}</a>{% endif %}
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+</section>
+
+{% if form %}
+<section class="card">
+  <h2>ثبت هزینه</h2>
+  <form method="post" action="{% url 'branch:expense_create' request.location.code %}" class="form" novalidate>
+    {% csrf_token %}<input type="hidden" name="next" value="dashboard">
+    {% include "branch/_expense_form_fields.html" %}
+    <button type="submit" class="btn btn--primary btn--block">ثبت هزینه</button>
+  </form>
+</section>
+{% endif %}
+
+<section class="card">
+  <div class="card__head">
+    <h2>هزینه‌های امروز</h2>
+    <div class="total">جمع: {{ summary.expenses|rial }}{% if summary.expenses is not None %} <small>ریال</small>{% endif %}</div>
+  </div>
+  {% include "branch/_expense_table.html" %}
+</section>
+{% endblock %}

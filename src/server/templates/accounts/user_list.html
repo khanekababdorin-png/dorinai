@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}مدیریت کاربران{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>مدیریت کاربران</h1>
+  <a class="btn btn--primary" href="{% url 'accounts:user_create' %}">+ کاربر جدید</a>
+</div>
+<div class="card">
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>نام کاربری</th><th>نام</th><th>نقش</th><th>شعبه</th><th>وضعیت</th><th>آخرین ورود</th><th></th></tr></thead>
+    <tbody>
+    {% for u in users %}
+      <tr{% if not u.is_active %} class="is-muted"{% endif %}>
+        <td><bdi dir="ltr">{{ u.username }}</bdi></td>
+        <td>{{ u.display_name|default:"—" }}</td>
+        <td>{{ u.get_role_display }}</td>
+        <td>{{ u.location.name|default:"—" }}</td>
+        <td>{% if u.is_active %}<span class="pill pill--good">فعال</span>{% else %}<span class="pill pill--bad">غیرفعال</span>{% endif %}</td>
+        <td>{% if u.last_login %}{{ u.last_login|jdatetime }}{% else %}—{% endif %}</td>
+        <td class="actions">
+          {% if u.role == "owner" %}
+            {% if u == user %}<a href="{% url 'accounts:my_password' %}">تغییر رمز من</a>{% endif %}
+          {% else %}
+            <a href="{% url 'accounts:user_edit' u.pk %}">ویرایش</a>
+            <a href="{% url 'accounts:user_password' u.pk %}">تعیین رمز</a>
+            <form method="post" action="{% url 'accounts:user_toggle_active' u.pk %}" class="inline">{% csrf_token %}
+              <button type="submit" class="link{% if u.is_active %} link--danger{% endif %}" data-confirm="{% if u.is_active %}دسترسی این کاربر قطع شود؟{% else %}این کاربر دوباره فعال شود؟{% endif %}">{% if u.is_active %}غیرفعال‌سازی{% else %}فعال‌سازی{% endif %}</button>
+            </form>
+          {% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+<p class="hint">فقط مالک می‌تواند کاربر بسازد، رمز تعیین کند یا دسترسی را قطع کند. رمزها به‌صورت Hash ذخیره می‌شوند و قابل مشاهده نیستند.</p>
+{% endblock %}

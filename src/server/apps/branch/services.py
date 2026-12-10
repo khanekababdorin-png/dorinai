@@ -1,0 +1,279 @@
+"""
+Business logic for branch operations. Views call these functions; they never compute totals themselves.
+
+Cash-closing formulas (owner decision 1405/09/20). They are shared by every branch and work on field
+ROLES (CashFieldDef.role), never on branch-specific field codes:
+
+    کل صندوق              = Σ پوز + Σ واریزی + دریافتی نقدی + وجه مانده − پرداختی وجه مانده
+    کل صندوق بعد از مرجوعی = کل صندوق − فیش مرجوعی
+    کسر و اضافه           = کل صندوق − کل فیش      (uses the total BEFORE returns; + اضافه، − کسری، 0 برابر)
+    فروش شیفت             = کل صندوق بعد از مرجوعی  (no second deduction of receivables or returns)
+    فروش روز              = فروش شیفت اول + فروش شیفت دوم
+
+Calculated fields can never be typed in by a user: they are computed from the stored inputs whenever read.
+"""
+from dataclasses import dataclass, field
+from datetime import date, timedelta
+
+from django.conf import settings
+from django.db import transaction
+from django.db.models import Count, Sum
+from django.utils import timezone
+
+from apps.core import audit, jalali
+from apps.core.money import format_amount
+from .models import CashClosing, CashClosingValue, CashFieldDef, Expense, Receivable, ReceivablePayment
+
+R = CashFieldDef.Role
+K = CashFieldDef.Kind
+
+
+class BusinessError(Exception):
+    """A validation error with a Persian message to show to the user."""
+
+
+# ------------------------------------------------------------------ edit window
+
+def edit_window_start(user, location):
+    """First date a user may create/edit for this branch, or None when there is no date limit (owner)."""
+    if user.is_owner:
+        return None
+    return timezone.localdate() - timedelta(days=settings.BRANCH_EDIT_WINDOW_DAYS)
+
+
+def can_edit_day(user, location, day) -> bool:
+    if not user.can_write_location(location):
+        return False
+    start = edit_window_start(user, location)
+    return start is None or start <= day <= timezone.localdate()
+
+
+def edit_window_message():
+    n = settings.BRANCH_EDIT_WINDOW_DAYS
+    span = "امروز" if n == 0 else ("امروز و دیروز" if n == 1 else f"امروز و {jalali.to_fa_digits(n)} روز قبل")
+    return f"مدیر شعبه فقط برای {span} می‌تواند ثبت یا ویرایش کند. برای تاریخ‌های قبل‌تر با مالک هماهنگ کنید."
+
+
+def check_edit_day(user, location, day):
+    if not can_edit_day(user, location, day):
+        raise BusinessError(edit_window_message())
+
+
+# ------------------------------------------------------------------ cash closing: reading
+
+def closing_fields(location_id):
+    return list(CashFieldDef.objects.filter(location=location_id, is_active=True))
+
+
+def compute_totals(fields, amounts: dict) -> dict:
+    """Shared formulas. `amounts` holds the entered values by field code (plus the receivable sums).
+    Returns {"total_register", "total_after_returns", "over_short", "sales"}; a value is None when an
+    input is missing, so an incomplete figure is never shown as complete."""
+    def total(role):
+        vals = [amounts.get(f.code) for f in fields if f.role == role]
+        return None if any(v is None for v in vals) else sum(vals)
+
+    parts = [total(R.POS), total(R.DEPOSIT), total(R.CASH), total(R.RECEIVABLE_CREATED)]
+    paid, returned = total(R.RECEIVABLE_PAID), total(R.RETURNED)
+    if any(v is None for v in parts + [paid, returned]):
+        return {"total_register": None, "total_after_returns": None, "over_short": None, "sales": None}
+    register = sum(parts) - paid
+    after = register - returned
+    has_slips = any(f.role == R.TOTAL_SLIPS for f in fields)
+    slips = total(R.TOTAL_SLIPS) if has_slips else None
+    return {"total_register": register, "total_after_returns": after,
+            "over_short": (register - slips) if slips is not None else None, "sales": after}
+
+
+def closing_figures(closing: CashClosing):
+    """(amounts by field code including calculated fields, totals dict)."""
+    fields = closing_fields(closing.location_id)
+    manual_codes = {f.code for f in fields if f.kind == K.MANUAL}
+    # Values stored for fields that are now calculated are kept in the database but ignored.
+    amounts = {v.field.code: v.amount for v in closing.values.select_related("field") if v.field.code in manual_codes}
+    created = closing.receivables_created.filter(is_void=False).aggregate(s=Sum("amount"))["s"] or 0
+    paid = closing.receivable_payments.filter(is_void=False).aggregate(s=Sum("amount"))["s"] or 0
+    for f in fields:
+        if f.kind == K.RECEIVABLE_CREATED:
+            amounts[f.code] = created
+        elif f.kind == K.RECEIVABLE_PAID:
+            amounts[f.code] = paid
+    totals = compute_totals(fields, amounts)
+    for f in fields:
+        if f.kind == K.COMPUTED and f.role in totals:
+            amounts[f.code] = totals[f.role]
+    return amounts, totals
+
+
+def closing_amounts(closing: CashClosing) -> dict:
+    return closing_figures(closing)[0]
+
+
+def closing_sales(closing: CashClosing):
+    return closing_figures(closing)[1]["sales"]
+
+
+@dataclass
+class DaySummary:
+    location_id: int
+    day: date
+    sales: int | None = None               # None = no cash closing registered for that day
+    shifts: list = field(default_factory=list)   # shifts that have a closing, e.g. [1, 2]
+    expenses: int | None = None            # None = no expense registered for that day
+    expense_count: int = 0
+
+    @property
+    def sales_complete(self):
+        return set(self.shifts) == {1, 2}
+
+
+def day_summary(location, day: date) -> DaySummary:
+    s = DaySummary(location_id=location.id, day=day)
+    closings = list(CashClosing.objects.filter(location=location, business_date=day).order_by("shift"))
+    if closings:
+        total = 0
+        for c in closings:
+            v = closing_sales(c)
+            if v is None:          # misconfigured form: never show a partial number as if complete
+                total = None
+                break
+            total += v
+        s.sales = total
+        s.shifts = [c.shift for c in closings]
+    agg = Expense.objects.filter(location=location, expense_date=day, is_void=False).aggregate(
+        s=Sum("amount"), n=Count("id"))
+    if agg["n"]:
+        s.expenses = agg["s"]
+        s.expense_count = agg["n"]
+    return s
+
+
+# ------------------------------------------------------------------ cash closing: writing
+
+@dataclass
+class NewReceivableLine:
+    customer_name: str
+    customer_phone: str
+    amount: int
+
+
+@dataclass
+class PaymentLine:
+    receivable_id: int
+    amount: int
+
+
+def open_receivables(location):
+    """Non-void receivables of this branch that still have a remaining balance."""
+    items = []
+    for r in Receivable.objects.filter(location=location, is_void=False).order_by("created_on", "id"):
+        if r.remaining > 0:
+            items.append(r)
+    return items
+
+
+@transaction.atomic
+def save_closing(request, *, location, closing, business_date, shift, manual_values: dict,
+                 new_receivables: list, payments: list, note: str) -> CashClosing:
+    """Create (closing=None) or update a cash closing with its receivable lines. All-or-nothing."""
+    user = request.user
+    now = timezone.now()
+    check_edit_day(user, location, closing.business_date if closing else business_date)
+    fields = {f.code: f for f in CashFieldDef.objects.filter(location=location, is_active=True)}
+    manual_codes = {c for c, f in fields.items() if f.kind == CashFieldDef.Kind.MANUAL}
+    if set(manual_values) != manual_codes:
+        raise BusinessError("همه‌ی فیلدهای مبلغی گزارش باید وارد شوند.")
+
+    if closing is None:
+        if CashClosing.objects.filter(location=location, business_date=business_date, shift=shift).exists():
+            raise BusinessError("گزارش این شیفت برای این تاریخ قبلاً ثبت شده است. آن را ویرایش کنید.")
+        closing = CashClosing.objects.create(location=location, business_date=business_date, shift=shift,
+                                             note=note, created_by=user)
+        before = None
+        action = "closing.create"
+    else:
+        before = closing_snapshot(closing)
+        closing.note = note
+        closing.updated_by = user
+        closing.updated_at = now
+        closing.save(update_fields=["note", "updated_by", "updated_at"])
+        action = "closing.update"
+
+    for code, amount in manual_values.items():
+        CashClosingValue.objects.update_or_create(closing=closing, field=fields[code],
+                                                  defaults={"amount": amount})
+
+    for line in new_receivables:
+        r = Receivable.objects.create(location=location, customer_name=line.customer_name,
+                                      customer_phone=line.customer_phone, amount=line.amount,
+                                      created_on=closing.business_date, origin=Receivable.Origin.CLOSING,
+                                      closing=closing, created_by=user)
+        audit.log(request, "receivable.create", obj=r, location=location, after=r.snapshot(),
+                  summary=f"طلب جدید {format_amount(r.amount)} ریال ({r.customer_label}) در گزارش صندوق.")
+
+    for line in payments:
+        # Lock the receivable row so two simultaneous payments cannot overdraw it.
+        r = (Receivable.objects.select_for_update()
+             .filter(pk=line.receivable_id, location=location, is_void=False).first())
+        if r is None:
+            raise BusinessError("طلب انتخاب‌شده پیدا نشد یا باطل شده است.")
+        if line.amount > r.remaining:
+            raise BusinessError(f"مبلغ پرداختی برای «{r.customer_label}» بیشتر از مانده‌ی بدهی "
+                                f"({format_amount(r.remaining)} ریال) است.")
+        p = ReceivablePayment.objects.create(receivable=r, amount=line.amount, paid_on=closing.business_date,
+                                             closing=closing, created_by=user)
+        audit.log(request, "receivable_payment.create", obj=p, location=location, after=p.snapshot(),
+                  summary=f"وصول {format_amount(p.amount)} ریال از طلب «{r.customer_label}»؛ "
+                          f"مانده: {format_amount(r.remaining)} ریال.")
+
+    after = closing_snapshot(closing)
+    audit.log(request, action, obj=closing, location=location, before=before, after=after,
+              summary=f"گزارش صندوق {closing.get_shift_display()} — {jalali.format_date(closing.business_date)}")
+    return closing
+
+
+def closing_snapshot(closing: CashClosing) -> dict:
+    amounts, totals = closing_figures(closing)
+    sales = totals["sales"]
+    return {"business_date": closing.business_date.isoformat(), "shift": closing.shift,
+            "note": closing.note, "amounts": amounts, "sales": sales}
+
+
+# ------------------------------------------------------------------ receivables
+
+@transaction.atomic
+def void_payment(request, payment: ReceivablePayment, reason: str):
+    if payment.is_void:
+        raise BusinessError("این پرداخت قبلاً باطل شده است.")
+    check_edit_day(request.user, payment.receivable.location, payment.paid_on)
+    before = payment.snapshot()
+    closing_before = closing_snapshot(payment.closing) if payment.closing_id else None
+    payment.is_void, payment.voided_by, payment.voided_at, payment.void_reason = True, request.user, timezone.now(), reason
+    payment.save()
+    audit.log(request, "receivable_payment.void", obj=payment, location=payment.receivable.location,
+              before=before, after=payment.snapshot(), summary=f"ابطال وصول {format_amount(payment.amount)} ریال. دلیل: {reason}")
+    if payment.closing_id:
+        audit.log(request, "closing.update", obj=payment.closing, location=payment.closing.location,
+                  before=closing_before, after=closing_snapshot(payment.closing),
+                  summary="به‌روزرسانی گزارش صندوق به دلیل ابطال وصول طلب.")
+
+
+@transaction.atomic
+def void_receivable(request, receivable: Receivable, reason: str):
+    if receivable.is_void:
+        raise BusinessError("این طلب قبلاً باطل شده است.")
+    # A receivable from a cash closing belongs to that report's date; a legacy one to the day it was entered.
+    check_edit_day(request.user, receivable.location,
+                   receivable.created_on if receivable.closing_id else timezone.localtime(receivable.created_at).date())
+    if receivable.payments.filter(is_void=False).exists():
+        raise BusinessError("این طلب پرداخت ثبت‌شده دارد. ابتدا پرداخت‌های آن را باطل کنید.")
+    before = receivable.snapshot()
+    closing_before = closing_snapshot(receivable.closing) if receivable.closing_id else None
+    receivable.is_void, receivable.voided_by, receivable.voided_at, receivable.void_reason = True, request.user, timezone.now(), reason
+    receivable.save()
+    audit.log(request, "receivable.void", obj=receivable, location=receivable.location,
+              before=before, after=receivable.snapshot(), summary=f"ابطال طلب «{receivable.customer_label}». دلیل: {reason}")
+    if receivable.closing_id:
+        audit.log(request, "closing.update", obj=receivable.closing, location=receivable.location,
+                  before=closing_before, after=closing_snapshot(receivable.closing),
+                  summary="به‌روزرسانی گزارش صندوق به دلیل ابطال طلب.")

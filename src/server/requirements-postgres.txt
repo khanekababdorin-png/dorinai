@@ -1,0 +1,3 @@
+# Install on the online server when DORIN_DB_ENGINE=postgresql
+-r requirements.txt
+psycopg[binary]>=3.2,<4

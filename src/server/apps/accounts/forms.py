@@ -1,0 +1,89 @@
+from django import forms
+from django.contrib.auth import password_validation
+
+from apps.core.models import Location
+from .models import Role, User
+
+
+class LoginForm(forms.Form):
+    username = forms.CharField(label="نام کاربری", max_length=150,
+                               widget=forms.TextInput(attrs={"autocomplete": "username", "dir": "ltr",
+                                                             "autocapitalize": "none", "spellcheck": "false"}))
+    password = forms.CharField(label="رمز عبور", strip=False,
+                               widget=forms.PasswordInput(attrs={"autocomplete": "current-password", "dir": "ltr"}))
+
+
+def _branch_choices():
+    return Location.objects.filter(kind=Location.Kind.BRANCH, is_active=True)
+
+
+class _PasswordPairMixin:
+    def _clean_password_pair(self, user):
+        p1 = self.cleaned_data.get("password1")
+        p2 = self.cleaned_data.get("password2")
+        if p1 and p2 and p1 != p2:
+            self.add_error("password2", "دو رمز واردشده یکسان نیستند.")
+        elif p1:
+            try:
+                password_validation.validate_password(p1, user)
+            except forms.ValidationError as e:
+                self.add_error("password1", e)
+
+
+PASSWORD_HELP = "حداقل ۱۰ کاراکتر؛ فقط عدد یا رمزهای رایج پذیرفته نمی‌شوند."
+
+
+class UserCreateForm(_PasswordPairMixin, forms.Form):
+    """Owner creates branch managers (and, later, the central manager)."""
+    username = forms.RegexField(label="نام کاربری (لاتین)", max_length=150, regex=r"^[A-Za-z0-9_.-]{3,150}$",
+                                error_messages={"invalid": "فقط حروف لاتین، عدد و . _ - (حداقل ۳ حرف)."},
+                                widget=forms.TextInput(attrs={"dir": "ltr", "autocomplete": "off",
+                                                              "autocapitalize": "none", "spellcheck": "false"}))
+    display_name = forms.CharField(label="نام نمایشی", max_length=100, required=False)
+    role = forms.ChoiceField(label="نقش", choices=[(Role.BRANCH_MANAGER, Role.BRANCH_MANAGER.label)])
+    location = forms.ModelChoiceField(label="شعبه", queryset=Location.objects.none(), empty_label="— انتخاب شعبه —")
+    password1 = forms.CharField(label="رمز عبور", strip=False, help_text=PASSWORD_HELP,
+                                widget=forms.PasswordInput(attrs={"autocomplete": "new-password", "dir": "ltr"}))
+    password2 = forms.CharField(label="تکرار رمز عبور", strip=False,
+                                widget=forms.PasswordInput(attrs={"autocomplete": "new-password", "dir": "ltr"}))
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["location"].queryset = _branch_choices()
+
+    def clean_username(self):
+        u = self.cleaned_data["username"]
+        if User.objects.filter(username__iexact=u).exists():
+            raise forms.ValidationError("این نام کاربری قبلاً ثبت شده است.")
+        return u
+
+    def clean(self):
+        super().clean()
+        self._clean_password_pair(User(username=self.cleaned_data.get("username", ""),
+                                       display_name=self.cleaned_data.get("display_name", "")))
+        return self.cleaned_data
+
+
+class UserEditForm(forms.Form):
+    display_name = forms.CharField(label="نام نمایشی", max_length=100, required=False)
+    location = forms.ModelChoiceField(label="شعبه", queryset=Location.objects.none(), empty_label="— انتخاب شعبه —")
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["location"].queryset = _branch_choices()
+
+
+class PasswordResetByOwnerForm(_PasswordPairMixin, forms.Form):
+    password1 = forms.CharField(label="رمز عبور جدید", strip=False, help_text=PASSWORD_HELP,
+                                widget=forms.PasswordInput(attrs={"autocomplete": "new-password", "dir": "ltr"}))
+    password2 = forms.CharField(label="تکرار رمز عبور جدید", strip=False,
+                                widget=forms.PasswordInput(attrs={"autocomplete": "new-password", "dir": "ltr"}))
+
+    def __init__(self, *args, user=None, **kwargs):
+        self.user = user
+        super().__init__(*args, **kwargs)
+
+    def clean(self):
+        super().clean()
+        self._clean_password_pair(self.user)
+        return self.cleaned_data

@@ -1,0 +1,39 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Databases and runtime data — never commit business data
+data/live/
+data/dev/
+data/staticfiles/
+backups/
+*.sqlite3
+*.sqlite3-*
+
+# Secrets
+.env
+src/server/.env
+
+# OS / editor
+Thumbs.db
+.DS_Store
+.vscode/
+.idea/
+
+# Additional safety (added before first commit)
+*.env
+.env.*
+!.env.example
+*.db
+*.sqlite
+*.log
+.pytest_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+node_modules/
+*.tmp
+*.bak
+/shots/
+/screenshots/

@@ -1,0 +1,55 @@
+"""Helper to write audit records. Call inside the same transaction as the change it describes."""
+from .models import AuditLog
+
+ACTION_LABELS = {
+    "auth.login": "ورود موفق",
+    "auth.login_failed": "ورود ناموفق",
+    "auth.login_locked": "ورود مسدود (تلاش زیاد)",
+    "auth.logout": "خروج",
+    "user.create": "ایجاد کاربر",
+    "user.update": "ویرایش کاربر",
+    "user.password_reset": "تغییر رمز توسط مالک",
+    "user.password_change": "تغییر رمز توسط خود کاربر",
+    "user.deactivate": "غیرفعال‌سازی کاربر",
+    "user.activate": "فعال‌سازی کاربر",
+    "expense.create": "ثبت هزینه",
+    "expense.update": "ویرایش هزینه",
+    "expense.void": "ابطال هزینه",
+    "closing.create": "ثبت گزارش صندوق",
+    "closing.update": "ویرایش گزارش صندوق",
+    "receivable.create": "ثبت طلب (وجه مانده)",
+    "receivable.void": "ابطال طلب",
+    "receivable_payment.create": "ثبت وصول طلب",
+    "receivable_payment.void": "ابطال وصول طلب",
+}
+
+
+def client_ip(request):
+    if request is None:
+        return None
+    # Only trust X-Forwarded-For when explicitly running behind our own reverse proxy.
+    from django.conf import settings
+    if getattr(settings, "IS_PRODUCTION", False):
+        fwd = request.META.get("HTTP_X_FORWARDED_FOR", "")
+        if fwd:
+            return fwd.split(",")[-1].strip() or None
+    return request.META.get("REMOTE_ADDR") or None
+
+
+def log(request, action, *, obj=None, location=None, summary="", before=None, after=None, actor=None):
+    user = actor if actor is not None else (getattr(request, "user", None) if request else None)
+    if user is not None and not getattr(user, "is_authenticated", False):
+        user = None
+    return AuditLog.objects.create(
+        actor=user,
+        actor_username=getattr(user, "username", "") if user else "",
+        action=action,
+        object_type=obj.__class__.__name__ if obj is not None else "",
+        object_id=str(obj.pk) if obj is not None else "",
+        location=location,
+        summary=summary[:300],
+        before=before,
+        after=after,
+        ip_address=client_ip(request),
+        user_agent=(request.META.get("HTTP_USER_AGENT", "")[:300] if request else ""),
+    )

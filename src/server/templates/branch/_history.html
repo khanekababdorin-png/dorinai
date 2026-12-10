@@ -1,0 +1,9 @@
+{% load fa %}
+<section class="card">
+  <h2>سابقه‌ی ثبت و تغییرات</h2>
+  <ul class="history">
+  {% for h in history %}
+    <li><span class="history__when">{{ h.created_at|jdatetime }}</span> — <strong>{{ h.action|action_label }}</strong> توسط {{ h.actor.label|default:h.actor_username }}{% if h.summary %}<div class="muted"><bdi>{{ h.summary }}</bdi></div>{% endif %}</li>
+  {% empty %}<li class="muted">سابقه‌ای نیست.</li>{% endfor %}
+  </ul>
+</section>

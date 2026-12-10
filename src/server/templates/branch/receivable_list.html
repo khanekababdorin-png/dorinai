@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}مطالبات{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>مطالبات (وجه مانده)</h1>
+  {% if request.can_write %}<a class="btn btn--primary" href="{% url 'branch:receivable_create' request.location.code %}">+ ثبت طلب قبلی</a>{% endif %}
+</div>
+<section class="card">
+  <div class="card__head">
+    <div class="tabs">
+      <a href="?show=open"{% if show == "open" %} class="is-active"{% endif %}>طلب‌های باز</a>
+      <a href="?show=all"{% if show == "all" %} class="is-active"{% endif %}>همه</a>
+    </div>
+    <div class="total">جمع مانده‌ی طلب‌های باز: {{ open_total|rial }} <small>ریال</small></div>
+  </div>
+  <div class="table-wrap">
+  <table class="table table--cards">
+    <thead><tr><th>مشتری</th><th>تاریخ ایجاد</th><th class="num-col">مبلغ طلب</th><th class="num-col">پرداخت‌شده</th><th class="num-col">مانده</th><th>وضعیت</th></tr></thead>
+    <tbody>
+    {% for r in items %}
+      <tr{% if r.is_void %} class="is-void"{% endif %}>
+        <td data-label="مشتری"><a href="{% url 'branch:receivable_detail' request.location.code r.pk %}"><bdi>{{ r.customer_label }}</bdi></a></td>
+        <td data-label="تاریخ ایجاد">{{ r.created_on|jdate }}</td>
+        <td data-label="مبلغ طلب" class="num-col">{{ r.amount|rial }}</td>
+        <td data-label="پرداخت‌شده" class="num-col">{{ r.paid_cached|rial }}</td>
+        <td data-label="مانده" class="num-col"><strong>{{ r.remaining_cached|rial }}</strong></td>
+        <td data-label="وضعیت">{% if r.is_void %}<span class="pill pill--bad">باطل‌شده</span>{% elif r.remaining_cached > 0 %}<span class="pill pill--warn">باز</span>{% else %}<span class="pill pill--good">تسویه‌شده</span>{% endif %}</td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="6" class="empty-row">موردی نیست.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+<p class="hint">طلب جدید و وصول طلب، داخل فرم گزارش بستن صندوق ثبت می‌شوند. این صفحه برای پیگیری و ثبت بدهی‌های قبل از راه‌اندازی سیستم است.</p>
+{% endblock %}

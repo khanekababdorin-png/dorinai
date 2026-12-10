@@ -1,0 +1,16 @@
+{% for e in form.non_field_errors %}<div class="msg msg--error">{{ e }}</div>{% endfor %}
+<div class="grid-2">
+  {% with field=form.expense_date %}{% include "accounts/_field.html" %}{% endwith %}
+  {% with field=form.expense_time %}{% include "accounts/_field.html" %}{% endwith %}
+</div>
+<div class="field{% if form.amount.errors %} has-error{% endif %}">
+  <label for="{{ form.amount.id_for_label }}">{{ form.amount.label }}</label>
+  {{ form.amount }}
+  <div class="amount-preview" data-for="{{ form.amount.id_for_label }}" aria-live="polite"></div>
+  {% for e in form.amount.errors %}<div class="field__error">{{ e }}</div>{% endfor %}
+</div>
+{% with field=form.description %}{% include "accounts/_field.html" %}{% endwith %}
+{% with field=form.payment_source %}{% include "accounts/_field.html" %}{% endwith %}
+<div class="source-note" data-source-note>
+{% with field=form.source_note %}{% include "accounts/_field.html" %}{% endwith %}
+</div>

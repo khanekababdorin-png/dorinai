@@ -1,0 +1,22 @@
+from django.urls import path
+
+from . import views
+
+app_name = "branch"
+p = "<slug:location_code>/"
+urlpatterns = [
+    path(p, views.dashboard, name="dashboard"),
+    path(p + "expenses/", views.expense_list, name="expense_list"),
+    path(p + "expenses/new/", views.expense_create, name="expense_create"),
+    path(p + "expenses/<int:pk>/edit/", views.expense_edit, name="expense_edit"),
+    path(p + "expenses/<int:pk>/void/", views.expense_void, name="expense_void"),
+    path(p + "closings/", views.closing_list, name="closing_list"),
+    path(p + "closings/new/", views.closing_form, name="closing_new"),
+    path(p + "closings/<int:pk>/", views.closing_detail, name="closing_detail"),
+    path(p + "closings/<int:pk>/edit/", views.closing_form, name="closing_edit"),
+    path(p + "receivables/", views.receivable_list, name="receivable_list"),
+    path(p + "receivables/new/", views.receivable_create, name="receivable_create"),
+    path(p + "receivables/<int:pk>/", views.receivable_detail, name="receivable_detail"),
+    path(p + "receivables/<int:pk>/void/", views.receivable_void, name="receivable_void"),
+    path(p + "payments/<int:pk>/void/", views.payment_void, name="payment_void"),
+]

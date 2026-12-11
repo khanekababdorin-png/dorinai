@@ -1,0 +1,6 @@
+{% load fa %}
+{% if page.has_other_pages %}<nav class="btn-row" aria-label="صفحه‌ها">
+  {% if page.has_previous %}<a class="btn btn--ghost btn--sm" href="?page={{ page.previous_page_number }}{% if branch %}&amp;branch={{ branch }}{% endif %}">→ قبلی</a>{% endif %}
+  <span class="muted">صفحه‌ی {{ page.number|fa }} از {{ page.paginator.num_pages|fa }}</span>
+  {% if page.has_next %}<a class="btn btn--ghost btn--sm" href="?page={{ page.next_page_number }}{% if branch %}&amp;branch={{ branch }}{% endif %}">بعدی ←</a>{% endif %}
+</nav>{% endif %}

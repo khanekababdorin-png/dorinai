@@ -15,7 +15,8 @@ from apps.accounts.models import Role, User
 from apps.core import jalali
 from apps.core.models import AuditLog, Location
 from apps.core.money import format_amount, parse_amount
-from .models import CashClosing, CashFieldDef, Expense, PaymentSource, Receivable, ReceivablePayment
+from .models import (CashClosing, CashClosingPersonLine, CashFieldDef, Expense, PaymentSource, PersonAccount,
+                     Receivable, ReceivablePayment)
 from . import services
 
 PW = "Test-Only-Pass-9182"   # test database only
@@ -30,13 +31,19 @@ def make_users():
     return owner, mgr, other, shahin, fatemi
 
 
+def shahin_person(name):
+    return PersonAccount.objects.get(location__code="shahin", name=name)
+
+
 def closing_post(date_str, shift, **over):
-    """The 11 entered fields of Shahin's form (the 3 totals are calculated by the software).
-    POS 30,000,000 + deposits 4,000,000 (incl. the four personal accounts) + cash 3,000,000 = 37,000,000."""
+    """The entered fields of Shahin's form (the 3 totals are calculated by the software).
+    POS 30,000,000 + deposits 4,000,000 (incl. 1,000,000 in four «اشخاص» rows) + cash 3,000,000 = 37,000,000;
+    returns 500,000 -> کل صندوق 37,500,000, صندوق بعد از مرجوعی (= sales) 37,000,000, کسر و اضافه +1,000,000."""
+    persons = [shahin_person(n).pk for n in ("آقای قاسمی", "آقای حامدی", "آقای حیرانی", "آقای ارش")]
     data = {"business_date": date_str, "shift": str(shift),
             "f_pos_eo": "10,000,000", "f_pos_pm": "۲۰۰۰۰۰۰۰", "f_deposit_omid": "1000000",
-            "f_deposit_meysam": "2000000", "f_cash_received": "3000000", "f_acct_ghasemi": "100000",
-            "f_acct_hamedi": "200000", "f_acct_heyrani": "300000", "f_acct_arash": "400000",
+            "f_deposit_meysam": "2000000", "f_cash_received": "3000000",
+            "pl_person": [str(p) for p in persons], "pl_amount": ["100000", "200000", "300000", "400000"],
             "f_returned_receipts": "500000", "f_total_receipts": "36000000", "note": ""}
     data.update(over)
     return data
@@ -67,14 +74,22 @@ class UnitTests(TestCase):
 
     def test_shahin_configuration_exact(self):
         shahin = Location.objects.get(code="shahin")
-        labels = list(CashFieldDef.objects.filter(location=shahin).values_list("label", flat=True))
+        labels = list(CashFieldDef.objects.filter(location=shahin, is_active=True).values_list("label", flat=True))
         self.assertEqual(labels, [
             "گزارش پوز تجمیعی EO", "گزارش پوز تجمیعی PM", "مجموع واریزی آقا امید", "مجموع واریزی آقا میثم",
-            "مجموع دریافتی نقدی", "آقای قاسمی", "آقای حامدی", "آقای حیرانی", "آقای ارش", "وجه مانده",
-            "پرداختی وجه مانده", "فیش مرجوعی", "کل صندوق", "کل صندوق بعد از مرجوعی", "کل فیش", "کسر و اضافه"])
-        sources = list(PaymentSource.objects.filter(location=shahin).values_list("name", flat=True))
-        self.assertEqual(sources, ["پوز EO", "پوز PM شاهین", "واریزی آقا امید", "واریزی آقا میثم", "سایر موارد"])
-        # The four personal accounts exist only for Shahin.
+            "مجموع دریافتی نقدی", "اشخاص", "وجه مانده",
+            "پرداختی وجه مانده", "فیش مرجوعی", "کل صندوق", "صندوق بعد از مرجوعی", "کل فیش", "کسر و اضافه"])
+        sources = list(PaymentSource.objects.filter(location=shahin, is_active=True).values_list("name", flat=True))
+        # 1405/09/21: «سایر موارد» deactivated (kept for older expenses), «منبع نقدی» added.
+        self.assertEqual(sources, ["پوز EO", "پوز PM شاهین", "واریزی آقا امید", "واریزی آقا میثم", "منبع نقدی"])
+        # «اشخاص» of Shahin (owner decision 1405/09/20); they exist only for Shahin.
+        persons = list(PersonAccount.objects.filter(location=shahin, is_active=True).values_list("name", flat=True))
+        self.assertEqual(persons, ["آقای قاسمی", "آقای حامدی", "آقای حیرانی", "آقای ارش", "آقای توکلی"])
+        self.assertFalse(PersonAccount.objects.exclude(location=shahin).exists())
+        f = CashFieldDef.objects.get(location=shahin, code="person_accounts")
+        self.assertEqual((f.kind, f.role), ("person_lines", "deposit"))
+        # The old fixed fields are only deactivated (kept), never deleted.
+        self.assertEqual(CashFieldDef.objects.filter(location=shahin, code__startswith="acct_", is_active=False).count(), 4)
         self.assertFalse(CashFieldDef.objects.filter(code="acct_ghasemi").exclude(location=shahin).exists())
 
 
@@ -181,10 +196,12 @@ class FlowTests(TestCase):
 
     def test_03b_other_source_requires_note_and_sources_are_separate(self):
         self.login(self.mgr)
-        other = PaymentSource.objects.get(location=self.shahin, code="other")
+        # A source that requires a note (configuration flag, not a hardcoded name).
+        noted = PaymentSource.objects.create(location=self.shahin, code="t_note", name="آزمون توضیح",
+                                             requires_note=True, sort_order=99)
         r = self.client.post("/branch/shahin/expenses/new/", {
             "expense_date": self.today_s, "expense_time": "10:00", "amount": "1000", "description": "x",
-            "payment_source": other.pk})
+            "payment_source": noted.pk})
         self.assertContains(r, "توضیح منبع پرداخت را بنویسید")
         omid = PaymentSource.objects.get(location=self.shahin, code="deposit_omid")
         meysam = PaymentSource.objects.get(location=self.shahin, code="deposit_meysam")
@@ -200,23 +217,29 @@ class FlowTests(TestCase):
         self.assertEqual(r2.status_code, 302)
         c1 = CashClosing.objects.get(location=self.shahin, business_date=self.today, shift=1)
         c2 = CashClosing.objects.get(location=self.shahin, business_date=self.today, shift=2)
-        self.assertEqual(services.closing_amounts(c1)["total_register"], 37000000)
-        self.assertEqual(services.closing_amounts(c2)["total_register"], 50000000)
+        self.assertEqual(services.closing_amounts(c1)["total_register"], 37500000)
+        self.assertEqual(services.closing_amounts(c2)["total_register"], 50500000)
         self.assertEqual(services.closing_amounts(c1)["over_short"], 1000000)
-        self.assertEqual(services.closing_amounts(c1)["acct_arash"], 400000)
+        self.assertEqual(services.closing_amounts(c1)["person_accounts"], 1000000)
         self.assertEqual(c1.created_by, self.mgr)
         # a second "new" for shift 1 on the same day cannot overwrite it
         r = self.client.post("/branch/shahin/closings/new/?shift=1", closing_post(self.today_s, 1, f_pos_eo="1"))
         self.assertContains(r, "قبلاً ثبت شده")
-        self.assertEqual(services.closing_amounts(c1)["total_register"], 37000000)
+        self.assertEqual(services.closing_amounts(c1)["total_register"], 37500000)
 
-    def test_04b_closing_requires_all_fields(self):
+    def test_04b_empty_amount_is_zero(self):
+        """Owner decision 1405/09/21: an empty amount field counts as zero and never blocks saving."""
         self.login(self.mgr)
         data = closing_post(self.today_s, 1)
         data["f_pos_eo"] = ""
         r = self.client.post("/branch/shahin/closings/new/?shift=1", data)
-        self.assertContains(r, "مبلغ وارد نشده است")
-        self.assertEqual(CashClosing.objects.count(), 0)
+        self.assertEqual(r.status_code, 302)
+        a = services.closing_amounts(CashClosing.objects.get())
+        self.assertEqual(a["pos_eo"], 0)
+        self.assertEqual(a["total_register"], 27500000)
+        # an invalid value (not empty) is still an error
+        data = closing_post(self.today_s, 2, f_pos_eo="abc")
+        self.assertContains(self.client.post("/branch/shahin/closings/new/?shift=2", data), "فقط باید عدد صحیح")
 
     # receivables + sales formula -----------------------------------------
     def test_04c_receivables_and_sales_formula(self):
@@ -229,8 +252,8 @@ class FlowTests(TestCase):
         a = services.closing_amounts(c1)
         self.assertEqual(a["receivable_created"], 3000000)
         self.assertEqual(a["receivable_paid"], 0)
-        # sales = 37,000,000 − 0 + 3,000,000 − 500,000
-        self.assertEqual(services.closing_sales(c1), 39500000)
+        # sales = 37,000,000 − 0 + 3,000,000 (+ 500,000 − 500,000 returns)
+        self.assertEqual(services.closing_sales(c1), 40000000)
 
         # Shift 2: Ali pays 400,000 of his 1,000,000 debt (partial settlement).
         ali = Receivable.objects.get(customer_name="علی")
@@ -239,10 +262,10 @@ class FlowTests(TestCase):
         self.assertEqual(self.client.post("/branch/shahin/closings/new/?shift=2", data).status_code, 302)
         c2 = CashClosing.objects.get(shift=2)
         self.assertEqual(ali.remaining, 600000)
-        # sales = 37,000,000 − 400,000 + 0 − 500,000
-        self.assertEqual(services.closing_sales(c2), 36100000)
+        # sales = 37,000,000 − 400,000 + 0 (+ 500,000 − 500,000 returns)
+        self.assertEqual(services.closing_sales(c2), 36600000)
         s = services.day_summary(self.shahin, self.today)
-        self.assertEqual(s.sales, 39500000 + 36100000)
+        self.assertEqual(s.sales, 40000000 + 36600000)
         self.assertTrue(s.sales_complete)
 
         # Overpayment is rejected and nothing is saved.
@@ -308,7 +331,7 @@ class FlowTests(TestCase):
         self.login(self.owner)
         page = self.client.get("/owner/").content.decode()
         self.assertIn("۱٬۲۰۰٬۰۰۰", page)                    # Shahin expenses
-        self.assertIn(format_amount(36500000), page)         # Shahin sales (shift 1): 37M − 0 + 0 − 0.5M
+        self.assertIn(format_amount(37000000), page)         # Shahin sales (shift 1): 37M + 0.5M − 0.5M returns
         self.assertIn("فقط شیفت اول ثبت شده است", page)
         self.assertIn("فقط ۱ شعبه از ۳ شعبه", page)          # totals flagged incomplete
         self.assertEqual(page.count("داده ثبت نشده"), 4)    # Shahrara and Fatemi still empty
@@ -377,7 +400,7 @@ class FlowTests(TestCase):
         self.assertTrue({"auth.login", "closing.create"} <= actions)
         log = AuditLog.objects.filter(action="closing.create").get()
         self.assertEqual(log.actor, self.mgr)
-        self.assertEqual(log.after["amounts"]["acct_ghasemi"], 100000)
+        self.assertIn({"person": "آقای قاسمی", "amount": 100000}, log.after["person_lines"])
         with self.assertRaises(PermissionError):
             log.summary = "changed"
             log.save()
@@ -424,12 +447,12 @@ class CashCalculationTests(TestCase):
                 "rp_receivable": [str(rec.pk)], "rp_amount": ["700000"]}
         c = self.post(1, **data)
         a, t = services.closing_figures(c)
-        # کل صندوق = 30M پوز + 4M واریزی + 3M نقدی + 2M وجه مانده − 0.7M پرداختی وجه مانده
-        self.assertEqual(a["total_register"], 38300000)
-        self.assertEqual(a["total_after_returns"], 38300000 - 500000)      # − فیش مرجوعی
-        self.assertEqual(a["over_short"], 38300000 - 36000000)             # before returns; returns NOT subtracted again
-        self.assertEqual(t["sales"], 37800000)                              # sales = after returns
-        self.assertEqual(services.day_summary(self.shahin, self.today).sales, 37800000)
+        # کل صندوق = 30M پوز + 4M واریزی + 3M نقدی + 2M وجه مانده − 0.7M پرداختی وجه مانده + 0.5M مرجوعی
+        self.assertEqual(a["total_register"], 38800000)
+        self.assertEqual(a["total_after_returns"], 38800000 - 500000)      # − فیش مرجوعی (once)
+        self.assertEqual(a["over_short"], 38300000 - 36000000)             # unchanged figure: after returns − کل فیش
+        self.assertEqual(t["sales"], 38300000)                              # sales = after returns
+        self.assertEqual(services.day_summary(self.shahin, self.today).sales, 38300000)
 
     def test_returned_slips_zero_already_deducted_in_pos(self):
         c = self.post(1, f_returned_receipts="0")
@@ -441,9 +464,10 @@ class CashCalculationTests(TestCase):
     def test_returned_slips_entered_separately(self):
         c = self.post(1, f_returned_receipts="1,200,000")
         a = services.closing_amounts(c)
-        self.assertEqual(a["total_register"], 37000000)
-        self.assertEqual(a["total_after_returns"], 35800000)
+        self.assertEqual(a["total_register"], 38200000)     # returns added to کل صندوق
+        self.assertEqual(a["total_after_returns"], 37000000)  # ... and removed exactly once
         self.assertEqual(a["over_short"], 1000000)          # unchanged by returns
+        self.assertEqual(services.closing_sales(c), 37000000)  # returns never deducted twice
 
     def test_over_short_sign(self):
         self.assertEqual(services.closing_amounts(self.post(1, f_total_receipts="37000000"))["over_short"], 0)
@@ -454,7 +478,7 @@ class CashCalculationTests(TestCase):
     def test_calculated_fields_cannot_be_entered(self):
         c = self.post(1, f_total_register="999", f_total_after_returns="999", f_over_short="999")
         a = services.closing_amounts(c)
-        self.assertEqual((a["total_register"], a["total_after_returns"], a["over_short"]), (37000000, 36500000, 1000000))
+        self.assertEqual((a["total_register"], a["total_after_returns"], a["over_short"]), (37500000, 37000000, 1000000))
         self.assertFalse(c.values.filter(field__kind="computed").exists())
         form = self.client.get("/branch/shahin/closings/new/?shift=2").content.decode()
         for code in ("total_register", "total_after_returns", "over_short"):
@@ -472,8 +496,127 @@ class CashCalculationTests(TestCase):
                 ("j", F.Role.OVER_SHORT, "computed")]
         fields = [F(location=loc, code=c, label=c, sort_order=i, role=r, kind=k) for i, (c, r, k) in enumerate(spec)]
         t = services.compute_totals(fields, {"a": 100, "b": 20, "c": 3, "d": 50, "e": 10, "f": 5, "g": 150})
-        self.assertEqual(t, {"total_register": 163, "total_after_returns": 158, "over_short": 13, "sales": 158})
+        self.assertEqual(t, {"total_register": 168, "total_after_returns": 163, "over_short": 13, "sales": 163})
         self.assertIsNone(services.compute_totals(fields, {"a": 100})["sales"])   # missing input -> no figure
+
+
+class BranchDashboardChangesTests(TestCase):
+    """Owner request 1405/09/20: «اشخاص» rows, day total, returns display, back buttons."""
+
+    def setUp(self):
+        self.owner, self.mgr, self.other, self.shahin, self.fatemi = make_users()
+        self.today = timezone.localdate()
+        self.today_s = jalali.format_input(self.today)
+        self.client.post(reverse("accounts:login"), {"username": "t_shahin", "password": PW})
+
+    def post(self, shift=1, url=None, **over):
+        r = self.client.post(url or f"/branch/shahin/closings/new/?shift={shift}",
+                             closing_post(self.today_s, shift, **over))
+        return r
+
+    def test_form_starts_with_one_person_row_and_lists_all_persons(self):
+        page = self.client.get("/branch/shahin/closings/new/?shift=1").content.decode()
+        self.assertEqual(page.count('name="pl_person"'), 1)
+        self.assertIn('data-add-line="pl"', page)
+        for name in ("آقای قاسمی", "آقای حامدی", "آقای حیرانی", "آقای ارش", "آقای توکلی"):
+            self.assertIn(name, page)
+        for code in ("acct_ghasemi", "acct_hamedi", "acct_heyrani", "acct_arash"):
+            self.assertNotIn(f'name="f_{code}"', page)
+
+    def test_person_rows_any_number_and_in_cash_total(self):
+        t, g = shahin_person("آقای توکلی").pk, shahin_person("آقای قاسمی").pk
+        r = self.post(1, pl_person=[str(g), str(t), str(g)], pl_amount=["1,000,000", "۲۰۰۰۰۰۰", "500000"])
+        self.assertEqual(r.status_code, 302)
+        a = services.closing_amounts(CashClosing.objects.get(shift=1))
+        self.assertEqual(a["person_accounts"], 3500000)
+        # 30M POS + 3M deposits + 3.5M persons + 3M cash + 0.5M returns
+        self.assertEqual(a["total_register"], 40000000)
+        self.assertEqual(a["over_short"], 39500000 - 36000000)
+
+    def test_no_person_rows_is_zero_rows(self):
+        r = self.post(1, pl_person=[""], pl_amount=[""])
+        self.assertEqual(r.status_code, 302)
+        a = services.closing_amounts(CashClosing.objects.get(shift=1))
+        self.assertEqual((a["person_accounts"], a["total_register"]), (0, 36500000))
+
+    def test_person_row_errors(self):
+        r = self.post(1, pl_person=[""], pl_amount=["500000"])
+        self.assertContains(r, "شخص را از فهرست انتخاب کنید")
+        foreign = PersonAccount.objects.create(location=self.fatemi, name="غریبه")
+        r = self.post(1, pl_person=[str(foreign.pk)], pl_amount=["500000"])
+        self.assertContains(r, "شخص را از فهرست انتخاب کنید")
+        self.assertEqual(CashClosing.objects.count(), 0)
+        # a chosen person with an empty or zero amount is a zero row: saved without that row
+        r = self.post(1, pl_person=[str(shahin_person("آقای ارش").pk), str(shahin_person("آقای توکلی").pk)],
+                      pl_amount=["0", ""])
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(services.current_person_lines(CashClosing.objects.get()), [])
+
+    def test_editing_person_rows_keeps_previous_rows_and_audit(self):
+        self.post(1)
+        c = CashClosing.objects.get(shift=1)
+        t = shahin_person("آقای توکلی").pk
+        r = self.post(1, url=f"/branch/shahin/closings/{c.pk}/edit/", pl_person=[str(t)], pl_amount=["250000"])
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual([(l.person.name, l.amount) for l in services.current_person_lines(c)], [("آقای توکلی", 250000)])
+        self.assertEqual(CashClosingPersonLine.objects.filter(closing=c, superseded_at__isnull=False).count(), 4)
+        self.assertEqual(services.closing_amounts(c)["total_register"], 36750000)
+        log = AuditLog.objects.get(action="closing.update", object_id=str(c.pk))
+        self.assertEqual(len(log.before["person_lines"]), 4)
+        self.assertEqual(log.after["person_lines"], [{"person": "آقای توکلی", "amount": 250000}])
+        # the edit form shows the current rows
+        page = self.client.get(f"/branch/shahin/closings/{c.pk}/edit/").content.decode()
+        self.assertEqual(page.count('name="pl_person"'), 1)
+        self.assertIn("۲۵۰٬۰۰۰", page)
+
+    def test_register_includes_returns_and_after_returns_shown(self):
+        self.post(1, f_returned_receipts="1,200,000")
+        c = CashClosing.objects.get(shift=1)
+        a = services.closing_amounts(c)
+        self.assertEqual((a["total_register"], a["returned_receipts"], a["total_after_returns"], a["over_short"]),
+                         (38200000, 1200000, 37000000, 1000000))
+        self.assertEqual(services.closing_sales(c), 37000000)
+        page = self.client.get(f"/branch/shahin/closings/{c.pk}/").content.decode()
+        self.assertIn("۳۸٬۲۰۰٬۰۰۰", page)     # کل صندوق, returns added
+        self.assertIn("۱٬۲۰۰٬۰۰۰", page)      # فیش مرجوعی shown separately
+        self.assertIn("۳۷٬۰۰۰٬۰۰۰", page)     # صندوق بعد از مرجوعی
+        self.assertIn("صندوق بعد از مرجوعی", page)
+
+    def test_day_total_never_assumes_zero(self):
+        page = self.client.get("/branch/shahin/").content.decode()
+        self.assertIn("کل فروش روز", page)
+        self.assertIn("داده ثبت نشده", page)
+        self.post(1)                              # sales 37,000,000
+        page = self.client.get("/branch/shahin/").content.decode()
+        self.assertIn("ناقص", page)
+        self.assertIn("شیفت دوم هنوز ثبت نشده", page)
+        self.post(2, f_returned_receipts="0")     # sales 37,000,000
+        page = self.client.get("/branch/shahin/").content.decode()
+        self.assertIn("۷۴٬۰۰۰٬۰۰۰", page)
+        self.assertEqual(services.day_summary(self.shahin, self.today).sales, 74000000)
+
+    def test_back_button_on_every_branch_page(self):
+        self.post(1)
+        c = CashClosing.objects.get(shift=1)
+        rec = Receivable.objects.create(location=self.shahin, amount=1000, created_on=self.today,
+                                        origin="legacy", created_by=self.mgr)
+        e = Expense.objects.create(location=self.shahin, expense_date=self.today, expense_time=datetime.time(9),
+                                   amount=5000, description="آزمون", created_by=self.mgr,
+                                   payment_source=PaymentSource.objects.get(location=self.shahin, code="pos_eo"))
+        urls = ["/branch/shahin/expenses/", "/branch/shahin/expenses/new/", f"/branch/shahin/expenses/{e.pk}/edit/",
+                f"/branch/shahin/expenses/{e.pk}/void/", "/branch/shahin/closings/",
+                "/branch/shahin/closings/new/?shift=2", f"/branch/shahin/closings/{c.pk}/",
+                f"/branch/shahin/closings/{c.pk}/edit/", "/branch/shahin/receivables/",
+                "/branch/shahin/receivables/new/", f"/branch/shahin/receivables/{rec.pk}/",
+                f"/branch/shahin/receivables/{rec.pk}/void/"]
+        for url in urls:
+            r = self.client.get(url)
+            self.assertEqual(r.status_code, 200, url)
+            self.assertIn("btn-back", r.content.decode(), url)
+        # the owner gets a way back to the owner dashboard from a branch dashboard
+        self.client.logout()
+        self.client.post(reverse("accounts:login"), {"username": "t_owner", "password": PW})
+        self.assertContains(self.client.get("/branch/shahin/"), "بازگشت به داشبورد مالک")
 
 
 @override_settings(BRANCH_EDIT_WINDOW_DAYS=1)
@@ -553,8 +696,8 @@ class EditWindowAndOwnerTests(TestCase):
         log = AuditLog.objects.filter(action="closing.update", object_id=str(c.pk)).get()
         self.assertEqual(log.before["amounts"]["cash_received"], 3000000)
         self.assertEqual(log.after["amounts"]["cash_received"], 4000000)
-        self.assertEqual(log.before["amounts"]["total_register"], 37000000)
-        self.assertEqual(log.after["amounts"]["total_register"], 38000000)
+        self.assertEqual(log.before["amounts"]["total_register"], 37500000)
+        self.assertEqual(log.after["amounts"]["total_register"], 38500000)
         # owner can void too
         self.client.post(f"/branch/shahin/expenses/{old.pk}/void/", {"reason": "اصلاح مالک"})
         old.refresh_from_db()
@@ -564,3 +707,162 @@ class EditWindowAndOwnerTests(TestCase):
         self.login(self.other)
         self.assertEqual(self.client.post("/branch/shahin/expenses/new/", self.expense_post(self.today)).status_code, 404)
         self.assertEqual(Expense.objects.count(), 0)
+
+
+class ShahinRequest1405_09_21Tests(TestCase):
+    """Owner request 1405/09/21: full shift, empty = zero, returns formula, date picker, cash source,
+    «مطالبات» inside «گزارش صندوق», live clock."""
+
+    def setUp(self):
+        self.owner, self.mgr, self.other, self.shahin, self.fatemi = make_users()
+        self.today = timezone.localdate()
+        self.today_s = jalali.format_input(self.today)
+        self.client.post(reverse("accounts:login"), {"username": "t_shahin", "password": PW})
+
+    def post(self, shift, date_s=None, **over):
+        return self.client.post(f"/branch/shahin/closings/new/?shift={shift}",
+                                closing_post(date_s or self.today_s, shift, **over))
+
+    # --- «کل شیفت» -----------------------------------------------------------
+    def test_full_shift_alone_is_complete_day(self):
+        page = self.client.get("/branch/shahin/").content.decode()
+        self.assertIn("ثبت گزارش کل شیفت", page)
+        self.assertIn("?shift=3", page)
+        r = self.post(3)
+        self.assertEqual(r.status_code, 302)
+        c = CashClosing.objects.get()
+        self.assertEqual((c.shift, c.get_shift_display()), (3, "کل شیفت"))
+        s = services.day_summary(self.shahin, self.today)
+        self.assertTrue(s.sales_complete)
+        self.assertEqual(s.missing_shift_labels, [])
+        self.assertEqual(s.sales, 37000000)
+        page = self.client.get("/branch/shahin/").content.decode()
+        self.assertIn("کامل", page)
+        self.assertNotIn("?shift=1", page)          # split shifts disabled in the UI
+        self.assertNotIn("?shift=2", page)
+        self.assertIn("غیرفعال", page)
+        self.assertContains(self.client.get("/branch/shahin/closings/"), "کل شیفت")
+
+    def test_full_shift_blocked_after_split_shift_on_server(self):
+        self.assertEqual(self.post(1).status_code, 302)
+        page = self.client.get("/branch/shahin/").content.decode()
+        self.assertNotIn("?shift=3", page)
+        # GET of the form redirects with a message; POST is rejected by the server
+        r = self.client.get("/branch/shahin/closings/new/?shift=3")
+        self.assertEqual(r.status_code, 302)
+        r = self.post(3)
+        self.assertContains(r, "ثبت «کل شیفت» ممکن نیست")
+        self.assertEqual(CashClosing.objects.count(), 1)
+        # also directly at the service level (no UI involved)
+        req = self.client.get("/branch/shahin/").wsgi_request
+        zeros = {f.code: 0 for f in services.closing_fields(self.shahin) if f.kind == "manual"}
+        with self.assertRaisesMessage(services.BusinessError, "ثبت «کل شیفت» ممکن نیست"):
+            services.save_closing(req, location=self.shahin, closing=None, business_date=self.today, shift=3,
+                                  manual_values=zeros, new_receivables=[], payments=[], note="")
+
+    def test_split_shifts_blocked_after_full_shift_on_server(self):
+        self.assertEqual(self.post(3).status_code, 302)
+        for shift in (1, 2):
+            r = self.post(shift)
+            self.assertContains(r, "ثبت شیفت اول یا دوم ممکن نیست")
+        self.assertEqual(CashClosing.objects.count(), 1)
+        # another day is independent
+        y = jalali.format_input(self.today - datetime.timedelta(days=1))
+        self.assertEqual(self.post(1, date_s=y).status_code, 302)
+
+    def test_full_shift_edit_and_invalid_shift(self):
+        self.post(3)
+        c = CashClosing.objects.get()
+        r = self.client.post(f"/branch/shahin/closings/{c.pk}/edit/", closing_post(self.today_s, 3, f_cash_received=""))
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(services.closing_amounts(c)["cash_received"], 0)
+        self.assertEqual(self.client.get("/branch/shahin/closings/new/?shift=4").status_code, 302)
+        self.assertEqual(CashClosing.objects.count(), 1)
+
+    # --- empty values -------------------------------------------------------------
+    def test_all_amounts_empty_saves_zero_report(self):
+        data = {"business_date": self.today_s, "shift": "1", "note": "",
+                "pl_person": [""], "pl_amount": [""], "rc_name": ["", ""], "rc_phone": ["", ""],
+                "rc_amount": ["", ""], "rp_receivable": ["", ""], "rp_amount": ["", ""]}
+        r = self.client.post("/branch/shahin/closings/new/?shift=1", data)
+        self.assertEqual(r.status_code, 302)
+        a, t = services.closing_figures(CashClosing.objects.get())
+        self.assertEqual((a["total_register"], a["total_after_returns"], a["over_short"], t["sales"]), (0, 0, 0, 0))
+
+    def test_payment_row_with_empty_amount_is_ignored(self):
+        rec = Receivable.objects.create(location=self.shahin, amount=900000, created_on=self.today,
+                                        origin="legacy", created_by=self.mgr)
+        r = self.post(1, rp_receivable=[str(rec.pk)], rp_amount=[""])
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(ReceivablePayment.objects.count(), 0)
+
+    # --- returns ---------------------------------------------------------------------
+    def test_returns_added_then_subtracted_once(self):
+        for ret in (0, 500000, 2000000):
+            c = CashClosing.objects.filter(shift=1).first()
+            if c:
+                self.client.post(f"/branch/shahin/closings/{c.pk}/edit/",
+                                 closing_post(self.today_s, 1, f_returned_receipts=str(ret)))
+            else:
+                self.post(1, f_returned_receipts=str(ret))
+            c = CashClosing.objects.get(shift=1)
+            a, t = services.closing_figures(c)
+            self.assertEqual(a["total_register"], 37000000 + ret)
+            self.assertEqual(a["total_after_returns"], 37000000)
+            self.assertEqual(t["sales"], 37000000)
+            self.assertEqual(a["over_short"], 37000000 - 36000000)
+
+    # --- dates -------------------------------------------------------------------------
+    def test_date_inputs_are_picker_only(self):
+        for url in ("/branch/shahin/closings/new/?shift=1", "/branch/shahin/expenses/new/",
+                    "/branch/shahin/receivables/new/", "/branch/shahin/expenses/"):
+            page = self.client.get(url).content.decode()
+            self.assertIn('class="jdate"', page, url)
+            import re
+            for tag in re.findall(r"<input[^>]*jdate[^>]*>", page):
+                self.assertIn("readonly", tag, url)
+                self.assertNotIn('inputmode="numeric"', tag, url)
+
+    # --- payment sources ----------------------------------------------------------------
+    def test_cash_source_replaces_other(self):
+        page = self.client.get("/branch/shahin/expenses/new/").content.decode()
+        self.assertIn("منبع نقدی", page)
+        self.assertNotIn("سایر موارد", page)
+        for name in ("پوز EO", "پوز PM شاهین", "واریزی آقا امید", "واریزی آقا میثم"):
+            self.assertIn(name, page)
+        other = PaymentSource.objects.get(location=self.shahin, code="other")
+        self.assertFalse(other.is_active)                           # kept, not deleted
+        r = self.client.post("/branch/shahin/expenses/new/", {
+            "expense_date": self.today_s, "expense_time": "10:00", "amount": "1000", "description": "x",
+            "payment_source": other.pk, "source_note": "y"})
+        self.assertEqual(Expense.objects.count(), 0)                # no new expense with a removed source
+        cash = PaymentSource.objects.get(location=self.shahin, code="cash")
+        r = self.client.post("/branch/shahin/expenses/new/", {
+            "expense_date": self.today_s, "expense_time": "10:00", "amount": "1000", "description": "x",
+            "payment_source": cash.pk})
+        self.assertEqual(r.status_code, 302)
+        # an older expense with «سایر موارد» can still be opened and edited
+        old = Expense.objects.create(location=self.shahin, expense_date=self.today, expense_time=datetime.time(9),
+                                     amount=5000, description="قدیمی", created_by=self.mgr,
+                                     payment_source=other, source_note="یادداشت")
+        page = self.client.get(f"/branch/shahin/expenses/{old.pk}/edit/").content.decode()
+        self.assertIn("سایر موارد", page)
+
+    # --- menu and clock ---------------------------------------------------------------------
+    def test_receivables_inside_closing_report(self):
+        page = self.client.get("/branch/shahin/").content.decode()
+        nav = page.split('<nav class="nav"', 1)[1].split("</nav>", 1)[0]
+        self.assertNotIn("مطالبات", nav)
+        self.assertIn("گزارش صندوق", nav)
+        page = self.client.get("/branch/shahin/closings/").content.decode()
+        self.assertIn("مطالبات (وجه مانده)", page)
+        self.assertIn("/branch/shahin/receivables/", page)
+        self.assertEqual(self.client.get("/branch/shahin/receivables/").status_code, 200)
+        page = self.client.get("/branch/shahin/receivables/").content.decode()
+        nav = page.split('<nav class="nav"', 1)[1].split("</nav>", 1)[0]
+        self.assertIn('class="is-active" aria-current="page">گزارش صندوق', nav)
+
+    def test_clock_in_top_bar(self):
+        page = self.client.get("/branch/shahin/").content.decode()
+        self.assertIn("data-clock", page)
+        self.assertIn(jalali.format_date(timezone.localdate(), with_weekday=True), page)

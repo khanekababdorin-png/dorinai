@@ -1,11 +1,12 @@
 from django import forms
+from django.db.models import Q
 
 from apps.core.fields import AmountField, JalaliDateField
 from .models import PaymentSource
 
 
 class SourceSelect(forms.Select):
-    """Marks payment sources that need a note (e.g. «سایر موارد») so the page can show the note field.
+    """Marks payment sources that need a note so the page can show the note field.
     Driven by PaymentSource.requires_note — no branch-specific names in code."""
 
     def create_option(self, name, value, label, selected, index, subindex=None, attrs=None):
@@ -25,18 +26,22 @@ class ExpenseForm(forms.Form):
                                   widget=forms.TextInput(attrs={"autocomplete": "off"}))
     payment_source = forms.ModelChoiceField(label="منبع پرداخت", queryset=PaymentSource.objects.none(),
                                             empty_label="— انتخاب منبع —", widget=SourceSelect)
-    source_note = forms.CharField(label="توضیح منبع (برای «سایر موارد»)", max_length=150, required=False)
+    source_note = forms.CharField(label="توضیح منبع", max_length=150, required=False)
 
-    def __init__(self, *args, location=None, **kwargs):
+    def __init__(self, *args, location=None, current_source=None, **kwargs):
         super().__init__(*args, **kwargs)
-        # Only this branch's sources: a manager can never pick another branch's source.
-        self.fields["payment_source"].queryset = PaymentSource.objects.filter(location=location, is_active=True)
+        # Only this branch's active sources: a manager can never pick another branch's source.
+        # When editing an older expense, its (possibly deactivated) source stays selectable.
+        q = Q(is_active=True)
+        if current_source is not None:
+            q |= Q(pk=current_source.pk)
+        self.fields["payment_source"].queryset = PaymentSource.objects.filter(q, location=location)
 
     def clean(self):
         d = super().clean()
         src = d.get("payment_source")
         if src and src.requires_note and not d.get("source_note", "").strip():
-            self.add_error("source_note", "برای «سایر موارد» توضیح منبع پرداخت را بنویسید.")
+            self.add_error("source_note", "برای این منبع، توضیح منبع پرداخت را بنویسید.")
         if src and not src.requires_note:
             d["source_note"] = ""
         return d

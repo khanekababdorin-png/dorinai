@@ -11,5 +11,7 @@ urlpatterns = [
     path("users/<int:pk>/edit/", views.user_edit, name="user_edit"),
     path("users/<int:pk>/password/", views.user_password, name="user_password"),
     path("users/<int:pk>/toggle-active/", views.user_toggle_active, name="user_toggle_active"),
-    path("my-password/", views.user_password, name="my_password"),
+    # Every role changes its own password here (current password required). "my-password/" kept as an alias.
+    path("password/", views.password_change, name="password_change"),
+    path("my-password/", views.password_change, name="my_password"),
 ]

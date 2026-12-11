@@ -86,6 +86,10 @@ bdi, .plain { unicode-bidi: plaintext; }
 .topbar__user { display: flex; align-items: center; gap: 10px; font-size: .88rem; }
 .topbar__user form { margin: 0; }
 .topbar .btn--ghost { color: var(--cream-100); border-color: rgba(220, 197, 154, .5); background: transparent; }
+/* Live Iran-time clock (Jalali date) */
+.topbar__clock { display: flex; flex-direction: column; align-items: center; line-height: 1.3; text-align: center; margin-inline-start: auto; }
+.topbar__date { font-size: .8rem; color: var(--gold-300); }
+.topbar__time { font-size: 1rem; font-weight: 700; color: var(--cream-100); font-variant-numeric: tabular-nums; }
 
 .nav {
   display: flex; gap: 4px; overflow-x: auto; -webkit-overflow-scrolling: touch;
@@ -128,7 +132,7 @@ bdi, .plain { unicode-bidi: plaintext; }
 .form { display: block; }
 .field { margin-bottom: 14px; }
 .field label, .field > .label { display: block; font-weight: 600; margin-bottom: 4px; font-size: .95rem; }
-input[type=text], input[type=password], input[type=time], input[type=tel], select, textarea {
+input[type=text], input[type=password], input[type=time], input[type=tel], input[type=file], select, textarea {
   width: 100%; font: inherit; font-size: 16px; /* 16px prevents iOS zoom on focus */
   padding: 10px 12px; border: 1px solid #d6c8b3; border-radius: 10px; background: #fff; color: var(--ink);
   min-height: 46px;
@@ -202,6 +206,38 @@ form.inline { display: inline; margin: 0; }
 .shift-badge { padding: 10px 12px; border-radius: 10px; font-weight: 700; text-align: center; min-height: 46px; }
 .shift-badge--1 { background: var(--gold-100); color: var(--burgundy-800); border: 1px solid var(--gold-300); }
 .shift-badge--2 { background: var(--burgundy-800); color: var(--gold-300); }
+.shift-badge--3 { background: var(--cream-50); color: var(--burgundy-800); border: 2px solid var(--burgundy-700); }
+.shift-grid--3 { grid-template-columns: repeat(3, 1fr); }
+.shift--disabled { opacity: .6; background: var(--surface); }
+.shift-hint { margin: 0 0 10px; font-size: .88rem; }
+.btn[disabled] { cursor: not-allowed; opacity: .6; }
+
+/* ---- Jalali date picker (static/js/app.js). Inputs are read-only; dates are picked from the calendar. ---- */
+.jdate-wrap { position: relative; display: inline-flex; align-items: stretch; width: 100%; }
+.daynav .jdate-wrap { width: auto; }
+.jdate-wrap input.jdate { cursor: pointer; padding-left: 44px; }   /* LTR input: the icon sits on its left */
+.jdate-wrap input.jdate:disabled { cursor: default; }
+.jdate-btn {
+  position: absolute; left: 4px; top: 50%; transform: translateY(-50%);
+  width: 36px; height: 36px; display: grid; place-items: center;
+  border: 0; border-radius: 8px; background: transparent; color: var(--burgundy-700); cursor: pointer;
+}
+.jdate-btn:hover, .jdate-btn:focus-visible { background: var(--gold-100); }
+.jdp {
+  position: absolute; top: calc(100% + 4px); inset-inline-start: 0; z-index: 30;
+  width: 280px; max-width: 92vw; padding: 10px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 24px rgba(0, 0, 0, .15);
+}
+.jdp__head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.jdp__title { font-weight: 700; color: var(--burgundy-800); }
+.jdp__nav { width: 34px; height: 34px; border: 1px solid var(--line); border-radius: 8px; background: var(--cream-50); font-size: 1.2rem; cursor: pointer; }
+.jdp__grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
+.jdp__wd { font-size: .78rem; color: var(--ink-3); padding: 4px 0; }
+.jdp__day { height: 34px; border: 0; border-radius: 8px; background: transparent; cursor: pointer; font: inherit; }
+.jdp__day:hover { background: var(--gold-100); }
+.jdp__day.is-today { outline: 1px solid var(--gold-500); }
+.jdp__day.is-selected { background: var(--burgundy-800); color: #fff; }
+.jdp__foot { display: flex; justify-content: space-between; margin-top: 8px; }
 
 .daynav { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
 .daynav input, .daynav select { width: auto; min-width: 140px; min-height: 36px; padding: 6px 10px; }
@@ -218,9 +254,14 @@ form.inline { display: inline; margin: 0; }
 .computed { display: block; min-height: 46px; padding: 10px 12px; border-radius: 10px; background: var(--gold-100); font-weight: 700; color: var(--burgundy-800); direction: rtl; text-align: right; }
 .sub-title { font-weight: 600; font-size: .88rem; margin: 4px 0 6px; }
 .lines { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
-.line { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 6px; }
+.line { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 6px; align-items: start; }
 .line--2 { grid-template-columns: 2fr 1fr; }
 .lines-static { margin: 0 0 8px; padding-inline-start: 18px; }
+.amount-wrap { min-width: 0; }
+.amount-wrap .amount-preview { line-height: 1.5; }
+.closing-view li.cv__sub { display: block; border-bottom: 1px dashed var(--line); padding: 0 34px 6px 0; font-size: .9rem; }
+.btn-back { margin-inline-start: auto; }
+.day-total .big-number { margin: 4px 0; }
 .closing-view li { display: grid; grid-template-columns: 34px 1fr auto; gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px dashed var(--line); }
 .closing-view .cf__no { margin-top: 0; }
 .cv__value { font-weight: 700; }
@@ -258,12 +299,14 @@ form.inline { display: inline; margin: 0; }
   .grid-2 { grid-template-columns: 1fr 1fr; }
   .branch-cards { grid-template-columns: 1fr; }
   .topbar__name { display: none; }
+  .topbar { flex-wrap: wrap; }
+  .shift-grid--3 { grid-template-columns: 1fr; }
   .cf { grid-template-columns: 30px 1fr; }
   .cf__input { grid-column: 2; }
   .cf__label { padding-top: 6px; }
   .cf__sub { grid-column: 1 / -1; }
   .line { grid-template-columns: 1fr 1fr; }
-  .line input[name=rc_amount] { grid-column: 1 / -1; }
+  .line .amount-wrap--full { grid-column: 1 / -1; }
   .line--2 { grid-template-columns: 1fr; }
 
   /* Tables become stacked cards on phones. */
@@ -280,4 +323,64 @@ form.inline { display: inline; margin: 0; }
 }
 @media (max-width: 380px) {
   .shift-grid { grid-template-columns: 1fr; }
+}
+
+/* ---- «به نام خدا» (owner request 1405/09/21) ---- */
+.bismillah {
+  text-align: center; font-size: .82rem; font-weight: 500; letter-spacing: .02em;
+  padding: 3px 12px; background: var(--burgundy-900); color: var(--gold-300);
+  padding-top: max(3px, env(safe-area-inset-top));
+}
+.bismillah + .topbar { padding-top: 10px; }
+
+/* ---- حساب با مرکزی ---- */
+.balance-card--branch_owes { border-color: #f0d7a6; }
+.balance-card--settled { border-color: #bfe0cc; }
+.line--pay { grid-template-columns: 1.4fr 1fr 1fr; }
+.pay-total { margin-top: 10px; font-weight: 700; color: var(--burgundy-800); }
+
+/* ---- فایل‌ها ---- */
+.file-list { list-style: none; margin: 0; padding: 0; }
+.file-item { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; padding: 8px 0; border-bottom: 1px dashed var(--line); }
+.file-item__name { font-weight: 600; }
+.file-item__meta { font-size: .85rem; }
+.file-item__actions { margin-inline-start: auto; display: flex; gap: 12px; font-size: .9rem; }
+@media (max-width: 720px) {
+  .line--pay { grid-template-columns: 1fr; }
+}
+
+.form__actions--bar { margin-bottom: 16px; }
+
+/* ---- file picker: a large, tappable field on every device (iPhone Safari / Android Chrome) ---- */
+input[type=file] { padding: 8px; cursor: pointer; background: var(--cream-50); border-style: dashed; }
+input[type=file]::file-selector-button {
+  font: inherit; font-weight: 600; margin-inline-end: 10px; padding: 8px 14px; min-height: 40px;
+  border: 1px solid var(--gold-300); border-radius: 8px; background: var(--surface); color: var(--burgundy-800); cursor: pointer;
+}
+
+/* ---- phones: built for daily data entry, not a shrunken desktop ---- */
+@media (max-width: 720px) {
+  .page { padding-left: 10px; padding-right: 10px; }
+  .card { padding: 14px 12px; }
+  .page-head h1 { font-size: 1.2rem; }
+  /* every row of a multi-row form (اشخاص، وجه مانده، پرداخت به مرکزی) is its own clearly separated box */
+  .lines .line { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 8px; }
+  /* the save button of long forms stays reachable at the bottom of the screen */
+  .form__actions--bar {
+    position: sticky; bottom: 0; z-index: 5; margin: 0 -10px; padding: 10px;
+    padding-bottom: max(10px, env(safe-area-inset-bottom));
+    background: rgba(255, 253, 249, .97); border-top: 1px solid var(--line); box-shadow: 0 -4px 12px rgba(58, 11, 25, .06);
+  }
+  .form__actions .btn--primary { flex: 1; }
+  .daynav input, .daynav select { flex: 1; min-width: 150px; min-height: 44px; }
+  .daynav .jdate-wrap { flex: 1; }
+  .file-item__actions { margin-inline-start: 0; width: 100%; }
+  .file-item__actions a { padding: 6px 0; }
+  .topbar__user { margin-inline-start: auto; }
+  .kv { grid-template-columns: 1fr; }
+}
+/* tablets: two columns where there is room */
+@media (min-width: 721px) and (max-width: 1024px) {
+  .shift-grid--3 { grid-template-columns: repeat(3, 1fr); }
+  .line--pay { grid-template-columns: 1.3fr 1fr 1fr; }
 }

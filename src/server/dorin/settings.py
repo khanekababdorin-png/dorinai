@@ -69,6 +69,8 @@ INSTALLED_APPS = [
     "apps.accounts",
     "apps.branch",
     "apps.owner",
+    "apps.central",
+    "apps.files",
 ]
 # Note: django.contrib.admin is intentionally NOT installed. All management is done
 # through owner-only pages that write audit records.
@@ -99,6 +101,7 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "apps.core.context_processors.nav",
+                "apps.core.context_processors.clock",
             ],
         },
     },
@@ -183,6 +186,14 @@ USE_I18N = True
 USE_TZ = True
 DEFAULT_CHARSET = "utf-8"
 FILE_CHARSET = "utf-8"
+
+# ---------------------------------------------------------------- uploaded files (apps/files)
+# Stored on DORIN's own server, outside the code and outside any public folder. There is NO MEDIA_URL route:
+# every download goes through an access-checked view. Back this folder up together with the database.
+MEDIA_ROOT = Path(env("DORIN_UPLOAD_DIR", str(PROJECT_ROOT / ("data/live/uploads" if IS_PRODUCTION else "data/dev/uploads"))))
+UPLOAD_MAX_MB = int(env("DORIN_UPLOAD_MAX_MB", "10"))
+DATA_UPLOAD_MAX_MEMORY_SIZE = 2_621_440           # form fields only (files are not counted)
+FILE_UPLOAD_PERMISSIONS = 0o640
 
 # ---------------------------------------------------------------- static files
 STATIC_URL = "/static/"

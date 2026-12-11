@@ -1,0 +1,92 @@
+"""
+«حساب با مرکزی»: the running account between one branch and the central office (owner request 1405/09/21).
+
+    مانده بدهی شعبه = Σ فاکتورهای ورودی از مرکزی − Σ پرداخت‌های شعبه به مرکزی
+    (positive = شعبه بدهکار، zero = تسویه، negative = مرکزی بدهکار)
+
+Design notes
+- Every record belongs to exactly one branch (Location). A future central-manager dashboard, the central
+  warehouse or Sepidar can read the same tables; `external_ref` keeps the other system's document number.
+- Amounts are integers in rial. Records are never deleted: they are voided with a reason, and every change
+  is written to the audit log.
+- A payment always points to the money it came from (a «پوز X» line of a cash closing, or a recorded expense),
+  so the owner can trace it. The amount used from one source can never exceed that source's amount
+  (apps/central/services.py checks it inside a locked transaction).
+"""
+from django.db import models
+from django.db.models import Q
+
+from apps.branch.models import CashClosing, Expense, PersonAccount, VoidableModel, USER
+from apps.core.models import Location
+
+
+class CentralInvoice(VoidableModel):
+    """A delivery invoice from the central office to the branch (a sale of the central office to the branch).
+    It increases the branch's debt. Entered by hand for now."""
+
+    class Category(models.TextChoices):
+        RAW = "raw", "مواد اولیه"
+        COLD = "cold", "سردخانه"
+        STORE = "store", "انبار"
+        OTHER = "other", "سایر اقلام"
+
+    location = models.ForeignKey(Location, on_delete=models.PROTECT, related_name="central_invoices")
+    invoice_date = models.DateField("تاریخ فاکتور", db_index=True)
+    category = models.CharField("نوع", max_length=16, choices=Category.choices, default=Category.RAW)
+    description = models.CharField("شرح", max_length=300)
+    amount = models.BigIntegerField("مبلغ (ریال)")
+    note = models.CharField("توضیحات", max_length=500, blank=True)
+    # Document number in the central warehouse / Sepidar, for a future connection. Optional.
+    external_ref = models.CharField("شماره‌ی فاکتور مرکزی", max_length=64, blank=True)
+    updated_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    updated_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-invoice_date", "-id"]
+        constraints = [models.CheckConstraint(name="central_invoice_amount_positive", condition=Q(amount__gt=0))]
+
+    def snapshot(self):
+        return {"date": self.invoice_date.isoformat(), "category": self.category, "description": self.description,
+                "amount": self.amount, "note": self.note, "external_ref": self.external_ref,
+                "is_void": self.is_void, "void_reason": self.void_reason}
+
+
+class CentralPayment(VoidableModel):
+    """One payment row from the branch to the central office. It reduces the branch's debt."""
+
+    class SourceKind(models.TextChoices):
+        PERSON_POS = "person_pos", "پوز (ردیف اشخاص گزارش صندوق)"
+        EXPENSE = "expense", "هزینه‌ی ثبت‌شده"
+
+    location = models.ForeignKey(Location, on_delete=models.PROTECT, related_name="central_payments")
+    paid_on = models.DateField("تاریخ پرداخت", db_index=True)
+    amount = models.BigIntegerField("مبلغ (ریال)")
+    note = models.CharField("توضیحات", max_length=300, blank=True)
+    source_kind = models.CharField("نوع منبع", max_length=16, choices=SourceKind.choices)
+    # «پوز X»: the person's rows of ONE cash closing (linked by closing + person, so editing the closing's rows
+    # keeps the link; the closing cannot be edited below the amount already used).
+    closing = models.ForeignKey(CashClosing, null=True, blank=True, on_delete=models.PROTECT,
+                                related_name="central_payments")
+    person = models.ForeignKey(PersonAccount, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    expense = models.ForeignKey(Expense, null=True, blank=True, on_delete=models.PROTECT,
+                                related_name="central_payments")
+
+    class Meta:
+        ordering = ["-paid_on", "-id"]
+        constraints = [
+            models.CheckConstraint(name="central_payment_amount_positive", condition=Q(amount__gt=0)),
+            models.CheckConstraint(name="central_payment_one_source", condition=(
+                Q(source_kind="person_pos", closing__isnull=False, person__isnull=False, expense__isnull=True) |
+                Q(source_kind="expense", expense__isnull=False, closing__isnull=True, person__isnull=True))),
+        ]
+
+    @property
+    def source_label(self):
+        if self.source_kind == self.SourceKind.PERSON_POS:
+            return f"پوز {self.person.name} — {self.closing.get_shift_display()}"
+        return f"هزینه: {self.expense.description} ({self.expense.payment_source.name})"
+
+    def snapshot(self):
+        return {"paid_on": self.paid_on.isoformat(), "amount": self.amount, "note": self.note,
+                "source_kind": self.source_kind, "closing_id": self.closing_id, "person_id": self.person_id,
+                "expense_id": self.expense_id, "is_void": self.is_void, "void_reason": self.void_reason}

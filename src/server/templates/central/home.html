@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}حساب با مرکزی{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>حساب با مرکزی — شعبه {{ request.location.name }}</h1>
+  {% if user.is_owner %}{% url 'owner:central' as back_url %}{% include "branch/_back.html" with url=back_url label="همه‌ی شعب" %}{% else %}{% url 'branch:dashboard' request.location.code as back_url %}{% include "branch/_back.html" with url=back_url %}{% endif %}
+</div>
+
+<form method="get" class="daynav">
+  <span class="muted">مانده تا تاریخ:</span>
+  <input type="text" name="date" value="{{ day|jinput }}" class="jdate" dir="ltr" aria-label="مانده تا تاریخ" readonly autocomplete="off">
+  {% if as_of %}<a class="btn btn--ghost btn--sm" href="?">امروز (همه‌ی سوابق)</a>{% endif %}
+</form>
+
+<section class="card">
+  <div class="card__head">
+    <h2>الف) فاکتورهای ورودی از مرکزی</h2>
+    {% if request.can_write %}<a class="btn btn--primary btn--sm" href="{% url 'central:invoice_new' request.location.code %}">+ ثبت فاکتور</a>{% endif %}
+  </div>
+  <p class="muted">فاکتور مواد اولیه، سردخانه، انبار و سایر اقلام ارسالی از مرکزی. مبلغ هر فاکتور به بدهی شعبه اضافه می‌شود.</p>
+  <div class="table-wrap"><table class="table table--cards">
+    <thead><tr><th>تاریخ</th><th>شرح</th><th>نوع</th><th class="num-col">مبلغ (ریال)</th></tr></thead>
+    <tbody>
+    {% for i in invoices %}
+      <tr{% if i.is_void %} class="is-void"{% endif %}>
+        <td data-label="تاریخ">{{ i.invoice_date|jdate }}</td>
+        <td data-label="شرح"><a href="{% url 'central:invoice_detail' request.location.code i.pk %}"><bdi>{{ i.description }}</bdi></a>{% if i.is_void %} <span class="pill pill--bad">باطل‌شده</span>{% endif %}</td>
+        <td data-label="نوع">{{ i.get_category_display }}</td>
+        <td data-label="مبلغ" class="num-col">{{ i.amount|rial }}</td>
+      </tr>
+    {% empty %}<tr><td colspan="4" class="empty-row">فاکتوری ثبت نشده است.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</section>
+
+<section class="card">
+  <div class="card__head">
+    <h2>ب) پرداخت بدهی به مرکزی</h2>
+    {% if request.can_write %}<a class="btn btn--primary btn--sm" href="{% url 'central:payment_new' request.location.code %}">+ ثبت پرداخت</a>{% endif %}
+  </div>
+  <p class="muted">پرداخت فقط از «پوزهای X» گزارش صندوق همان روز یا هزینه‌های ثبت‌شده‌ی همان روز. مبلغ پرداخت از بدهی شعبه کم می‌شود.</p>
+  <div class="table-wrap"><table class="table table--cards">
+    <thead><tr><th>تاریخ</th><th>منبع پرداخت</th><th class="num-col">مبلغ (ریال)</th></tr></thead>
+    <tbody>
+    {% for p in payments %}
+      <tr{% if p.is_void %} class="is-void"{% endif %}>
+        <td data-label="تاریخ">{{ p.paid_on|jdate }}</td>
+        <td data-label="منبع"><a href="{% url 'central:payment_detail' request.location.code p.pk %}"><bdi>{{ p.source_label }}</bdi></a>{% if p.is_void %} <span class="pill pill--bad">باطل‌شده</span>{% endif %}</td>
+        <td data-label="مبلغ" class="num-col">{{ p.amount|rial }}</td>
+      </tr>
+    {% empty %}<tr><td colspan="3" class="empty-row">پرداختی ثبت نشده است.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</section>
+
+<section class="card">
+  <h2>سوابق حساب{% if as_of %} تا {{ as_of|jdate }}{% endif %}</h2>
+  <div class="table-wrap"><table class="table table--cards">
+    <thead><tr><th>تاریخ</th><th>شرح</th><th class="num-col">فاکتور (بدهکار)</th><th class="num-col">پرداخت (بستانکار)</th><th class="num-col">مانده</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr{% if r.obj.is_void %} class="is-void"{% endif %}>
+        <td data-label="تاریخ">{{ r.date|jdate }}</td>
+        <td data-label="شرح">{% if r.kind == "invoice" %}<a href="{% url 'central:invoice_detail' request.location.code r.obj.pk %}">فاکتور: <bdi>{{ r.obj.description }}</bdi></a>{% else %}<a href="{% url 'central:payment_detail' request.location.code r.obj.pk %}">پرداخت: <bdi>{{ r.obj.source_label }}</bdi></a>{% endif %}{% if r.obj.is_void %} <span class="pill pill--bad">باطل‌شده</span>{% endif %}</td>
+        <td data-label="فاکتور" class="num-col">{% if r.debit %}{{ r.debit|rial }}{% endif %}</td>
+        <td data-label="پرداخت" class="num-col">{% if r.credit %}{{ r.credit|rial }}{% endif %}</td>
+        <td data-label="مانده" class="num-col">{{ r.running|rial }}</td>
+      </tr>
+    {% empty %}<tr><td colspan="5" class="empty-row">سابقه‌ای نیست.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</section>
+
+{% include "central/_balance.html" %}
+{% endblock %}

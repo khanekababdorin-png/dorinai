@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}حساب شعب با مرکزی{% endblock %}
+{% block content %}
+<div class="page-head"><h1>حساب شعب با مرکزی</h1></div>
+<form method="get" class="daynav">
+  <span class="muted">مانده تا تاریخ:</span>
+  <input type="text" name="date" value="{{ day|jinput }}" class="jdate" dir="ltr" aria-label="مانده تا تاریخ" readonly autocomplete="off">
+  {% if as_of %}<a class="btn btn--ghost btn--sm" href="?">امروز</a>{% endif %}
+</form>
+<section class="branch-cards">
+  {% for b in branches %}
+  <article class="bcard">
+    <h2 class="bcard__title">شعبه {{ b.location.name }}</h2>
+    {% if b.balance %}
+      <div class="bcard__value">{{ b.balance.amount_abs|rial }} <small>ریال</small></div>
+      <div class="bcard__note"><span class="pill {% if b.balance.status == 'branch_owes' %}pill--warn{% elif b.balance.status == 'settled' %}pill--good{% else %}pill--muted{% endif %}">{{ b.balance.status_label }}</span></div>
+      <dl class="kv">
+        <div><dt>فاکتورها</dt><dd>{{ b.balance.invoices|rial }}</dd></div>
+        <div><dt>پرداخت‌ها</dt><dd>{{ b.balance.payments|rial }}</dd></div>
+      </dl>
+      <p><a class="btn btn--ghost btn--sm" href="{% url 'central:home' b.location.code %}{% if as_of %}?date={{ as_of|jinput }}{% endif %}">جزئیات و سوابق</a></p>
+    {% else %}<span class="missing">داشبورد این شعبه هنوز فعال نیست</span>{% endif %}
+  </article>
+  {% endfor %}
+</section>
+{% endblock %}

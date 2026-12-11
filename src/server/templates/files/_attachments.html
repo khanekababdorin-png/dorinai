@@ -1,0 +1,12 @@
+{% load fa %}
+<section class="card" id="files">
+  <div class="card__head">
+    <h2>فایل‌ها و تصاویر پیوست</h2>
+    {% if request.can_write and link %}<a class="btn btn--ghost btn--sm" href="{% url 'files:branch_list' request.location.code %}?link={{ link }}">+ پیوست فایل</a>{% endif %}
+  </div>
+  {% if files %}
+  <ul class="file-list">
+    {% for a in files %}{% include "files/_file_item.html" %}{% endfor %}
+  </ul>
+  {% else %}<p class="muted">فایلی پیوست نشده است.</p>{% endif %}
+</section>

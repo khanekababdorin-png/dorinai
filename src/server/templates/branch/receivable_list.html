@@ -4,6 +4,7 @@
 {% block content %}
 <div class="page-head">
   <h1>مطالبات (وجه مانده)</h1>
+  {% url 'branch:closing_list' request.location.code as back_url %}{% include "branch/_back.html" with url=back_url label="گزارش صندوق" %}
   {% if request.can_write %}<a class="btn btn--primary" href="{% url 'branch:receivable_create' request.location.code %}">+ ثبت طلب قبلی</a>{% endif %}
 </div>
 <section class="card">

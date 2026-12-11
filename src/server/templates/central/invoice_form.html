@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="page-head"><h1>{{ title }}</h1>{% include "branch/_back.html" with url=back_url %}</div>
+<form method="post" enctype="multipart/form-data" class="card form narrow" novalidate{% if form.errors %} data-dirty{% endif %}>
+  {% csrf_token %}
+  {% for e in form.non_field_errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
+  {% for field in form %}{% include "accounts/_field.html" %}{% endfor %}
+  <p class="hint">مبلغ فاکتور به بدهی شعبه به مرکزی اضافه می‌شود. فعلاً مبلغ به‌صورت دستی وارد می‌شود.</p>
+  <div class="form__actions">
+    <button type="submit" class="btn btn--primary">ذخیره‌ی فاکتور</button>
+    <a class="btn btn--ghost" href="{{ back_url }}">انصراف</a>
+  </div>
+</form>
+{% endblock %}

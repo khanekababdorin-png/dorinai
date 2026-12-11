@@ -4,6 +4,7 @@
 {% block content %}
 <div class="page-head">
   <h1>هزینه‌ها</h1>
+  {% url 'branch:dashboard' request.location.code as back_url %}{% include "branch/_back.html" with url=back_url %}
   {% if request.can_write %}<a class="btn btn--primary" href="{% url 'branch:expense_create' request.location.code %}">+ ثبت هزینه</a>{% endif %}
 </div>
 {% include "branch/_daynav.html" %}
@@ -12,6 +13,7 @@
     <h2>{{ day|jdate:"weekday" }}</h2>
     <div class="total">جمع روز: {{ summary.expenses|rial }}{% if summary.expenses is not None %} <small>ریال</small>{% endif %}</div>
   </div>
+  {% if summary.central_settlement %}<p class="muted">{{ summary.central_settlement|rial }} ریال پرداخت به مرکزی در این جمع حساب نشده است؛ این مبلغ در «حساب با مرکزی» آمده است.</p>{% endif %}
   {% include "branch/_expense_table.html" %}
   {% if totals_by_source %}
   <h3>جمع به تفکیک منبع پرداخت</h3>

@@ -87,6 +87,8 @@ Never assume an API, database connection, or automatic data export exists unless
 
 5. Development Rules
 
+* (Standing requirement, owner 1405/09/21) Every dashboard, form, report and new section must be truly responsive on desktop, tablet and phone. The phone view must be optimised for daily data entry (large tap targets, one column, separated form rows, save bar pinned at the bottom of long forms, current menu item kept in view), not a shrunken desktop. Check iPhone Safari and Android Chrome behaviour, RTL Persian, the Jalali date picker, file/photo upload, tables (stacked cards on phones) and financial forms. Test the main pages at phone (≈390px) and desktop widths before reporting, and never break the existing desktop design.
+
 * Work incrementally.
 * Keep the architecture modular.
 * Prefer simple, maintainable solutions over unnecessary complexity.
@@ -252,7 +254,7 @@ Branches and dashboards:
 * Each branch's data and configuration are separate: payment sources and cash-closing fields are defined per branch.
 * Shahrara and Fatemi payment sources and cash fields will be provided by the owner. Never invent them.
 * Currently operational: the owner dashboard and the Shahin branch dashboard only. A branch's dashboard is switched on with `Location.branch_ops_enabled`.
-* The four personal accounts (قاسمی، حامدی، حیرانی، ارش) exist only for Shahin.
+* «اشخاص» (personal accounts) exist only for Shahin: قاسمی، حامدی، حیرانی، ارش، توکلی (`PersonAccount`, data migration `apps/branch/migrations/0006_*`). The cash-closing form starts with one «اشخاص» row; the manager adds rows and picks the person for each. The rows' sum is a deposit (field kind `person_lines`, role `deposit`). Edited rows are kept as superseded, never deleted. The old four fixed fields `acct_*` are deactivated, not deleted.
 * «واریزی آقا امید» and «واریزی آقا میثم» are two separate sources and must never be merged.
 
 Owner dashboard:
@@ -275,31 +277,63 @@ Financial data integrity:
 * Records are never deleted. Expenses, receivables and payments are voided with a reason.
 * Every important action is written to the append-only `AuditLog` with user, time, IP and before/after values. No code path may edit or delete audit records.
 * The two shifts of a day are separate records (unique per branch + date + shift) and must never overwrite or mix with each other.
+* «کل شیفت» (shift = 3, owner request 1405/09/21): one cashier closes the whole day in one report. A day is closed EITHER as شیفت اول + شیفت دوم OR as «کل شیفت», never both. Enforced on the server (`services.shift_conflict`, checked in `save_closing`) and shown in the UI (the other mode's boxes are disabled).
 
 Receivables (وجه مانده):
 
 * Customer name and phone are optional. Missing identity never blocks a cash-closing report.
 * «وجه مانده» = new customer debts recorded in the shift. «پرداختی وجه مانده» = payments of earlier debts recorded in the shift; each payment reduces that customer's remaining balance. Partial and full settlement are supported; overpayment is rejected.
 
-Cash-closing calculations (owner decision 1405/09/20; implemented in `apps/branch/services.py`):
+Cash-closing calculations (owner decisions 1405/09/20 and 1405/09/21; implemented in `apps/branch/services.py`):
 
 * The manager ENTERS: all POS amounts, all deposits (including Shahin's four personal accounts, which count as deposits), cash receipts, receivable lines, «فیش مرجوعی» and «کل فیش» (taken from the POS system).
 * The software CALCULATES, and nobody can type these in:
 
-      کل صندوق              = Σ پوزها + Σ واریزی‌ها + دریافتی نقدی + وجه مانده − پرداختی وجه مانده
-      کل صندوق بعد از مرجوعی = کل صندوق − فیش مرجوعی
-      کسر و اضافه           = کل صندوق − کل فیش   (positive = اضافه، negative = کسری، zero = برابر)
+      کل صندوق            = Σ پوزها + Σ واریزی‌ها + دریافتی نقدی + وجه مانده − پرداختی وجه مانده + فیش مرجوعی
+      صندوق بعد از مرجوعی = کل صندوق − فیش مرجوعی
+      کسر و اضافه         = صندوق بعد از مرجوعی − کل فیش   (positive = اضافه، negative = کسری، zero = برابر)
 
-* «کسر و اضافه» uses «کل صندوق» BEFORE returns. Returned slips are never subtracted twice.
-* «فیش مرجوعی» may be 0 when the POS already deducted it; otherwise it is entered and subtracted automatically.
+* 1405/09/21: «فیش مرجوعی» is added into «کل صندوق» and taken out exactly once in «صندوق بعد از مرجوعی» (field label renamed from «کل صندوق بعد از مرجوعی»). It is never deducted twice from sales.
+* «کسر و اضافه» keeps the same figure as before 1405/09/21 (entered money − کل فیش); the owner confirmed the earlier over/short logic is correct.
+* Empty amount inputs count as ZERO (1405/09/21) and never block saving. A «اشخاص» or payment row with an empty/zero amount is ignored. Exception: a new-debt row with a customer name/phone but no amount is still an error, so a debt is not lost silently.
+* «فیش مرجوعی» may be 0 when the POS already deducted it; otherwise it is entered.
 * Formulas work on field ROLES (`CashFieldDef.role`: pos, deposit, cash, receivable_created, receivable_paid, returned, total_slips, total_register, total_after_returns, over_short, info), so every branch reuses them with its own field list.
 
 Daily sales (owner decision 1405/09/20):
 
-    فروش شیفت = کل صندوق بعد از مرجوعی ;  فروش روز = شیفت اول + شیفت دوم
+    فروش شیفت = صندوق بعد از مرجوعی ;  فروش روز = شیفت اول + شیفت دوم  (or «کل شیفت» alone)
 
 * «وجه مانده» and «پرداختی وجه مانده» are already inside «کل صندوق». They must NOT be added or subtracted again.
 * (Superseded: the earlier formula `کل صندوق بعد از مرجوعی − پرداختی وجه مانده + وجه مانده` would count them twice.)
+
+Branch dashboard UI (owner request 1405/09/20):
+
+* The branch dashboard shows a «کل فروش روز» card after the two shifts. If a shift is missing it shows «ناقص» and names the missing shift, never treating it as zero.
+* Amount inputs are formatted with thousands separators while typing. Below each one, the Toman equivalent (rial ÷ 10) is shown in Persian words. Stored values and all calculations stay in rial.
+* Every branch page has a «بازگشت» button. Leaving a page with unsaved form data asks for confirmation first.
+* (1405/09/21) Date fields are read-only and picked only from a Jalali calendar (icon inside the field; `static/js/app.js`). The server still validates the date.
+* (1405/09/21) The top bar shows a live Jalali date and clock in Iran time (Asia/Tehran), driven by the server's time.
+* (1405/09/21) «مطالبات» has no separate menu item; it is a box on the «گزارش صندوق» page (all receivable pages and functions are unchanged).
+* (1405/09/21) Shahin expense payment sources: «سایر موارد» deactivated (kept for older expenses), «منبع نقدی» added (migration `0007_*`).
+
+«حساب با مرکزی» (owner request 1405/09/21; `apps/central`):
+
+* Menu item «حساب با مرکزی» takes the former place of «مطالبات». Data is per branch (`location`), ready for a future central-manager dashboard; `external_ref` keeps a Sepidar/warehouse document number for a future connection.
+* Incoming invoices from central (date, type, description, amount, note, optional file) increase the branch debt. Entered by hand for now; edit (within the edit window) and void with audit.
+* Payments to central: each row = source + amount + note, dated the selected day. Allowed sources, in this order: (1) «پوزهای X» = the «اشخاص» rows (پوز قاسمی، پوز توکلی…) of THE SAME DAY's cash closings, one source per (closing, person); (2) expenses recorded that same day. NOT allowed: the aggregate POS fields (EO/PM), cash, deposits, unrecorded items, other days.
+* The total used from a source can never exceed its amount (checked again on save inside a locked transaction). Payments are not edited: void (frees the source) and re-enter.
+* Missing cash closing / no expenses for the day show warnings; they do not block a payment.
+* Guards: a closing edit cannot lower a person's «پوز» below what was already paid from it; a used expense cannot be voided, moved to another day, or lowered below the used amount.
+* Formula: مانده بدهی شعبه = Σ فاکتورها − Σ پرداخت‌ها (void excluded). >0 «شعبه به مرکزی بدهکار»، 0 «تسویه»، <0 «مرکزی به شعبه بدهکار». Balance can be viewed as of any date; the history shows a running balance.
+* Owner: `/owner/central/` (all branches) + full access to each branch page. Central manager: NO access; the owner decides this when the central dashboard is designed (confirmed 1405/09/21).
+* A payment to central is a SETTLEMENT, not an operating expense (owner decision 1405/09/21): the part of an expense used as a payment source is left out of the branch's daily expenses and the owner's expense figures (`services.day_summary`), and shown only in «حساب با مرکزی». Voiding the payment puts it back.
+
+Files (owner request 1405/09/21; `apps/files`):
+
+* Branch manager uploads photos/invoices/documents (jpg, png, webp, heic, pdf, doc(x), xls(x), txt; ≤ `DORIN_UPLOAD_MAX_MB`, default 10 MB; extension + first-bytes check). Stored only on DORIN's server in `MEDIA_ROOT` (`data/<env>/uploads`, git-ignored) under random names; NO public media URL — every download goes through an access-checked view.
+* Each file records branch, uploader and time, and may be linked to an expense, cash closing, central invoice or central payment of the same branch. Owner sees all branches' files at `/owner/files/`. Files are voided, never deleted.
+
+Accounts (1405/09/21): every signed-in role changes ITS OWN password at `/accounts/password/` (current password required, PBKDF2 hash, audit entry without the password, limited wrong attempts). Owner-only reset of other users is unchanged. «به نام خدا» is shown at the top of every signed-in page.
 
 Future requirement (NOT to be implemented until approved):
 
@@ -328,9 +362,12 @@ D:\dorinai
     dorin/                  settings (all secrets via env/.env), urls, wsgi
     apps/core/              Location, AuditLog, audit helper, jalali.py, money.py, template filters, PWA views
     apps/accounts/          User + Role, login/lockout, owner-only user management, permissions.py
-    apps/branch/            PaymentSource, Expense, CashFieldDef, CashClosing(+Value), Receivable, ReceivablePayment;
-                            services.py = ALL business calculations + edit window; tests.py (35 tests)
+    apps/branch/            PaymentSource, Expense, CashFieldDef, CashClosing(+Value), PersonAccount,
+                            CashClosingPersonLine, Receivable, ReceivablePayment;
+                            services.py = ALL business calculations + edit window; tests.py (75 tests in the whole suite, incl. apps/central/tests.py)
     apps/owner/             owner dashboard, audit log page
+    apps/central/           «حساب با مرکزی»: CentralInvoice, CentralPayment; services.py = balance, sources, guards
+    apps/files/             Attachment (uploads, access-checked download)
     templates/, static/     Persian RTL UI, Vazirmatn font (self-hosted), app.js, sw.js
   data/dev/                 development SQLite database (test data only)
   data/live/                production SQLite path if ever used (not created)
@@ -342,7 +379,7 @@ Key rules in code:
 * Every branch view uses `branch_access()` and every owner view uses `owner_required` (`apps/accounts/permissions.py`).
 * Business calculations live only in `apps/branch/services.py`. Views and templates must not compute totals.
 * Amounts are integers in rial. Dates are stored in Gregorian and shown and entered in Jalali.
-* Branch configuration (locations, payment sources, the 16 Shahin cash fields in exact order) is defined in data migrations: `apps/core/migrations/0002_*`, `apps/branch/migrations/0002_*`, `0004_*` (field roles). A new branch = new data migration with its sources and fields + `branch_ops_enabled=True`; no code changes.
+* Branch configuration (locations, payment sources, the Shahin cash fields in exact order, Shahin's «اشخاص») is defined in data migrations: `apps/core/migrations/0002_*`, `apps/branch/migrations/0002_*`, `0004_*` (field roles), `0006_*` («اشخاص» rows). A new branch = new data migration with its sources and fields + `branch_ops_enabled=True`; no code changes.
 * Persian UI rules: `lang="fa" dir="rtl"` on every page; numbers in LTR-isolated spans; user text with `unicode-bidi: plaintext`; UTF-8 everywhere; never reverse characters manually.
 
 Run and test (from `D:\dorinai\src\server`):

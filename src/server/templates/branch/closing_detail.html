@@ -5,6 +5,7 @@
 <div class="page-head">
   <h1>گزارش صندوق — {{ closing.get_shift_display }}</h1>
   <span class="date-chip">{{ closing.business_date|jdate:"weekday" }}</span>
+  {% url 'branch:closing_list' request.location.code as back_url %}{% include "branch/_back.html" with url=back_url %}
 </div>
 <section class="card">
   <dl class="kv kv--meta">
@@ -15,6 +16,9 @@
   <ol class="closing-view">
     {% for row in rows %}
     <li><span class="cf__no"><span class="num">{{ forloop.counter|fa }}</span></span><span class="cv__label"><bdi>{{ row.field.label }}</bdi></span><span class="cv__value">{{ row.amount|rial }}{% if row.field.role == "over_short" and row.amount is not None %} <span class="pill {% if row.amount < 0 %}pill--bad{% elif row.amount > 0 %}pill--warn{% else %}pill--good{% endif %}">{{ row.amount|over_short_label }}</span>{% endif %}{% if row.field.kind == "computed" %} <small>(محاسبه‌ای)</small>{% endif %}</span></li>
+    {% if row.field.kind == "person_lines" and person_lines %}
+    <li class="cv__sub"><ul class="lines-static">{% for l in person_lines %}<li><bdi>{{ l.person.name }}</bdi> — {{ l.amount|rial }} ریال</li>{% endfor %}</ul></li>
+    {% endif %}
     {% endfor %}
   </ol>
   {% if closing.note %}<p><strong>توضیحات:</strong> <bdi>{{ closing.note }}</bdi></p>{% endif %}
@@ -23,7 +27,7 @@
 <section class="card">
   <h2>فروش این شیفت</h2>
   <div class="big-number">{{ sales|rial }} <small>ریال</small></div>
-  <p class="formula">فروش = کل صندوق بعد از مرجوعی. کل صندوق = جمع پوزها + جمع واریزی‌ها + دریافتی نقدی + وجه مانده − پرداختی وجه مانده؛ کل صندوق بعد از مرجوعی = کل صندوق − فیش مرجوعی؛ کسر و اضافه = کل صندوق − کل فیش.</p>
+  <p class="formula">فروش = صندوق بعد از مرجوعی. کل صندوق = جمع پوزها + جمع واریزی‌ها (با اشخاص) + دریافتی نقدی + وجه مانده − پرداختی وجه مانده + فیش مرجوعی؛ صندوق بعد از مرجوعی = کل صندوق − فیش مرجوعی؛ کسر و اضافه = صندوق بعد از مرجوعی − کل فیش.</p>
 </section>
 
 {% if created or paid %}
@@ -36,5 +40,6 @@
 {% endif %}
 
 {% if can_edit %}<p><a class="btn btn--ghost" href="{% url 'branch:closing_edit' request.location.code closing.pk %}">ویرایش این گزارش</a></p>{% endif %}
+{% include "files/_attachments.html" %}
 {% include "branch/_history.html" %}
 {% endblock %}

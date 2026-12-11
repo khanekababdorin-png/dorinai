@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}پرداخت به مرکزی{% endblock %}
+{% block content %}
+<div class="page-head"><h1>پرداخت به مرکزی</h1>
+  {% if p.is_void %}<span class="pill pill--bad">باطل‌شده</span>{% endif %}
+  {% url 'central:home' request.location.code as back_url %}{% include "branch/_back.html" with url=back_url label="حساب با مرکزی" %}
+</div>
+<section class="card">
+  <dl class="kv">
+    <div><dt>تاریخ پرداخت</dt><dd>{{ p.paid_on|jdate:"weekday" }}</dd></div>
+    <div><dt>مبلغ</dt><dd>{{ p.amount|rial }} ریال</dd></div>
+    <div><dt>نوع منبع</dt><dd>{{ p.get_source_kind_display }}</dd></div>
+    <div><dt>منبع</dt><dd>
+      {% if p.closing_id %}<a href="{% url 'branch:closing_detail' request.location.code p.closing_id %}"><bdi>{{ p.source_label }}</bdi></a> ({{ p.closing.business_date|jdate }})
+      {% else %}<a href="{% url 'branch:expense_list' request.location.code %}?date={{ p.expense.expense_date|jinput }}"><bdi>{{ p.source_label }}</bdi></a> — مبلغ هزینه: {{ p.expense.amount|rial }} ریال{% endif %}
+    </dd></div>
+    <div><dt>ثبت‌کننده</dt><dd>{{ p.created_by.label }} — {{ p.created_at|jdatetime }}</dd></div>
+    {% if p.is_void %}<div><dt>دلیل ابطال</dt><dd><bdi>{{ p.void_reason }}</bdi> ({{ p.voided_by.label }})</dd></div>{% endif %}
+  </dl>
+  {% if p.note %}<p><strong>توضیحات:</strong> <bdi>{{ p.note }}</bdi></p>{% endif %}
+  {% if can_void %}<p><a class="btn btn--ghost btn--sm" href="{% url 'central:payment_void' request.location.code p.pk %}">ابطال این پرداخت</a></p>
+  <p class="hint">پرداخت ثبت‌شده ویرایش نمی‌شود؛ برای اصلاح، آن را باطل و دوباره ثبت کنید. با ابطال، مبلغ منبع آزاد می‌شود.</p>{% endif %}
+</section>
+{% include "files/_attachments.html" %}
+{% include "branch/_history.html" %}
+{% endblock %}

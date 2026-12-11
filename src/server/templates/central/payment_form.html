@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}ثبت پرداخت به مرکزی{% endblock %}
+{% block content %}
+<div class="page-head"><h1>ثبت پرداخت بدهی به مرکزی</h1>{% include "branch/_back.html" with url=back_url %}</div>
+
+<form method="get" class="daynav">
+  <span class="muted">روز پرداخت:</span>
+  <input type="text" name="date" value="{{ day|jinput }}" class="jdate" dir="ltr" aria-label="روز پرداخت" readonly autocomplete="off">
+  <span class="date-chip">{{ day|jdate:"weekday" }}</span>
+</form>
+
+{% for w in warnings %}<div class="msg msg--warning" role="status">⚠ {{ w }}</div>{% endfor %}
+{% for e in errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
+
+<form method="post" class="form" novalidate{% if errors %} data-dirty{% endif %}>
+  {% csrf_token %}
+  <input type="hidden" name="date" value="{{ day|jinput }}">
+  <section class="card">
+    <h2>ردیف‌های پرداخت — {{ day|jdate }}</h2>
+    {% if sources %}
+    <p class="muted">فقط منابعی که برای همین روز ثبت شده و مانده‌ی قابل استفاده دارند در فهرست هستند. «پوزهای X» در ابتدای فهرست‌اند.</p>
+    <div class="lines" data-lines="pay">
+      {% for r in rows %}
+      <div class="line line--pay">
+        <select name="pay_source" aria-label="منبع پرداخت">
+          <option value="">— انتخاب منبع پرداخت —</option>
+          {% if pos_sources %}<optgroup label="پوزهای X (گزارش صندوق)">
+            {% for s in pos_sources %}<option value="{{ s.key }}"{% if r.source == s.key %} selected{% endif %}>{{ s.label }} | مانده: {{ s.remaining|amount_text }} ریال</option>{% endfor %}
+          </optgroup>{% endif %}
+          {% if expense_sources %}<optgroup label="هزینه‌ها و خرج‌کردهای ثبت‌شده">
+            {% for s in expense_sources %}<option value="{{ s.key }}"{% if r.source == s.key %} selected{% endif %}>{{ s.label }} | مانده: {{ s.remaining|amount_text }} ریال</option>{% endfor %}
+          </optgroup>{% endif %}
+        </select>
+        <div class="amount-wrap">
+          <input type="text" name="pay_amount" value="{{ r.amount }}" placeholder="مبلغ (ریال)" aria-label="مبلغ" class="amount" dir="ltr" inputmode="numeric" autocomplete="off">
+          <div class="amount-preview" aria-live="polite"></div>
+        </div>
+        <input type="text" name="pay_note" value="{{ r.note }}" placeholder="توضیحات (اختیاری)" aria-label="توضیحات" maxlength="300" autocomplete="off">
+      </div>
+      {% endfor %}
+    </div>
+    <button type="button" class="btn btn--ghost btn--sm" data-add-line="pay">+ ردیف</button>
+    <div class="pay-total">جمع پرداخت‌ها: <output class="computed" data-total-of="pay_amount">—</output></div>
+    <p class="hint">مانده‌ی فعلی: {{ balance.amount_abs|rial }} ریال — {{ balance.status_label }}. مبلغ پرداخت‌ها از بدهی شعبه کم می‌شود.</p>
+    {% else %}
+    <p class="msg msg--warning">برای این روز هیچ منبع قابل استفاده‌ای ثبت نشده است (نه «پوز X» در گزارش صندوق، نه هزینه). ابتدا گزارش صندوق و هزینه‌های روز را ثبت کنید.</p>
+    {% endif %}
+  </section>
+  {% if sources %}
+  <div class="form__actions form__actions--bar">
+    <button type="submit" class="btn btn--primary">ثبت پرداخت‌ها</button>
+    <a class="btn btn--ghost" href="{{ back_url }}">انصراف</a>
+  </div>
+  {% endif %}
+</form>
+{% endblock %}

@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}فایل‌ها{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>فایل‌ها و تصاویر — شعبه {{ request.location.name }}</h1>
+  {% url 'branch:dashboard' request.location.code as back_url %}{% include "branch/_back.html" with url=back_url %}
+</div>
+{% if form %}
+<section class="card">
+  <h2>بارگذاری فایل{% if linked %} برای {{ linked_label }} #{{ linked.pk|fa }}{% endif %}</h2>
+  <form method="post" enctype="multipart/form-data" class="form narrow" novalidate>
+    {% csrf_token %}
+    {% if link_raw %}<input type="hidden" name="link" value="{{ link_raw }}">{% endif %}
+    {% for field in form %}{% include "accounts/_field.html" %}{% endfor %}
+    <p class="hint">عکس (jpg، png، webp، heic)، PDF، Word، Excel یا txt — حداکثر {{ max_mb|fa }} مگابایت. فایل فقط روی سرور دُرین نگه‌داری می‌شود و فقط مالک و مدیر همین شعبه به آن دسترسی دارند.</p>
+    <button type="submit" class="btn btn--primary">بارگذاری</button>
+  </form>
+</section>
+{% endif %}
+<section class="card">
+  <h2>فایل‌های بارگذاری‌شده</h2>
+  {% if page.object_list %}
+  <ul class="file-list">{% for a in page %}{% include "files/_file_item.html" with allow_void=request.can_write %}{% endfor %}</ul>
+  {% include "files/_pager.html" %}
+  {% else %}<p class="muted">هنوز فایلی بارگذاری نشده است.</p>{% endif %}
+</section>
+{% endblock %}

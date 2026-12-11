@@ -75,6 +75,7 @@ class CashFieldDef(models.Model):
         RECEIVABLE_CREATED = "receivable_created", "جمع طلب‌های ایجادشده در شیفت"
         RECEIVABLE_PAID = "receivable_paid", "جمع وصول طلب‌های قبلی در شیفت"
         COMPUTED = "computed", "محاسبه‌ی خودکار"
+        PERSON_LINES = "person_lines", "جمع ردیف‌های اشخاص"
 
     class Role(models.TextChoices):
         """The field's part in the shared cash-closing formulas (apps/branch/services.py).
@@ -112,6 +113,7 @@ class CashClosing(models.Model):
     class Shift(models.IntegerChoices):
         FIRST = 1, "شیفت اول"
         SECOND = 2, "شیفت دوم"
+        FULL = 3, "کل شیفت"       # one cashier for the whole day; never together with shift 1 or 2 (services.shift_conflict)
 
     location = models.ForeignKey(Location, on_delete=models.PROTECT, related_name="cash_closings")
     business_date = models.DateField("تاریخ", db_index=True)
@@ -137,6 +139,39 @@ class CashClosingValue(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["closing", "field"], name="uniq_closing_value")]
+
+
+class PersonAccount(models.Model):
+    """A person whose personal account receives branch money (اشخاص), defined per branch.
+    In the cash-closing form the manager adds one row per deposit and picks the person from this list."""
+    location = models.ForeignKey(Location, on_delete=models.PROTECT, related_name="person_accounts")
+    name = models.CharField("نام شخص", max_length=100)
+    sort_order = models.PositiveSmallIntegerField(default=0)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["sort_order", "id"]
+        constraints = [models.UniqueConstraint(fields=["location", "name"], name="uniq_person_account")]
+
+    def __str__(self):
+        return self.name
+
+
+class CashClosingPersonLine(models.Model):
+    """One «اشخاص» row of a cash closing. Rows are never deleted: when a report is edited, the previous
+    rows are marked superseded and the new rows are added, so every earlier version stays in the database."""
+    closing = models.ForeignKey(CashClosing, on_delete=models.PROTECT, related_name="person_lines")
+    person = models.ForeignKey(PersonAccount, on_delete=models.PROTECT, related_name="+")
+    amount = models.BigIntegerField("مبلغ (ریال)")
+    position = models.PositiveSmallIntegerField(default=0)
+    created_by = models.ForeignKey(USER, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    superseded_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    superseded_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+
+    class Meta:
+        ordering = ["position", "id"]
+        constraints = [models.CheckConstraint(name="person_line_amount_positive", condition=Q(amount__gt=0))]
 
 
 class Receivable(VoidableModel):

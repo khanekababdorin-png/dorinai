@@ -3,7 +3,8 @@
 {% block title %}طلب — {{ r.customer_label }}{% endblock %}
 {% block content %}
 <div class="page-head"><h1>طلب: <bdi>{{ r.customer_label }}</bdi></h1>
-{% if r.is_void %}<span class="pill pill--bad">باطل‌شده</span>{% elif r.remaining > 0 %}<span class="pill pill--warn">باز</span>{% else %}<span class="pill pill--good">تسویه‌شده</span>{% endif %}</div>
+{% if r.is_void %}<span class="pill pill--bad">باطل‌شده</span>{% elif r.remaining > 0 %}<span class="pill pill--warn">باز</span>{% else %}<span class="pill pill--good">تسویه‌شده</span>{% endif %}
+{% url 'branch:receivable_list' request.location.code as back_url %}{% include "branch/_back.html" with url=back_url %}</div>
 <section class="card">
   <dl class="kv kv--meta">
     <div><dt>نام مشتری</dt><dd>{{ r.customer_name|default:"—" }}</dd></div>

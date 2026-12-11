@@ -1,0 +1,13 @@
+{% load fa %}
+<section class="card balance-card balance-card--{{ balance.status }}" id="balance">
+  <div class="card__head">
+    <h2>مانده حساب با مرکزی{% if balance.as_of %} <small class="muted">تا {{ balance.as_of|jdate }}</small>{% endif %}</h2>
+    <span class="pill {% if balance.status == 'branch_owes' %}pill--warn{% elif balance.status == 'settled' %}pill--good{% else %}pill--muted{% endif %}">{{ balance.status_label }}</span>
+  </div>
+  <div class="big-number">{{ balance.amount_abs|rial }} <small>ریال</small></div>
+  <dl class="kv">
+    <div><dt>جمع فاکتورهای ورودی از مرکزی</dt><dd>{{ balance.invoices|rial }}</dd></div>
+    <div><dt>جمع پرداخت‌های شعبه به مرکزی</dt><dd>{{ balance.payments|rial }}</dd></div>
+  </dl>
+  <p class="formula">مانده بدهی شعبه = مجموع فاکتورهای ورودی از مرکزی − مجموع پرداخت‌های شعبه به مرکزی (موارد باطل‌شده حساب نمی‌شوند).</p>
+</section>

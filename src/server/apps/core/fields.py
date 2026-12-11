@@ -9,8 +9,9 @@ class JalaliDateField(forms.CharField):
     def __init__(self, *args, **kwargs):
         kwargs.setdefault("label", "تاریخ")
         kwargs.setdefault("widget", forms.TextInput(attrs={
-            "inputmode": "numeric", "dir": "ltr", "placeholder": "۱۴۰۵/۰۹/۱۸", "class": "jdate",
-            "autocomplete": "off"}))
+            "dir": "ltr", "class": "jdate", "autocomplete": "off",
+            # Picked from the Jalali calendar only (static/js/app.js); typing is disabled.
+            "readonly": "readonly"}))
         super().__init__(*args, **kwargs)
 
     def prepare_value(self, value):

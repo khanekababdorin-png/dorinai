@@ -14,6 +14,7 @@
 </head>
 <body class="{% block body_class %}{% endblock %}">
   {% if user.is_authenticated %}
+  <div class="bismillah" lang="fa">به نام خدا</div>
   <header class="topbar">
     <a class="brand" href="{% url 'core:home' %}">
       <span class="brand__mark" aria-hidden="true">د</span>
@@ -22,8 +23,13 @@
         <span class="brand__sub">{% block context_label %}{% if user.is_owner %}داشبورد مالک{% elif user.location %}شعبه {{ user.location.name }}{% endif %}{% endblock %}</span>
       </span>
     </a>
+    <div class="topbar__clock" data-clock data-now="{{ clock_now_ms }}" aria-label="تاریخ و ساعت ایران">
+      <span class="topbar__date" data-clock-date>{{ clock_date }}</span>
+      <span class="topbar__time num" data-clock-time>{{ clock_time }}</span>
+    </div>
     <div class="topbar__user">
       <span class="topbar__name">{{ user.label }}</span>
+      <a class="btn btn--ghost btn--sm" href="{% url 'accounts:password_change' %}">تغییر رمز</a>
       <form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}
         <button type="submit" class="btn btn--ghost btn--sm">خروج</button>
       </form>

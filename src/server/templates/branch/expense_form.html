@@ -2,8 +2,10 @@
 {% load fa %}
 {% block title %}{{ title }}{% endblock %}
 {% block content %}
-<div class="page-head"><h1>{{ title }}</h1></div>
-<form method="post" class="card form narrow" novalidate>
+<div class="page-head"><h1>{{ title }}</h1>
+  {% url 'branch:expense_list' request.location.code as back_url %}{% include "branch/_back.html" with url=back_url %}
+</div>
+<form method="post" class="card form narrow" novalidate{% if form.errors %} data-dirty{% endif %}>
   {% csrf_token %}
   {% include "branch/_expense_form_fields.html" %}
   <div class="form__actions">
@@ -11,5 +13,6 @@
     <a class="btn btn--ghost" href="{% url 'branch:expense_list' request.location.code %}">انصراف</a>
   </div>
 </form>
+{% if expense %}{% include "files/_attachments.html" %}{% endif %}
 {% if history %}{% include "branch/_history.html" %}{% endif %}
 {% endblock %}

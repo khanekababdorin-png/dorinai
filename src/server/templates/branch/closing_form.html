@@ -5,11 +5,12 @@
 <div class="page-head">
   <h1>گزارش بستن صندوق — {{ shift_label }}</h1>
   {% if closing %}<span class="date-chip">{{ closing.business_date|jdate:"weekday" }}</span>{% endif %}
+  {% include "branch/_back.html" with url=back_url %}
 </div>
 {% if form_error %}<div class="msg msg--error" role="alert">{{ form_error }}</div>{% endif %}
 {% if errors and not form_error %}<div class="msg msg--error" role="alert">برخی موارد نیاز به اصلاح دارند. موارد قرمز را بررسی کنید.</div>{% endif %}
 
-<form method="post" class="form closing-form" novalidate>
+<form method="post" class="form closing-form" novalidate{% if errors %} data-dirty{% endif %}>
   {% csrf_token %}
   <input type="hidden" name="shift" value="{{ shift }}">
   <section class="card">
@@ -19,7 +20,7 @@
         {% if closing %}
           <input id="id_business_date" type="text" value="{{ business_date|jinput }}" dir="ltr" disabled>
         {% else %}
-          <input id="id_business_date" name="business_date" type="text" class="jdate" inputmode="numeric" dir="ltr" value="{{ business_date|jinput }}">
+          <input id="id_business_date" name="business_date" type="text" class="jdate" dir="ltr" value="{{ business_date|jinput }}" readonly autocomplete="off">
         {% endif %}
         {% if date_error %}<div class="field__error">{{ date_error }}</div>{% endif %}
       </div>
@@ -43,15 +44,43 @@
             <input id="f_{{ f.code }}" name="f_{{ f.code }}" type="text" class="amount" dir="ltr" autocomplete="off" data-role="{{ f.role }}"
                    inputmode="{% if f.allow_negative %}text{% else %}numeric{% endif %}" value="{{ row.raw }}"
                    {% if f.allow_negative %}data-negative="1" placeholder="مثلاً ۵۰۰۰۰ یا −۵۰۰۰۰"{% endif %}>
-            <div class="amount-preview" data-for="f_{{ f.code }}"></div>
+            <div class="amount-preview" data-for="f_{{ f.code }}" aria-live="polite"></div>
             {% if row.error %}<div class="field__error">{{ row.error }}</div>{% endif %}
+            {% if f.role == "returned" %}<div class="field__help">مبلغ کل مرجوعی؛ به کل صندوق اضافه و در «صندوق بعد از مرجوعی» کم می‌شود.</div>{% endif %}
             {% if f.allow_negative %}<div class="field__help">کسری را با علامت منفی وارد کنید.</div>{% endif %}
           </div>
         {% elif f.kind == "computed" %}
           <span class="cf__label"><bdi>{{ f.label }}</bdi></span>
           <div class="cf__input">
             <output class="computed" data-formula="{{ f.role }}">—</output>
-            <div class="field__help">{% if f.role == "total_register" %}خودکار: جمع پوزها + جمع واریزی‌ها + دریافتی نقدی + وجه مانده − پرداختی وجه مانده{% elif f.role == "total_after_returns" %}خودکار: کل صندوق − فیش مرجوعی{% elif f.role == "over_short" %}خودکار: کل صندوق − کل فیش (مثبت = اضافه، منفی = کسری){% endif %}</div>
+            <div class="field__help">{% if f.role == "total_register" %}خودکار: جمع پوزها + جمع واریزی‌ها (با اشخاص) + دریافتی نقدی + وجه مانده − پرداختی وجه مانده + فیش مرجوعی.{% elif f.role == "total_after_returns" %}خودکار: کل صندوق − فیش مرجوعی (مرجوعی فقط یک بار کم می‌شود).{% elif f.role == "over_short" %}خودکار: صندوق بعد از مرجوعی − کل فیش (مثبت = اضافه، منفی = کسری){% endif %}</div>
+          </div>
+        {% elif f.kind == "person_lines" %}
+          <span class="cf__label"><bdi>{{ f.label }}</bdi></span>
+          <div class="cf__input">
+            <output class="computed" data-sum="pl_amount" data-role="{{ f.role }}">—</output>
+            <div class="field__help">جمع مبالغ ردیف‌های پایین. برای هر واریزی یک ردیف اضافه کنید و شخص را انتخاب کنید.</div>
+          </div>
+          <div class="cf__sub">
+            {% if persons %}
+            <div class="lines" data-lines="pl">
+              {% for l in pl_lines %}
+              <div class="line line--2">
+                <select name="pl_person" aria-label="شخص">
+                  <option value="">— انتخاب شخص —</option>
+                  {% for p in persons %}<option value="{{ p.pk }}"{% if l.person == p.pk|stringformat:"d" %} selected{% endif %}>{{ p.name }}</option>{% endfor %}
+                </select>
+                <div class="amount-wrap">
+                  <input type="text" name="pl_amount" value="{{ l.amount }}" placeholder="مبلغ (ریال)" aria-label="مبلغ" class="amount" dir="ltr" inputmode="numeric" autocomplete="off">
+                  <div class="amount-preview" aria-live="polite"></div>
+                </div>
+              </div>
+              {% endfor %}
+            </div>
+            <button type="button" class="btn btn--ghost btn--sm" data-add-line="pl">+ ردیف</button>
+            {% else %}
+            <p class="muted">برای این شعبه شخصی تعریف نشده است.</p>
+            {% endif %}
           </div>
         {% elif f.kind == "receivable_created" %}
           <span class="cf__label"><bdi>{{ f.label }}</bdi></span>
@@ -70,7 +99,10 @@
               <div class="line">
                 <input type="text" name="rc_name" value="{{ l.name }}" placeholder="نام مشتری" aria-label="نام مشتری" autocomplete="off">
                 <input type="text" name="rc_phone" value="{{ l.phone }}" placeholder="شماره تماس" aria-label="شماره تماس" dir="ltr" inputmode="tel" autocomplete="off">
-                <input type="text" name="rc_amount" value="{{ l.amount }}" placeholder="مبلغ (ریال)" aria-label="مبلغ طلب" class="amount" dir="ltr" inputmode="numeric" autocomplete="off">
+                <div class="amount-wrap amount-wrap--full">
+                  <input type="text" name="rc_amount" value="{{ l.amount }}" placeholder="مبلغ (ریال)" aria-label="مبلغ طلب" class="amount" dir="ltr" inputmode="numeric" autocomplete="off">
+                  <div class="amount-preview" aria-live="polite"></div>
+                </div>
               </div>
               {% endfor %}
             </div>
@@ -95,13 +127,16 @@
                   <option value="">— انتخاب طلب مشتری —</option>
                   {% for r in open_receivables %}<option value="{{ r.pk }}"{% if l.receivable == r.pk|stringformat:"d" %} selected{% endif %}>{{ r.customer_label }} | {{ r.created_on|jdate }} | مانده: {{ r.remaining|amount_text }} ریال</option>{% endfor %}
                 </select>
-                <input type="text" name="rp_amount" value="{{ l.amount }}" placeholder="مبلغ پرداختی (ریال)" aria-label="مبلغ پرداختی" class="amount" dir="ltr" inputmode="numeric" autocomplete="off">
+                <div class="amount-wrap">
+                  <input type="text" name="rp_amount" value="{{ l.amount }}" placeholder="مبلغ پرداختی (ریال)" aria-label="مبلغ پرداختی" class="amount" dir="ltr" inputmode="numeric" autocomplete="off">
+                  <div class="amount-preview" aria-live="polite"></div>
+                </div>
               </div>
               {% endfor %}
             </div>
             <button type="button" class="btn btn--ghost btn--sm" data-add-line="rp">+ ردیف</button>
             {% else %}
-            <p class="muted">طلب بازی ثبت نشده است. اگر مشتری بدهی قبل از راه‌اندازی سیستم را پرداخت کرده، ابتدا آن را در <a href="{% url 'branch:receivable_create' request.location.code %}" target="_blank" rel="noopener">مطالبات ← ثبت طلب قبلی</a> وارد کنید و این صفحه را تازه کنید.</p>
+            <p class="muted">طلب بازی ثبت نشده است. اگر مشتری بدهی قبل از راه‌اندازی سیستم را پرداخت کرده، ابتدا آن را در <a href="{% url 'branch:receivable_create' request.location.code %}" target="_blank" rel="noopener">گزارش صندوق ← مطالبات ← ثبت طلب قبلی</a> وارد کنید و این صفحه را تازه کنید.</p>
             {% endif %}
           </div>
         {% endif %}
@@ -117,7 +152,10 @@
       <label for="id_note">توضیحات (اختیاری)</label>
       <textarea id="id_note" name="note" rows="2" maxlength="500">{{ note }}</textarea>
     </div>
-    <button type="submit" class="btn btn--primary btn--block">ذخیره‌ی گزارش {{ shift_label }}</button>
   </section>
+  <div class="form__actions form__actions--bar">
+    <button type="submit" class="btn btn--primary">ذخیره‌ی گزارش {{ shift_label }}</button>
+    <a class="btn btn--ghost" href="{{ back_url }}">انصراف</a>
+  </div>
 </form>
 {% endblock %}

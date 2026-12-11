@@ -21,6 +21,14 @@ ACTION_LABELS = {
     "receivable.void": "ابطال طلب",
     "receivable_payment.create": "ثبت وصول طلب",
     "receivable_payment.void": "ابطال وصول طلب",
+    "central_invoice.create": "ثبت فاکتور مرکزی",
+    "central_invoice.update": "ویرایش فاکتور مرکزی",
+    "central_invoice.void": "ابطال فاکتور مرکزی",
+    "central_payment.create": "ثبت پرداخت به مرکزی",
+    "central_payment.void": "ابطال پرداخت به مرکزی",
+    "file.upload": "بارگذاری فایل",
+    "file.void": "ابطال فایل",
+    "user.password_change_failed": "تغییر رمز ناموفق (رمز فعلی نادرست)",
 }
 
 

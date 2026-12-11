@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}فاکتور مرکزی{% endblock %}
+{% block content %}
+<div class="page-head"><h1>فاکتور ورودی از مرکزی</h1>
+  {% if inv.is_void %}<span class="pill pill--bad">باطل‌شده</span>{% endif %}
+  {% url 'central:home' request.location.code as back_url %}{% include "branch/_back.html" with url=back_url label="حساب با مرکزی" %}
+</div>
+<section class="card">
+  <dl class="kv">
+    <div><dt>تاریخ</dt><dd>{{ inv.invoice_date|jdate:"weekday" }}</dd></div>
+    <div><dt>نوع اقلام</dt><dd>{{ inv.get_category_display }}</dd></div>
+    <div><dt>شرح</dt><dd><bdi>{{ inv.description }}</bdi></dd></div>
+    <div><dt>مبلغ</dt><dd>{{ inv.amount|rial }} ریال</dd></div>
+    {% if inv.external_ref %}<div><dt>شماره‌ی فاکتور مرکزی</dt><dd><bdi>{{ inv.external_ref }}</bdi></dd></div>{% endif %}
+    <div><dt>ثبت‌کننده</dt><dd>{{ inv.created_by.label }} — {{ inv.created_at|jdatetime }}</dd></div>
+    {% if inv.updated_at %}<div><dt>آخرین ویرایش</dt><dd>{{ inv.updated_by.label }} — {{ inv.updated_at|jdatetime }}</dd></div>{% endif %}
+    {% if inv.is_void %}<div><dt>دلیل ابطال</dt><dd><bdi>{{ inv.void_reason }}</bdi> ({{ inv.voided_by.label }})</dd></div>{% endif %}
+  </dl>
+  {% if inv.note %}<p><strong>توضیحات:</strong> <bdi>{{ inv.note }}</bdi></p>{% endif %}
+  {% if can_edit %}<div class="btn-row">
+    <a class="btn btn--ghost btn--sm" href="{% url 'central:invoice_edit' request.location.code inv.pk %}">ویرایش</a>
+    <a class="btn btn--ghost btn--sm" href="{% url 'central:invoice_void' request.location.code inv.pk %}">ابطال</a>
+  </div>{% endif %}
+</section>
+{% include "files/_attachments.html" %}
+{% include "branch/_history.html" %}
+{% endblock %}

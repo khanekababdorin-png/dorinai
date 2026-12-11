@@ -3,6 +3,7 @@ from datetime import timedelta
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
+from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
@@ -13,7 +14,8 @@ from django.views.decorators.http import require_POST
 from django.views.decorators.debug import sensitive_post_parameters
 
 from apps.core import audit
-from .forms import LoginForm, PasswordResetByOwnerForm, UserCreateForm, UserEditForm
+from apps.core.models import AuditLog
+from .forms import LoginForm, OwnPasswordChangeForm, PasswordResetByOwnerForm, UserCreateForm, UserEditForm
 from .models import LoginAttempt, Role, User
 from .permissions import owner_required
 
@@ -142,6 +144,38 @@ def user_password(request, pk=None):
         messages.success(request, "رمز عبور تغییر کرد. نشست‌های قبلی این کاربر بسته شد.")
         return redirect("accounts:user_list")
     return render(request, "accounts/user_password.html", {"form": form, "target": user})
+
+
+@login_required
+@never_cache
+@sensitive_post_parameters("current_password", "password1", "password2")
+def password_change(request):
+    """Any signed-in user (owner, central manager, branch manager, staff) changes their OWN password only.
+    There is no user id in the URL, so no one can reach another account's password here. Passwords are stored
+    as PBKDF2 hashes and are never shown to anyone."""
+    user = request.user
+    form = OwnPasswordChangeForm(request.POST or None, user=user)
+    since = timezone.now() - timedelta(minutes=settings.LOGIN_LOCK_MINUTES)
+    failures = AuditLog.objects.filter(actor=user, action="user.password_change_failed", created_at__gte=since).count()
+    if request.method == "POST" and failures >= settings.LOGIN_MAX_FAILURES:
+        # Same limit as the login page: too many wrong current passwords -> wait.
+        form.is_valid()
+        form.errors.clear()
+        form.add_error(None, f"تلاش‌های ناموفق زیاد بود. {settings.LOGIN_LOCK_MINUTES} دقیقه‌ی دیگر دوباره امتحان کنید.")
+    elif request.method == "POST":
+        if form.is_valid():
+            with transaction.atomic():
+                user.set_password(form.cleaned_data["password1"])
+                user.save(update_fields=["password"])
+                audit.log(request, "user.password_change", obj=user, location=user.location,
+                          summary=f"کاربر {user.username} رمز عبور خودش را تغییر داد.")
+            update_session_auth_hash(request, user)   # stay signed in here; other sessions of this user end
+            messages.success(request, "رمز عبور شما با موفقیت تغییر کرد. از این پس با رمز جدید وارد شوید.")
+            return redirect("core:home")
+        if form.has_error("current_password", "wrong_current"):
+            audit.log(request, "user.password_change_failed", obj=user, location=user.location,
+                      summary=f"تلاش ناموفق تغییر رمز برای {user.username} (رمز فعلی نادرست).")
+    return render(request, "accounts/password_change.html", {"form": form})
 
 
 @owner_required

@@ -4,6 +4,8 @@ urlpatterns = [
     path("", include("apps.core.urls")),
     path("accounts/", include("apps.accounts.urls")),
     path("branch/", include("apps.branch.urls")),
+    path("branch/", include("apps.central.urls")),
+    path("branch/", include("apps.files.urls")),
     path("owner/", include("apps.owner.urls")),
 ]
 

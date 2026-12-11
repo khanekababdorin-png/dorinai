@@ -27,14 +27,73 @@
   }
   var LRI = "⁦", PDI = "⁩";
 
-  // ---- live preview under amount inputs: "۱٬۲۵۰٬۰۰۰ ریال"
+  // ---- whole numbers in Persian words: 1250000 -> "یک میلیون و دویست و پنجاه هزار"
+  var ONES = ["", "یک", "دو", "سه", "چهار", "پنج", "شش", "هفت", "هشت", "نه"];
+  var TEENS = ["ده", "یازده", "دوازده", "سیزده", "چهارده", "پانزده", "شانزده", "هفده", "هجده", "نوزده"];
+  var TENS = ["", "", "بیست", "سی", "چهل", "پنجاه", "شصت", "هفتاد", "هشتاد", "نود"];
+  var HUNDREDS = ["", "صد", "دویست", "سیصد", "چهارصد", "پانصد", "ششصد", "هفتصد", "هشتصد", "نهصد"];
+  var SCALES = ["", "هزار", "میلیون", "میلیارد", "تریلیون"];
+  function under1000(n) {
+    var parts = [], h = Math.floor(n / 100), r = n % 100;
+    if (h) parts.push(HUNDREDS[h]);
+    if (r >= 10 && r < 20) parts.push(TEENS[r - 10]);
+    else {
+      if (Math.floor(r / 10)) parts.push(TENS[Math.floor(r / 10)]);
+      if (r % 10) parts.push(ONES[r % 10]);
+    }
+    return parts.join(" و ");
+  }
+  function numberToWords(n) {
+    if (n === 0) return "صفر";
+    var groups = [], i = 0;
+    while (n > 0 && i < SCALES.length) {
+      var g = n % 1000;
+      if (g) groups.unshift(under1000(g) + (SCALES[i] ? " " + SCALES[i] : ""));
+      n = Math.floor(n / 1000); i++;
+    }
+    return groups.join(" و ");
+  }
+  // Toman equivalent of a rial amount (rial / 10), in words. The stored value stays in rial.
+  function tomanText(rial) {
+    var neg = rial < 0, a = Math.abs(rial), toman = Math.floor(a / 10), rem = a % 10, out;
+    if (toman && rem) out = numberToWords(toman) + " تومان و " + numberToWords(rem) + " ریال";
+    else if (rem) out = numberToWords(rem) + " ریال";
+    else out = numberToWords(toman) + " تومان";
+    return (neg ? "منفی " : "") + out;
+  }
+
+  // ---- format the amount inside the input while typing: "1250000" -> "۱٬۲۵۰٬۰۰۰" (caret kept in place)
+  function formatInput(input) {
+    var v = input.value, ascii = toAscii(v);
+    if (!ascii || /[^0-9,٬،\s_'‌ \-−‐–]/.test(ascii)) return;   // leave other text for the error message
+    var neg = /^\s*[-−‐–]/.test(ascii);
+    var digits = ascii.replace(/[^0-9]/g, "").replace(/^0+(?=\d)/, "");
+    var out = (neg ? "−" : "") + toFa(digits.replace(/\B(?=(\d{3})+(?!\d))/g, "٬"));
+    if (out === v) return;
+    var focused = document.activeElement === input;
+    var caretDigits = focused ? toAscii(v.slice(0, input.selectionStart)).replace(/[^0-9]/g, "").length : 0;
+    input.value = out;
+    if (!focused) return;
+    var pos = neg ? 1 : 0, seen = 0;
+    while (pos < out.length && seen < caretDigits) { if (/[۰-۹]/.test(out[pos])) seen++; pos++; }
+    try { input.setSelectionRange(pos, pos); } catch (err) { /* some input types do not support it */ }
+  }
+
+  // ---- live preview under amount inputs: the Toman equivalent in Persian words
+  function previewFor(input) {
+    if (input.id) {
+      var p = document.querySelector('.amount-preview[data-for="' + input.id + '"]');
+      if (p) return p;
+    }
+    return input.parentElement ? input.parentElement.querySelector(".amount-preview") : null;
+  }
   function updatePreview(input) {
-    var p = document.querySelector('.amount-preview[data-for="' + input.id + '"]');
+    var p = previewFor(input);
     if (!p) return;
     var n = parseAmount(input.value);
     if (n === null) { p.textContent = ""; }
     else if (isNaN(n)) { p.textContent = "فقط عدد صحیح وارد کنید"; }
-    else { p.textContent = LRI + formatAmount(n) + PDI + " ریال"; }
+    else { p.textContent = "معادل: " + tomanText(n); }
   }
 
   // ---- computed sums for «وجه مانده» and «پرداختی وجه مانده»
@@ -52,15 +111,27 @@
       out.textContent = bad ? "مبلغ نامعتبر" : LRI + formatAmount(total) + PDI + " ریال";
       out.dataset.value = bad ? "" : String(total);
     });
+    // ---- form-wide totals, e.g. «جمع پرداخت‌ها» on the central-account payment form (display only)
+    document.querySelectorAll("output[data-total-of]").forEach(function (out) {
+      var total = 0, bad = false;
+      out.closest("form").querySelectorAll('input[name="' + out.getAttribute("data-total-of") + '"]').forEach(function (i) {
+        var n = parseAmount(i.value);
+        if (n === null) return;
+        if (isNaN(n)) bad = true; else total += n;
+      });
+      out.textContent = bad ? "مبلغ نامعتبر" : LRI + formatAmount(total) + PDI + " ریال";
+    });
     updateFormulas();
   }
 
   // ---- live preview of the calculated cash-closing fields (display only; the server recalculates on save)
+  // An empty amount counts as zero, exactly as on the server.
   function roleSum(role) {
     var total = 0, ok = true;
     document.querySelectorAll('input.amount[data-role="' + role + '"]').forEach(function (i) {
       var n = parseAmount(i.value);
-      if (n === null || isNaN(n)) ok = false; else total += n;
+      if (n === null) return;
+      if (isNaN(n)) ok = false; else total += n;
     });
     document.querySelectorAll('output[data-role="' + role + '"]').forEach(function (o) {
       if (o.dataset.value === "" || o.dataset.value === undefined) ok = false; else total += parseInt(o.dataset.value, 10);
@@ -72,24 +143,42 @@
     if (!outs.length) return;
     var parts = ["pos", "deposit", "cash", "receivable_created"].map(roleSum);
     var paid = roleSum("receivable_paid"), ret = roleSum("returned"), slips = roleSum("total_slips");
-    var reg = (parts.indexOf(null) < 0 && paid !== null) ? parts.reduce(function (a, b) { return a + b; }, 0) - paid : null;
+    // Same formulas as apps/branch/services.py: «فیش مرجوعی» is added to کل صندوق and taken out once.
+    var reg = (parts.indexOf(null) < 0 && paid !== null && ret !== null)
+      ? parts.reduce(function (a, b) { return a + b; }, 0) - paid + ret : null;
+    var after = reg !== null ? reg - ret : null;
     var vals = {
       total_register: reg,
-      total_after_returns: (reg !== null && ret !== null) ? reg - ret : null,
-      over_short: (reg !== null && slips !== null) ? reg - slips : null
+      total_after_returns: after,
+      over_short: (after !== null && slips !== null) ? after - slips : null
     };
     outs.forEach(function (o) {
       var v = vals[o.getAttribute("data-formula")];
-      if (v === null || v === undefined) { o.textContent = "پس از وارد کردن همه‌ی مبالغ محاسبه می‌شود"; return; }
+      if (v === null || v === undefined) { o.textContent = "یکی از مبالغ نامعتبر است"; return; }
       var txt = LRI + formatAmount(v) + PDI + " ریال";
       if (o.getAttribute("data-formula") === "over_short") txt += v > 0 ? " — اضافه" : (v < 0 ? " — کسری" : " — برابر");
       o.textContent = txt;
     });
   }
 
+  // ---- unsaved changes: warn before leaving a page whose form has not been saved
+  var UNSAVED_MSG = "اطلاعات واردشده هنوز ذخیره نشده است. اگر خارج شوید، از بین می‌رود. خارج می‌شوید؟";
+  var dirtyForm = null;
+  function markDirty(t) {
+    var f = t && t.form;
+    if (f && (f.getAttribute("method") || "").toLowerCase() === "post") dirtyForm = f;
+  }
+  window.addEventListener("beforeunload", function (e) {
+    if (!dirtyForm) return;
+    e.preventDefault();
+    e.returnValue = "";
+  });
+
   document.addEventListener("input", function (e) {
     var t = e.target;
+    markDirty(t);
     if (t.classList && t.classList.contains("amount")) {
+      formatInput(t);
       updatePreview(t);
       updateSums();
     }
@@ -104,10 +193,16 @@
       var clone = last.cloneNode(true);
       clone.querySelectorAll("input").forEach(function (i) { i.value = ""; });
       clone.querySelectorAll("select").forEach(function (s) { s.selectedIndex = 0; });
+      clone.querySelectorAll(".amount-preview").forEach(function (p) { p.textContent = ""; });
       box.appendChild(clone);
       var first = clone.querySelector("input,select");
       if (first) first.focus();
       return;
+    }
+    var link = e.target.closest("a[href]");
+    if (link && dirtyForm && link.target !== "_blank" && !/^#/.test(link.getAttribute("href"))) {
+      if (!window.confirm(UNSAVED_MSG)) { e.preventDefault(); return; }
+      dirtyForm = null;   // the user agreed; do not ask a second time on unload
     }
     var confirmBtn = e.target.closest("[data-confirm]");
     if (confirmBtn && !window.confirm(confirmBtn.getAttribute("data-confirm"))) {
@@ -132,12 +227,18 @@
     box.hidden = !(needs || hasError);
   }
   document.addEventListener("change", function (e) {
+    markDirty(e.target);
     if (e.target.id === "id_payment_source") toggleSourceNote();
   });
 
   // ---- prevent double submission of forms (slow mobile connections)
   document.addEventListener("submit", function (e) {
     var f = e.target;
+    if (dirtyForm && f !== dirtyForm) {          // e.g. «خروج» or a date search while a form is unsaved
+      if (!window.confirm(UNSAVED_MSG)) { e.preventDefault(); return; }
+    }
+    if (e.defaultPrevented) return;
+    dirtyForm = null;
     if (f.method.toLowerCase() !== "post") return;
     if (f.dataset.submitted) { e.preventDefault(); return; }
     f.dataset.submitted = "1";
@@ -150,8 +251,189 @@
     });
   });
 
+  // ---- Jalali date picker. Date inputs (class "jdate") are read-only: a date is picked only from the calendar.
+  // Conversion: the same arithmetic algorithm as apps/core/jalali.py.
+  function div(a, b) { return Math.floor(a / b); }
+  function g2j(gy, gm, gd) {
+    var gdm = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
+    var gy2 = gm > 2 ? gy + 1 : gy;
+    var days = 355666 + 365 * gy + div(gy2 + 3, 4) - div(gy2 + 99, 100) + div(gy2 + 399, 400) + gd + gdm[gm - 1];
+    var jy = -1595 + 33 * div(days, 12053); days %= 12053;
+    jy += 4 * div(days, 1461); days %= 1461;
+    if (days > 365) { jy += div(days - 1, 365); days = (days - 1) % 365; }
+    return days < 186 ? [jy, 1 + div(days, 31), 1 + days % 31] : [jy, 7 + div(days - 186, 30), 1 + (days - 186) % 30];
+  }
+  function j2g(jy, jm, jd) {
+    jy += 1595;
+    var days = -355668 + 365 * jy + div(jy, 33) * 8 + div(jy % 33 + 3, 4) + jd + (jm < 7 ? (jm - 1) * 31 : (jm - 7) * 30 + 186);
+    var gy = 400 * div(days, 146097); days %= 146097;
+    if (days > 36524) { days--; gy += 100 * div(days, 36524); days %= 36524; if (days >= 365) days++; }
+    gy += 4 * div(days, 1461); days %= 1461;
+    if (days > 365) { gy += div(days - 1, 365); days = (days - 1) % 365; }
+    var gd = days + 1, leap = (gy % 4 === 0 && gy % 100 !== 0) || gy % 400 === 0;
+    var md = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31], gm = 0;
+    while (gm < 12 && gd > md[gm]) { gd -= md[gm]; gm++; }
+    return [gy, gm + 1, gd];
+  }
+  function jMonthLength(jy, jm) {
+    if (jm <= 6) return 31;
+    if (jm <= 11) return 30;
+    var g = j2g(jy, 12, 30), back = g2j(g[0], g[1], g[2]);   // 30 Esfand exists only in leap years
+    return (back[1] === 12 && back[2] === 30) ? 30 : 29;
+  }
+  var J_MONTHS = ["فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور", "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند"];
+  var J_WEEK = ["ش", "ی", "د", "س", "چ", "پ", "ج"];
+  function pad2(n) { return (n < 10 ? "0" : "") + n; }
+  function parseJ(v) {
+    var m = toAscii(v).match(/^\s*(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})\s*$/);
+    return m ? [parseInt(m[1], 10), parseInt(m[2], 10), parseInt(m[3], 10)] : null;
+  }
+  function tehranToday() {
+    var parts = {};
+    try {
+      new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tehran", year: "numeric", month: "2-digit", day: "2-digit" })
+        .formatToParts(new Date(serverNow())).forEach(function (p) { parts[p.type] = parseInt(p.value, 10); });
+      return g2j(parts.year, parts.month, parts.day);
+    } catch (err) {
+      var d = new Date(); return g2j(d.getFullYear(), d.getMonth() + 1, d.getDate());
+    }
+  }
+
+  var picker = null, pickerInput = null, view = null;
+  function closePicker() {
+    if (picker) { picker.remove(); picker = null; }
+    if (pickerInput) { pickerInput.setAttribute("aria-expanded", "false"); pickerInput = null; }
+  }
+  function renderPicker() {
+    var sel = parseJ(pickerInput.value), today = tehranToday();
+    var g = j2g(view[0], view[1], 1);
+    var first = (new Date(g[0], g[1] - 1, g[2]).getDay() + 1) % 7;   // Saturday = 0
+    var n = jMonthLength(view[0], view[1]);
+    var html = '<div class="jdp__head">' +
+      '<button type="button" class="jdp__nav" data-jdp="prev" aria-label="ماه قبل">›</button>' +
+      '<span class="jdp__title">' + J_MONTHS[view[1] - 1] + " " + toFa(view[0]) + "</span>" +
+      '<button type="button" class="jdp__nav" data-jdp="next" aria-label="ماه بعد">‹</button></div>' +
+      '<div class="jdp__grid">';
+    J_WEEK.forEach(function (w) { html += '<span class="jdp__wd">' + w + "</span>"; });
+    for (var i = 0; i < first; i++) html += "<span></span>";
+    for (var d = 1; d <= n; d++) {
+      var cls = "jdp__day";
+      if (sel && sel[0] === view[0] && sel[1] === view[1] && sel[2] === d) cls += " is-selected";
+      if (today[0] === view[0] && today[1] === view[1] && today[2] === d) cls += " is-today";
+      html += '<button type="button" class="' + cls + '" data-jdp-day="' + d + '">' + toFa(d) + "</button>";
+    }
+    html += '</div><div class="jdp__foot"><button type="button" class="btn btn--ghost btn--sm" data-jdp="today">امروز</button>' +
+      '<button type="button" class="btn btn--ghost btn--sm" data-jdp="close">بستن</button></div>';
+    picker.innerHTML = html;
+  }
+  function openPicker(input) {
+    if (input.disabled) return;
+    closePicker();
+    pickerInput = input;
+    var sel = parseJ(input.value) || tehranToday();
+    view = [sel[0], sel[1]];
+    picker = document.createElement("div");
+    picker.className = "jdp";
+    picker.setAttribute("role", "dialog");
+    picker.setAttribute("aria-label", "انتخاب تاریخ");
+    var wrap = input.closest(".jdate-wrap") || input.parentElement;
+    wrap.appendChild(picker);
+    input.setAttribute("aria-expanded", "true");
+    renderPicker();
+  }
+  function pickDay(y, m, d) {
+    var input = pickerInput;
+    input.value = toFa(y + "/" + pad2(m) + "/" + pad2(d));
+    markDirty(input);
+    closePicker();
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    var f = input.form;   // a day-navigation form (GET) shows the chosen day at once
+    if (f && (f.getAttribute("method") || "get").toLowerCase() === "get") f.submit();
+  }
+  function enhanceDateInputs() {
+    document.querySelectorAll("input.jdate").forEach(function (input) {
+      if (input.dataset.jdp) return;
+      input.dataset.jdp = "1";
+      input.readOnly = true;                 // no typing: calendar only
+      input.setAttribute("aria-haspopup", "dialog");
+      var wrap = document.createElement("span");
+      wrap.className = "jdate-wrap";
+      input.parentNode.insertBefore(wrap, input);
+      wrap.appendChild(input);
+      if (input.disabled) return;
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "jdate-btn";
+      btn.setAttribute("aria-label", "باز کردن تقویم");
+      btn.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 10h18M8 3v4M16 3v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+      wrap.appendChild(btn);
+    });
+  }
+  document.addEventListener("click", function (e) {
+    var t = e.target;
+    if (t.closest && t.closest(".jdate-btn")) {
+      var inp = t.closest(".jdate-wrap").querySelector("input.jdate");
+      if (pickerInput === inp) closePicker(); else openPicker(inp);
+      return;
+    }
+    if (t.matches && t.matches("input.jdate")) { if (pickerInput !== t) openPicker(t); return; }
+    if (!picker) return;
+    if (!picker.contains(t)) { closePicker(); return; }
+    var dayBtn = t.closest("[data-jdp-day]");
+    if (dayBtn) { pickDay(view[0], view[1], parseInt(dayBtn.getAttribute("data-jdp-day"), 10)); return; }
+    var act = t.closest("[data-jdp]");
+    if (!act) return;
+    var a = act.getAttribute("data-jdp");
+    if (a === "prev") { view = view[1] === 1 ? [view[0] - 1, 12] : [view[0], view[1] - 1]; renderPicker(); }
+    else if (a === "next") { view = view[1] === 12 ? [view[0] + 1, 1] : [view[0], view[1] + 1]; renderPicker(); }
+    else if (a === "today") { var td = tehranToday(); pickDay(td[0], td[1], td[2]); }
+    else if (a === "close") closePicker();
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && picker) { var inp = pickerInput; closePicker(); inp.focus(); return; }
+    if ((e.key === "Enter" || e.key === " " || e.key === "ArrowDown") && e.target.matches && e.target.matches("input.jdate")) {
+      e.preventDefault(); openPicker(e.target);
+    }
+  });
+
+  // ---- live clock in the top bar: Iran time (Asia/Tehran), Jalali date. It runs from the server's time,
+  // so a wrong clock on the phone does not change it.
+  var clockOffset = 0;
+  function serverNow() { return Date.now() + clockOffset; }
+  function startClock() {
+    var box = document.querySelector("[data-clock]");
+    if (!box) return;
+    var serverMs = parseInt(box.getAttribute("data-now"), 10);
+    if (!isNaN(serverMs)) clockOffset = serverMs - Date.now();
+    var dateEl = box.querySelector("[data-clock-date]"), timeEl = box.querySelector("[data-clock-time]");
+    var fmtDate, fmtTime;
+    try {
+      fmtDate = new Intl.DateTimeFormat("fa-IR-u-ca-persian-nu-arabext", { timeZone: "Asia/Tehran", weekday: "long", day: "numeric", month: "long", year: "numeric" });
+      fmtTime = new Intl.DateTimeFormat("fa-IR-u-nu-arabext", { timeZone: "Asia/Tehran", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
+    } catch (err) { return; }              // very old browser: the server-rendered time stays
+    function tick() {
+      var now = new Date(serverNow());
+      var p = {};
+      fmtDate.formatToParts(now).forEach(function (x) { p[x.type] = x.value; });
+      dateEl.textContent = p.weekday + " " + p.day + " " + p.month + " " + p.year;   // «جمعه ۲۰ آذر ۱۴۰۵»
+      timeEl.textContent = fmtTime.format(now);
+    }
+    tick();
+    setInterval(tick, 1000);
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
-    document.querySelectorAll("input.amount").forEach(updatePreview);
+    // Phones: the menu scrolls sideways; keep the current page's item in view.
+    var active = document.querySelector(".nav a.is-active");
+    if (active && active.parentElement.scrollWidth > active.parentElement.clientWidth) {
+      var nav = active.parentElement;
+      nav.scrollLeft = active.offsetLeft - (nav.clientWidth - active.offsetWidth) / 2;
+    }
+    startClock();
+    enhanceDateInputs();
+    // A form sent back by the server with errors still holds unsaved data.
+    dirtyForm = document.querySelector("form[data-dirty]");
+    document.querySelectorAll("input.amount").forEach(function (i) { formatInput(i); updatePreview(i); });
     updateSums();
     toggleSourceNote();
   });

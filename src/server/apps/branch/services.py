@@ -4,11 +4,15 @@ Business logic for branch operations. Views call these functions; they never com
 Cash-closing formulas (owner decision 1405/09/20). They are shared by every branch and work on field
 ROLES (CashFieldDef.role), never on branch-specific field codes:
 
-    کل صندوق              = Σ پوز + Σ واریزی + دریافتی نقدی + وجه مانده − پرداختی وجه مانده
-    کل صندوق بعد از مرجوعی = کل صندوق − فیش مرجوعی
-    کسر و اضافه           = کل صندوق − کل فیش      (uses the total BEFORE returns; + اضافه، − کسری، 0 برابر)
-    فروش شیفت             = کل صندوق بعد از مرجوعی  (no second deduction of receivables or returns)
-    فروش روز              = فروش شیفت اول + فروش شیفت دوم
+    کل صندوق             = Σ پوز + Σ واریزی (incl. «اشخاص» rows) + دریافتی نقدی + وجه مانده − پرداختی وجه مانده
+                           + فیش مرجوعی                       (owner decision 1405/09/21)
+    صندوق بعد از مرجوعی  = کل صندوق − فیش مرجوعی              (returns are added once and removed once)
+    کسر و اضافه          = صندوق بعد از مرجوعی − کل فیش       (same figure as before 1405/09/21: entered money − کل فیش;
+                                                               + اضافه، − کسری، 0 برابر)
+    فروش شیفت            = صندوق بعد از مرجوعی                (no second deduction of receivables or returns)
+    فروش روز             = شیفت اول + شیفت دوم، or «کل شیفت» alone (the two modes never mix on one day)
+
+Empty amount inputs count as zero (owner decision 1405/09/21); the views convert them before saving.
 
 Calculated fields can never be typed in by a user: they are computed from the stored inputs whenever read.
 """
@@ -17,15 +21,19 @@ from datetime import date, timedelta
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Count, Sum
+from django.db.models import Count, Q, Sum
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from apps.core import audit, jalali
 from apps.core.money import format_amount
-from .models import CashClosing, CashClosingValue, CashFieldDef, Expense, Receivable, ReceivablePayment
+from .models import (CashClosing, CashClosingPersonLine, CashClosingValue, CashFieldDef, Expense, PersonAccount,
+                     Receivable, ReceivablePayment)
 
 R = CashFieldDef.Role
 K = CashFieldDef.Kind
+SPLIT = (CashClosing.Shift.FIRST, CashClosing.Shift.SECOND)
+FULL = CashClosing.Shift.FULL
 
 
 class BusinessError(Exception):
@@ -77,12 +85,12 @@ def compute_totals(fields, amounts: dict) -> dict:
     paid, returned = total(R.RECEIVABLE_PAID), total(R.RETURNED)
     if any(v is None for v in parts + [paid, returned]):
         return {"total_register": None, "total_after_returns": None, "over_short": None, "sales": None}
-    register = sum(parts) - paid
-    after = register - returned
+    register = sum(parts) - paid + returned       # «فیش مرجوعی» is part of the register total ...
+    after = register - returned                   # ... and is taken out exactly once here.
     has_slips = any(f.role == R.TOTAL_SLIPS for f in fields)
     slips = total(R.TOTAL_SLIPS) if has_slips else None
     return {"total_register": register, "total_after_returns": after,
-            "over_short": (register - slips) if slips is not None else None, "sales": after}
+            "over_short": (after - slips) if slips is not None else None, "sales": after}
 
 
 def closing_figures(closing: CashClosing):
@@ -93,11 +101,14 @@ def closing_figures(closing: CashClosing):
     amounts = {v.field.code: v.amount for v in closing.values.select_related("field") if v.field.code in manual_codes}
     created = closing.receivables_created.filter(is_void=False).aggregate(s=Sum("amount"))["s"] or 0
     paid = closing.receivable_payments.filter(is_void=False).aggregate(s=Sum("amount"))["s"] or 0
+    persons = closing.person_lines.filter(superseded_at__isnull=True).aggregate(s=Sum("amount"))["s"] or 0
     for f in fields:
         if f.kind == K.RECEIVABLE_CREATED:
             amounts[f.code] = created
         elif f.kind == K.RECEIVABLE_PAID:
             amounts[f.code] = paid
+        elif f.kind == K.PERSON_LINES:
+            amounts[f.code] = persons
     totals = compute_totals(fields, amounts)
     for f in fields:
         if f.kind == K.COMPUTED and f.role in totals:
@@ -121,10 +132,19 @@ class DaySummary:
     shifts: list = field(default_factory=list)   # shifts that have a closing, e.g. [1, 2]
     expenses: int | None = None            # None = no expense registered for that day
     expense_count: int = 0
+    central_settlement: int = 0            # part of the day's expenses paid to the central office (not counted)
 
     @property
     def sales_complete(self):
-        return set(self.shifts) == {1, 2}
+        return FULL in self.shifts or set(self.shifts) >= set(SPLIT)
+
+    @property
+    def missing_shift_labels(self):
+        """Labels of the shifts with no cash closing, e.g. ["شیفت دوم"]. Never treated as zero.
+        A day closed in «کل شیفت» mode misses nothing."""
+        if FULL in self.shifts:
+            return []
+        return [CashClosing.Shift(v).label for v in SPLIT if v not in self.shifts]
 
 
 def day_summary(location, day: date) -> DaySummary:
@@ -143,9 +163,39 @@ def day_summary(location, day: date) -> DaySummary:
     agg = Expense.objects.filter(location=location, expense_date=day, is_void=False).aggregate(
         s=Sum("amount"), n=Count("id"))
     if agg["n"]:
-        s.expenses = agg["s"]
+        # Owner decision 1405/09/21: a payment to the central office is a settlement, not an operating expense.
+        # The part of an expense used as a central-payment source is left out of the expense totals.
+        s.central_settlement = central_settlement_total(location, day)
+        s.expenses = agg["s"] - s.central_settlement
         s.expense_count = agg["n"]
     return s
+
+
+def with_central_used(expenses):
+    """Annotates each expense with `central_used`: the amount of it paid to the central office (non-void)."""
+    return expenses.annotate(central_used=Coalesce(
+        Sum("central_payments__amount", filter=Q(central_payments__is_void=False)), 0))
+
+
+def central_settlement_total(location, day) -> int:
+    from apps.central.models import CentralPayment    # local import: avoids a cycle
+    return (CentralPayment.objects.filter(location=location, is_void=False, expense__expense_date=day,
+                                          expense__is_void=False).aggregate(s=Sum("amount"))["s"] or 0)
+
+
+# ------------------------------------------------------------------ shift modes
+
+def shift_conflict(location, day, shift):
+    """A day is closed EITHER as two shifts (1 and 2) OR as one «کل شیفت» (3), never both.
+    Returns a Persian message when `shift` cannot be registered for that day, else None."""
+    taken = set(CashClosing.objects.filter(location=location, business_date=day).values_list("shift", flat=True))
+    if shift in taken:
+        return "گزارش این شیفت برای این تاریخ قبلاً ثبت شده است. آن را ویرایش کنید."
+    if shift == FULL and taken & set(SPLIT):
+        return "برای این تاریخ گزارش شیفت اول یا دوم ثبت شده است؛ ثبت «کل شیفت» ممکن نیست."
+    if shift in SPLIT and FULL in taken:
+        return "برای این تاریخ گزارش «کل شیفت» ثبت شده است؛ ثبت شیفت اول یا دوم ممکن نیست."
+    return None
 
 
 # ------------------------------------------------------------------ cash closing: writing
@@ -163,6 +213,21 @@ class PaymentLine:
     amount: int
 
 
+@dataclass
+class PersonLine:
+    person_id: int
+    amount: int
+
+
+def active_persons(location):
+    return list(PersonAccount.objects.filter(location=location, is_active=True))
+
+
+def current_person_lines(closing: CashClosing):
+    """The «اشخاص» rows of the report as it stands now (earlier, superseded versions excluded)."""
+    return list(closing.person_lines.filter(superseded_at__isnull=True).select_related("person"))
+
+
 def open_receivables(location):
     """Non-void receivables of this branch that still have a remaining balance."""
     items = []
@@ -174,8 +239,10 @@ def open_receivables(location):
 
 @transaction.atomic
 def save_closing(request, *, location, closing, business_date, shift, manual_values: dict,
-                 new_receivables: list, payments: list, note: str) -> CashClosing:
-    """Create (closing=None) or update a cash closing with its receivable lines. All-or-nothing."""
+                 new_receivables: list, payments: list, note: str, person_lines: list = ()) -> CashClosing:
+    """Create (closing=None) or update a cash closing with its receivable and «اشخاص» lines. All-or-nothing.
+    `person_lines` is the complete list of «اشخاص» rows of the report; on an edit it replaces the previous rows
+    (which are kept, marked superseded)."""
     user = request.user
     now = timezone.now()
     check_edit_day(user, location, closing.business_date if closing else business_date)
@@ -183,10 +250,24 @@ def save_closing(request, *, location, closing, business_date, shift, manual_val
     manual_codes = {c for c, f in fields.items() if f.kind == CashFieldDef.Kind.MANUAL}
     if set(manual_values) != manual_codes:
         raise BusinessError("همه‌ی فیلدهای مبلغی گزارش باید وارد شوند.")
+    has_person_field = any(f.kind == CashFieldDef.Kind.PERSON_LINES for f in fields.values())
+    if person_lines and not has_person_field:
+        raise BusinessError("ردیف «اشخاص» برای این شعبه تعریف نشده است.")
+    persons = {p.pk: p for p in active_persons(location)}
+    for line in person_lines:
+        if line.person_id not in persons:          # only this branch's active people
+            raise BusinessError("شخص انتخاب‌شده برای این شعبه تعریف نشده است.")
+        if line.amount <= 0:
+            raise BusinessError("مبلغ ردیف اشخاص باید بیشتر از صفر باشد.")
 
     if closing is None:
-        if CashClosing.objects.filter(location=location, business_date=business_date, shift=shift).exists():
-            raise BusinessError("گزارش این شیفت برای این تاریخ قبلاً ثبت شده است. آن را ویرایش کنید.")
+        if shift not in CashClosing.Shift.values:
+            raise BusinessError("شیفت نامعتبر است.")
+        # Lock the branch row so two simultaneous saves cannot create a split and a full-shift report together.
+        type(location).objects.select_for_update().filter(pk=location.pk).first()
+        conflict = shift_conflict(location, business_date, shift)
+        if conflict:
+            raise BusinessError(conflict)
         closing = CashClosing.objects.create(location=location, business_date=business_date, shift=shift,
                                              note=note, created_by=user)
         before = None
@@ -202,6 +283,17 @@ def save_closing(request, *, location, closing, business_date, shift, manual_val
     for code, amount in manual_values.items():
         CashClosingValue.objects.update_or_create(closing=closing, field=fields[code],
                                                   defaults={"amount": amount})
+
+    if has_person_field:
+        # Earlier rows are kept (superseded), never deleted; the audit log stores before/after.
+        closing.person_lines.filter(superseded_at__isnull=True).update(superseded_at=now, superseded_by=user)
+        for pos, line in enumerate(person_lines):
+            CashClosingPersonLine.objects.create(closing=closing, person=persons[line.person_id],
+                                                 amount=line.amount, position=pos, created_by=user)
+        if action == "closing.update":
+            # «پوزهای X» already used for payments to the central office cannot be reduced below the used amount.
+            from apps.central.services import check_closing_person_amounts   # local import: avoids a cycle
+            check_closing_person_amounts(closing)
 
     for line in new_receivables:
         r = Receivable.objects.create(location=location, customer_name=line.customer_name,
@@ -236,7 +328,8 @@ def closing_snapshot(closing: CashClosing) -> dict:
     amounts, totals = closing_figures(closing)
     sales = totals["sales"]
     return {"business_date": closing.business_date.isoformat(), "shift": closing.shift,
-            "note": closing.note, "amounts": amounts, "sales": sales}
+            "note": closing.note, "amounts": amounts, "sales": sales,
+            "person_lines": [{"person": l.person.name, "amount": l.amount} for l in current_person_lines(closing)]}
 
 
 # ------------------------------------------------------------------ receivables

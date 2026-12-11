@@ -5,13 +5,15 @@
 <div class="page-head">
   <h1>شعبه {{ request.location.name }}</h1>
   <span class="date-chip">{{ today|jdate:"weekday" }}</span>
+  {% if user.is_owner %}{% url 'owner:dashboard' as back_url %}{% include "branch/_back.html" with url=back_url label="داشبورد مالک" %}{% endif %}
 </div>
 
 <section class="card">
   <h2>گزارش بستن صندوق امروز</h2>
-  <div class="shift-grid">
+  <p class="muted shift-hint">یا «شیفت اول» و «شیفت دوم» را جداگانه ثبت کنید، یا اگر یک صندوقدار کل روز را عهده‌دار بوده، فقط «کل شیفت» را.</p>
+  <div class="shift-grid shift-grid--3">
     {% for s in shifts %}
-    <div class="shift{% if s.closing %} shift--done{% endif %}">
+    <div class="shift{% if s.closing %} shift--done{% elif s.disabled %} shift--disabled{% endif %}{% if s.value == 3 %} shift--full{% endif %}">
       <div class="shift__title">{{ s.label }}</div>
       {% if s.closing %}
         <div class="shift__status"><span class="pill pill--good">ثبت شده</span></div>
@@ -21,6 +23,10 @@
           <a class="btn btn--ghost btn--sm" href="{% url 'branch:closing_detail' request.location.code s.closing.pk %}">مشاهده</a>
           {% if s.closing.business_date|editable:request %}<a class="btn btn--ghost btn--sm" href="{% url 'branch:closing_edit' request.location.code s.closing.pk %}">ویرایش</a>{% endif %}
         </div>
+      {% elif s.disabled %}
+        <div class="shift__status"><span class="pill">غیرفعال</span></div>
+        <div class="shift__meta muted">{{ s.disabled }}</div>
+        {% if request.can_write %}<button type="button" class="btn btn--primary btn--block" disabled>ثبت گزارش {{ s.label }}</button>{% endif %}
       {% else %}
         <div class="shift__status"><span class="pill pill--warn">ثبت نشده</span></div>
         {% if request.can_write %}<a class="btn btn--primary btn--block" href="{% url 'branch:closing_new' request.location.code %}?shift={{ s.value }}">ثبت گزارش {{ s.label }}</a>{% endif %}
@@ -28,6 +34,27 @@
     </div>
     {% endfor %}
   </div>
+</section>
+
+<section class="card day-total" id="day-total">
+  <div class="card__head">
+    <h2>کل فروش روز</h2>
+    {% if summary.sales_complete and summary.sales is not None %}<span class="pill pill--good">کامل</span>
+    {% elif summary.shifts %}<span class="pill pill--warn">ناقص</span>{% endif %}
+  </div>
+  {% if not summary.shifts %}
+    <div class="big-number"><span class="missing">داده ثبت نشده</span></div>
+    <p class="muted">هنوز گزارش صندوق امروز ثبت نشده است.</p>
+  {% elif summary.sales is None %}
+    <div class="big-number"><span class="missing">قابل محاسبه نیست</span></div>
+    <p class="muted">اطلاعات یکی از گزارش‌های صندوق کامل نیست؛ گزارش را بررسی کنید.</p>
+  {% elif summary.sales_complete %}
+    <div class="big-number">{{ summary.sales|rial }} <small>ریال</small></div>
+  {% else %}
+    <p><strong>اطلاعات ناقص است:</strong> گزارش {{ summary.missing_shift_labels|join:" و " }} هنوز ثبت نشده است. کل فروش روز پس از ثبت هر دو شیفت محاسبه می‌شود.</p>
+    <p class="muted">فروش ثبت‌شده تا این لحظه (فقط {% for s in shifts %}{% if s.closing %}{{ s.label }}{% endif %}{% endfor %}): {{ summary.sales|rial }} ریال</p>
+  {% endif %}
+  <p class="formula">کل فروش روز = صندوق بعد از مرجوعیِ شیفت اول + صندوق بعد از مرجوعیِ شیفت دوم (یا صندوق بعد از مرجوعیِ «کل شیفت»)</p>
 </section>
 
 {% if form %}
@@ -46,6 +73,7 @@
     <h2>هزینه‌های امروز</h2>
     <div class="total">جمع: {{ summary.expenses|rial }}{% if summary.expenses is not None %} <small>ریال</small>{% endif %}</div>
   </div>
+  {% if summary.central_settlement %}<p class="muted">{{ summary.central_settlement|rial }} ریال پرداخت به مرکزی در این جمع حساب نشده است؛ این مبلغ در «حساب با مرکزی» آمده است.</p>{% endif %}
   {% include "branch/_expense_table.html" %}
 </section>
 {% endblock %}

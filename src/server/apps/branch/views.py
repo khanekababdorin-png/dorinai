@@ -14,6 +14,8 @@ from apps.accounts.permissions import branch_access
 from apps.core import audit, jalali
 from apps.core.models import AuditLog
 from apps.core.money import format_amount, parse_amount
+from apps.central import services as central_services
+from apps.files.services import attachments_for
 from . import services
 from .forms import ExpenseForm, LegacyReceivableForm, VoidForm
 from .models import CashClosing, CashFieldDef, Expense, Receivable, ReceivablePayment
@@ -44,15 +46,12 @@ def _expense_initial():
 def dashboard(request):
     loc = request.location
     today = _today()
-    expenses = Expense.objects.filter(location=loc, expense_date=today).select_related("payment_source", "created_by")
+    expenses = services.with_central_used(
+        Expense.objects.filter(location=loc, expense_date=today).select_related("payment_source", "created_by"))
     closings = {c.shift: c for c in CashClosing.objects.filter(location=loc, business_date=today)}
     summary = services.day_summary(loc, today)
     form = ExpenseForm(location=loc, initial=_expense_initial()) if request.can_write else None
-    shifts = []
-    for value, label in CashClosing.Shift.choices:
-        c = closings.get(value)
-        shifts.append({"value": value, "label": label, "closing": c,
-                       "sales": services.closing_sales(c) if c else None})
+    shifts = _shift_cards(loc, today, closings)
     return render(request, "branch/dashboard.html", {
         "today": today, "expenses": expenses, "summary": summary, "form": form, "shifts": shifts})
 
@@ -63,9 +62,17 @@ def dashboard(request):
 def expense_list(request):
     loc = request.location
     day = _day_from_query(request)
-    expenses = Expense.objects.filter(location=loc, expense_date=day).select_related("payment_source", "created_by")
-    totals_by_source = (expenses.filter(is_void=False).values("payment_source__name", "payment_source__sort_order")
-                        .annotate(total=Sum("amount")).order_by("payment_source__sort_order"))
+    expenses = services.with_central_used(
+        Expense.objects.filter(location=loc, expense_date=day).select_related("payment_source", "created_by"))
+    # Per-source totals leave out the part paid to the central office (owner decision 1405/09/21).
+    by_source = {}
+    for e in expenses:
+        if e.is_void:
+            continue
+        key = (e.payment_source.sort_order, e.payment_source.name)
+        by_source[key] = by_source.get(key, 0) + e.amount - e.central_used
+    totals_by_source = [{"payment_source__name": name, "total": total}
+                        for (_, name), total in sorted(by_source.items())]
     return render(request, "branch/expense_list.html", {
         "day": day, "prev_day": day - timedelta(days=1), "next_day": day + timedelta(days=1),
         "is_today": day == _today(), "expenses": expenses, "totals_by_source": totals_by_source,
@@ -104,10 +111,10 @@ def expense_edit(request, pk):
         raise Http404
     if not services.can_edit_day(request.user, loc, e.expense_date):
         return _window_denied(request, f"{_url('branch:expense_list', loc)}?date={jalali.format_input(e.expense_date)}")
-    form = ExpenseForm(request.POST or None, location=loc, initial={
+    form = ExpenseForm(request.POST or None, location=loc, current_source=e.payment_source, initial={
         "expense_date": e.expense_date, "expense_time": e.expense_time.strftime("%H:%M"), "amount": e.amount,
         "description": e.description, "payment_source": e.payment_source, "source_note": e.source_note})
-    if request.method == "POST" and form.is_valid() and _date_ok(request, form, "expense_date"):
+    if request.method == "POST" and form.is_valid() and _date_ok(request, form, "expense_date")             and _central_ok(form, e):
         d = form.cleaned_data
         before = e.snapshot()
         with transaction.atomic():
@@ -121,6 +128,7 @@ def expense_edit(request, pk):
         messages.success(request, "تغییرات هزینه ذخیره شد.")
         return redirect(f"{_url('branch:expense_list', loc)}?date={jalali.format_input(e.expense_date)}")
     return render(request, "branch/expense_form.html", {"form": form, "title": "ویرایش هزینه", "expense": e,
+                                                        "files": attachments_for(e), "link": f"expense:{e.pk}",
                                                         "history": _history("Expense", e.pk)})
 
 
@@ -134,6 +142,11 @@ def expense_void(request, pk):
         return _window_denied(request, f"{_url('branch:expense_list', loc)}?date={jalali.format_input(e.expense_date)}")
     form = VoidForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
+        try:
+            central_services.check_expense_change(e, voiding=True)
+        except services.BusinessError as err:
+            messages.error(request, str(err))
+            return redirect(f"{_url('branch:expense_list', loc)}?date={jalali.format_input(e.expense_date)}")
         before = e.snapshot()
         with transaction.atomic():
             e.is_void, e.voided_by, e.voided_at = True, request.user, timezone.now()
@@ -145,7 +158,8 @@ def expense_void(request, pk):
         return redirect(f"{_url('branch:expense_list', loc)}?date={jalali.format_input(e.expense_date)}")
     return render(request, "branch/void_confirm.html", {
         "form": form, "title": "ابطال هزینه",
-        "what": f"{e.description} — {format_amount(e.amount)} ریال"})
+        "what": f"{e.description} — {format_amount(e.amount)} ریال",
+        "back_url": f"{_url('branch:expense_list', loc)}?date={jalali.format_input(e.expense_date)}"})
 
 
 # ------------------------------------------------------------------ cash closing
@@ -159,11 +173,34 @@ def closing_list(request):
         days.setdefault(c.business_date, {})[c.shift] = {"closing": c, "sales": services.closing_sales(c)}
     rows = []
     for day, by_shift in sorted(days.items(), reverse=True):
-        complete = all(by_shift.get(s) and by_shift[s]["sales"] is not None for s in (1, 2))
-        rows.append({"day": day, "s1": by_shift.get(1), "s2": by_shift.get(2),
+        full = by_shift.get(services.FULL)
+        complete = (full is not None and full["sales"] is not None) or             all(by_shift.get(s) and by_shift[s]["sales"] is not None for s in services.SPLIT)
+        rows.append({"day": day, "s1": by_shift.get(1), "s2": by_shift.get(2), "s3": full,
                      "total": sum(v["sales"] for v in by_shift.values() if v["sales"] is not None),
                      "complete": complete})
-    return render(request, "branch/closing_list.html", {"rows": rows})
+    # «مطالبات» now lives inside «گزارش صندوق» (owner request 1405/09/21): show its open total here.
+    open_items = services.open_receivables(loc)
+    return render(request, "branch/closing_list.html", {
+        "rows": rows, "open_receivables_total": sum(r.remaining for r in open_items),
+        "open_receivables_count": len(open_items)})
+
+
+def _shift_cards(loc, day, closings):
+    """The three shift boxes of the dashboard. A day is closed either as shift 1 + shift 2 or as «کل شیفت»;
+    the boxes of the other mode are shown disabled (the server enforces the same rule in save_closing)."""
+    split_used = any(s in closings for s in services.SPLIT)
+    full_used = services.FULL in closings
+    cards = []
+    for value, label in CashClosing.Shift.choices:
+        c = closings.get(value)
+        disabled = None
+        if c is None and value == services.FULL and split_used:
+            disabled = "چون گزارش شیفت اول یا دوم امروز ثبت شده است."
+        elif c is None and value in services.SPLIT and full_used:
+            disabled = "چون گزارش «کل شیفت» امروز ثبت شده است."
+        cards.append({"value": value, "label": label, "closing": c, "disabled": disabled,
+                      "sales": services.closing_sales(c) if c else None})
+    return cards
 
 
 def _closing_fields(loc):
@@ -171,16 +208,17 @@ def _closing_fields(loc):
 
 
 def _parse_closing_post(request, loc, fields):
-    """Reads the closing form. Returns (manual_values, new_receivables, payments, errors, raw)."""
+    """Reads the closing form. Returns (manual_values, new_receivables, payments, person_lines, errors, raw)."""
     P = request.POST
-    errors, manual, raw = {}, {}, {"values": {}, "rc": [], "rp": []}
+    errors, manual, raw = {}, {}, {"values": {}, "rc": [], "rp": [], "pl": []}
     for f in fields:
         if f.kind != CashFieldDef.Kind.MANUAL:
             continue
         v = P.get(f"f_{f.code}", "")
         raw["values"][f.code] = v
         try:
-            manual[f.code] = parse_amount(v, allow_negative=f.allow_negative)
+            # Owner decision 1405/09/21: an empty amount means zero.
+            manual[f.code] = parse_amount(v, allow_negative=f.allow_negative) if v.strip() else 0
         except ValueError as e:
             errors[f.code] = str(e)
 
@@ -200,7 +238,7 @@ def _parse_closing_post(request, loc, fields):
     for i, (rid, amount) in enumerate(zip(P.getlist("rp_receivable"), P.getlist("rp_amount"))):
         rid, amount = rid.strip(), amount.strip()
         raw["rp"].append({"receivable": rid, "amount": amount})
-        if not (rid or amount):
+        if not amount or _is_zero(amount):      # empty amount = 0 = no payment row
             continue
         if not rid.isdigit() or int(rid) not in valid_ids:
             errors[f"rp_{i}"] = f"ردیف {jalali.to_fa_digits(i + 1)}: طلب مشتری را انتخاب کنید."
@@ -214,8 +252,30 @@ def _parse_closing_post(request, loc, fields):
     for p in payments:
         merged[p.receivable_id] = merged.get(p.receivable_id, 0) + p.amount
     payments = [services.PaymentLine(k, v) for k, v in merged.items()]
+
+    person_lines = []
+    person_ids = {p.pk for p in services.active_persons(loc)}
+    for i, (pid, amount) in enumerate(zip(P.getlist("pl_person"), P.getlist("pl_amount"))):
+        pid, amount = pid.strip(), amount.strip()
+        raw["pl"].append({"person": pid, "amount": amount})
+        if not amount or _is_zero(amount):      # empty amount = 0 = no «اشخاص» row
+            continue
+        if not pid.isdigit() or int(pid) not in person_ids:
+            errors[f"pl_{i}"] = f"اشخاص، ردیف {jalali.to_fa_digits(i + 1)}: شخص را از فهرست انتخاب کنید."
+            continue
+        try:
+            person_lines.append(services.PersonLine(int(pid), parse_amount(amount, allow_zero=False)))
+        except ValueError as e:
+            errors[f"pl_{i}"] = f"اشخاص، ردیف {jalali.to_fa_digits(i + 1)}: {e}"
     raw["note"] = P.get("note", "").strip()[:500]
-    return manual, new_rc, payments, errors, raw
+    return manual, new_rc, payments, person_lines, errors, raw
+
+
+def _is_zero(raw_amount):
+    try:
+        return parse_amount(raw_amount) == 0
+    except ValueError:
+        return False
 
 
 def _pad(lines, n, blank):
@@ -227,7 +287,7 @@ def closing_form(request, pk=None):
     loc = request.location
     closing = get_object_or_404(CashClosing, pk=pk, location=loc) if pk else None
     fields = _closing_fields(loc)
-    errors, raw = {}, {"values": {}, "rc": [], "rp": [], "note": ""}
+    errors, raw = {}, {"values": {}, "rc": [], "rp": [], "pl": [], "note": ""}
 
     if closing:
         if not services.can_edit_day(request.user, loc, closing.business_date):
@@ -235,10 +295,12 @@ def closing_form(request, pk=None):
         business_date, shift = closing.business_date, closing.shift
         amounts = services.closing_amounts(closing)
         raw["values"] = {code: format_amount(v) for code, v in amounts.items()}
+        raw["pl"] = [{"person": str(l.person_id), "amount": format_amount(l.amount)}
+                     for l in services.current_person_lines(closing)]
         raw["note"] = closing.note
     else:
         shift = request.GET.get("shift") or request.POST.get("shift")
-        if shift not in ("1", "2"):
+        if shift not in [str(v) for v in CashClosing.Shift.values]:
             messages.error(request, "شیفت را انتخاب کنید.")
             return redirect("branch:dashboard", location_code=loc.code)
         shift = int(shift)
@@ -252,16 +314,20 @@ def closing_form(request, pk=None):
         if existing and request.method == "GET":
             messages.info(request, "گزارش این شیفت قبلاً ثبت شده است؛ صفحه‌ی ویرایش باز شد.")
             return redirect("branch:closing_edit", location_code=loc.code, pk=existing.pk)
+        conflict = services.shift_conflict(loc, business_date, shift)
+        if conflict and request.method == "GET":
+            messages.error(request, conflict)
+            return redirect("branch:dashboard", location_code=loc.code)
 
     if request.method == "POST":
-        manual, new_rc, payments, perr, praw = _parse_closing_post(request, loc, fields)
+        manual, new_rc, payments, person_lines, perr, praw = _parse_closing_post(request, loc, fields)
         errors.update(perr)
         raw = praw
         if not errors:
             try:
                 closing = services.save_closing(request, location=loc, closing=closing, business_date=business_date,
                                                 shift=shift, manual_values=manual, new_receivables=new_rc,
-                                                payments=payments, note=raw["note"])
+                                                payments=payments, note=raw["note"], person_lines=person_lines)
             except services.BusinessError as e:
                 errors["__all__"] = str(e)
             else:
@@ -271,12 +337,19 @@ def closing_form(request, pk=None):
     rows = []
     for f in fields:
         rows.append({"field": f, "raw": raw["values"].get(f.code, ""), "error": errors.get(f.code)})
-    line_errors = [v for k, v in errors.items() if k.startswith(("rc_", "rp_"))]
+    line_errors = [v for k, v in errors.items() if k.startswith(("rc_", "rp_", "pl_"))]
+    if closing:
+        back_url = reverse("branch:closing_detail", kwargs={"location_code": loc.code, "pk": closing.pk})
+    else:
+        back_url = _url("branch:dashboard", loc)
     return render(request, "branch/closing_form.html", {
         "closing": closing, "business_date": business_date, "shift": shift,
-        "shift_label": dict(CashClosing.Shift.choices)[shift], "rows": rows,
+        "shift_label": dict(CashClosing.Shift.choices)[shift], "rows": rows, "back_url": back_url,
         "rc_lines": _pad(raw["rc"], 2, {"name": "", "phone": "", "amount": ""}),
         "rp_lines": _pad(raw["rp"], 2, {"receivable": "", "amount": ""}),
+        # «اشخاص»: one empty row to start with; the manager adds more rows with «+ ردیف».
+        "pl_lines": _pad(raw["pl"], 1, {"person": "", "amount": ""}),
+        "persons": services.active_persons(loc),
         "open_receivables": services.open_receivables(loc), "note": raw.get("note", ""),
         "errors": errors, "line_errors": line_errors, "date_error": errors.get("business_date"),
         "form_error": errors.get("__all__"),
@@ -294,9 +367,11 @@ def closing_detail(request, pk):
     rows = [{"field": f, "amount": amounts.get(f.code)} for f in _closing_fields(loc)]
     return render(request, "branch/closing_detail.html", {
         "closing": closing, "rows": rows, "sales": sales, "amounts": amounts, "totals": totals,
+        "person_lines": services.current_person_lines(closing),
         "can_edit": services.can_edit_day(request.user, loc, closing.business_date),
         "created": closing.receivables_created.all(),
         "paid": closing.receivable_payments.select_related("receivable"),
+        "files": attachments_for(closing), "link": f"closing:{closing.pk}",
         "history": _history("CashClosing", closing.pk)})
 
 
@@ -357,7 +432,8 @@ def receivable_void(request, pk):
             messages.success(request, "طلب باطل شد.")
         return redirect("branch:receivable_detail", location_code=request.location.code, pk=r.pk)
     return render(request, "branch/void_confirm.html", {
-        "form": form, "title": "ابطال طلب", "what": f"{r.customer_label} — {format_amount(r.amount)} ریال"})
+        "form": form, "title": "ابطال طلب", "what": f"{r.customer_label} — {format_amount(r.amount)} ریال",
+        "back_url": reverse("branch:receivable_detail", kwargs={"location_code": request.location.code, "pk": r.pk})})
 
 
 @branch_access(write=True)
@@ -375,7 +451,9 @@ def payment_void(request, pk):
         return redirect("branch:receivable_detail", location_code=request.location.code, pk=p.receivable_id)
     return render(request, "branch/void_confirm.html", {
         "form": form, "title": "ابطال وصول طلب",
-        "what": f"{p.receivable.customer_label} — {format_amount(p.amount)} ریال"})
+        "what": f"{p.receivable.customer_label} — {format_amount(p.amount)} ریال",
+        "back_url": reverse("branch:receivable_detail", kwargs={"location_code": request.location.code,
+                                                                "pk": p.receivable_id})})
 
 
 # ------------------------------------------------------------------ helpers
@@ -390,6 +468,17 @@ def _date_ok(request, form, field):
         return True
     form.add_error(field, services.edit_window_message())
     return False
+
+
+def _central_ok(form, expense):
+    """An expense used as a payment source to the central office keeps its day and at least the used amount."""
+    try:
+        central_services.check_expense_change(expense, new_amount=form.cleaned_data["amount"],
+                                              new_date=form.cleaned_data["expense_date"])
+    except services.BusinessError as e:
+        form.add_error(None, str(e))
+        return False
+    return True
 
 
 def _window_denied(request, back_url):

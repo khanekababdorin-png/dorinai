@@ -1,0 +1,10 @@
+{% load fa %}
+<li class="file-item">
+  <span class="file-item__name"><bdi>{{ a.original_name }}</bdi>{% if a.title %} — <bdi>{{ a.title }}</bdi>{% endif %}</span>
+  <span class="file-item__meta muted">{% if show_branch %}شعبه {{ a.location.name }} — {% endif %}{{ a.created_by.label }} — {{ a.created_at|jdatetime }} — <span class="num">{{ a.size|filesizeformat }}</span>{% if a.link_label %} — {{ a.link_label }}{% endif %}</span>
+  <span class="file-item__actions">
+    {% if a.is_image or a.content_type == "application/pdf" %}<a href="{% url 'files:download' a.location.code a.pk %}?inline=1" target="_blank" rel="noopener">مشاهده</a>{% endif %}
+    <a href="{% url 'files:download' a.location.code a.pk %}">دریافت</a>
+    {% if allow_void %}<a href="{% url 'files:void' a.location.code a.pk %}">ابطال</a>{% endif %}
+  </span>
+</li>

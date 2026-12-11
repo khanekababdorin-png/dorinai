@@ -37,6 +37,7 @@ Staff (phones/PCs) ──► app.khanekababdorin.ir (separate VPS)
    - Install: `pip install -r requirements-postgres.txt` → `migrate` → `collectstatic` → `create_owner`
    - The app server listens on 127.0.0.1 only; nginx is the only public entry. nginx must pass `X-Forwarded-Proto` and `X-Forwarded-For`.
    - Run `manage.py check --deploy` before go-live.
+   - Uploaded files (apps/files) are stored in `DORIN_UPLOAD_DIR` (default `data/live/uploads`), outside any web root, owned by the app user, mode 750. nginx must NOT serve this folder; downloads go through the app's access check. Set `client_max_body_size 12m;` in nginx (upload limit `DORIN_UPLOAD_MAX_MB`, default 10).
 5. **Firewall**: open only ports 80, 443 and SSH (SSH with key login only). PostgreSQL must not be reachable from outside.
 6. **Public website link**: add «ورود کارکنان» → `https://app.khanekababdorin.ir/`. This is a change to the live website, so it needs separate approval.
 
@@ -50,7 +51,7 @@ Staff (phones/PCs) ──► app.khanekababdorin.ir (separate VPS)
 | HTTPS | Production settings force secure cookies, SSL redirect and HSTS. | Needs a real certificate on the VPS. Never run production over plain HTTP. |
 | Secrets | `.env` file (git-ignored); `SECRET_KEY` is required in production. | Set `.env` permissions to 600 and owned by the app user. Never send secrets in chat or Git. Rotate the key if it leaks. |
 | Audit integrity | `AuditLog` is append-only in the application (update/delete raise errors) and stores user, time, IP and before/after values. | A database admin could still change rows. Recommended: a PostgreSQL trigger blocking UPDATE/DELETE on `core_auditlog`, a DB user for the app without TRUNCATE, and audit rows included in off-site backups. |
-| Backups | **None yet.** | Daily `pg_dump` (compressed, encrypted) kept 30 days on the VPS + copied off-server (owner-controlled storage). Weekly automated restore test into a scratch database. Back up `.env` separately and securely. |
+| Backups | **None yet.** | Daily `pg_dump` (compressed, encrypted) kept 30 days on the VPS + copied off-server (owner-controlled storage). The uploads folder (`DORIN_UPLOAD_DIR`) must be backed up together with the database. Weekly automated restore test into a scratch database. Back up `.env` separately and securely. |
 | Restore | Not tested. | Document and rehearse: create DB → `pg_restore` → `migrate` → start the service. Target: restore in under 1 hour. |
 | Monitoring | None. | Recommended: uptime check of `/accounts/login/`, disk-space alert, certificate-expiry alert. |
 | Updates | Manual. | Monthly OS and Python package updates; run the tests before each deploy. |

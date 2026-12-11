@@ -1,0 +1,206 @@
+"""«حساب با مرکزی» pages. Branch pages use branch_access (one branch, enforced on the server); the owner's
+overview of all branches uses owner_required. The central manager has no access (no approval yet)."""
+from datetime import timedelta
+
+from django.contrib import messages
+from django.db import transaction
+from django.http import Http404
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils import timezone
+
+from apps.accounts.permissions import branch_access, owner_required
+from apps.branch.forms import VoidForm
+from apps.branch.services import BusinessError, can_edit_day, edit_window_message
+from apps.core import jalali
+from apps.core.models import AuditLog, Location
+from apps.core.money import format_amount, parse_amount
+from apps.files import services as file_services
+from . import services
+from .forms import InvoiceForm
+from .models import CentralInvoice, CentralPayment
+
+
+def _day(request, key="date"):
+    raw = request.GET.get(key) or request.POST.get(key)
+    if raw:
+        try:
+            return jalali.parse(raw)
+        except ValueError:
+            messages.error(request, "تاریخ نامعتبر بود؛ امروز نمایش داده می‌شود.")
+    return timezone.localdate()
+
+
+def _home(loc):
+    return reverse("central:home", kwargs={"location_code": loc.code})
+
+
+def _history(obj):
+    return AuditLog.objects.filter(object_type=obj.__class__.__name__, object_id=str(obj.pk)).select_related("actor")
+
+
+@branch_access()
+def home(request):
+    loc = request.location
+    as_of = _day(request) if request.GET.get("date") else None
+    today = timezone.localdate()
+    rows = services.ledger(loc, as_of)
+    return render(request, "central/home.html", {
+        "balance": services.balance(loc, as_of), "as_of": as_of, "day": as_of or today, "is_today": not as_of or as_of >= today,
+        "prev_day": (as_of or today) - timedelta(days=1), "next_day": (as_of or today) + timedelta(days=1),
+        "rows": list(reversed(rows)),
+        "invoices": CentralInvoice.objects.filter(location=loc).select_related("created_by")[:20],
+        "payments": CentralPayment.objects.filter(location=loc).select_related(
+            "created_by", "person", "closing", "expense__payment_source")[:20],
+    })
+
+
+# ------------------------------------------------------------------ invoices
+
+@branch_access(write=True)
+def invoice_form(request, pk=None):
+    loc = request.location
+    inv = get_object_or_404(CentralInvoice, pk=pk, location=loc) if pk else None
+    if inv and (inv.is_void or not can_edit_day(request.user, loc, inv.invoice_date)):
+        messages.error(request, edit_window_message() if not inv.is_void else "این فاکتور باطل شده است.")
+        return redirect("central:invoice_detail", location_code=loc.code, pk=inv.pk)
+    initial = {"invoice_date": timezone.localdate()}
+    if inv:
+        initial = {k: getattr(inv, k) for k in services.INVOICE_FIELDS}
+    form = InvoiceForm(request.POST or None, request.FILES or None, initial=initial)
+    if request.method == "POST" and form.is_valid():
+        d = form.cleaned_data
+        try:
+            with transaction.atomic():
+                inv = services.save_invoice(request, location=loc, invoice=inv, data=d)
+                if d.get("file"):
+                    file_services.save_upload(request, location=loc, f=d["file"], title="تصویر فاکتور", linked=inv)
+        except BusinessError as e:
+            form.add_error("file" if "فایل" in str(e) else None, str(e))
+        else:
+            messages.success(request, "فاکتور ذخیره شد و به بدهی شعبه به مرکزی اضافه شد.")
+            return redirect("central:invoice_detail", location_code=loc.code, pk=inv.pk)
+    return render(request, "central/invoice_form.html", {
+        "form": form, "invoice": inv, "title": "ویرایش فاکتور مرکزی" if inv else "ثبت فاکتور ورودی از مرکزی",
+        "back_url": reverse("central:invoice_detail", kwargs={"location_code": loc.code, "pk": inv.pk}) if inv else _home(loc)})
+
+
+@branch_access()
+def invoice_detail(request, pk):
+    loc = request.location
+    inv = get_object_or_404(CentralInvoice.objects.select_related("created_by", "updated_by", "voided_by"), pk=pk, location=loc)
+    return render(request, "central/invoice_detail.html", {
+        "inv": inv, "can_edit": not inv.is_void and can_edit_day(request.user, loc, inv.invoice_date),
+        "files": file_services.attachments_for(inv), "link": file_services.link_key(inv), "history": _history(inv)})
+
+
+@branch_access(write=True)
+def invoice_void(request, pk):
+    loc = request.location
+    inv = get_object_or_404(CentralInvoice, pk=pk, location=loc)
+    back = reverse("central:invoice_detail", kwargs={"location_code": loc.code, "pk": inv.pk})
+    form = VoidForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        try:
+            services.void_invoice(request, inv, form.cleaned_data["reason"])
+        except BusinessError as e:
+            messages.error(request, str(e))
+        else:
+            messages.success(request, "فاکتور باطل شد (حذف نشده و در سوابق باقی می‌ماند).")
+        return redirect(back)
+    return render(request, "branch/void_confirm.html", {
+        "form": form, "title": "ابطال فاکتور مرکزی", "what": f"{inv.description} — {format_amount(inv.amount)} ریال", "back_url": back})
+
+
+# ------------------------------------------------------------------ payments
+
+def _parse_payment_rows(request):
+    P = request.POST
+    lines, errors, raw = [], [], []
+    for i, (key, amount, note) in enumerate(zip(P.getlist("pay_source"), P.getlist("pay_amount"), P.getlist("pay_note")), 1):
+        key, amount, note = key.strip(), amount.strip(), note.strip()[:300]
+        raw.append({"source": key, "amount": amount, "note": note})
+        if not amount:                       # empty amount = 0 = no row
+            continue
+        try:
+            n = parse_amount(amount)
+        except ValueError as e:
+            errors.append(f"ردیف {jalali.to_fa_digits(i)}: {e}")
+            continue
+        if n == 0:
+            continue
+        if not key:
+            errors.append(f"ردیف {jalali.to_fa_digits(i)}: منبع پرداخت را انتخاب کنید.")
+            continue
+        lines.append(services.PaymentLine(key, n, note))
+    return lines, errors, raw
+
+
+@branch_access(write=True)
+def payment_form(request):
+    loc = request.location
+    day = _day(request)
+    errors, raw = [], []
+    if not can_edit_day(request.user, loc, day):
+        errors.append(edit_window_message())
+    if request.method == "POST" and not errors:
+        lines, errors, raw = _parse_payment_rows(request)
+        if not errors:
+            try:
+                services.save_payments(request, location=loc, day=day, lines=lines)
+            except BusinessError as e:
+                errors.append(str(e))
+            else:
+                messages.success(request, "پرداخت به مرکزی ثبت شد و از بدهی شعبه کم شد.")
+                return redirect(_home(loc))
+    sources = services.sources_for_day(loc, day)
+    raw = raw + [{"source": "", "amount": "", "note": ""} for _ in range(max(0, 2 - len(raw)))]
+    return render(request, "central/payment_form.html", {
+        "day": day, "is_today": day >= timezone.localdate(), "prev_day": day - timedelta(days=1),
+        "next_day": day + timedelta(days=1), "sources": sources,
+        "pos_sources": [s for s in sources if s.kind == CentralPayment.SourceKind.PERSON_POS],
+        "expense_sources": [s for s in sources if s.kind == CentralPayment.SourceKind.EXPENSE],
+        "warnings": services.day_warnings(loc, day), "errors": errors, "rows": raw,
+        "balance": services.balance(loc), "back_url": _home(loc)})
+
+
+@branch_access()
+def payment_detail(request, pk):
+    loc = request.location
+    p = get_object_or_404(CentralPayment.objects.select_related(
+        "created_by", "voided_by", "person", "closing", "expense__payment_source"), pk=pk, location=loc)
+    return render(request, "central/payment_detail.html", {
+        "p": p, "can_void": not p.is_void and can_edit_day(request.user, loc, p.paid_on),
+        "files": file_services.attachments_for(p), "link": file_services.link_key(p), "history": _history(p)})
+
+
+@branch_access(write=True)
+def payment_void(request, pk):
+    loc = request.location
+    p = get_object_or_404(CentralPayment, pk=pk, location=loc)
+    back = reverse("central:payment_detail", kwargs={"location_code": loc.code, "pk": p.pk})
+    form = VoidForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        try:
+            services.void_payment(request, p, form.cleaned_data["reason"])
+        except BusinessError as e:
+            messages.error(request, str(e))
+        else:
+            messages.success(request, "پرداخت باطل شد؛ مبلغ آن دوباره به بدهی شعبه برگشت و منبع آن آزاد شد.")
+        return redirect(back)
+    return render(request, "branch/void_confirm.html", {
+        "form": form, "title": "ابطال پرداخت به مرکزی", "what": f"{p.source_label} — {format_amount(p.amount)} ریال", "back_url": back})
+
+
+# ------------------------------------------------------------------ owner overview
+
+@owner_required
+def owner_overview(request):
+    as_of = _day(request) if request.GET.get("date") else None
+    today = timezone.localdate()
+    branches = []
+    for loc in Location.objects.filter(kind=Location.Kind.BRANCH, is_active=True):
+        branches.append({"location": loc, "balance": services.balance(loc, as_of) if loc.branch_ops_enabled else None})
+    return render(request, "central/owner_overview.html", {
+        "branches": branches, "as_of": as_of, "day": as_of or today, "is_today": not as_of or as_of >= today,
+        "prev_day": (as_of or today) - timedelta(days=1), "next_day": (as_of or today) + timedelta(days=1)})

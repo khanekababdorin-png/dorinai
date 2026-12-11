@@ -73,6 +73,34 @@ class UserEditForm(forms.Form):
         self.fields["location"].queryset = _branch_choices()
 
 
+class OwnPasswordChangeForm(_PasswordPairMixin, forms.Form):
+    """Every signed-in user (all roles) changes THEIR OWN password: the current password is checked first."""
+    current_password = forms.CharField(label="رمز عبور فعلی", strip=False,
+                                       widget=forms.PasswordInput(attrs={"autocomplete": "current-password", "dir": "ltr"}))
+    password1 = forms.CharField(label="رمز عبور جدید", strip=False, help_text=PASSWORD_HELP,
+                                widget=forms.PasswordInput(attrs={"autocomplete": "new-password", "dir": "ltr"}))
+    password2 = forms.CharField(label="تکرار رمز عبور جدید", strip=False,
+                                widget=forms.PasswordInput(attrs={"autocomplete": "new-password", "dir": "ltr"}))
+
+    def __init__(self, *args, user=None, **kwargs):
+        self.user = user
+        super().__init__(*args, **kwargs)
+
+    def clean_current_password(self):
+        p = self.cleaned_data.get("current_password")
+        if not self.user.check_password(p):
+            raise forms.ValidationError("رمز عبور فعلی درست نیست.", code="wrong_current")
+        return p
+
+    def clean(self):
+        super().clean()
+        self._clean_password_pair(self.user)
+        p1, cur = self.cleaned_data.get("password1"), self.cleaned_data.get("current_password")
+        if p1 and cur and p1 == cur:
+            self.add_error("password1", "رمز جدید باید با رمز فعلی فرق داشته باشد.")
+        return self.cleaned_data
+
+
 class PasswordResetByOwnerForm(_PasswordPairMixin, forms.Form):
     password1 = forms.CharField(label="رمز عبور جدید", strip=False, help_text=PASSWORD_HELP,
                                 widget=forms.PasswordInput(attrs={"autocomplete": "new-password", "dir": "ltr"}))

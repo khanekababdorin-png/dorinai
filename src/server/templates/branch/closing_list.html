@@ -9,6 +9,7 @@
     <a class="btn btn--primary btn--sm" href="{% url 'branch:closing_new' request.location.code %}?shift=1">+ شیفت اول</a>
     <a class="btn btn--primary btn--sm" href="{% url 'branch:closing_new' request.location.code %}?shift=2">+ شیفت دوم</a>
     <a class="btn btn--primary btn--sm" href="{% url 'branch:closing_new' request.location.code %}?shift=3">+ کل شیفت</a>
+    <a class="btn btn--ghost btn--sm" href="{% url 'finance:persons' request.location.code %}">پوزهای X</a>
   </div>{% endif %}
 </div>
 <section class="card" id="receivables">

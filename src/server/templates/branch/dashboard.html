@@ -57,6 +57,19 @@
   <p class="formula">کل فروش روز = صندوق بعد از مرجوعیِ شیفت اول + صندوق بعد از مرجوعیِ شیفت دوم (یا صندوق بعد از مرجوعیِ «کل شیفت»)</p>
 </section>
 
+{% if sources %}
+<section class="card" id="sources">
+  <div class="card__head">
+    <h2>وضعیت منابع امروز</h2>
+    <a class="btn btn--ghost btn--sm" href="{% url 'finance:sources' request.location.code %}">جزئیات، خروج و موجودی واقعی</a>
+  </div>
+  <ul class="source-mini">
+  {% for r in sources.rows %}{% if r.source.is_active %}<li><span class="source-mini__name">{{ r.source.name }}</span><span class="source-mini__val">{{ r.computed|rial }} <small>ریال</small></span><span>{% include "finance/_status.html" %}</span></li>{% endif %}{% endfor %}
+  </ul>
+  <div class="total">جمع موجودی محاسباتی منابع: {{ sources.computed|rial }} <small>ریال</small></div>
+</section>
+{% endif %}
+
 {% if form %}
 <section class="card">
   <h2>ثبت هزینه</h2>

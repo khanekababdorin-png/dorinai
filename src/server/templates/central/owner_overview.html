@@ -19,7 +19,8 @@
         <div><dt>فاکتورها</dt><dd>{{ b.balance.invoices|rial }}</dd></div>
         <div><dt>پرداخت‌ها</dt><dd>{{ b.balance.payments|rial }}</dd></div>
       </dl>
-      <p><a class="btn btn--ghost btn--sm" href="{% url 'central:home' b.location.code %}{% if as_of %}?date={{ as_of|jinput }}{% endif %}">جزئیات و سوابق</a></p>
+      <p class="btn-row"><a class="btn btn--ghost btn--sm" href="{% url 'central:home' b.location.code %}{% if as_of %}?date={{ as_of|jinput }}{% endif %}">جزئیات و سوابق</a>
+        <a class="btn btn--ghost btn--sm" href="{% url 'owner:central_opening' b.location.code %}">{% if b.balance.opening_obj %}اصلاح{% else %}ثبت{% endif %} مانده افتتاحیه</a></p>
     {% else %}<span class="missing">داشبورد این شعبه هنوز فعال نیست</span>{% endif %}
   </article>
   {% endfor %}

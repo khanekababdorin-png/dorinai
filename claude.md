@@ -254,7 +254,7 @@ Branches and dashboards:
 * Each branch's data and configuration are separate: payment sources and cash-closing fields are defined per branch.
 * Shahrara and Fatemi payment sources and cash fields will be provided by the owner. Never invent them.
 * Currently operational: the owner dashboard and the Shahin branch dashboard only. A branch's dashboard is switched on with `Location.branch_ops_enabled`.
-* «اشخاص» (personal accounts) exist only for Shahin: قاسمی، حامدی، حیرانی، ارش، توکلی (`PersonAccount`, data migration `apps/branch/migrations/0006_*`). The cash-closing form starts with one «اشخاص» row; the manager adds rows and picks the person for each. The rows' sum is a deposit (field kind `person_lines`, role `deposit`). Edited rows are kept as superseded, never deleted. The old four fixed fields `acct_*` are deactivated, not deleted.
+* «اشخاص» / «پوزهای X» (personal POS of individuals) started for Shahin as قاسمی، حامدی، حیرانی، ارش، توکلی (`PersonAccount`, data migration `apps/branch/migrations/0006_*`); since 1405/09/21 they are managed in the app (see «Main financial sources»). The cash-closing form starts with one «اشخاص» row; the manager adds rows and picks the person for each. The rows' sum is a deposit (field kind `person_lines`, role `deposit`). Edited rows are kept as superseded, never deleted. The old four fixed fields `acct_*` are deactivated, not deleted.
 * «واریزی آقا امید» and «واریزی آقا میثم» are two separate sources and must never be merged.
 
 Owner dashboard:
@@ -328,6 +328,22 @@ Branch dashboard UI (owner request 1405/09/20):
 * Owner: `/owner/central/` (all branches) + full access to each branch page. Central manager: NO access; the owner decides this when the central dashboard is designed (confirmed 1405/09/21).
 * A payment to central is a SETTLEMENT, not an operating expense (owner decision 1405/09/21): the part of an expense used as a payment source is left out of the branch's daily expenses and the owner's expense figures (`services.day_summary`), and shown only in «حساب با مرکزی». Voiding the payment puts it back.
 
+Main financial sources (owner decision 1405/09/21; `apps/finance`, sources = `apps.branch.PaymentSource`):
+
+* Initial sources per branch: پوز EO، پوز PM، واریزی آقا امید، واریزی آقا میثم، منبع نقدی (Shahin data migration `branch/0008_*`, kinds pos/deposit/cash; linked to the cash-closing fields by `CashFieldDef.source`). The legacy «سایر موارد» stays inactive with kind `other`.
+* ONE calculation (`apps/finance/services.py`) used by the branch page `/branch/<b>/sources/`, the branch dashboard card and the owner page `/owner/sources/`:
+
+      موجودی محاسباتی = موجودی افتتاحیه + Σ ورودی گزارش صندوق (field.source) − Σ هزینه‌ها (payment_source) − Σ خروج‌ها
+      اختلاف = موجودی واقعی − موجودی محاسباتی     (no real balance -> «موجودی واقعی ثبت نشده», never zero)
+
+* Records dated before the opening's start date are inside the opening and are not counted again (kept in history). Openings and real balances are versioned (earlier versions kept, superseded).
+* Shaparak fee (POS kind): the day's NEW difference = today's difference − difference on the last earlier day with a real balance. New shortfall ≤ 1,500,000 rial (150,000 toman) × elapsed days -> «کسری احتمالی کارمزد شاپرک»; more -> «هشدار مغایرت». Non-POS shortfall -> mismatch. Surplus shown separately. The fee is NEVER booked automatically.
+* Exits «خروج A/F/M/O» (`SourceExit`): branch manager within the edit window, or owner; capped at the source's computed balance on that day and today; edit/void with audit; never counted as operating expenses.
+* An expense used as a central-payment source is ONE outflow of its source (the central payment is not deducted again). Central payments from «پوز X», «اشخاص», returns (فیش مرجوعی) and receivables never affect main sources.
+* OWNER ONLY (checked in views AND services): add a source (with kind; pos/deposit/cash also adds a cash-closing input row for that branch only, with the matching role, no code change), rename, activate/deactivate, delete (only with no financial record), set/correct opening balances, set/correct the central-account opening. Every change requires a reason and is audited. Deactivation keeps history; earlier closings keep counting the stored amounts (`closing_fields_for`).
+* Central account opening (`CentralOpening`): direction (شعبه بدهکار / مرکزی بدهکار / تسویه), amount, start date, note; owner only. مانده = مانده افتتاحیه + Σ فاکتورها − Σ پرداخت‌ها from the start date; corrections never touch invoices or payments.
+* «پوزهای X» (`PersonAccount`, with optional `pos_name`) are NOT main sources. Branch manager manages own branch at `/branch/<b>/pos-x/` (add, edit, deactivate, list); owner sees all at `/owner/pos-x/` and manages via each branch page. A deactivated «پوز X» is not offered for new cash-closing rows or new central payments; its history stays visible and an earlier report that already has it can still be edited. Never deleted.
+
 Files (owner request 1405/09/21; `apps/files`):
 
 * Branch manager uploads photos/invoices/documents (jpg, png, webp, heic, pdf, doc(x), xls(x), txt; ≤ `DORIN_UPLOAD_MAX_MB`, default 10 MB; extension + first-bytes check). Stored only on DORIN's server in `MEDIA_ROOT` (`data/<env>/uploads`, git-ignored) under random names; NO public media URL — every download goes through an access-checked view.
@@ -364,10 +380,11 @@ D:\dorinai
     apps/accounts/          User + Role, login/lockout, owner-only user management, permissions.py
     apps/branch/            PaymentSource, Expense, CashFieldDef, CashClosing(+Value), PersonAccount,
                             CashClosingPersonLine, Receivable, ReceivablePayment;
-                            services.py = ALL business calculations + edit window; tests.py (75 tests in the whole suite, incl. apps/central/tests.py)
+                            services.py = ALL business calculations + edit window; tests.py (97 tests in the whole suite, incl. apps/central/tests.py and apps/finance/tests.py)
     apps/owner/             owner dashboard, audit log page
     apps/central/           «حساب با مرکزی»: CentralInvoice, CentralPayment; services.py = balance, sources, guards
     apps/files/             Attachment (uploads, access-checked download)
+    apps/finance/           main sources: SourceOpening, SourceRealBalance, SourceExit; services.py = the ONE source calculation
     templates/, static/     Persian RTL UI, Vazirmatn font (self-hosted), app.js, sw.js
   data/dev/                 development SQLite database (test data only)
   data/live/                production SQLite path if ever used (not created)

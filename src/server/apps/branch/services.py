@@ -73,6 +73,16 @@ def closing_fields(location_id):
     return list(CashFieldDef.objects.filter(location=location_id, is_active=True))
 
 
+def closing_fields_for(closing):
+    """Fields of ONE saved closing: the active fields, plus the field of a deactivated main source when this closing
+    holds an amount for it (so deactivating a source never rewrites the totals of earlier reports)."""
+    fields = closing_fields(closing.location_id)
+    codes = {f.code for f in fields}
+    extra = [v.field for v in closing.values.select_related("field")
+             if v.field.code not in codes and v.field.source_id and v.field.kind == K.MANUAL]
+    return sorted(fields + extra, key=lambda f: (f.sort_order, f.id))
+
+
 def compute_totals(fields, amounts: dict) -> dict:
     """Shared formulas. `amounts` holds the entered values by field code (plus the receivable sums).
     Returns {"total_register", "total_after_returns", "over_short", "sales"}; a value is None when an
@@ -95,7 +105,7 @@ def compute_totals(fields, amounts: dict) -> dict:
 
 def closing_figures(closing: CashClosing):
     """(amounts by field code including calculated fields, totals dict)."""
-    fields = closing_fields(closing.location_id)
+    fields = closing_fields_for(closing)
     manual_codes = {f.code for f in fields if f.kind == K.MANUAL}
     # Values stored for fields that are now calculated are kept in the database but ignored.
     amounts = {v.field.code: v.amount for v in closing.values.select_related("field") if v.field.code in manual_codes}
@@ -254,6 +264,8 @@ def save_closing(request, *, location, closing, business_date, shift, manual_val
     if person_lines and not has_person_field:
         raise BusinessError("ردیف «اشخاص» برای این شعبه تعریف نشده است.")
     persons = {p.pk: p for p in active_persons(location)}
+    if closing is not None:   # a «پوز X» deactivated later may stay on the report it was already on
+        persons.update({l.person_id: l.person for l in current_person_lines(closing)})
     for line in person_lines:
         if line.person_id not in persons:          # only this branch's active people
             raise BusinessError("شخص انتخاب‌شده برای این شعبه تعریف نشده است.")

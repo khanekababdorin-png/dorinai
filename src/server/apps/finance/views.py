@@ -1,0 +1,298 @@
+"""Main-source pages.
+
+Branch pages (branch_access): the source status of one branch, exits, real balances and «پوزهای X» management.
+Owner pages (owner_required): source management, openings and the central-account opening for every branch.
+Every owner-only operation is ALSO refused in apps/finance/services.py when the user is not the owner.
+"""
+from datetime import timedelta
+
+from django.contrib import messages
+from django.db import transaction
+from django.db.models import Max
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+
+from apps.accounts.permissions import branch_access, owner_required
+from apps.branch.forms import VoidForm
+from apps.branch.models import PaymentSource, PersonAccount
+from apps.branch.services import BusinessError, can_edit_day
+from apps.central import services as central_services
+from apps.core import audit, jalali
+from apps.core.models import AuditLog, Location
+from apps.core.money import format_amount
+from . import services
+from .forms import (CentralOpeningForm, ExitForm, OpeningForm, PersonForm, RealBalanceForm, ReasonForm,
+                    SourceAddForm, SourceRenameForm)
+from .models import SourceExit
+
+
+def _day(request):
+    raw = request.GET.get("date") or request.POST.get("date")
+    if raw:
+        try:
+            return jalali.parse(raw)
+        except ValueError:
+            messages.error(request, "تاریخ نامعتبر بود؛ امروز نمایش داده می‌شود.")
+    return timezone.localdate()
+
+
+def _sources_url(loc, day=None):
+    url = reverse("finance:sources", kwargs={"location_code": loc.code})
+    return f"{url}?date={jalali.format_input(day)}" if day else url
+
+
+# ------------------------------------------------------------------ branch: status, real balances, exits
+
+@branch_access()
+def sources_home(request):
+    loc = request.location
+    day = _day(request)
+    today = timezone.localdate()
+    data = services.branch_sources(loc, day)
+    exits = SourceExit.objects.filter(location=loc, exit_date=day).select_related("source", "created_by")
+    return render(request, "finance/sources.html", {
+        "data": data, "day": day, "is_today": day >= today, "prev_day": day - timedelta(days=1),
+        "next_day": day + timedelta(days=1), "exits": exits, "can_edit_day": can_edit_day(request.user, loc, day),
+        "fee_limit": services.SHAPARAK_FEE_LIMIT_PER_DAY})
+
+
+@branch_access(write=True)
+@require_POST
+def real_balance(request, pk):
+    loc = request.location
+    src = get_object_or_404(PaymentSource, pk=pk, location=loc)
+    day = _day(request)
+    form = RealBalanceForm(request.POST)
+    if form.is_valid():
+        try:
+            services.save_real_balance(request, source=src, day=day, amount=form.cleaned_data["amount"],
+                                       note=form.cleaned_data["note"])
+        except BusinessError as e:
+            messages.error(request, str(e))
+        else:
+            messages.success(request, f"موجودی واقعی «{src.name}» ثبت شد.")
+    else:
+        messages.error(request, "مبلغ موجودی واقعی معتبر نیست.")
+    return redirect(_sources_url(loc, day))
+
+
+@branch_access(write=True)
+def exit_form(request, pk):
+    """New exit for source `pk` (URL sources/<pk>/exit/) or edit of exit `pk` (URL exits/<pk>/edit/)."""
+    loc = request.location
+    editing = request.resolver_match.url_name == "exit_edit"
+    ex = get_object_or_404(SourceExit, pk=pk, location=loc) if editing else None
+    src = ex.source if ex else get_object_or_404(PaymentSource, pk=pk, location=loc, is_active=True)
+    if ex and (ex.is_void or not can_edit_day(request.user, loc, ex.exit_date)):
+        messages.error(request, "این خروج قابل ویرایش نیست.")
+        return redirect(_sources_url(loc, ex.exit_date))
+    initial = {"exit_date": ex.exit_date, "title": ex.title, "amount": ex.amount, "note": ex.note} if ex \
+        else {"exit_date": _day(request)}
+    form = ExitForm(request.POST or None, initial=initial)
+    if request.method == "POST" and form.is_valid():
+        d = form.cleaned_data
+        try:
+            ex = services.save_exit(request, location=loc, source=src, exit_obj=ex, day=d["exit_date"],
+                                    title=d["title"], amount=d["amount"], note=d["note"])
+        except BusinessError as e:
+            form.add_error(None, str(e))
+        else:
+            messages.success(request, "خروج ثبت شد و فقط از موجودی همین منبع کم شد.")
+            return redirect(_sources_url(loc, ex.exit_date))
+    day = form.cleaned_data.get("exit_date") if form.is_bound and form.is_valid() else initial["exit_date"]
+    return render(request, "finance/exit_form.html", {
+        "form": form, "source": src, "exit": ex, "available": services.computed_balance(src, day, ex.pk if ex else None),
+        "history": AuditLog.objects.filter(object_type="SourceExit", object_id=str(ex.pk)).select_related("actor") if ex else [],
+        "back_url": _sources_url(loc, ex.exit_date if ex else day)})
+
+
+@branch_access(write=True)
+def exit_void(request, pk):
+    loc = request.location
+    ex = get_object_or_404(SourceExit, pk=pk, location=loc)
+    back = _sources_url(loc, ex.exit_date)
+    form = VoidForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        try:
+            services.void_exit(request, ex, form.cleaned_data["reason"])
+        except BusinessError as e:
+            messages.error(request, str(e))
+        else:
+            messages.success(request, "خروج باطل شد؛ مبلغ آن به موجودی منبع برگشت.")
+        return redirect(back)
+    return render(request, "branch/void_confirm.html", {
+        "form": form, "title": "ابطال خروج", "what": f"{ex.get_title_display()} از «{ex.source.name}» — {format_amount(ex.amount)} ریال",
+        "back_url": back})
+
+
+# ------------------------------------------------------------------ «پوزهای X» (manager: own branch; owner: all)
+
+@branch_access()
+def persons(request):
+    loc = request.location
+    return render(request, "finance/persons.html", {
+        "people": PersonAccount.objects.filter(location=loc).order_by("-is_active", "sort_order", "id")})
+
+
+@branch_access(write=True)
+def person_form(request, pk=None):
+    loc = request.location
+    person = get_object_or_404(PersonAccount, pk=pk, location=loc) if pk else None
+    form = PersonForm(request.POST or None, initial={"name": person.name, "pos_name": person.pos_name} if person else None)
+    if request.method == "POST" and form.is_valid():
+        name, pos_name = form.cleaned_data["name"].strip(), form.cleaned_data["pos_name"].strip()
+        if PersonAccount.objects.filter(location=loc, name=name).exclude(pk=pk).exists():
+            form.add_error("name", "این شخص قبلاً برای این شعبه ثبت شده است.")
+        else:
+            with transaction.atomic():
+                before = person.snapshot() if person else None
+                if person is None:
+                    sort = (PersonAccount.objects.filter(location=loc).aggregate(m=Max("sort_order"))["m"] or 0) + 1
+                    person = PersonAccount.objects.create(location=loc, name=name, pos_name=pos_name, sort_order=sort)
+                else:
+                    person.name, person.pos_name = name, pos_name
+                    person.save(update_fields=["name", "pos_name"])
+                audit.log(request, "person.update" if before else "person.create", obj=person, location=loc,
+                          before=before, after=person.snapshot(), summary=f"«{person.pos_label}» ({person.name})")
+            messages.success(request, f"«{person.pos_label}» ذخیره شد.")
+            return redirect("finance:persons", location_code=loc.code)
+    return render(request, "finance/person_form.html", {"form": form, "person": person})
+
+
+@branch_access(write=True)
+@require_POST
+def person_toggle(request, pk):
+    loc = request.location
+    person = get_object_or_404(PersonAccount, pk=pk, location=loc)
+    with transaction.atomic():
+        before = person.snapshot()
+        person.is_active = not person.is_active
+        person.save(update_fields=["is_active"])
+        audit.log(request, "person.activate" if person.is_active else "person.deactivate", obj=person, location=loc,
+                  before=before, after=person.snapshot(),
+                  summary=f"«{person.pos_label}» {'فعال' if person.is_active else 'غیرفعال'} شد.")
+    messages.success(request, f"«{person.pos_label}» {'فعال' if person.is_active else 'غیرفعال (سوابق آن باقی است)'} شد.")
+    return redirect("finance:persons", location_code=loc.code)
+
+
+# ------------------------------------------------------------------ owner only
+
+def _branches():
+    return Location.objects.filter(kind=Location.Kind.BRANCH, is_active=True)
+
+
+@owner_required
+def owner_sources(request):
+    """All branches' main sources side by side (same calculation as the branch page)."""
+    day = _day(request)
+    today = timezone.localdate()
+    branches = [{"location": loc, "data": services.branch_sources(loc, day) if loc.branch_ops_enabled else None,
+                 "all_sources": PaymentSource.objects.filter(location=loc).order_by("sort_order", "id")}
+                for loc in _branches()]
+    return render(request, "finance/owner_sources.html", {
+        "branches": branches, "day": day, "is_today": day >= today, "prev_day": day - timedelta(days=1),
+        "next_day": day + timedelta(days=1)})
+
+
+def _owner_back():
+    return reverse("owner:sources")
+
+
+def _owner_form(request, form, title, what, action, back=None):
+    """Runs an owner action; BusinessError messages are shown on the form."""
+    if request.method == "POST" and form.is_valid():
+        try:
+            action(form.cleaned_data)
+        except BusinessError as e:
+            form.add_error(None, str(e))
+        else:
+            return redirect(back or _owner_back())
+    return render(request, "finance/owner_form.html", {"form": form, "title": title, "what": what,
+                                                       "back_url": back or _owner_back()})
+
+
+@owner_required
+def owner_source_add(request, location_code):
+    loc = get_object_or_404(Location, code=location_code, kind=Location.Kind.BRANCH)
+
+    def act(d):
+        src = services.add_source(request, location=loc, name=d["name"], kind=d["kind"], reason=d["reason"])
+        messages.success(request, f"منبع «{src.name}» به شعبه {loc.name} اضافه شد.")
+    return _owner_form(request, SourceAddForm(request.POST or None), f"افزودن منبع اصلی — شعبه {loc.name}",
+                       "منبع جدید فقط برای همین شعبه است. منبع پوز/واریزی/نقدی یک ردیف ورودی در گزارش صندوق همین شعبه می‌گیرد.", act)
+
+
+@owner_required
+def owner_source_rename(request, pk):
+    src = get_object_or_404(PaymentSource, pk=pk)
+
+    def act(d):
+        services.rename_source(request, source=src, name=d["name"], reason=d["reason"])
+        messages.success(request, "نام منبع تغییر کرد.")
+    return _owner_form(request, SourceRenameForm(request.POST or None, initial={"name": src.name}),
+                       f"تغییر نام منبع — شعبه {src.location.name}", f"نام فعلی: {src.name}", act)
+
+
+@owner_required
+def owner_source_toggle(request, pk):
+    src = get_object_or_404(PaymentSource, pk=pk)
+
+    def act(d):
+        services.set_source_active(request, source=src, active=not src.is_active, reason=d["reason"])
+        messages.success(request, f"منبع «{src.name}» {'فعال' if src.is_active else 'غیرفعال'} شد.")
+    verb = "فعال‌سازی" if not src.is_active else "غیرفعال‌سازی"
+    return _owner_form(request, ReasonForm(request.POST or None), f"{verb} منبع «{src.name}» — شعبه {src.location.name}",
+                       "منبع غیرفعال برای هزینه، خروج و گزارش صندوقِ جدید انتخاب نمی‌شود؛ سوابق آن حفظ و همچنان حساب می‌شود.", act)
+
+
+@owner_required
+def owner_source_delete(request, pk):
+    src = get_object_or_404(PaymentSource, pk=pk)
+
+    def act(d):
+        name = src.name
+        services.delete_source(request, source=src, reason=d["reason"])
+        messages.success(request, f"منبع بدون سابقه‌ی «{name}» حذف شد.")
+    return _owner_form(request, ReasonForm(request.POST or None), f"حذف منبع «{src.name}» — شعبه {src.location.name}",
+                       "فقط منبعی که هیچ سابقه‌ی مالی ندارد حذف می‌شود؛ در غیر این صورت آن را غیرفعال کنید.", act)
+
+
+@owner_required
+def owner_source_opening(request, pk):
+    src = get_object_or_404(PaymentSource, pk=pk)
+    op = services.current_opening(src)
+    initial = {"amount": op.amount, "start_date": op.start_date} if op else {"start_date": timezone.localdate()}
+
+    def act(d):
+        services.set_opening(request, source=src, amount=d["amount"], start_date=d["start_date"], note=d["note"])
+        messages.success(request, f"موجودی افتتاحیه «{src.name}» ثبت شد.")
+    return _owner_form(request, OpeningForm(request.POST or None, initial=initial),
+                       f"موجودی افتتاحیه «{src.name}» — شعبه {src.location.name}",
+                       "سوابق پیش از تاریخ شروع داخل همین مبلغ حساب شده‌اند و دوباره شمرده نمی‌شوند (حذف هم نمی‌شوند). "
+                       "اصلاح، نسخه‌ی قبلی را با سابقه نگه می‌دارد.", act)
+
+
+@owner_required
+def owner_central_opening(request, location_code):
+    loc = get_object_or_404(Location, code=location_code, kind=Location.Kind.BRANCH)
+    op = central_services.current_opening(loc)
+    initial = {"direction": op.direction, "amount": op.amount, "start_date": op.start_date} if op \
+        else {"direction": "settled", "start_date": timezone.localdate()}
+
+    def act(d):
+        central_services.set_opening(request, location=loc, direction=d["direction"], amount=d["amount"] or 0,
+                                     start_date=d["start_date"], note=d["note"])
+        messages.success(request, f"مانده افتتاحیه حساب با مرکزی شعبه {loc.name} ثبت شد.")
+    return _owner_form(request, CentralOpeningForm(request.POST or None, initial=initial),
+                       f"مانده افتتاحیه حساب با مرکزی — شعبه {loc.name}",
+                       "فاکتورها و پرداخت‌های بعدی تغییر نمی‌کنند؛ فقط مانده آغازین اصلاح و مانده جاری دوباره محاسبه می‌شود.",
+                       act, back=reverse("owner:central"))
+
+
+@owner_required
+def owner_persons(request):
+    return render(request, "finance/owner_persons.html", {"branches": [
+        {"location": loc, "people": PersonAccount.objects.filter(location=loc).order_by("-is_active", "sort_order", "id")}
+        for loc in _branches()]})

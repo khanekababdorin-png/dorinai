@@ -68,7 +68,7 @@
               <div class="line line--2">
                 <select name="pl_person" aria-label="شخص">
                   <option value="">— انتخاب شخص —</option>
-                  {% for p in persons %}<option value="{{ p.pk }}"{% if l.person == p.pk|stringformat:"d" %} selected{% endif %}>{{ p.name }}</option>{% endfor %}
+                  {% for p in persons %}<option value="{{ p.pk }}"{% if l.person == p.pk|stringformat:"d" %} selected{% endif %}>{{ p.pos_label }}</option>{% endfor %}
                 </select>
                 <div class="amount-wrap">
                   <input type="text" name="pl_amount" value="{{ l.amount }}" placeholder="مبلغ (ریال)" aria-label="مبلغ" class="amount" dir="ltr" inputmode="numeric" autocomplete="off">

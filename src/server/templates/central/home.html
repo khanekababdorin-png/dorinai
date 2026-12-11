@@ -60,9 +60,9 @@
     <thead><tr><th>تاریخ</th><th>شرح</th><th class="num-col">فاکتور (بدهکار)</th><th class="num-col">پرداخت (بستانکار)</th><th class="num-col">مانده</th></tr></thead>
     <tbody>
     {% for r in rows %}
-      <tr{% if r.obj.is_void %} class="is-void"{% endif %}>
+      <tr{% if r.obj.is_void or r.before_opening %} class="is-void"{% endif %}>
         <td data-label="تاریخ">{{ r.date|jdate }}</td>
-        <td data-label="شرح">{% if r.kind == "invoice" %}<a href="{% url 'central:invoice_detail' request.location.code r.obj.pk %}">فاکتور: <bdi>{{ r.obj.description }}</bdi></a>{% else %}<a href="{% url 'central:payment_detail' request.location.code r.obj.pk %}">پرداخت: <bdi>{{ r.obj.source_label }}</bdi></a>{% endif %}{% if r.obj.is_void %} <span class="pill pill--bad">باطل‌شده</span>{% endif %}</td>
+        <td data-label="شرح">{% if r.kind == "opening" %}<strong>مانده افتتاحیه</strong> — {{ r.obj.get_direction_display }}{% if r.obj.note %} <span class="muted">(<bdi>{{ r.obj.note }}</bdi>)</span>{% endif %}{% elif r.kind == "invoice" %}<a href="{% url 'central:invoice_detail' request.location.code r.obj.pk %}">فاکتور: <bdi>{{ r.obj.description }}</bdi></a>{% else %}<a href="{% url 'central:payment_detail' request.location.code r.obj.pk %}">پرداخت: <bdi>{{ r.obj.source_label }}</bdi></a>{% endif %}{% if r.obj.is_void %} <span class="pill pill--bad">باطل‌شده</span>{% endif %}{% if r.before_opening %} <span class="pill pill--muted">پیش از مانده افتتاحیه — داخل آن حساب شده</span>{% endif %}</td>
         <td data-label="فاکتور" class="num-col">{% if r.debit %}{{ r.debit|rial }}{% endif %}</td>
         <td data-label="پرداخت" class="num-col">{% if r.credit %}{{ r.credit|rial }}{% endif %}</td>
         <td data-label="مانده" class="num-col">{{ r.running|rial }}</td>

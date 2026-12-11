@@ -1,0 +1,393 @@
+"""
+The ONE calculation of main-source balances, used by the branch dashboard and the owner dashboard alike.
+
+    موجودی محاسباتی = موجودی افتتاحیه + Σ ورودی (گزارش صندوق) − Σ خرج‌کرد (هزینه‌ها) − Σ خروج‌ها
+    اختلاف          = موجودی واقعی − موجودی محاسباتی            (only when a real balance is recorded for that day)
+
+Counted from the opening's start date up to the day asked for. Every transaction belongs to exactly one source:
+  - inflow  = CashClosingValue of a cash-closing field whose `source` is this source
+  - expense = non-void Expense whose payment_source is this source (an expense later used as a payment to central
+              is still ONE outflow of this source; the central payment is not deducted again)
+  - exit    = non-void SourceExit of this source
+«پوزهای X», cash-closing returns (فیش مرجوعی) and receivables never enter these balances.
+
+Shaparak fee (POS sources, owner decision 1405/09/21): the fee is never recorded automatically. The day's NEW
+difference is (today's difference − the difference on the last earlier day with a recorded real balance). A new
+shortfall up to 1,500,000 rial (150,000 toman) per elapsed day is «کسری احتمالی کارمزد شاپرک»; more is a mismatch.
+For non-POS sources any shortfall is a mismatch. A surplus is shown as «اضافه».
+"""
+from dataclasses import dataclass, field
+from datetime import date
+
+from django.conf import settings
+from django.db import transaction
+from django.db.models import Max, Sum
+from django.utils import timezone
+
+from apps.branch.models import CashClosingValue, CashFieldDef, Expense, PaymentSource
+from apps.branch.services import BusinessError, check_edit_day
+from apps.core import audit, jalali
+from apps.core.models import Location
+from apps.core.money import format_amount
+from .models import SourceExit, SourceOpening, SourceRealBalance
+
+SHAPARAK_FEE_LIMIT_PER_DAY = 1_500_000   # rial (= 150,000 toman). Owner decision 1405/09/21.
+KIND_ROLE = {PaymentSource.Kind.POS: CashFieldDef.Role.POS, PaymentSource.Kind.DEPOSIT: CashFieldDef.Role.DEPOSIT,
+             PaymentSource.Kind.CASH: CashFieldDef.Role.CASH}
+
+
+# ------------------------------------------------------------------ reading
+
+def current_opening(source):
+    return source.openings.filter(superseded_at__isnull=True).first()
+
+
+def current_real(source, day):
+    return source.real_balances.filter(day=day, superseded_at__isnull=True).first()
+
+
+def _sum(qs, field="amount"):
+    return qs.aggregate(s=Sum(field))["s"] or 0
+
+
+def source_totals(source, day: date, start: date | None, exclude_exit=None):
+    """(inflow, expenses, exits) of one source for records dated start..day."""
+    inflow = CashClosingValue.objects.filter(field__source=source, closing__location=source.location_id,
+                                             closing__business_date__lte=day)
+    expenses = Expense.objects.filter(payment_source=source, is_void=False, expense_date__lte=day)
+    exits = SourceExit.objects.filter(source=source, is_void=False, exit_date__lte=day)
+    if start:
+        inflow = inflow.filter(closing__business_date__gte=start)
+        expenses = expenses.filter(expense_date__gte=start)
+        exits = exits.filter(exit_date__gte=start)
+    if exclude_exit:
+        exits = exits.exclude(pk=exclude_exit)
+    return _sum(inflow), _sum(expenses), _sum(exits)
+
+
+def computed_balance(source, day: date, exclude_exit=None) -> int:
+    op = current_opening(source)
+    start = op.start_date if op else None
+    if start and day < start:
+        return 0
+    inflow, expenses, exits = source_totals(source, day, start, exclude_exit)
+    return (op.amount if op else 0) + inflow - expenses - exits
+
+
+@dataclass
+class SourceStatus:
+    source: PaymentSource
+    day: date
+    opening: int = 0
+    start_date: date | None = None
+    inflow: int = 0
+    expenses: int = 0
+    exits: int = 0
+    computed: int = 0
+    real: int | None = None             # None = «موجودی واقعی ثبت نشده»
+    diff: int | None = None             # real − computed (cumulative)
+    new_diff: int | None = None         # the part of the difference that is new since the last recorded real balance
+    fee_allowance: int = 0
+    status: str = "no_real"             # no_real / ok / surplus / fee / mismatch
+    has_history: bool = False
+
+    @property
+    def is_pos(self):
+        return self.source.kind == PaymentSource.Kind.POS
+
+    @property
+    def status_label(self):
+        return {"no_real": "موجودی واقعی ثبت نشده", "ok": "برابر", "surplus": "اضافه موجودی",
+                "fee": "کسری احتمالی کارمزد شاپرک", "mismatch": "هشدار مغایرت"}[self.status]
+
+    @property
+    def shortfall(self):
+        return -self.new_diff if self.new_diff is not None and self.new_diff < 0 else 0
+
+
+def source_status(source, day: date) -> SourceStatus:
+    op = current_opening(source)
+    st = SourceStatus(source=source, day=day, opening=op.amount if op else 0, start_date=op.start_date if op else None)
+    if not (st.start_date and day < st.start_date):
+        st.inflow, st.expenses, st.exits = source_totals(source, day, st.start_date)
+        st.computed = st.opening + st.inflow - st.expenses - st.exits
+    st.has_history = bool(op or st.inflow or st.expenses or st.exits or has_history(source))
+    real = current_real(source, day)
+    if real is None:
+        return st
+    st.real = real.amount
+    st.diff = st.real - st.computed
+    if st.is_pos:
+        # Difference that appeared since the last earlier day with a recorded real balance.
+        prev = (source.real_balances.filter(superseded_at__isnull=True, day__lt=day)
+                .exclude(day__lt=st.start_date or date.min).order_by("-day").first())
+        if prev:
+            prev_diff = prev.amount - computed_balance(source, prev.day)
+            days = (day - prev.day).days
+        else:
+            prev_diff = 0
+            days = (day - st.start_date).days + 1 if st.start_date else 1
+        st.new_diff = st.diff - prev_diff
+        st.fee_allowance = SHAPARAK_FEE_LIMIT_PER_DAY * max(days, 1)
+    else:
+        st.new_diff = st.diff
+    if st.new_diff > 0:
+        st.status = "surplus"
+    elif st.new_diff == 0:
+        st.status = "ok"
+    elif st.is_pos and -st.new_diff <= st.fee_allowance:
+        st.status = "fee"
+    else:
+        st.status = "mismatch"
+    return st
+
+
+def has_history(source) -> bool:
+    """True when the source has any financial record (then it can only be deactivated, never deleted)."""
+    return (Expense.objects.filter(payment_source=source).exists()
+            or CashClosingValue.objects.filter(field__source=source).exists()
+            or SourceExit.objects.filter(source=source).exists()
+            or SourceOpening.objects.filter(source=source).exists()
+            or SourceRealBalance.objects.filter(source=source).exists())
+
+
+def sources_of(location, include_inactive_with_history=True):
+    out = []
+    for s in PaymentSource.objects.filter(location=location).order_by("sort_order", "id"):
+        if s.is_active or (include_inactive_with_history and has_history(s)):
+            out.append(s)
+    return out
+
+
+@dataclass
+class BranchSources:
+    location: Location
+    day: date
+    rows: list = field(default_factory=list)
+
+    def _total(self, attr):
+        return sum(getattr(r, attr) for r in self.rows)
+
+    @property
+    def opening(self): return self._total("opening")
+    @property
+    def inflow(self): return self._total("inflow")
+    @property
+    def expenses(self): return self._total("expenses")
+    @property
+    def exits(self): return self._total("exits")
+    @property
+    def computed(self): return self._total("computed")
+
+    @property
+    def real(self):
+        """Total real balance, or None when any source has no real balance for the day (never a partial total)."""
+        if not self.rows or any(r.real is None for r in self.rows):
+            return None
+        return self._total("real")
+
+    @property
+    def real_count(self):
+        return sum(1 for r in self.rows if r.real is not None)
+
+    @property
+    def diff(self):
+        return None if self.real is None else self.real - self.computed
+
+    @property
+    def warnings(self):
+        return [r for r in self.rows if r.status in ("mismatch", "fee")]
+
+
+def branch_sources(location, day: date | None = None) -> BranchSources:
+    day = day or timezone.localdate()
+    return BranchSources(location, day, [source_status(s, day) for s in sources_of(location)])
+
+
+# ------------------------------------------------------------------ exits
+
+def _check_exit_amount(source, day, amount, exclude_exit=None):
+    """An exit may not exceed the computed balance on its day, nor make today's balance negative."""
+    available = min(computed_balance(source, day, exclude_exit),
+                    computed_balance(source, max(day, timezone.localdate()), exclude_exit))
+    if amount > available:
+        raise BusinessError(f"مبلغ خروج از موجودی قابل استفاده‌ی «{source.name}» ({format_amount(max(available, 0))} ریال) بیشتر است.")
+
+
+def _lock(location):
+    Location.objects.select_for_update().filter(pk=location.pk).first()
+
+
+@transaction.atomic
+def save_exit(request, *, location, source, exit_obj=None, day, title, amount, note=""):
+    if source.location_id != location.id:
+        raise BusinessError("این منبع متعلق به این شعبه نیست.")
+    if exit_obj is None and not source.is_active:
+        raise BusinessError("این منبع غیرفعال است.")
+    if amount <= 0:
+        raise BusinessError("مبلغ خروج باید بیشتر از صفر باشد.")
+    check_edit_day(request.user, location, day)
+    _lock(location)
+    if exit_obj is not None:
+        if exit_obj.is_void:
+            raise BusinessError("این خروج باطل شده است.")
+        check_edit_day(request.user, location, exit_obj.exit_date)
+    _check_exit_amount(source, day, amount, exclude_exit=exit_obj.pk if exit_obj else None)
+    if exit_obj is None:
+        exit_obj = SourceExit(location=location, source=source, created_by=request.user)
+        before, action = None, "source_exit.create"
+    else:
+        before, action = exit_obj.snapshot(), "source_exit.update"
+        exit_obj.updated_by, exit_obj.updated_at = request.user, timezone.now()
+    exit_obj.exit_date, exit_obj.title, exit_obj.amount, exit_obj.note = day, title, amount, note.strip()[:300]
+    exit_obj.save()
+    audit.log(request, action, obj=exit_obj, location=location, before=before, after=exit_obj.snapshot(),
+              summary=f"{exit_obj.get_title_display()} از «{source.name}»: {format_amount(amount)} ریال")
+    return exit_obj
+
+
+@transaction.atomic
+def void_exit(request, exit_obj, reason):
+    if exit_obj.is_void:
+        raise BusinessError("این خروج قبلاً باطل شده است.")
+    check_edit_day(request.user, exit_obj.location, exit_obj.exit_date)
+    before = exit_obj.snapshot()
+    exit_obj.is_void, exit_obj.voided_by, exit_obj.voided_at, exit_obj.void_reason = True, request.user, timezone.now(), reason
+    exit_obj.save()
+    audit.log(request, "source_exit.void", obj=exit_obj, location=exit_obj.location, before=before,
+              after=exit_obj.snapshot(), summary=f"ابطال {exit_obj.get_title_display()} از «{exit_obj.source.name}». دلیل: {reason}")
+
+
+# ------------------------------------------------------------------ real balance (manager within the edit window, owner)
+
+@transaction.atomic
+def save_real_balance(request, *, source, day, amount, note=""):
+    check_edit_day(request.user, source.location, day)
+    if amount < 0:
+        raise BusinessError("موجودی واقعی نمی‌تواند منفی باشد.")
+    now = timezone.now()
+    old = current_real(source, day)
+    if old:
+        old.superseded_at, old.superseded_by = now, request.user
+        old.save(update_fields=["superseded_at", "superseded_by"])
+    new = SourceRealBalance.objects.create(source=source, day=day, amount=amount, note=note.strip()[:300], created_by=request.user)
+    audit.log(request, "source_real.update" if old else "source_real.create", obj=new, location=source.location,
+              before=old.snapshot() if old else None, after=new.snapshot(),
+              summary=f"موجودی واقعی «{source.name}» در {jalali.format_date(day)}: {format_amount(amount)} ریال")
+    return new
+
+
+# ------------------------------------------------------------------ owner only: sources and openings
+
+def _require_owner(user):
+    if not user.is_owner:
+        raise BusinessError("این کار فقط از داشبورد مالک مجاز است.")
+
+
+@transaction.atomic
+def set_opening(request, *, source, amount, start_date, note):
+    _require_owner(request.user)
+    if amount < 0:
+        raise BusinessError("موجودی افتتاحیه نمی‌تواند منفی باشد.")
+    if not note.strip():
+        raise BusinessError("دلیل یا توضیح را بنویسید.")
+    old = current_opening(source)
+    if old:
+        old.superseded_at, old.superseded_by = timezone.now(), request.user
+        old.save(update_fields=["superseded_at", "superseded_by"])
+    new = SourceOpening.objects.create(source=source, amount=amount, start_date=start_date, note=note.strip()[:300],
+                                       created_by=request.user)
+    audit.log(request, "source_opening.update" if old else "source_opening.create", obj=new, location=source.location,
+              before=old.snapshot() if old else None, after=new.snapshot(),
+              summary=f"موجودی افتتاحیه «{source.name}»: {format_amount(amount)} ریال از {jalali.format_date(start_date)}. {note}")
+    return new
+
+
+def _source_snapshot(s):
+    return {"code": s.code, "name": s.name, "kind": s.kind, "is_active": s.is_active}
+
+
+@transaction.atomic
+def add_source(request, *, location, name, kind, reason):
+    """A new main source of ONE branch. pos / deposit / cash sources also get their own input row in that branch's
+    cash closing (with the matching role), so their inflow is recorded there. No code change is needed."""
+    _require_owner(request.user)
+    name = name.strip()
+    if not name or not reason.strip():
+        raise BusinessError("نام منبع و دلیل را بنویسید.")
+    if kind not in KIND_ROLE:
+        raise BusinessError("نوع منبع را انتخاب کنید.")
+    if PaymentSource.objects.filter(location=location, name=name).exists():
+        raise BusinessError("منبعی با این نام در این شعبه وجود دارد.")
+    _lock(location)
+    n = PaymentSource.objects.filter(location=location).count() + 1
+    code = f"src{n}"
+    while PaymentSource.objects.filter(location=location, code=code).exists():
+        n += 1
+        code = f"src{n}"
+    sort = (PaymentSource.objects.filter(location=location).aggregate(m=Max("sort_order"))["m"] or 0) + 1
+    src = PaymentSource.objects.create(location=location, code=code, name=name, kind=kind, sort_order=sort)
+    # Cash-closing row: placed right after the branch's last source-linked field (before «اشخاص», receivables…).
+    last = CashFieldDef.objects.filter(location=location, source__isnull=False).aggregate(m=Max("sort_order"))["m"]
+    pos = (last or 0) + 1
+    for f in CashFieldDef.objects.filter(location=location, sort_order__gte=pos).order_by("-sort_order"):
+        f.sort_order += 1
+        f.save(update_fields=["sort_order"])
+    fcode = f"f_{code}"
+    CashFieldDef.objects.create(location=location, code=fcode, label=name, sort_order=pos, kind=CashFieldDef.Kind.MANUAL,
+                                role=KIND_ROLE[kind], source=src)
+    audit.log(request, "source.create", obj=src, location=location, after=_source_snapshot(src),
+              summary=f"افزودن منبع «{name}» ({src.get_kind_display()}) به شعبه {location.name}. دلیل: {reason}")
+    return src
+
+
+@transaction.atomic
+def rename_source(request, *, source, name, reason):
+    _require_owner(request.user)
+    name = name.strip()
+    if not name or not reason.strip():
+        raise BusinessError("نام جدید و دلیل را بنویسید.")
+    if PaymentSource.objects.filter(location=source.location, name=name).exclude(pk=source.pk).exists():
+        raise BusinessError("منبعی با این نام در این شعبه وجود دارد.")
+    before = _source_snapshot(source)
+    old = source.name
+    source.name = name
+    source.save(update_fields=["name"])
+    # A cash-closing row created together with the source carries the source's name.
+    source.cash_fields.filter(label=old).update(label=name)
+    audit.log(request, "source.update", obj=source, location=source.location, before=before, after=_source_snapshot(source),
+              summary=f"تغییر نام منبع «{old}» به «{name}». دلیل: {reason}")
+
+
+@transaction.atomic
+def set_source_active(request, *, source, active, reason):
+    """Deactivating hides the source from new expenses, exits and the cash-closing form. Its history (and the amounts
+    already stored in earlier cash closings) stays and is still counted."""
+    _require_owner(request.user)
+    if not reason.strip():
+        raise BusinessError("دلیل را بنویسید.")
+    before = _source_snapshot(source)
+    source.is_active = active
+    source.save(update_fields=["is_active"])
+    source.cash_fields.update(is_active=active)
+    audit.log(request, "source.activate" if active else "source.deactivate", obj=source, location=source.location,
+              before=before, after=_source_snapshot(source),
+              summary=f"{'فعال' if active else 'غیرفعال'}‌سازی منبع «{source.name}». دلیل: {reason}")
+
+
+@transaction.atomic
+def delete_source(request, *, source, reason):
+    """Only a source with NO financial record at all may be deleted; otherwise it can only be deactivated."""
+    _require_owner(request.user)
+    if not reason.strip():
+        raise BusinessError("دلیل را بنویسید.")
+    if has_history(source):
+        raise BusinessError("این منبع سابقه‌ی مالی دارد و حذف نمی‌شود؛ فقط می‌توانید آن را غیرفعال کنید.")
+    from apps.central.models import CentralPayment
+    if CentralPayment.objects.filter(expense__payment_source=source).exists():
+        raise BusinessError("این منبع سابقه‌ی مالی دارد و حذف نمی‌شود.")
+    snap, loc = _source_snapshot(source), source.location
+    audit.log(request, "source.delete", obj=source, location=loc, before=snap,
+              summary=f"حذف منبع بدون سابقه‌ی «{source.name}». دلیل: {reason}")
+    source.cash_fields.all().delete()
+    source.delete()

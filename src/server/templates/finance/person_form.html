@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}پوز X{% endblock %}
+{% block content %}
+<div class="page-head"><h1>{% if person %}ویرایش {{ person.pos_label }}{% else %}پوز X جدید{% endif %}</h1>
+  {% url 'finance:persons' request.location.code as back_url %}{% include "branch/_back.html" with url=back_url %}</div>
+<form method="post" class="card form narrow" novalidate{% if form.errors %} data-dirty{% endif %}>
+  {% csrf_token %}
+  {% for field in form %}{% include "accounts/_field.html" %}{% endfor %}
+  <div class="form__actions"><button type="submit" class="btn btn--primary">ذخیره</button>
+    <a class="btn btn--ghost" href="{% url 'finance:persons' request.location.code %}">انصراف</a></div>
+</form>
+{% endblock %}

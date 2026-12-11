@@ -52,8 +52,10 @@ def dashboard(request):
     summary = services.day_summary(loc, today)
     form = ExpenseForm(location=loc, initial=_expense_initial()) if request.can_write else None
     shifts = _shift_cards(loc, today, closings)
+    from apps.finance.services import branch_sources   # local import: finance depends on branch
     return render(request, "branch/dashboard.html", {
-        "today": today, "expenses": expenses, "summary": summary, "form": form, "shifts": shifts})
+        "today": today, "expenses": expenses, "summary": summary, "form": form, "shifts": shifts,
+        "sources": branch_sources(loc, today)})
 
 
 # ------------------------------------------------------------------ expenses
@@ -207,7 +209,7 @@ def _closing_fields(loc):
     return services.closing_fields(loc)
 
 
-def _parse_closing_post(request, loc, fields):
+def _parse_closing_post(request, loc, fields, closing=None):
     """Reads the closing form. Returns (manual_values, new_receivables, payments, person_lines, errors, raw)."""
     P = request.POST
     errors, manual, raw = {}, {}, {"values": {}, "rc": [], "rp": [], "pl": []}
@@ -255,6 +257,8 @@ def _parse_closing_post(request, loc, fields):
 
     person_lines = []
     person_ids = {p.pk for p in services.active_persons(loc)}
+    if closing is not None:
+        person_ids |= {l.person_id for l in services.current_person_lines(closing)}
     for i, (pid, amount) in enumerate(zip(P.getlist("pl_person"), P.getlist("pl_amount"))):
         pid, amount = pid.strip(), amount.strip()
         raw["pl"].append({"person": pid, "amount": amount})
@@ -276,6 +280,15 @@ def _is_zero(raw_amount):
         return parse_amount(raw_amount) == 0
     except ValueError:
         return False
+
+
+def _persons_for_form(loc, closing):
+    """Active «پوزهای X», plus any deactivated one already on this report (so editing keeps it)."""
+    people = services.active_persons(loc)
+    if closing is not None:
+        ids = {p.pk for p in people}
+        people += [l.person for l in services.current_person_lines(closing) if l.person_id not in ids]
+    return people
 
 
 def _pad(lines, n, blank):
@@ -320,7 +333,7 @@ def closing_form(request, pk=None):
             return redirect("branch:dashboard", location_code=loc.code)
 
     if request.method == "POST":
-        manual, new_rc, payments, person_lines, perr, praw = _parse_closing_post(request, loc, fields)
+        manual, new_rc, payments, person_lines, perr, praw = _parse_closing_post(request, loc, fields, closing)
         errors.update(perr)
         raw = praw
         if not errors:
@@ -349,7 +362,7 @@ def closing_form(request, pk=None):
         "rp_lines": _pad(raw["rp"], 2, {"receivable": "", "amount": ""}),
         # «اشخاص»: one empty row to start with; the manager adds more rows with «+ ردیف».
         "pl_lines": _pad(raw["pl"], 1, {"person": "", "amount": ""}),
-        "persons": services.active_persons(loc),
+        "persons": _persons_for_form(loc, closing),
         "open_receivables": services.open_receivables(loc), "note": raw.get("note", ""),
         "errors": errors, "line_errors": line_errors, "date_error": errors.get("business_date"),
         "form_error": errors.get("__all__"),
@@ -364,7 +377,7 @@ def closing_detail(request, pk):
     closing = get_object_or_404(CashClosing.objects.select_related("created_by", "updated_by"), pk=pk, location=loc)
     amounts, totals = services.closing_figures(closing)
     sales = totals["sales"]
-    rows = [{"field": f, "amount": amounts.get(f.code)} for f in _closing_fields(loc)]
+    rows = [{"field": f, "amount": amounts.get(f.code)} for f in services.closing_fields_for(closing)]
     return render(request, "branch/closing_detail.html", {
         "closing": closing, "rows": rows, "sales": sales, "amounts": amounts, "totals": totals,
         "person_lines": services.current_person_lines(closing),

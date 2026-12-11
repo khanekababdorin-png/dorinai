@@ -71,6 +71,7 @@ INSTALLED_APPS = [
     "apps.owner",
     "apps.central",
     "apps.files",
+    "apps.finance",
 ]
 # Note: django.contrib.admin is intentionally NOT installed. All management is done
 # through owner-only pages that write audit records.

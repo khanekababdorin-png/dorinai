@@ -1,7 +1,10 @@
 """
 Business logic of «حساب با مرکزی». Views call these functions; they never compute totals themselves.
 
-    مانده بدهی شعبه = Σ فاکتورهای ورودی از مرکزی − Σ پرداخت‌های شعبه به مرکزی   (void records excluded)
+    مانده بدهی شعبه = مانده افتتاحیه + Σ فاکتورهای ورودی از مرکزی − Σ پرداخت‌های شعبه به مرکزی   (void excluded)
+
+The opening balance (owner only, apps/central/models.CentralOpening) applies from its start date; invoices and
+payments dated before it are already inside it and are not counted again (they stay in the history).
 
 Payment sources (owner decision 1405/09/21), in this order:
   1. «پوزهای X»: the «اشخاص» rows (e.g. پوز قاسمی، پوز توکلی) of the cash closings of THE SAME DAY as the payment,
@@ -24,7 +27,7 @@ from apps.branch.services import BusinessError, check_edit_day
 from apps.core import audit, jalali
 from apps.core.models import Location
 from apps.core.money import format_amount
-from .models import CentralInvoice, CentralPayment
+from .models import CentralInvoice, CentralOpening, CentralPayment
 
 PK = CentralPayment.SourceKind
 
@@ -36,10 +39,12 @@ class Balance:
     invoices: int
     payments: int
     as_of: date | None = None
+    opening: int = 0                    # + branch owes central, − central owes branch
+    opening_obj: object = None
 
     @property
     def balance(self):
-        return self.invoices - self.payments
+        return self.opening + self.invoices - self.payments
 
     @property
     def status(self):
@@ -57,12 +62,22 @@ class Balance:
         return abs(self.balance)
 
 
+def current_opening(location):
+    return CentralOpening.objects.filter(location=location, superseded_at__isnull=True).first()
+
+
 def balance(location, as_of: date | None = None) -> Balance:
     inv = CentralInvoice.objects.filter(location=location, is_void=False)
     pay = CentralPayment.objects.filter(location=location, is_void=False)
+    op = current_opening(location)
+    opening = 0
+    if op:
+        inv, pay = inv.filter(invoice_date__gte=op.start_date), pay.filter(paid_on__gte=op.start_date)
+        opening = op.signed_amount if not (as_of and as_of < op.start_date) else 0
     if as_of:
         inv, pay = inv.filter(invoice_date__lte=as_of), pay.filter(paid_on__lte=as_of)
-    return Balance(inv.aggregate(s=Sum("amount"))["s"] or 0, pay.aggregate(s=Sum("amount"))["s"] or 0, as_of)
+    return Balance(inv.aggregate(s=Sum("amount"))["s"] or 0, pay.aggregate(s=Sum("amount"))["s"] or 0, as_of,
+                   opening, op)
 
 
 def ledger(location, as_of: date | None = None):
@@ -79,13 +94,48 @@ def ledger(location, as_of: date | None = None):
     for p in pay:
         rows.append({"kind": "payment", "date": p.paid_on, "obj": p, "debit": 0, "credit": p.amount,
                      "order": (p.paid_on, p.created_at, 1, p.pk)})
-    rows.sort(key=lambda r: r["order"])
+    op = current_opening(location)
+    if op and not (as_of and as_of < op.start_date):
+        rows.append({"kind": "opening", "date": op.start_date, "obj": op, "debit": max(op.signed_amount, 0),
+                     "credit": max(-op.signed_amount, 0), "order": (op.start_date, None, -1, 0)})
+    rows.sort(key=lambda r: (r["order"][0], r["order"][2], r["order"][1] or timezone.now(), r["order"][3]))
     running = 0
     for r in rows:
-        if not r["obj"].is_void:
+        # Records before the opening's start date are inside the opening amount: listed, not counted again.
+        r["before_opening"] = bool(op and r["kind"] != "opening" and r["date"] < op.start_date)
+        counted = not r["before_opening"] and not getattr(r["obj"], "is_void", False)
+        if r["kind"] == "opening":
+            running = op.signed_amount
+        elif counted:
             running += r["debit"] - r["credit"]
         r["running"] = running
     return rows
+
+
+@transaction.atomic
+def set_opening(request, *, location, direction, amount, start_date, note):
+    """Owner only. A correction adds a new version; invoices and payments are never changed."""
+    if not request.user.is_owner:
+        raise BusinessError("مانده افتتاحیه فقط از داشبورد مالک ثبت یا اصلاح می‌شود.")
+    if direction not in CentralOpening.Direction.values:
+        raise BusinessError("وضعیت حساب را انتخاب کنید.")
+    if direction == CentralOpening.Direction.SETTLED:
+        amount = 0
+    elif amount <= 0:
+        raise BusinessError("مبلغ باید بیشتر از صفر باشد (برای حساب تسویه، «تسویه» را انتخاب کنید).")
+    if not note.strip():
+        raise BusinessError("توضیح یا دلیل را بنویسید.")
+    old = current_opening(location)
+    if old:
+        old.superseded_at, old.superseded_by = timezone.now(), request.user
+        old.save(update_fields=["superseded_at", "superseded_by"])
+    new = CentralOpening.objects.create(location=location, direction=direction, amount=amount, start_date=start_date,
+                                        note=note.strip()[:300], created_by=request.user)
+    audit.log(request, "central_opening.update" if old else "central_opening.create", obj=new, location=location,
+              before=old.snapshot() if old else None, after=new.snapshot(),
+              summary=f"مانده افتتاحیه حساب با مرکزی شعبه {location.name}: {new.get_direction_display()} "
+                      f"{format_amount(amount)} ریال از {jalali.format_date(start_date)}. {note}")
+    return new
 
 
 # ------------------------------------------------------------------ payment sources
@@ -123,14 +173,15 @@ def sources_for_day(location, day: date, only_available=True) -> list[Source]:
     # 1. «پوزهای X» = current «اشخاص» rows of the day's cash closings, summed per (closing, person).
     lines = (CashClosingPersonLine.objects
              .filter(closing__location=location, closing__business_date=day, superseded_at__isnull=True)
-             .values("closing_id", "closing__shift", "person_id", "person__name", "person__sort_order")
+             .filter(person__is_active=True)          # a deactivated «پوز X» is not offered for a new payment
+             .values("closing_id", "closing__shift", "person_id", "person__name", "person__pos_name", "person__sort_order")
              .annotate(total=Sum("amount"))
              .order_by("closing__shift", "person__sort_order", "person_id"))
     shift_labels = dict(branch_services.CashClosing.Shift.choices)
     for l in lines:
         used = person_pos_used(l["closing_id"], l["person_id"])
         out.append(Source(key=f"p:{l['closing_id']}:{l['person_id']}", kind=PK.PERSON_POS,
-                          label=f"پوز {l['person__name']} — {shift_labels[l['closing__shift']]}",
+                          label=f"{l['person__pos_name'] or 'پوز ' + l['person__name']} — {shift_labels[l['closing__shift']]}",
                           amount=l["total"], used=used, closing_id=l["closing_id"], person_id=l["person_id"]))
     # 2. Recorded (non-void) expenses of the day.
     for e in Expense.objects.filter(location=location, expense_date=day, is_void=False).select_related("payment_source"):

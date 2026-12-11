@@ -30,9 +30,20 @@ class VoidableModel(models.Model):
 
 
 class PaymentSource(models.Model):
+    """A MAIN financial source of one branch (منبع اصلی): e.g. پوز EO، پوز PM، واریزی آقا امید، منبع نقدی.
+    It is the payment source of expenses and exits, and (through CashFieldDef.source) receives the amount entered
+    for it in the cash closing. Managed by the owner per branch (apps/finance). «پوزهای X» are NOT sources."""
+
+    class Kind(models.TextChoices):
+        POS = "pos", "پوز"
+        DEPOSIT = "deposit", "واریزی"
+        CASH = "cash", "نقدی"
+        OTHER = "other", "سایر"          # legacy expense source without a cash-closing field
+
     location = models.ForeignKey(Location, on_delete=models.PROTECT, related_name="payment_sources")
     code = models.SlugField(max_length=32)
     name = models.CharField("منبع پرداخت", max_length=100)
+    kind = models.CharField("نوع منبع", max_length=16, choices=Kind.choices, default=Kind.OTHER)
     requires_note = models.BooleanField(default=False)   # "سایر": the user must say what it is
     sort_order = models.PositiveSmallIntegerField(default=0)
     is_active = models.BooleanField(default=True)
@@ -100,6 +111,8 @@ class CashFieldDef(models.Model):
     role = models.CharField(max_length=24, choices=Role.choices, default=Role.INFO)
     allow_negative = models.BooleanField(default=False)
     is_active = models.BooleanField(default=True)
+    # The main source this amount belongs to (its inflow). Only for pos / deposit / cash fields.
+    source = models.ForeignKey(PaymentSource, null=True, blank=True, on_delete=models.PROTECT, related_name="cash_fields")
 
     class Meta:
         ordering = ["sort_order", "id"]
@@ -146,6 +159,7 @@ class PersonAccount(models.Model):
     In the cash-closing form the manager adds one row per deposit and picks the person from this list."""
     location = models.ForeignKey(Location, on_delete=models.PROTECT, related_name="person_accounts")
     name = models.CharField("نام شخص", max_length=100)
+    pos_name = models.CharField("نام پوز", max_length=100, blank=True)   # empty -> «پوز <نام شخص>»
     sort_order = models.PositiveSmallIntegerField(default=0)
     is_active = models.BooleanField(default=True)
 
@@ -155,6 +169,14 @@ class PersonAccount(models.Model):
 
     def __str__(self):
         return self.name
+
+    @property
+    def pos_label(self):
+        """«پوز X» label: the POS name, or «پوز <person>»."""
+        return self.pos_name or f"پوز {self.name}"
+
+    def snapshot(self):
+        return {"name": self.name, "pos_name": self.pos_name, "is_active": self.is_active}
 
 
 class CashClosingPersonLine(models.Model):

@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}پوزهای X همه‌ی شعب{% endblock %}
+{% block content %}
+<div class="page-head"><h1>پوزهای X همه‌ی شعب</h1>{% url 'owner:sources' as back_url %}{% include "branch/_back.html" with url=back_url label="منابع شعب" %}</div>
+<p class="muted">پوزهای X جزو منابع اصلی نیستند. برای افزودن، ویرایش یا غیرفعال‌کردن، صفحه‌ی همان شعبه را باز کنید.</p>
+{% for b in branches %}
+<section class="card">
+  <div class="card__head"><h2>شعبه {{ b.location.name }}</h2>
+    {% if b.location.branch_ops_enabled %}<a class="btn btn--ghost btn--sm" href="{% url 'finance:persons' b.location.code %}">مدیریت پوزهای X این شعبه</a>{% endif %}</div>
+  <ul class="file-list">
+  {% for p in b.people %}<li class="file-item{% if not p.is_active %} is-void{% endif %}"><span class="file-item__name">{{ p.pos_label }}</span>
+    <span class="file-item__meta muted">صاحب پوز: <bdi>{{ p.name }}</bdi> — {% if p.is_active %}فعال{% else %}غیرفعال{% endif %}</span></li>
+  {% empty %}<li class="muted">پوز X ندارد.</li>{% endfor %}
+  </ul>
+</section>
+{% endfor %}
+{% endblock %}

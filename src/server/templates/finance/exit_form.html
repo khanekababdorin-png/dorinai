@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}ثبت خروج{% endblock %}
+{% block content %}
+<div class="page-head"><h1>{% if exit %}اصلاح خروج{% else %}ثبت خروج{% endif %} — {{ source.name }}</h1>{% include "branch/_back.html" with url=back_url %}</div>
+<form method="post" class="card form narrow" novalidate{% if form.errors %} data-dirty{% endif %}>
+  {% csrf_token %}
+  {% for e in form.non_field_errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
+  <p class="hint">موجودی محاسباتی قابل استفاده‌ی «{{ source.name }}»: <strong>{{ available|rial }}</strong> ریال. مبلغ خروج فقط از همین منبع کم می‌شود و در هزینه‌ها حساب نمی‌شود.</p>
+  {% for field in form %}{% include "accounts/_field.html" %}{% endfor %}
+  <div class="form__actions">
+    <button type="submit" class="btn btn--primary">{% if exit %}ذخیره‌ی اصلاح{% else %}ثبت خروج{% endif %}</button>
+    <a class="btn btn--ghost" href="{{ back_url }}">انصراف</a>
+  </div>
+</form>
+{% if exit %}{% include "branch/_history.html" %}{% endif %}
+{% endblock %}

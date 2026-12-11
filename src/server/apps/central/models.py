@@ -83,10 +83,44 @@ class CentralPayment(VoidableModel):
     @property
     def source_label(self):
         if self.source_kind == self.SourceKind.PERSON_POS:
-            return f"پوز {self.person.name} — {self.closing.get_shift_display()}"
+            return f"{self.person.pos_label} — {self.closing.get_shift_display()}"
         return f"هزینه: {self.expense.description} ({self.expense.payment_source.name})"
 
     def snapshot(self):
         return {"paid_on": self.paid_on.isoformat(), "amount": self.amount, "note": self.note,
                 "source_kind": self.source_kind, "closing_id": self.closing_id, "person_id": self.person_id,
                 "expense_id": self.expense_id, "is_void": self.is_void, "void_reason": self.void_reason}
+
+
+class CentralOpening(models.Model):
+    """Opening balance of the central account of one branch. Set and corrected ONLY by the owner. A correction adds a
+    new version (the old one is kept, superseded); invoices and payments are never touched."""
+
+    class Direction(models.TextChoices):
+        BRANCH_OWES = "branch_owes", "شعبه به مرکزی بدهکار است"
+        CENTRAL_OWES = "central_owes", "مرکزی به شعبه بدهکار است"
+        SETTLED = "settled", "حساب تسویه است"
+
+    location = models.ForeignKey(Location, on_delete=models.PROTECT, related_name="central_openings")
+    direction = models.CharField("وضعیت", max_length=16, choices=Direction.choices)
+    amount = models.BigIntegerField("مبلغ (ریال)")
+    start_date = models.DateField("تاریخ شروع")
+    note = models.CharField("توضیحات", max_length=300, blank=True)
+    created_by = models.ForeignKey(USER, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    superseded_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    superseded_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        constraints = [models.CheckConstraint(name="central_opening_not_negative", condition=Q(amount__gte=0))]
+
+    @property
+    def signed_amount(self):
+        """+ = branch owes central, − = central owes branch."""
+        if self.direction == self.Direction.SETTLED:
+            return 0
+        return self.amount if self.direction == self.Direction.BRANCH_OWES else -self.amount
+
+    def snapshot(self):
+        return {"direction": self.direction, "amount": self.amount, "start_date": self.start_date.isoformat(), "note": self.note}

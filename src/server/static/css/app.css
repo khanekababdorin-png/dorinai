@@ -384,3 +384,32 @@ input[type=file]::file-selector-button {
   .shift-grid--3 { grid-template-columns: repeat(3, 1fr); }
   .line--pay { grid-template-columns: 1.3fr 1fr 1fr; }
 }
+
+/* ---- منابع مالی ---- */
+.small { font-size: .8rem; }
+.sources-total td { background: var(--cream-100); font-weight: 600; }
+.real-form { display: flex; gap: 4px; margin-top: 6px; }
+.real-form input.amount { min-height: 36px; padding: 4px 8px; font-size: 16px; min-width: 0; }
+.source-mini { list-style: none; margin: 0 0 8px; padding: 0; }
+.source-mini li { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 8px 0; border-bottom: 1px dashed var(--line); }
+.source-mini li > span:last-child { grid-column: 1 / -1; }
+.source-mini__name { font-weight: 600; }
+.source-mini__val { font-weight: 700; color: var(--burgundy-800); }
+input[type=radio] { width: auto; min-height: 0; }
+/* radio choices (خروج A/F/M/O، وضعیت حساب): large tappable chips */
+.field div[id^="id_"]:has(> div > label > input[type=radio]) { display: flex; flex-wrap: wrap; gap: 8px; }
+.field div > label:has(> input[type=radio]) {
+  display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; min-height: 44px; margin: 0;
+  border: 1px solid var(--gold-300); border-radius: 10px; font-weight: 600; cursor: pointer; background: var(--surface);
+}
+.field div > label:has(> input[type=radio]:checked) { background: var(--burgundy-800); color: #fff; border-color: var(--burgundy-900); }
+@media (min-width: 721px) {
+  .sources-table { font-size: .88rem; }
+  .real-form input.amount { width: 120px; }
+}
+@media (max-width: 720px) {
+  /* long labels (موجودی محاسباتی، ورودی و واریزی) need a wider label column on phones */
+  .table--cards.sources-table td { padding-inline-start: 132px; }
+  .table--cards.sources-table td.actions { padding-inline-start: 0; }
+  .real-form input.amount { flex: 1; }
+}

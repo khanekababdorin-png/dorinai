@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}منابع مالی شعب{% endblock %}
+{% block content %}
+<div class="page-head"><h1>منابع مالی شعب</h1>
+  <a class="btn btn--ghost btn--sm" href="{% url 'owner:persons' %}">پوزهای X همه‌ی شعب</a></div>
+{% include "branch/_daynav.html" %}
+
+<section class="card">
+  <h2>مقایسه‌ی شعب — {{ day|jdate:"weekday" }}</h2>
+  <div class="table-wrap"><table class="table table--cards">
+    <thead><tr><th>شعبه</th><th class="num-col">ورودی و واریزی</th><th class="num-col">خرج‌کرد</th><th class="num-col">خروج</th><th class="num-col">موجودی محاسباتی</th><th class="num-col">موجودی واقعی</th><th>هشدارها</th></tr></thead>
+    <tbody>
+    {% for b in branches %}<tr>
+      <td data-label="شعبه">شعبه {{ b.location.name }}</td>
+      {% if b.data %}
+      <td data-label="ورودی و واریزی" class="num-col">{{ b.data.inflow|rial }}</td>
+      <td data-label="خرج‌کرد" class="num-col">{{ b.data.expenses|rial }}</td>
+      <td data-label="خروج" class="num-col">{{ b.data.exits|rial }}</td>
+      <td data-label="موجودی محاسباتی" class="num-col">{{ b.data.computed|rial }}</td>
+      <td data-label="موجودی واقعی" class="num-col">{% if b.data.real is not None %}{{ b.data.real|rial }}{% else %}<span class="missing">ناقص</span>{% endif %}</td>
+      <td data-label="هشدارها">{% if b.data.warnings %}{% for r in b.data.warnings %}<div><span class="pill {% if r.status == 'fee' %}pill--warn{% else %}pill--bad{% endif %}">{{ r.source.name }}: {{ r.status_label }}</span></div>{% endfor %}{% else %}<span class="muted">—</span>{% endif %}</td>
+      {% else %}<td colspan="6" data-label="وضعیت"><span class="missing">داشبورد این شعبه هنوز فعال نیست</span></td>{% endif %}
+    </tr>{% endfor %}
+    </tbody>
+  </table></div>
+</section>
+
+{% for b in branches %}
+<section class="card" id="branch-{{ b.location.code }}">
+  <div class="card__head">
+    <h2>شعبه {{ b.location.name }}</h2>
+    <div class="btn-row">
+      <a class="btn btn--primary btn--sm" href="{% url 'owner:source_add' b.location.code %}">+ منبع اصلی</a>
+      {% if b.data %}<a class="btn btn--ghost btn--sm" href="{% url 'finance:sources' b.location.code %}?date={{ day|jinput }}">جزئیات، خروج و موجودی واقعی</a>{% endif %}
+    </div>
+  </div>
+  {% if b.data %}{% include "finance/_table.html" with data=b.data show_actions=False %}{% endif %}
+  <h3>مدیریت منابع این شعبه</h3>
+  <ul class="file-list">
+  {% for s in b.all_sources %}
+    <li class="file-item{% if not s.is_active %} is-void{% endif %}">
+      <span class="file-item__name">{{ s.name }}</span>
+      <span class="file-item__meta muted">{{ s.get_kind_display }} — {% if s.is_active %}<span class="pill pill--good">فعال</span>{% else %}<span class="pill pill--muted">غیرفعال</span>{% endif %}</span>
+      <span class="file-item__actions">
+        <a href="{% url 'owner:source_opening' s.pk %}">موجودی افتتاحیه</a>
+        <a href="{% url 'owner:source_rename' s.pk %}">تغییر نام</a>
+        <a href="{% url 'owner:source_toggle' s.pk %}">{% if s.is_active %}غیرفعال‌کردن{% else %}فعال‌کردن{% endif %}</a>
+        <a class="link--danger" href="{% url 'owner:source_delete' s.pk %}">حذف</a>
+      </span>
+    </li>
+  {% empty %}<li class="muted">منبعی تعریف نشده است.</li>{% endfor %}
+  </ul>
+</section>
+{% endfor %}
+{% endblock %}

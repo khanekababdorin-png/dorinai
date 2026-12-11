@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}منابع مالی{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>منابع مالی — شعبه {{ request.location.name }}</h1>
+  {% if user.is_owner %}{% url 'owner:sources' as back_url %}{% include "branch/_back.html" with url=back_url label="منابع شعب" %}{% else %}{% url 'branch:dashboard' request.location.code as back_url %}{% include "branch/_back.html" with url=back_url %}{% endif %}
+</div>
+{% include "branch/_daynav.html" %}
+
+<section class="card">
+  <div class="card__head"><h2>وضعیت منابع تا پایان {{ day|jdate:"weekday" }}</h2></div>
+  {% include "finance/_table.html" with show_actions=request.can_write %}
+  <p class="formula">موجودی محاسباتی = موجودی افتتاحیه + ورودی و واریزی گزارش صندوق − خرج‌کرد (هزینه‌ها) − خروج‌ها. اختلاف = موجودی واقعی − موجودی محاسباتی.
+  برای پوزها کسری جدیدِ هر روز تا {{ fee_limit|rial }} ریال (۱۵۰ هزار تومان) «کسری احتمالی کارمزد شاپرک» است و بیشتر از آن «هشدار مغایرت». کارمزد خودکار خرج یا خروج ثبت نمی‌شود.
+  «پوزهای X» و فیش مرجوعی در این حساب‌ها نیستند.</p>
+</section>
+
+<section class="card">
+  <h2>خروج‌های این روز</h2>
+  <div class="table-wrap"><table class="table table--cards">
+    <thead><tr><th>منبع</th><th>عنوان</th><th class="num-col">مبلغ (ریال)</th><th>ثبت‌کننده</th>{% if request.can_write %}<th></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for x in exits %}
+      <tr{% if x.is_void %} class="is-void"{% endif %}>
+        <td data-label="منبع">{{ x.source.name }}</td>
+        <td data-label="عنوان">{{ x.get_title_display }}{% if x.note %} — <bdi>{{ x.note }}</bdi>{% endif %}{% if x.is_void %} <span class="pill pill--bad">باطل‌شده</span>{% elif x.updated_at %} <span class="pill pill--muted">اصلاح‌شده</span>{% endif %}</td>
+        <td data-label="مبلغ" class="num-col">{{ x.amount|rial }}</td>
+        <td data-label="ثبت‌کننده">{{ x.created_by.label }} — {{ x.created_at|jdatetime }}</td>
+        {% if request.can_write %}<td class="actions">{% if not x.is_void and can_edit_day %}<a href="{% url 'finance:exit_edit' request.location.code x.pk %}">اصلاح</a> <a class="link--danger" href="{% url 'finance:exit_void' request.location.code x.pk %}">ابطال</a>{% endif %}</td>{% endif %}
+      </tr>
+    {% empty %}<tr><td colspan="5" class="empty-row">خروجی برای این روز ثبت نشده است.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

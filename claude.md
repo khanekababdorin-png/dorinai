@@ -349,6 +349,8 @@ Files (owner request 1405/09/21; `apps/files`):
 * Branch manager uploads photos/invoices/documents (jpg, png, webp, heic, pdf, doc(x), xls(x), txt; ≤ `DORIN_UPLOAD_MAX_MB`, default 10 MB; extension + first-bytes check). Stored only on DORIN's server in `MEDIA_ROOT` (`data/<env>/uploads`, git-ignored) under random names; NO public media URL — every download goes through an access-checked view.
 * Each file records branch, uploader and time, and may be linked to an expense, cash closing, central invoice or central payment of the same branch. Owner sees all branches' files at `/owner/files/`. Files are voided, never deleted.
 
+Smart autocomplete (owner request 1405/09/21; standing rule for every new form): ONE shared component. Server: `apps/core/suggest.py` (REGISTRY of field keys -> saved model fields) served by `/branch/<b>/suggest/<key>/` (branch_access write: only that branch) and `/owner/suggest/<key>/` (owner only). Browser: any input/textarea with `data-suggest="<key>"` (and `data-suggest-scope="owner"` for owner keys) gets suggestions from `static/js/app.js`. Suggestions come only from saved, non-void records (never from typing), Persian-normalised for matching (ي/ی، ك/ک، ZWNJ، digits), ranked starts-with > most used > most recent, max 8. Free text is never blocked (Enter picks only a highlighted suggestion). A new repeated text field = one REGISTRY entry + the `data-suggest` attribute. Unique/personal fields (username, phone, invoice number, person names) are not suggested.
+
 Accounts (1405/09/21): every signed-in role changes ITS OWN password at `/accounts/password/` (current password required, PBKDF2 hash, audit entry without the password, limited wrong attempts). Owner-only reset of other users is unchanged. «به نام خدا» is shown at the top of every signed-in page.
 
 Future requirement (NOT to be implemented until approved):
@@ -380,7 +382,7 @@ D:\dorinai
     apps/accounts/          User + Role, login/lockout, owner-only user management, permissions.py
     apps/branch/            PaymentSource, Expense, CashFieldDef, CashClosing(+Value), PersonAccount,
                             CashClosingPersonLine, Receivable, ReceivablePayment;
-                            services.py = ALL business calculations + edit window; tests.py (97 tests in the whole suite, incl. apps/central/tests.py and apps/finance/tests.py)
+                            services.py = ALL business calculations + edit window; tests.py (106 tests in the whole suite, incl. apps/central, apps/finance and apps/core tests)
     apps/owner/             owner dashboard, audit log page
     apps/central/           «حساب با مرکزی»: CentralInvoice, CentralPayment; services.py = balance, sources, guards
     apps/files/             Attachment (uploads, access-checked download)

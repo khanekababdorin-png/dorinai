@@ -413,3 +413,18 @@ input[type=radio] { width: auto; min-height: 0; }
   .table--cards.sources-table td.actions { padding-inline-start: 0; }
   .real-form input.amount { flex: 1; }
 }
+
+/* ---- smart autocomplete (one component for all repeated fields) ---- */
+.suggest-host { position: relative; }
+.suggest {
+  position: absolute; z-index: 40; inset-inline: 0; top: calc(100% + 2px);
+  list-style: none; margin: 0; padding: 4px; max-height: min(50vh, 300px); overflow-y: auto;
+  background: var(--surface); border: 1px solid var(--gold-300); border-radius: 10px; box-shadow: 0 8px 24px rgba(58, 11, 25, .15);
+  -webkit-overflow-scrolling: touch;
+}
+.suggest [role=option] {
+  padding: 10px 12px; min-height: 44px; border-radius: 8px; cursor: pointer;
+  unicode-bidi: plaintext; text-align: right; overflow-wrap: anywhere; line-height: 1.6;
+}
+.suggest [role=option] + [role=option] { border-top: 1px dashed var(--line); }
+.suggest [role=option]:hover, .suggest [role=option].is-active { background: var(--gold-100); color: var(--burgundy-800); }

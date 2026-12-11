@@ -58,3 +58,34 @@ def error_403(request, exception=None):
 
 def error_404(request, exception=None):
     return render(request, "core/error.html", {"code": 404, "message": "صفحه‌ی موردنظر پیدا نشد."}, status=404)
+
+
+# ------------------------------------------------------------------ smart autocomplete (apps/core/suggest.py)
+
+def _suggest_response(request, key, scope, location=None):
+    from django.http import Http404, JsonResponse
+    from . import suggest
+    spec = suggest.REGISTRY.get(key)
+    if spec is None or spec.scope != scope:
+        raise Http404
+    q = (request.GET.get("q") or "")[:100]
+    return JsonResponse({"suggestions": suggest.suggest(key, q, location)})
+
+
+def branch_suggest(request, location_code, key):
+    """Suggestions for a branch form: only that branch's saved records, only for a user who may write there."""
+    from apps.accounts.permissions import branch_access
+
+    @branch_access(write=True)
+    def inner(req):
+        return _suggest_response(req, key, "branch", req.location)
+    return require_GET(inner)(request, location_code)
+
+
+def owner_suggest(request, key):
+    from apps.accounts.permissions import owner_required
+
+    @owner_required
+    def inner(req):
+        return _suggest_response(req, key, "owner")
+    return require_GET(inner)(request)

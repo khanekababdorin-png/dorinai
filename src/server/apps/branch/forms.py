@@ -23,10 +23,11 @@ class ExpenseForm(forms.Form):
                                    widget=forms.TimeInput(format="%H:%M", attrs={"type": "time", "dir": "ltr"}))
     amount = AmountField(label="مبلغ (ریال)", allow_zero=False)
     description = forms.CharField(label="شرح هزینه", max_length=300,
-                                  widget=forms.TextInput(attrs={"autocomplete": "off"}))
+                                  widget=forms.TextInput(attrs={"autocomplete": "off", "data-suggest": "expense.description"}))
     payment_source = forms.ModelChoiceField(label="منبع پرداخت", queryset=PaymentSource.objects.none(),
                                             empty_label="— انتخاب منبع —", widget=SourceSelect)
-    source_note = forms.CharField(label="توضیح منبع", max_length=150, required=False)
+    source_note = forms.CharField(label="توضیح منبع", max_length=150, required=False,
+                                  widget=forms.TextInput(attrs={"autocomplete": "off", "data-suggest": "expense.source_note"}))
 
     def __init__(self, *args, location=None, current_source=None, **kwargs):
         super().__init__(*args, **kwargs)
@@ -48,13 +49,16 @@ class ExpenseForm(forms.Form):
 
 
 class VoidForm(forms.Form):
-    reason = forms.CharField(label="دلیل ابطال", max_length=300, min_length=3)
+    reason = forms.CharField(label="دلیل ابطال", max_length=300, min_length=3,
+                             widget=forms.TextInput(attrs={"autocomplete": "off", "data-suggest": "void.reason"}))
 
 
 class LegacyReceivableForm(forms.Form):
-    customer_name = forms.CharField(label="نام مشتری (اختیاری)", max_length=120, required=False)
+    customer_name = forms.CharField(label="نام مشتری (اختیاری)", max_length=120, required=False,
+                                    widget=forms.TextInput(attrs={"autocomplete": "off", "data-suggest": "receivable.customer_name"}))
     customer_phone = forms.CharField(label="شماره تماس (اختیاری)", max_length=30, required=False,
                                      widget=forms.TextInput(attrs={"dir": "ltr", "inputmode": "tel"}))
     amount = AmountField(label="مبلغ مانده‌ی بدهی (ریال)", allow_zero=False)
     created_on = JalaliDateField(label="تاریخ ایجاد بدهی")
-    note = forms.CharField(label="توضیحات (اختیاری)", max_length=300, required=False)
+    note = forms.CharField(label="توضیحات (اختیاری)", max_length=300, required=False,
+                           widget=forms.TextInput(attrs={"autocomplete": "off", "data-suggest": "receivable.note"}))

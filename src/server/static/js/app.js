@@ -194,6 +194,7 @@
       clone.querySelectorAll("input").forEach(function (i) { i.value = ""; });
       clone.querySelectorAll("select").forEach(function (s) { s.selectedIndex = 0; });
       clone.querySelectorAll(".amount-preview").forEach(function (p) { p.textContent = ""; });
+      clone.querySelectorAll(".suggest").forEach(function (u) { u.remove(); });
       box.appendChild(clone);
       var first = clone.querySelector("input,select");
       if (first) first.focus();
@@ -422,6 +423,126 @@
     setInterval(tick, 1000);
   }
 
+  // ---- Smart autocomplete: ONE component for every repeated text field (apps/core/suggest.py).
+  // Any <input>/<textarea data-suggest="key"> gets suggestions from SAVED records of its branch (the server decides
+  // what the user may see). Typing free text is never blocked: Enter only picks a suggestion when one is highlighted.
+  var sg = { input: null, box: null, items: [], active: -1, timer: null, ctrl: null, seq: 0, composing: false };
+  function suggestUrl(input) {
+    var b = document.body, scope = input.getAttribute("data-suggest-scope") || "branch";
+    var base = b.getAttribute(scope === "owner" ? "data-suggest-owner" : "data-suggest-branch");
+    return base ? base + encodeURIComponent(input.getAttribute("data-suggest")) + "/" : null;
+  }
+  function sgClose() {
+    if (sg.ctrl) { sg.ctrl.abort(); sg.ctrl = null; }
+    clearTimeout(sg.timer);
+    if (sg.box) sg.box.remove();
+    if (sg.input) { sg.input.setAttribute("aria-expanded", "false"); sg.input.removeAttribute("aria-activedescendant"); }
+    sg.box = null; sg.items = []; sg.active = -1;
+  }
+  function sgSetActive(i) {
+    if (!sg.box) return;
+    var opts = sg.box.querySelectorAll("[role=option]");
+    sg.active = (i + opts.length) % opts.length;
+    opts.forEach(function (o, k) { o.classList.toggle("is-active", k === sg.active); o.setAttribute("aria-selected", k === sg.active ? "true" : "false"); });
+    var cur = opts[sg.active];
+    sg.input.setAttribute("aria-activedescendant", cur.id);
+    cur.scrollIntoView({ block: "nearest" });
+  }
+  function sgPick(i) {
+    var input = sg.input, text = sg.items[i];
+    if (input == null || text == null) return;
+    input.value = text;
+    sgClose();
+    markDirty(input);
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    input.focus();
+    try { input.setSelectionRange(text.length, text.length); } catch (err) { /* textarea in old browsers */ }
+  }
+  function sgRender(input, items) {
+    sgClose();
+    sg.input = input;
+    if (!items.length || document.activeElement !== input) return;
+    sg.items = items;
+    var box = document.createElement("ul");
+    box.className = "suggest";
+    box.id = "suggest-list";
+    box.setAttribute("role", "listbox");
+    box.setAttribute("aria-label", "پیشنهادها");
+    items.forEach(function (t, k) {
+      var li = document.createElement("li");
+      li.id = "suggest-opt-" + k;
+      li.setAttribute("role", "option");
+      li.setAttribute("aria-selected", "false");
+      li.setAttribute("data-index", String(k));
+      li.textContent = t;                    // text only: never HTML
+      box.appendChild(li);
+    });
+    var wrap = input.parentElement;
+    wrap.classList.add("suggest-host");
+    wrap.appendChild(box);
+    sg.box = box;
+    input.setAttribute("aria-expanded", "true");
+    input.setAttribute("aria-controls", box.id);
+  }
+  function sgQuery(input) {
+    var url = suggestUrl(input), q = input.value.trim();
+    if (!url || !q) { sgClose(); return; }
+    if (sg.ctrl) sg.ctrl.abort();
+    var seq = ++sg.seq, ctrl = window.AbortController ? new AbortController() : null;
+    sg.ctrl = ctrl;
+    fetch(url + "?q=" + encodeURIComponent(q), { credentials: "same-origin", headers: { "Accept": "application/json" },
+                                                 signal: ctrl ? ctrl.signal : undefined })
+      .then(function (r) { return r.ok ? r.json() : { suggestions: [] }; })
+      .then(function (d) { if (seq === sg.seq && input.value.trim() === q) sgRender(input, d.suggestions || []); })
+      .catch(function () { /* offline or aborted: just no suggestions */ });
+  }
+  function isSuggestField(t) { return t && t.getAttribute && t.hasAttribute("data-suggest"); }
+  document.addEventListener("input", function (e) {
+    var t = e.target;
+    if (!isSuggestField(t) || sg.composing) return;
+    clearTimeout(sg.timer);
+    sg.timer = setTimeout(function () { sgQuery(t); }, 180);
+  });
+  // Persian keyboards with composition (some Android/iOS IMEs): ask only when a word is committed.
+  document.addEventListener("compositionstart", function (e) { if (isSuggestField(e.target)) sg.composing = true; });
+  document.addEventListener("compositionend", function (e) {
+    if (!isSuggestField(e.target)) return;
+    sg.composing = false;
+    sgQuery(e.target);
+  });
+  document.addEventListener("keydown", function (e) {
+    if (!sg.box || e.target !== sg.input) return;
+    if (e.key === "ArrowDown") { e.preventDefault(); sgSetActive(sg.active + 1); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); sgSetActive(sg.active - 1); }
+    else if (e.key === "Enter" && sg.active >= 0) { e.preventDefault(); sgPick(sg.active); }
+    else if (e.key === "Escape") { e.preventDefault(); sgClose(); }
+    else if (e.key === "Tab") { sgClose(); }
+  });
+  // Mouse: keep focus in the field while pressing an option. Touch: a tap (click) picks, so swiping the list
+  // to scroll it never picks by accident. A press anywhere else closes the list.
+  document.addEventListener("mousedown", function (e) {
+    if (e.target.closest && e.target.closest(".suggest")) e.preventDefault();
+  });
+  document.addEventListener("click", function (e) {
+    var opt = e.target.closest && e.target.closest(".suggest [role=option]");
+    if (opt) { e.preventDefault(); sgPick(parseInt(opt.getAttribute("data-index"), 10)); }
+  });
+  document.addEventListener("pointerdown", function (e) {
+    if (sg.box && e.target !== sg.input && !(e.target.closest && e.target.closest(".suggest"))) sgClose();
+  });
+  document.addEventListener("focusout", function (e) {
+    // Delay so a tap on an option (which moves focus on phones) is handled before the list closes.
+    if (e.target === sg.input) setTimeout(function () { if (document.activeElement !== sg.input) sgClose(); }, 250);
+  });
+  function enhanceSuggestFields(root) {
+    (root || document).querySelectorAll("[data-suggest]").forEach(function (i) {
+      i.setAttribute("role", "combobox");
+      i.setAttribute("aria-autocomplete", "list");
+      i.setAttribute("aria-expanded", "false");
+      i.setAttribute("autocomplete", "off");
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
     // Phones: the menu scrolls sideways; keep the current page's item in view.
     var active = document.querySelector(".nav a.is-active");
@@ -431,6 +552,7 @@
     }
     startClock();
     enhanceDateInputs();
+    enhanceSuggestFields();
     // A form sent back by the server with errors still holds unsaved data.
     dirtyForm = document.querySelector("form[data-dirty]");
     document.querySelectorAll("input.amount").forEach(function (i) { formatInput(i); updatePreview(i); });

@@ -1,7 +1,7 @@
 /* DORIN AI service worker.
    Security rule: business pages and data are NEVER cached on the device.
    Only static files (CSS, JS, font, icons) and the offline page are cached. */
-var CACHE = "dorin-static-v5";
+var CACHE = "dorin-static-v6";
 var PRECACHE = ["/offline/"];
 
 self.addEventListener("install", function (e) {

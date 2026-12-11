@@ -36,7 +36,7 @@
           <input type="text" name="pay_amount" value="{{ r.amount }}" placeholder="مبلغ (ریال)" aria-label="مبلغ" class="amount" dir="ltr" inputmode="numeric" autocomplete="off">
           <div class="amount-preview" aria-live="polite"></div>
         </div>
-        <input type="text" name="pay_note" value="{{ r.note }}" placeholder="توضیحات (اختیاری)" aria-label="توضیحات" maxlength="300" autocomplete="off">
+        <input type="text" name="pay_note" value="{{ r.note }}" placeholder="توضیحات (اختیاری)" aria-label="توضیحات" maxlength="300" autocomplete="off" data-suggest="central_payment.note">
       </div>
       {% endfor %}
     </div>

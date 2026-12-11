@@ -97,7 +97,7 @@
             <div class="lines" data-lines="rc">
               {% for l in rc_lines %}
               <div class="line">
-                <input type="text" name="rc_name" value="{{ l.name }}" placeholder="نام مشتری" aria-label="نام مشتری" autocomplete="off">
+                <input type="text" name="rc_name" value="{{ l.name }}" placeholder="نام مشتری" aria-label="نام مشتری" autocomplete="off" data-suggest="receivable.customer_name">
                 <input type="text" name="rc_phone" value="{{ l.phone }}" placeholder="شماره تماس" aria-label="شماره تماس" dir="ltr" inputmode="tel" autocomplete="off">
                 <div class="amount-wrap amount-wrap--full">
                   <input type="text" name="rc_amount" value="{{ l.amount }}" placeholder="مبلغ (ریال)" aria-label="مبلغ طلب" class="amount" dir="ltr" inputmode="numeric" autocomplete="off">
@@ -150,7 +150,7 @@
   <section class="card">
     <div class="field">
       <label for="id_note">توضیحات (اختیاری)</label>
-      <textarea id="id_note" name="note" rows="2" maxlength="500">{{ note }}</textarea>
+      <textarea id="id_note" name="note" rows="2" maxlength="500" autocomplete="off" data-suggest="closing.note">{{ note }}</textarea>
     </div>
   </section>
   <div class="form__actions form__actions--bar">

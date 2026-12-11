@@ -1,0 +1,104 @@
+"""
+Smart autocomplete: ONE registry and ONE lookup for every repeated text field of the project (owner request 1405/09/21).
+
+A field opts in by carrying `data-suggest="<key>"` (Django widget attrs or template markup); static/js/app.js does the
+rest. Suggestions are built ONLY from records that were actually saved (void/cancelled records excluded) — never from
+text being typed — and they are scoped on the server:
+  - "branch" keys: only the branch in the URL, and only for a user who may write in that branch (branch_access)
+  - "owner"  keys: only for the owner (owner_required)
+So no user ever sees another branch's text. To add a field: add one entry here and `data-suggest` to the input.
+"""
+import re
+from dataclasses import dataclass
+
+from django.apps import apps
+from django.db.models import Count, Max
+
+MAX_SUGGESTIONS = 8
+SCAN_LIMIT = 3000          # distinct values scanned per lookup (most recent first)
+
+
+@dataclass(frozen=True)
+class Source:
+    model: str              # "app_label.Model"
+    field: str
+    filters: tuple = ()     # ((lookup, value), ...)
+    location_field: str | None = "location"    # None = not branch-scoped (owner keys only)
+
+
+@dataclass(frozen=True)
+class SuggestField:
+    scope: str              # "branch" | "owner"
+    sources: tuple
+
+
+_NOT_VOID = (("is_void", False),)
+REGISTRY = {
+    # branch forms
+    "expense.description": SuggestField("branch", (Source("branch.Expense", "description", _NOT_VOID),)),
+    "expense.source_note": SuggestField("branch", (Source("branch.Expense", "source_note", _NOT_VOID),)),
+    "closing.note": SuggestField("branch", (Source("branch.CashClosing", "note"),)),
+    "receivable.customer_name": SuggestField("branch", (Source("branch.Receivable", "customer_name", _NOT_VOID),)),
+    "receivable.note": SuggestField("branch", (Source("branch.Receivable", "note", _NOT_VOID),)),
+    "invoice.description": SuggestField("branch", (Source("central.CentralInvoice", "description", _NOT_VOID),)),
+    "invoice.note": SuggestField("branch", (Source("central.CentralInvoice", "note", _NOT_VOID),)),
+    "central_payment.note": SuggestField("branch", (Source("central.CentralPayment", "note", _NOT_VOID),)),
+    "exit.note": SuggestField("branch", (Source("finance.SourceExit", "note", _NOT_VOID),)),
+    "file.title": SuggestField("branch", (Source("files.Attachment", "title", _NOT_VOID),)),
+    # reasons given when something was voided in this branch
+    "void.reason": SuggestField("branch", tuple(
+        Source(m, "void_reason", (("is_void", True),)) for m in (
+            "branch.Expense", "branch.Receivable", "branch.ReceivablePayment", "central.CentralInvoice",
+            "central.CentralPayment", "finance.SourceExit", "files.Attachment"))),
+    # owner forms (the owner sees every branch anyway)
+    "source.name": SuggestField("owner", (Source("branch.PaymentSource", "name", location_field=None),)),
+    "opening.note": SuggestField("owner", (Source("finance.SourceOpening", "note", location_field=None),
+                                           Source("central.CentralOpening", "note", location_field=None))),
+}
+# ReceivablePayment has no direct location field: it belongs to its receivable's branch.
+_LOCATION_PATHS = {"branch.ReceivablePayment": "receivable__location"}
+
+_ARABIC_TO_PERSIAN = str.maketrans({"ي": "ی", "ى": "ی", "ك": "ک", "ة": "ه", "ۀ": "ه", "أ": "ا", "إ": "ا",
+                                    "٠": "0", "١": "1", "٢": "2", "٣": "3", "٤": "4", "٥": "5", "٦": "6", "٧": "7",
+                                    "٨": "8", "٩": "9", "۰": "0", "۱": "1", "۲": "2", "۳": "3", "۴": "4", "۵": "5",
+                                    "۶": "6", "۷": "7", "۸": "8", "۹": "9", "‌": " ", "‏": "", "‎": "",
+                                    "ـ": ""})
+_SPACES = re.compile(r"\s+")
+
+
+def normalize(text: str) -> str:
+    """For MATCHING only (stored text is returned unchanged): Arabic → Persian letters, any digits → Latin,
+    ZWNJ → space, tatweel and direction marks removed, spaces collapsed, lower case."""
+    return _SPACES.sub(" ", str(text or "").translate(_ARABIC_TO_PERSIAN)).strip().lower()
+
+
+def suggest(key: str, query: str, location=None) -> list[str]:
+    """Up to MAX_SUGGESTIONS saved values for `key` that contain `query`.
+    Order: values starting with the query first, then the most used, then the most recent."""
+    spec = REGISTRY[key]
+    q = normalize(query)
+    if not q:
+        return []
+    candidates = {}      # normalized -> [text, count, last_pk]
+    for src in spec.sources:
+        Model = apps.get_model(src.model)
+        qs = Model.objects.filter(**dict(src.filters))
+        if spec.scope == "branch":
+            qs = qs.filter(**{_LOCATION_PATHS.get(src.model, src.location_field): location})
+        rows = (qs.exclude(**{src.field: ""}).values(src.field)
+                .annotate(n=Count("pk"), last=Max("pk")).order_by("-last")[:SCAN_LIMIT])
+        for r in rows:
+            text = _SPACES.sub(" ", r[src.field]).strip()
+            norm = normalize(text)
+            if not norm or q not in norm or norm == q:
+                continue
+            cur = candidates.get(norm)
+            if cur is None:
+                candidates[norm] = [text, r["n"], r["last"]]
+            else:            # the same text in several records/models: add up, keep the most used spelling
+                if r["n"] > cur[1]:
+                    cur[0] = text
+                cur[1] += r["n"]
+                cur[2] = max(cur[2], r["last"])
+    ranked = sorted(candidates.items(), key=lambda kv: (not kv[0].startswith(q), -kv[1][1], -kv[1][2]))
+    return [v[0] for _, v in ranked[:MAX_SUGGESTIONS]]

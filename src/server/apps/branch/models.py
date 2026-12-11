@@ -250,3 +250,56 @@ class ReceivablePayment(VoidableModel):
     def snapshot(self):
         return {"receivable_id": self.receivable_id, "amount": self.amount, "paid_on": self.paid_on.isoformat(),
                 "closing_id": self.closing_id, "is_void": self.is_void, "void_reason": self.void_reason}
+
+
+class ExpenseReview(models.Model):
+    """Owner oversight of an expense (owner request 1405/09/21). A CONTROL AND NOTIFICATION layer only: it never blocks,
+    changes or removes an expense, and no calculation reads it. One row per expense.
+
+    An expense of a branch-manager is sent for review unless its description (normalised, per branch) has an active
+    StandingApproval («فعلاً مورد تأیید هست»)."""
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "در انتظار بررسی مالک"
+        APPROVED = "approved", "تأیید"
+        REJECTED = "rejected", "عدم تأیید"
+        STANDING = "standing", "فعلاً مورد تأیید هست"
+        COVERED = "covered", "مشمول تأیید موقت (بدون نیاز به بررسی)"
+        NOT_REQUIRED = "not_required", "ثبت مالک (بدون نیاز به بررسی)"
+
+    expense = models.OneToOneField(Expense, on_delete=models.PROTECT, related_name="review")
+    location = models.ForeignKey(Location, on_delete=models.PROTECT, related_name="expense_reviews")
+    key = models.CharField("شرح نرمال‌شده", max_length=300, db_index=True)
+    status = models.CharField("وضعیت بررسی", max_length=16, choices=Status.choices, db_index=True)
+    is_first = models.BooleanField("اولین ثبت این شرح در شعبه", default=False)
+    decided_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    decided_at = models.DateTimeField(null=True, blank=True)
+    note = models.CharField("توضیح مالک", max_length=300, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        indexes = [models.Index(fields=["location", "key"])]
+
+    def snapshot(self):
+        return {"expense_id": self.expense_id, "key": self.key, "status": self.status, "note": self.note}
+
+
+class StandingApproval(models.Model):
+    """«فعلاً مورد تأیید هست» for one description in ONE branch. Revoking it (kept, not deleted) sends later expenses
+    with that description for review again."""
+    location = models.ForeignKey(Location, on_delete=models.PROTECT, related_name="standing_approvals")
+    key = models.CharField(max_length=300, db_index=True)
+    label = models.CharField("شرح", max_length=300)
+    granted_by = models.ForeignKey(USER, on_delete=models.PROTECT, related_name="+")
+    granted_at = models.DateTimeField(auto_now_add=True)
+    revoked_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    revoked_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    revoke_reason = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        ordering = ["-granted_at", "-id"]
+
+    def snapshot(self):
+        return {"location": self.location.code, "key": self.key, "label": self.label,
+                "revoked": bool(self.revoked_at), "revoke_reason": self.revoke_reason}

@@ -19,4 +19,8 @@ urlpatterns = [
     path("sources/s/<int:pk>/opening/", finance_views.owner_source_opening, name="source_opening"),
     path("central/<slug:location_code>/opening/", finance_views.owner_central_opening, name="central_opening"),
     path("pos-x/", finance_views.owner_persons, name="persons"),
+    path("expense-reviews/", views.expense_reviews, name="expense_reviews"),
+    path("expense-reviews/<int:pk>/", views.expense_review_detail, name="expense_review_detail"),
+    path("expense-reviews/<int:pk>/decide/", views.expense_review_decide, name="expense_review_decide"),
+    path("standing-approvals/<int:pk>/revoke/", views.standing_revoke, name="standing_revoke"),
 ]

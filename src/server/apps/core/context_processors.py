@@ -17,6 +17,7 @@ def nav(request):
                      *[(f"شعبه {loc.name}", reverse("branch:dashboard", args=[loc.code]), ("branch:",))
                        for loc in Location.objects.filter(kind=Location.Kind.BRANCH, is_active=True,
                                                           branch_ops_enabled=True)],
+                     (_reviews_label(), reverse("owner:expense_reviews"), ("owner:expense_review", "owner:standing")),
                      ("منابع شعب", reverse("owner:sources"), ("owner:source", "owner:persons", "finance:")),
                      ("حساب با مرکزی", reverse("owner:central"), ("owner:central", "central:")),
                      ("فایل‌ها", reverse("owner:files"), ("owner:files", "files:")),
@@ -35,6 +36,13 @@ def nav(request):
     if rm:
         current = f"{rm.namespace}:{rm.url_name}"
     return {"nav_items": [{"label": l, "url": url, "active": current.startswith(p)} for l, url, p in items]}
+
+
+def _reviews_label():
+    """«بررسی خرج‌ها» with the number of expenses waiting for the owner, e.g. «بررسی خرج‌ها (۳)»."""
+    from apps.branch.review import pending_count
+    n = pending_count()
+    return f"بررسی خرج‌ها ({jalali.to_fa_digits(n)})" if n else "بررسی خرج‌ها"
 
 
 def clock(request):

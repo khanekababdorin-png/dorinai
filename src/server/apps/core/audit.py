@@ -47,6 +47,10 @@ ACTION_LABELS = {
     "person.update": "ویرایش پوز X",
     "person.activate": "فعال‌سازی پوز X",
     "person.deactivate": "غیرفعال‌سازی پوز X",
+    "expense_review.decide": "تصمیم مالک درباره‌ی خرج",
+    "expense_review.reset": "بررسی دوباره‌ی خرج (تغییر شرح)",
+    "standing_approval.grant": "تأیید موقت شرح خرج",
+    "standing_approval.revoke": "لغو تأیید موقت شرح خرج",
 }
 
 

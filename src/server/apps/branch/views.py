@@ -16,7 +16,7 @@ from apps.core.models import AuditLog
 from apps.core.money import format_amount, parse_amount
 from apps.central import services as central_services
 from apps.files.services import attachments_for
-from . import services
+from . import review, services
 from .forms import ExpenseForm, LegacyReceivableForm, VoidForm
 from .models import CashClosing, CashFieldDef, Expense, Receivable, ReceivablePayment
 
@@ -94,6 +94,7 @@ def expense_create(request):
                                        created_by=request.user)
             audit.log(request, "expense.create", obj=e, location=loc, after=e.snapshot(),
                       summary=f"هزینه {format_amount(e.amount)} ریال — {e.description}")
+            review.on_expense_saved(request, e)    # owner oversight: marks only, never waits or blocks
         messages.success(request, f"هزینه‌ی {format_amount(e.amount)} ریال ثبت شد.")
         if request.POST.get("next") == "dashboard":
             return redirect("branch:dashboard", location_code=loc.code)
@@ -127,6 +128,7 @@ def expense_edit(request, pk):
             e.save()
             audit.log(request, "expense.update", obj=e, location=loc, before=before, after=e.snapshot(),
                       summary=f"ویرایش هزینه — {e.description}")
+            review.on_expense_saved(request, e)
         messages.success(request, "تغییرات هزینه ذخیره شد.")
         return redirect(f"{_url('branch:expense_list', loc)}?date={jalali.format_input(e.expense_date)}")
     return render(request, "branch/expense_form.html", {"form": form, "title": "ویرایش هزینه", "expense": e,

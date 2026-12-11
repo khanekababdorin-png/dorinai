@@ -7,6 +7,7 @@
   <span class="date-chip">{{ day|jdate:"weekday" }}</span>
 </div>
 {% include "branch/_daynav.html" %}
+{% if pending_reviews %}<div class="msg msg--info" role="status">{{ pending_reviews|fa }} خرج در انتظار بررسی شماست. <a href="{% url 'owner:expense_reviews' %}">بررسی خرج‌ها</a> (ثبت خرج‌ها منتظر شما نمی‌ماند و در جمع‌ها حساب شده‌اند.)</div>{% endif %}
 
 <section class="branch-cards">
   {% for b in branches %}

@@ -2,7 +2,9 @@
 from datetime import timedelta
 
 from django.core.paginator import Paginator
-from django.shortcuts import render
+from django.db.models import Q
+from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.http import require_POST
 from django.utils import timezone
 
 from apps.accounts.permissions import owner_required
@@ -31,7 +33,9 @@ def dashboard(request):
         vals = [getattr(b["summary"], attr) for b in branches if b["summary"] and getattr(b["summary"], attr) is not None]
         return {"value": sum(vals) if vals else None, "count": len(vals), "of": len(branches)}
 
+    from apps.branch.review import pending_count
     return render(request, "owner/dashboard.html", {
+        "pending_reviews": pending_count(),
         "day": day, "is_today": day == today, "prev_day": day - timedelta(days=1),
         "next_day": day + timedelta(days=1), "branches": branches,
         "total_sales": total("sales"), "total_expenses": total("expenses"),
@@ -46,3 +50,87 @@ def audit_log(request):
         qs = qs.filter(action=action)
     page = Paginator(qs, 50).get_page(request.GET.get("page"))
     return render(request, "owner/audit_log.html", {"page": page, "action": action, "actions": ACTION_LABELS})
+
+
+# ------------------------------------------------------------------ owner oversight of expenses (apps/branch/review.py)
+
+def _reviews_url(request=None):
+    from django.urls import reverse
+    url = reverse("owner:expense_reviews")
+    q = request.POST.get("back", "") if request else ""
+    return url + (q if q.startswith("?") else "")
+
+
+@owner_required
+def expense_reviews(request):
+    """Every expense of every branch with its review status (pending first by default). Read-only for the figures."""
+    from apps.branch.models import Expense, ExpenseReview, StandingApproval
+    status = request.GET.get("status", "pending")
+    code = request.GET.get("branch", "")
+    qs = (Expense.objects.select_related("location", "payment_source", "created_by", "review", "review__decided_by")
+          .order_by("-expense_date", "-expense_time", "-id"))
+    if status == "none":
+        qs = qs.filter(review__isnull=True)
+    elif status in ExpenseReview.Status.values:
+        qs = qs.filter(review__status=status)
+    if code:
+        qs = qs.filter(location__code=code)
+    page = Paginator(qs, 40).get_page(request.GET.get("page"))
+    standing = StandingApproval.objects.filter(revoked_at__isnull=True).select_related("location", "granted_by")
+    if code:
+        standing = standing.filter(location__code=code)
+    counts = {s: ExpenseReview.objects.filter(status=s).count() for s in ExpenseReview.Status.values}
+    return render(request, "owner/expense_reviews.html", {
+        "page": page, "status": status, "branch": code, "statuses": ExpenseReview.Status.choices, "counts": counts,
+        "branches": Location.objects.filter(kind=Location.Kind.BRANCH, is_active=True), "standing": standing,
+        "query": request.GET.urlencode()})
+
+
+@owner_required
+def expense_review_detail(request, pk):
+    from apps.branch.models import Expense
+    from apps.central.models import CentralPayment
+    e = get_object_or_404(Expense.objects.select_related("location", "payment_source", "created_by", "review"), pk=pk)
+    rv = getattr(e, "review", None)
+    history = AuditLog.objects.filter(
+        Q(object_type="Expense", object_id=str(e.pk)) |
+        Q(object_type="ExpenseReview", object_id=str(rv.pk) if rv else "-")).select_related("actor").order_by("created_at")
+    return render(request, "owner/expense_review_detail.html", {
+        "e": e, "rv": rv, "history": history,
+        "central_payments": CentralPayment.objects.filter(expense=e).select_related("created_by")})
+
+
+@owner_required
+@require_POST
+def expense_review_decide(request, pk):
+    from django.contrib import messages
+    from apps.branch import review
+    from apps.branch.models import ExpenseReview
+    from apps.branch.services import BusinessError
+    rv = get_object_or_404(ExpenseReview, pk=pk)
+    try:
+        review.decide(request, rv, request.POST.get("decision", ""), request.POST.get("note", ""))
+    except BusinessError as err:
+        messages.error(request, str(err))
+    else:
+        messages.success(request, f"«{rv.expense.description}»: {rv.get_status_display()} ثبت شد.")
+    return redirect(_reviews_url(request))
+
+
+@owner_required
+def standing_revoke(request, pk):
+    from django.contrib import messages
+    from apps.branch import review
+    from apps.branch.models import StandingApproval
+    from apps.branch.services import BusinessError
+    sa = get_object_or_404(StandingApproval, pk=pk)
+    error = None
+    if request.method == "POST":
+        try:
+            review.revoke(request, sa, request.POST.get("reason", ""))
+        except BusinessError as err:
+            error = str(err)
+        else:
+            messages.success(request, f"تأیید موقت «{sa.label}» لغو شد؛ ثبت‌های بعدی دوباره برای بررسی می‌آیند.")
+            return redirect(_reviews_url())
+    return render(request, "owner/standing_revoke.html", {"sa": sa, "error": error})

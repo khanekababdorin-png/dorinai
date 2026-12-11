@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}تاریخچه‌ی سایت{% endblock %}
+{% block content %}
+<div class="page-head"><h1>تاریخچه‌ی محتوای سایت</h1></div>
+{% include "website/_tabs.html" %}
+<section class="card"><h2>نسخه‌های منتشرشده</h2>
+  <p class="hint">بسته‌ی انتشار عمداً فایل‌های سمت هاست را ندارد: فرم نظرات (submit.php)، صندوق پیام‌ها (inbox.php)، شمارش بازدید (track.php) و تنظیمات .htaccess؛ پیام‌های ذخیره‌شده‌ی نظرات هم بیرون از پوشه‌ی سایت هستند. هنگام بارگذاری، فقط فایل‌های بسته را روی فایل‌های موجود کپی کنید و هیچ فایل یا پوشه‌ای را روی هاست حذف نکنید.</p>
+  <ul class="file-list">{% for r in releases %}<li class="file-item">
+    <span class="file-item__name">نسخه‌ی {{ r.number|fa }}</span>
+    <span class="file-item__meta muted">{{ r.created_by.label }} — {{ r.created_at|jdatetime }}{% if r.note %} — <bdi>{{ r.note }}</bdi>{% endif %}</span>
+    <span class="file-item__actions"><a href="{% url 'website:release_preview' r.number %}" target="_blank" rel="noopener">مشاهده ↗</a><a href="{% url 'website:release_download' r.number %}">دریافت zip</a></span>
+  </li>{% empty %}<li class="muted">هنوز نسخه‌ای منتشر نشده است.</li>{% endfor %}</ul>
+</section>
+<section class="card"><h2>سوابق تغییرات</h2>
+  <ul class="history">{% for h in log %}<li><span class="history__when">{{ h.created_at|jdatetime }}</span> — <strong>{{ h.action|action_label }}</strong> توسط {{ h.actor.label|default:h.actor_username }}{% if h.summary %}<div class="muted"><bdi>{{ h.summary }}</bdi></div>{% endif %}</li>
+  {% empty %}<li class="muted">سابقه‌ای نیست.</li>{% endfor %}</ul>
+</section>
+{% endblock %}

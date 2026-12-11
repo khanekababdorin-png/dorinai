@@ -1,0 +1,59 @@
+{
+ "common": [
+  "۳۵۰ گرم برنج ۱۰۰٪ ایرانی (کره حیوانی تک‌نفره)",
+  "ته‌چین",
+  "گوجه و فلفل کبابی",
+  "نوشابه قوطی",
+  "ماست موسیر",
+  "بسته بهداشتی: قاشق، چنگال، دستمال، نمک و خلال دندان"
+ ],
+ "packs": [
+  {
+   "id": "mix",
+   "name": "چلو میکس",
+   "contents": [
+    "یک سیخ کوبیده ۱۱۰ گرمی",
+    "یک سیخ جوجه زعفرانی ۲۵۰ گرمی (سینه)"
+   ],
+   "price_rial": 10230000,
+   "image": "assets/img/pack-mix.webp"
+  },
+  {
+   "id": "dosikh",
+   "name": "چلوکباب دوسیخ",
+   "contents": [
+    "دو سیخ کوبیده ۱۱۰ گرمی"
+   ],
+   "price_rial": 9230000,
+   "image": "assets/img/pack-dosikh.webp"
+  },
+  {
+   "id": "majlesi",
+   "name": "چلوکباب کوبیده مجلسی",
+   "contents": [
+    "یک سیخ کوبیده ۱۸۰ گرمی"
+   ],
+   "price_rial": 8300000,
+   "image": "assets/img/pack-majlesi.webp"
+  },
+  {
+   "id": "zaferani",
+   "name": "چلو جوجه زعفرانی",
+   "contents": [
+    "یک سیخ جوجه زعفرانی ۲۵۰ گرمی (سینه)"
+   ],
+   "price_rial": 7680000,
+   "image": "assets/img/pack-zaferani.webp"
+  },
+  {
+   "id": "zereshk",
+   "name": "زرشک‌پلو با مرغ",
+   "contents": [
+    "زرشک‌پلو مجلسی زعفرانی",
+    "ران مرغ حدود ۳۳۰ گرم (حدود ۲۰ گرم کم‌وزیاد)"
+   ],
+   "price_rial": 7130000,
+   "image": "assets/img/pack-zereshk.webp"
+  }
+ ]
+}

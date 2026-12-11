@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}تصاویر سایت{% endblock %}
+{% block content %}
+<div class="page-head"><h1>تصاویر سایت</h1></div>
+{% include "website/_tabs.html" %}
+<section class="card">
+  <h2>افزودن تصویر به کتابخانه</h2>
+  <form method="post" enctype="multipart/form-data" class="form narrow" novalidate>{% csrf_token %}
+    <div class="field"><label for="f">تصویر (jpg، png یا webp)</label><input id="f" type="file" name="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"></div>
+    <div class="field"><label for="tt">توضیح (اختیاری)</label><input id="tt" type="text" name="title" maxlength="200"></div>
+    <button type="submit" class="btn btn--primary">بارگذاری</button>
+  </form>
+  {% if library %}<h3>کتابخانه</h3><div class="img-lib">{% for im in library %}<figure><img src="{% url 'website:preview_path' im.site_path %}" alt="" loading="lazy"><figcaption><bdi>{{ im.title|default:im.original_name }}</bdi></figcaption></figure>{% endfor %}</div>{% endif %}
+</section>
+<form method="post" class="form" novalidate>
+  {% csrf_token %}
+  {% for g in page_groups %}<section class="card"><h2>{{ g.label }}</h2><div class="img-slots">
+    {% for s in g.slots %}<div class="img-slot"><img src="{% url 'website:preview_path' s.current %}" alt="" loading="lazy">
+      <div class="muted small"><bdi>{{ s.slot.alt|default:s.slot.src }}</bdi></div>
+      <select name="img-{{ s.slot.key }}" aria-label="تصویر جایگزین">
+        <option value="">— بدون تغییر —</option>
+        <option value="__source__">تصویر اصلی</option>
+        {% for im in library %}<option value="{{ im.site_path }}"{% if s.current == im.site_path %} selected{% endif %}>{{ im.title|default:im.original_name }}</option>{% endfor %}
+      </select></div>{% endfor %}
+  </div></section>{% endfor %}
+  <section class="card"><h2>تصویر غذاها</h2><div class="img-slots">
+    {% for it in items %}<div class="img-slot">{% if it.image %}<img src="{% url 'website:preview_path' it.image %}" alt="" loading="lazy">{% endif %}
+      <div class="small"><bdi>{{ it.name }}</bdi></div>
+      <select name="img-item:{{ it.id }}" aria-label="تصویر {{ it.name }}"><option value="">— بدون تغییر —</option>
+        {% for im in library %}<option value="{{ im.site_path }}"{% if it.image == im.site_path %} selected{% endif %}>{{ im.title|default:im.original_name }}</option>{% endfor %}</select></div>{% endfor %}
+  </div></section>
+  <section class="card"><h2>تصویر پک‌ها</h2><div class="img-slots">
+    {% for p in packs %}<div class="img-slot">{% if p.image %}<img src="{% url 'website:preview_path' p.image %}" alt="" loading="lazy">{% endif %}
+      <div class="small"><bdi>{{ p.name }}</bdi></div>
+      <select name="img-pack:{{ p.id }}" aria-label="تصویر {{ p.name }}"><option value="">— بدون تغییر —</option>
+        {% for im in library %}<option value="{{ im.site_path }}"{% if p.image == im.site_path %} selected{% endif %}>{{ im.title|default:im.original_name }}</option>{% endfor %}</select></div>{% endfor %}
+  </div></section>
+  <div class="form__actions form__actions--bar"><button type="submit" class="btn btn--primary">ذخیره در پیش‌نویس</button></div>
+</form>
+{% endblock %}

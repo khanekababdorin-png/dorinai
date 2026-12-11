@@ -1,0 +1,123 @@
+/* خانه کباب دُرین — لایه‌ی بازطراحی (۱۴۰۵/۰۹/۲۱).
+   روی styles.css اصلی می‌نشیند و هیچ ساختار یا محتوایی را حذف نمی‌کند.
+   هویت: زرشکی، طلایی، استخوانی، تذهیب ایرانی. حرکت‌ها ظریف‌اند و با «کاهش حرکت» دستگاه خاموش می‌شوند. */
+
+:root{
+  --ember:#C8582B;
+  --glass:rgba(18,10,12,.96);
+  --gold-line:linear-gradient(90deg,transparent,rgba(210,174,98,.9),transparent);
+  --lift:0 18px 40px -18px rgba(43,10,18,.45);
+  --ease:cubic-bezier(.22,.8,.24,1);
+}
+
+/* ---- نوار پیشرفت اسکرول (طلایی، باریک) ---- */
+.scroll-progress{position:fixed;top:0;inset-inline:0;height:3px;z-index:60;pointer-events:none;
+  background:linear-gradient(90deg,var(--gold),var(--gold-soft),var(--gold));transform-origin:100% 50%;transform:scaleX(0)}
+
+/* ---- سربرگ: شیشه‌ای تیره، خط طلایی، جمع‌شدن نرم هنگام اسکرول ---- */
+.hdr{background:var(--glass);-webkit-backdrop-filter:saturate(140%) blur(10px);backdrop-filter:saturate(140%) blur(10px);
+  border-bottom:0;transition:box-shadow .35s var(--ease),background .35s var(--ease)}
+.hdr::after{content:"";position:absolute;inset-inline:0;bottom:0;height:1px;background:var(--gold-line);opacity:.75}
+.hdr-in{transition:min-height .35s var(--ease)}
+.logo img,.hdr-name img{transition:height .35s var(--ease),transform .35s var(--ease)}
+.hdr.is-scrolled{background:rgba(18,10,12,.985);box-shadow:0 10px 30px -12px rgba(0,0,0,.55)}
+.hdr.is-scrolled .hdr-in{min-height:60px}
+.hdr.is-scrolled .logo img{height:34px}
+
+/* منوی سه‌خط: باز شدن نرم و ورود پلکانی گزینه‌ها */
+.nav a{position:relative;transition:color .2s,background .2s}
+.nav a::before{content:"";position:absolute;inset-inline:8px;bottom:6px;height:1px;background:var(--gold-soft);transform:scaleX(0);transform-origin:right;transition:transform .3s var(--ease)}
+.nav a:hover::before{transform:scaleX(1)}
+@media (max-width:1179px){
+  .nav.open{animation:navIn .32s var(--ease) both}
+  .nav.open a{animation:navItem .4s var(--ease) both}
+  .nav.open a:nth-child(2){animation-delay:.03s}.nav.open a:nth-child(3){animation-delay:.06s}
+  .nav.open a:nth-child(4){animation-delay:.09s}.nav.open a:nth-child(5){animation-delay:.12s}
+  .nav.open a:nth-child(6){animation-delay:.15s}.nav.open a:nth-child(7){animation-delay:.18s}
+  .nav.open a:nth-child(8){animation-delay:.21s}.nav.open a:nth-child(9){animation-delay:.24s}
+}
+@keyframes navIn{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+@keyframes navItem{from{opacity:0;transform:translateX(12px)}to{opacity:1;transform:none}}
+
+/* «ورود کارکنان»: جدا و آرام، با نشان قفل */
+.nav a.nav-staff{gap:10px;color:var(--gold-soft);font-size:16px}
+.nav a.nav-staff svg{flex:none;opacity:.9}
+@media (max-width:1179px){
+  .nav a.nav-staff{margin-top:8px;border:1px solid rgba(210,174,98,.45);border-radius:12px;justify-content:center;border-bottom:1px solid rgba(210,174,98,.45)}
+}
+@media (min-width:1180px){
+  .nav a.nav-staff{border:1px solid rgba(210,174,98,.5);margin-inline-start:6px}
+  .nav a.nav-staff:hover{background:rgba(210,174,98,.14)}
+}
+
+/* ---- قهرمان صفحه: نور گرم ذغال و درخشش طلایی ---- */
+.hero-sec{position:relative;isolation:isolate;overflow:visible}   /* body already clips horizontal overflow */
+.hero-sec::before{content:"";position:absolute;z-index:-1;inset:-20% -10% auto auto;width:min(70vw,720px);aspect-ratio:1;
+  background:radial-gradient(closest-side,rgba(210,174,98,.22),rgba(200,88,43,.07) 55%,transparent 72%);
+  filter:blur(8px);animation:emberGlow 9s ease-in-out infinite alternate}
+.hero-sec::after{content:"";position:absolute;z-index:-1;inset:auto auto -10% -10%;width:min(50vw,480px);aspect-ratio:1;
+  background:radial-gradient(closest-side,rgba(90,21,35,.08),transparent 70%)}
+@keyframes emberGlow{from{transform:translate3d(0,0,0) scale(1);opacity:.85}to{transform:translate3d(-4%,6%,0) scale(1.08);opacity:1}}
+.hero-art{will-change:transform}
+.hero-actions .btn{position:relative;overflow:hidden}
+
+/* درخشش ظریف روی دکمه‌های اصلی (هنگام نشانگر) */
+.btn-primary,.btn-gold{position:relative;overflow:hidden;transition:background .2s,color .2s,border-color .2s,transform .25s var(--ease),box-shadow .25s var(--ease)}
+.btn-primary::after,.btn-gold::after{content:"";position:absolute;top:0;bottom:0;width:40%;inset-inline-start:-60%;
+  background:linear-gradient(100deg,transparent,rgba(255,255,255,.28),transparent);transform:skewX(-18deg);transition:inset-inline-start .6s var(--ease)}
+@media (hover:hover){
+  .btn-primary:hover,.btn-gold:hover{transform:translateY(-2px);box-shadow:0 10px 22px -10px rgba(90,21,35,.55)}
+  .btn-primary:hover::after,.btn-gold:hover::after{inset-inline-start:120%}
+}
+
+/* ---- عنوان‌ها: نشان تذهیب کوچک و خط طلایی ---- */
+.sec-head-center .h2,.intro-card .h2{position:relative}
+.h2{letter-spacing:-.01em}
+.skewer b{box-shadow:0 0 0 3px rgba(184,145,63,.15)}
+
+/* ---- کارت‌ها: بلند شدن نرم، بزرگ‌نمایی آرام عکس، قاب طلایی ---- */
+.pcard,.fcard,.cover,.br,.vp,.dg{transition:transform .45s var(--ease),box-shadow .45s var(--ease)}
+.pmedia,.fmedia,.vp-media,.dg-media{position:relative}
+.pmedia .media,.fmedia .media,.vp-media .media,.dg-media .media,.cover img{transition:transform 1.1s var(--ease),filter .6s var(--ease)}
+.pmedia::after,.fmedia::after,.dg-media::after{content:"";position:absolute;inset:0;border-radius:inherit;
+  box-shadow:inset 0 0 0 1px rgba(210,174,98,.0);transition:box-shadow .45s var(--ease);pointer-events:none}
+@media (hover:hover){
+  .pcard:hover,.fcard:hover,.br:hover,.vp:hover{transform:translateY(-6px)}
+  .pcard:hover .media,.fcard:hover .media,.vp:hover .media,.dg:hover .media{transform:scale(1.06)}
+  .pcard:hover .pmedia::after,.fcard:hover .fmedia::after,.dg:hover .dg-media::after{box-shadow:inset 0 0 0 2px rgba(210,174,98,.75)}
+  .cover:hover img{transform:scale(1.07);filter:saturate(1.08)}
+  .br:hover,.vp:hover{box-shadow:var(--lift)}
+}
+.cover{overflow:hidden;isolation:isolate}
+.cover::after{content:"";position:absolute;inset:0;background:linear-gradient(to top,rgba(18,10,12,.55),transparent 55%);pointer-events:none;z-index:0}
+.cover .cover-title{z-index:1}
+
+/* ---- کارت‌های معرفی: لبه‌ی تذهیبی و سایه‌ی گرم ---- */
+.intro-card,.org-card,.rev-box{position:relative;overflow:hidden}
+.intro-card::before,.org-card::before{content:"";position:absolute;inset-inline:12%;top:0;height:2px;background:var(--gold-line);opacity:.8}
+.rev-box{transition:transform .45s var(--ease),box-shadow .45s var(--ease)}
+@media (hover:hover){.rev-box:hover{transform:translateY(-4px);box-shadow:var(--lift)}}
+
+/* ---- منوی قیمت: خط‌چین طلایی و ردیف فعال ---- */
+.mp-list li{transition:background .25s}
+@media (hover:hover){.mp-list li:hover{background:rgba(210,174,98,.10)}}
+
+/* ---- ظاهر شدن پلکانی هنگام اسکرول (فقط با JS؛ بدون JS همه‌چیز دیده می‌شود) ---- */
+.js-reveal{opacity:0;transform:translateY(22px);transition:opacity .8s var(--ease),transform .8s var(--ease)}
+.js-reveal.is-in{opacity:1;transform:none}
+
+/* ---- پاورقی ---- */
+.site-foot{position:relative}
+.site-foot::before{content:"";position:absolute;inset-inline:0;top:0;height:1px;background:var(--gold-line);opacity:.6}
+
+/* ---- نوار پایین موبایل: شیشه‌ای ---- */
+.mbar{-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+
+/* ---- دسترسی‌پذیری: حرکت کمتر ---- */
+@media (prefers-reduced-motion:reduce){
+  .hero-sec::before,.nav.open,.nav.open a{animation:none!important}
+  .js-reveal{opacity:1;transform:none;transition:none}
+  .pcard,.fcard,.cover,.br,.vp,.dg,.rev-box,.btn-primary,.btn-gold{transition:none}
+  .pcard:hover,.fcard:hover,.br:hover,.vp:hover,.rev-box:hover{transform:none}
+  .scroll-progress{display:none}
+}

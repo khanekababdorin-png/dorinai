@@ -351,6 +351,14 @@ Files (owner request 1405/09/21; `apps/files`):
 
 Owner oversight of expenses (owner request 1405/09/21; `apps/branch/review.py`, models ExpenseReview + StandingApproval, owner pages `/owner/expense-reviews/`): a CONTROL AND NOTIFICATION layer only. Recording an expense never waits for the owner and is never blocked, changed, voided or left out of any total by a decision; no calculation (expenses, sources, central account) reads it. A branch manager's expense is «در انتظار بررسی مالک» unless its description (normalised, PER BRANCH) has an active standing approval; the first one of a description in a branch is marked «اولین ثبت». Owner decisions per expense: تأیید / عدم تأیید / «فعلاً مورد تأیید هست» (the last creates a per-branch standing approval: pending ones of that description are covered, later ones are not sent). Revoking a standing approval (kept, with reason) sends later ones for review again. Changing an expense's description resets its review; changing only the amount keeps it. Owner-recorded expenses need no review. Every decision is in the AuditLog.
 
+Public website content (owner request 1405/09/21; `apps/website`, owner pages `/owner/website/`):
+
+* Site source (redesigned) lives in `src/website/` (copied from `website-source/dorin-site-release.zip`, which stays untouched; a clean extraction for reference is in `website-work/original/`). Redesign = extra layer `assets/css/enhance.css` + `assets/js/enhance.js`; «ورود کارکنان» → https://app.khanekababdorin.ir is in every page's menu right under «ثبت نظرات».
+* ONE content source: `SiteDraft` (working copy, never public) → owner preview `/owner/website/preview/` → «انتشار در سایت» only with explicit confirmation → immutable `SiteRelease` → `export_release()` writes a complete static site + zip to `WEBSITE_EXPORT_DIR/releases/<n>/`. Discard draft resets it to the latest release. Everything is owner-only (views + services) and audited (`website.*`).
+* Managed: menu item names/descriptions/prices (rial), VIP packs, branch details and hours (the site's `data/*.json`), plain page texts (headings/paragraphs in `<main>`/footer, baked into the HTML, escaped), page images and food/pack images (uploaded jpg/png/webp library). Text/image overrides apply only while the source still has the original text/src (otherwise «قدیمی», blocked from publishing).
+* Host-only files are NEVER in `src/website` or in a release package: `submit.php` (reviews form), `inbox.php` (review inbox, holds a password hash), `track.php` (visit counter), `.htaccess`, and the messages folder `dorin-messages/` outside the web root (`HOST_ONLY_PATTERNS`). They stay on the host; when uploading a package, copy files over the existing ones and delete nothing. `website-source/` and `website-work/` are git-ignored.
+* NOT done (needs owner decision): putting a release on the live host. Nothing is uploaded by the app. `manage.py export_website --out <dir>` writes the latest release locally.
+
 Smart autocomplete (owner request 1405/09/21; standing rule for every new form): ONE shared component. Server: `apps/core/suggest.py` (REGISTRY of field keys -> saved model fields) served by `/branch/<b>/suggest/<key>/` (branch_access write: only that branch) and `/owner/suggest/<key>/` (owner only). Browser: any input/textarea with `data-suggest="<key>"` (and `data-suggest-scope="owner"` for owner keys) gets suggestions from `static/js/app.js`. Suggestions come only from saved, non-void records (never from typing), Persian-normalised for matching (ي/ی، ك/ک، ZWNJ، digits), ranked starts-with > most used > most recent, max 8. Free text is never blocked (Enter picks only a highlighted suggestion). A new repeated text field = one REGISTRY entry + the `data-suggest` attribute. Unique/personal fields (username, phone, invoice number, person names) are not suggested.
 
 Accounts (1405/09/21): every signed-in role changes ITS OWN password at `/accounts/password/` (current password required, PBKDF2 hash, audit entry without the password, limited wrong attempts). Owner-only reset of other users is unchanged. «به نام خدا» is shown at the top of every signed-in page.
@@ -384,7 +392,7 @@ D:\dorinai
     apps/accounts/          User + Role, login/lockout, owner-only user management, permissions.py
     apps/branch/            PaymentSource, Expense, CashFieldDef, CashClosing(+Value), PersonAccount,
                             CashClosingPersonLine, Receivable, ReceivablePayment;
-                            services.py = ALL business calculations + edit window; tests.py (115 tests in the whole suite, incl. tests_review.py and the apps/central, apps/finance and apps/core tests)
+                            services.py = ALL business calculations + edit window; tests.py (129 tests in the whole suite, incl. tests_review.py and the apps/central, apps/finance, apps/core and apps/website tests)
     apps/owner/             owner dashboard, audit log page
     apps/central/           «حساب با مرکزی»: CentralInvoice, CentralPayment; services.py = balance, sources, guards
     apps/files/             Attachment (uploads, access-checked download)
@@ -423,7 +431,7 @@ Run and test (from `D:\dorinai\src\server`):
 
 1. Payment sources and cash-closing fields (with roles) for Shahrara and Fatemi.
 2. Online deployment: VPS provider and cost, the DNS record `app` at Radcom, SSH credentials holder, and off-site backup location and retention.
-3. Approval to add the «ورود کارکنان» link to the live public website.
+3. How a published website release reaches the live host (khanekababdorin.ir): manual zip upload, automatic upload to Plesk (FTPS/SSH credentials), or serving the public site from the VPS (needs a DNS change). The «ورود کارکنان» link is already in the new site source but is NOT live.
 4. Legacy receivables (debts from before the system): registering them is not limited by date. Voiding one follows the edit window, based on the day it was entered. Owner to confirm.
 5. Whether managers may still see the stored (now unused) values that were typed into the calculated fields before 1405/09/20. They exist only in the development database.
 6. Currency for display (rial is used everywhere now).

@@ -433,3 +433,18 @@ input[type=radio] { width: auto; min-height: 0; }
 .review-actions { display: flex; flex-direction: column; gap: 6px; }
 .review-actions input[type=text] { min-height: 36px; padding: 6px 10px; }
 .reviews-table td { vertical-align: top; }
+
+/* ---- مدیریت محتوای سایت ---- */
+.site-tabs { flex-wrap: wrap; margin-bottom: 8px; }
+.site-cat { margin: 18px 0 8px; }
+.site-item { padding-block: 12px; }
+.site-prices { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px 12px; }
+.change-list { margin: 0 0 12px; padding-inline-start: 18px; max-height: 320px; overflow-y: auto; }
+.field.is-changed textarea { border-color: var(--gold-500); background: #fffcf3; }
+.img-lib, .img-slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.img-lib figure, .img-slot { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.img-lib img, .img-slot img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); background: var(--cream-100); }
+.img-slot select { min-height: 40px; padding: 6px 8px; font-size: 14px; }
+.check { display: flex; gap: 10px; align-items: flex-start; font-weight: 600; }
+.check input { width: auto; min-height: 0; margin-top: 7px; }
+@media (max-width: 720px) { .site-item .grid-2 { grid-template-columns: 1fr; } }

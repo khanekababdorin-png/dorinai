@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /inbox.php
+Disallow: /submit.php
+Disallow: /track.php
+
+Sitemap: https://khanekababdorin.ir/sitemap.xml

@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}پک‌های VIP{% endblock %}
+{% block content %}
+<div class="page-head"><h1>پک‌های VIP</h1></div>
+{% include "website/_tabs.html" %}
+{% for e in errors %}<div class="msg msg--error">{{ e }}</div>{% endfor %}
+<form method="post" class="form" novalidate{% if errors %} data-dirty{% endif %}>
+  {% csrf_token %}
+  {% for p in packs.packs %}<section class="card site-item">
+    <div class="grid-2">
+      <div class="field"><label for="n-{{ p.id }}">نام پک</label><input id="n-{{ p.id }}" type="text" name="name-{{ p.id }}" value="{{ p.name }}" maxlength="120"></div>
+      <div class="field amount-wrap"><label for="p-{{ p.id }}">قیمت (ریال)</label><input id="p-{{ p.id }}" type="text" name="price-{{ p.id }}" value="{{ p.price_rial|amount_text }}" class="amount" dir="ltr" inputmode="numeric" autocomplete="off"><div class="amount-preview" aria-live="polite"></div></div>
+    </div>
+    <div class="field"><label for="c-{{ p.id }}">محتوای پک (هر قلم در یک سطر)</label><textarea id="c-{{ p.id }}" name="contents-{{ p.id }}" rows="3">{{ p.contents|join:"
+" }}</textarea></div>
+  </section>{% endfor %}
+  <section class="card"><div class="field"><label for="common">اقلام مشترک همه‌ی پک‌ها (هر قلم در یک سطر)</label><textarea id="common" name="common" rows="6">{{ packs.common|join:"
+" }}</textarea></div></section>
+  <div class="form__actions form__actions--bar"><button type="submit" class="btn btn--primary">ذخیره در پیش‌نویس</button>
+    <a class="btn btn--ghost" href="{% url 'website:preview_path' 'vip.html' %}" target="_blank" rel="noopener">پیش‌نمایش ↗</a></div>
+</form>
+{% endblock %}

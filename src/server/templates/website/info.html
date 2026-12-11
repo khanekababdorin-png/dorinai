@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}شعب و ساعات{% endblock %}
+{% block content %}
+<div class="page-head"><h1>شعب و ساعات کاری</h1></div>
+{% include "website/_tabs.html" %}
+{% for e in errors %}<div class="msg msg--error">{{ e }}</div>{% endfor %}
+<form method="post" class="form" novalidate{% if errors %} data-dirty{% endif %}>
+  {% csrf_token %}
+  <section class="card"><div class="field"><label for="sh">ساعات کاری (پاورقی و اطلاعات کلی)</label><input id="sh" type="text" name="site-hours" value="{{ site.hours }}" maxlength="100"></div></section>
+  {% for b in branches %}<section class="card site-item"><h2>{{ b.name }}</h2>
+    <div class="grid-2">
+      <div class="field"><label for="bn-{{ b.id }}">نام شعبه</label><input id="bn-{{ b.id }}" type="text" name="name-{{ b.id }}" value="{{ b.name }}"></div>
+      <div class="field"><label for="bp-{{ b.id }}">تلفن</label><input id="bp-{{ b.id }}" type="text" name="phoneDisplay-{{ b.id }}" value="{{ b.phoneDisplay }}" dir="ltr" inputmode="tel"></div>
+    </div>
+    <div class="field"><label for="ba-{{ b.id }}">نشانی</label><input id="ba-{{ b.id }}" type="text" name="address-{{ b.id }}" value="{{ b.address }}"></div>
+    <div class="field"><label for="bh-{{ b.id }}">ساعات</label><input id="bh-{{ b.id }}" type="text" name="hours-{{ b.id }}" value="{{ b.hours }}"></div>
+  </section>{% endfor %}
+  <div class="form__actions form__actions--bar"><button type="submit" class="btn btn--primary">ذخیره در پیش‌نویس</button></div>
+</form>
+{% endblock %}

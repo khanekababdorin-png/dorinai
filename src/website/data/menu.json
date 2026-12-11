@@ -1,0 +1,703 @@
+{
+ "categories": [
+  {
+   "id": "meat",
+   "label": "کباب گوشت"
+  },
+  {
+   "id": "chicken",
+   "label": "جوجه و مرغ"
+  },
+  {
+   "id": "other",
+   "label": "ماهی، خورشت و مخلفات"
+  }
+ ],
+ "items": [
+  {
+   "id": "soltani",
+   "category": "meat",
+   "name": "چلوکباب سلطانی",
+   "description": "",
+   "variants": [
+    {
+     "label": "با برنج",
+     "price_rial": 17650000
+    }
+   ],
+   "image": "assets/img/dish-soltani.webp",
+   "featured": false
+  },
+  {
+   "id": "barg",
+   "category": "meat",
+   "name": "کباب برگ مخصوص",
+   "description": "راسته گوسفندی، ۲۰۰ گرم",
+   "variants": [
+    {
+     "label": "خوراک",
+     "price_rial": 12700000
+    },
+    {
+     "label": "با برنج",
+     "price_rial": 15100000
+    }
+   ],
+   "image": "assets/img/dish-barg.webp",
+   "featured": false
+  },
+  {
+   "id": "bareh",
+   "category": "meat",
+   "name": "کباب بره",
+   "description": "چنجه، ۲۰۰ گرم",
+   "variants": [
+    {
+     "label": "خوراک",
+     "price_rial": 12650000
+    },
+    {
+     "label": "با برنج",
+     "price_rial": 15050000
+    }
+   ],
+   "image": "assets/img/dish-bareh.webp",
+   "featured": false
+  },
+  {
+   "id": "torsh",
+   "category": "meat",
+   "name": "کباب ترش",
+   "description": "راسته گوسفندی، ۲۰۰ گرم",
+   "variants": [
+    {
+     "label": "خوراک",
+     "price_rial": 12670000
+    },
+    {
+     "label": "با برنج",
+     "price_rial": 15070000
+    }
+   ],
+   "image": "assets/img/dish-torsh.webp",
+   "featured": false
+  },
+  {
+   "id": "majlesi",
+   "category": "meat",
+   "name": "کباب کوبیده مجلسی",
+   "description": "۱۸۰ گرم",
+   "variants": [
+    {
+     "label": "خوراک",
+     "price_rial": 4170000
+    },
+    {
+     "label": "با برنج",
+     "price_rial": 6570000
+    }
+   ],
+   "image": "assets/img/dish-majlesi.webp",
+   "featured": false
+  },
+  {
+   "id": "dosikh",
+   "category": "meat",
+   "name": "چلوکباب دوسیخ",
+   "description": "دو سیخ کوبیده",
+   "variants": [
+    {
+     "label": "با برنج",
+     "price_rial": 7500000
+    }
+   ],
+   "image": "assets/img/dish-dosikh.webp",
+   "featured": true
+  },
+  {
+   "id": "kubideh",
+   "category": "meat",
+   "name": "کباب کوبیده",
+   "description": "۱۱۰ گرم، تک‌سیخ",
+   "variants": [
+    {
+     "label": "خوراک",
+     "price_rial": 2550000
+    },
+    {
+     "label": "با برنج",
+     "price_rial": 4950000
+    }
+   ],
+   "image": "assets/img/dish-taksikh.webp",
+   "featured": false
+  },
+  {
+   "id": "mix",
+   "category": "meat",
+   "name": "چلو میکس",
+   "description": "کوبیده و جوجه",
+   "variants": [
+    {
+     "label": "با سینه",
+     "price_rial": 8500000
+    },
+    {
+     "label": "با ران",
+     "price_rial": 8550000
+    }
+   ],
+   "image": "assets/img/dish-mix.webp",
+   "featured": false
+  },
+  {
+   "id": "jooje-saffron-sine",
+   "category": "chicken",
+   "name": "جوجه زعفرانی سینه",
+   "description": "۲۵۰ گرم",
+   "variants": [
+    {
+     "label": "خوراک",
+     "price_rial": 3550000
+    },
+    {
+     "label": "با برنج",
+     "price_rial": 5950000
+    }
+   ],
+   "image": "assets/img/dish-jooje-saffron.webp",
+   "featured": true
+  },
+  {
+   "id": "jooje-saffron-ran",
+   "category": "chicken",
+   "name": "جوجه زعفرانی ران",
+   "description": "۲۵۰ گرم",
+   "variants": [
+    {
+     "label": "خوراک",
+     "price_rial": 3600000
+    },
+    {
+     "label": "با برنج",
+     "price_rial": 6000000
+    }
+   ],
+   "image": "assets/img/dish-jooje-ran.webp",
+   "featured": false
+  },
+  {
+   "id": "jooje-ostokhan",
+   "category": "chicken",
+   "name": "جوجه با استخوان",
+   "description": "سس مخصوص، جوجه کامل",
+   "variants": [
+    {
+     "label": "خوراک",
+     "price_rial": 7150000
+    },
+    {
+     "label": "با برنج",
+     "price_rial": 9570000
+    }
+   ],
+   "image": "assets/img/dish-jooje-ostokhan.webp",
+   "featured": false
+  },
+  {
+   "id": "sarashpaz",
+   "category": "chicken",
+   "name": "جوجه سرآشپز",
+   "description": "سس مخصوص سرآشپز، ۲۵۰ گرم",
+   "variants": [
+    {
+     "label": "خوراک",
+     "price_rial": 3650000
+    },
+    {
+     "label": "با برنج",
+     "price_rial": 6050000
+    }
+   ],
+   "image": "assets/img/dish-sarashpaz.webp",
+   "featured": false
+  },
+  {
+   "id": "jooje-torsh",
+   "category": "chicken",
+   "name": "جوجه ترش",
+   "description": "۲۵۰ گرم",
+   "variants": [
+    {
+     "label": "خوراک",
+     "price_rial": 3630000
+    },
+    {
+     "label": "با برنج",
+     "price_rial": 6030000
+    }
+   ],
+   "image": "assets/img/dish-jooje-torsh.webp",
+   "featured": false
+  },
+  {
+   "id": "atishi",
+   "category": "chicken",
+   "name": "جوجه آتیشی",
+   "description": "۲۵۰ گرم",
+   "variants": [
+    {
+     "label": "خوراک",
+     "price_rial": 3630000
+    },
+    {
+     "label": "با برنج",
+     "price_rial": 6030000
+    }
+   ],
+   "image": "assets/img/dish-atishi.webp",
+   "featured": false
+  },
+  {
+   "id": "tandoori",
+   "category": "chicken",
+   "name": "جوجه تندوری",
+   "description": "۲۵۰ گرم",
+   "variants": [
+    {
+     "label": "خوراک",
+     "price_rial": 3620000
+    },
+    {
+     "label": "با برنج",
+     "price_rial": 6020000
+    }
+   ],
+   "image": "assets/img/dish-tandoori.webp",
+   "featured": false
+  },
+  {
+   "id": "mexican",
+   "category": "chicken",
+   "name": "جوجه مکزیکی",
+   "description": "۲۵۰ گرم",
+   "variants": [
+    {
+     "label": "خوراک",
+     "price_rial": 3620000
+    },
+    {
+     "label": "با برنج",
+     "price_rial": 6020000
+    }
+   ],
+   "image": "assets/img/dish-mexican.webp",
+   "featured": false
+  },
+  {
+   "id": "bbq",
+   "category": "chicken",
+   "name": "جوجه باربیکیو",
+   "description": "۲۵۰ گرم",
+   "variants": [
+    {
+     "label": "خوراک",
+     "price_rial": 3620000
+    },
+    {
+     "label": "با برنج",
+     "price_rial": 6020000
+    }
+   ],
+   "image": "assets/img/dish-bbq.webp",
+   "featured": false
+  },
+  {
+   "id": "bal",
+   "category": "chicken",
+   "name": "بال کبابی",
+   "description": "۶ تکه",
+   "variants": [
+    {
+     "label": "خوراک",
+     "price_rial": 2850000
+    }
+   ],
+   "image": "assets/img/dish-bal.webp",
+   "featured": false
+  },
+  {
+   "id": "bal-mexican",
+   "category": "chicken",
+   "name": "بال مکزیکی",
+   "description": "۶ تکه",
+   "variants": [
+    {
+     "label": "خوراک",
+     "price_rial": 2930000
+    }
+   ],
+   "image": null,
+   "featured": false
+  },
+  {
+   "id": "kateef",
+   "category": "chicken",
+   "name": "کتف کبابی",
+   "description": "",
+   "variants": [
+    {
+     "label": "خوراک",
+     "price_rial": 3100000
+    }
+   ],
+   "image": "assets/img/dish-kateef.webp",
+   "featured": false
+  },
+  {
+   "id": "zereshk",
+   "category": "chicken",
+   "name": "زرشک‌پلو با مرغ",
+   "description": "",
+   "variants": [
+    {
+     "label": "یک پرس",
+     "price_rial": 5400000
+    }
+   ],
+   "image": "assets/img/dish-zereshk-polo.webp",
+   "featured": false
+  },
+  {
+   "id": "ghezelala",
+   "category": "other",
+   "name": "ماهی قزل‌آلا",
+   "description": "کبابی",
+   "variants": [
+    {
+     "label": "خوراک",
+     "price_rial": 6750000
+    },
+    {
+     "label": "با برنج",
+     "price_rial": 8950000
+    }
+   ],
+   "image": "assets/img/dish-ghezelala.webp",
+   "featured": false
+  },
+  {
+   "id": "gheyme-ghorme",
+   "category": "other",
+   "name": "قیمه و قرمه",
+   "description": "خورشت",
+   "variants": [
+    {
+     "label": "خورشت (پرس)",
+     "price_rial": 3050000
+    },
+    {
+     "label": "با برنج",
+     "price_rial": 5250000
+    }
+   ],
+   "image": "assets/img/dish-gheyme.webp",
+   "featured": false
+  },
+  {
+   "id": "chelokareh",
+   "category": "other",
+   "name": "چلوکره",
+   "description": "برنج ۱۰۰٪ ایرانی",
+   "variants": [
+    {
+     "label": "یک پرس",
+     "price_rial": 2200000
+    }
+   ],
+   "image": "assets/img/dish-chelokareh.webp",
+   "featured": false
+  },
+  {
+   "id": "soup",
+   "category": "other",
+   "name": "سوپ جو",
+   "description": "",
+   "variants": [
+    {
+     "label": "پرسی",
+     "price_rial": 2000000
+    },
+    {
+     "label": "کیلویی",
+     "price_rial": 4000000
+    }
+   ],
+   "image": null,
+   "featured": false
+  }
+ ],
+ "popular": [
+  {
+   "item": "kubideh",
+   "name": "چلوکباب کوبیده"
+  },
+  {
+   "item": "jooje-saffron-sine",
+   "name": "چلو جوجه زعفرانی"
+  },
+  {
+   "item": "jooje-saffron-ran",
+   "name": "چلو جوجه ران"
+  },
+  {
+   "item": "sarashpaz",
+   "name": "چلو جوجه سرآشپز"
+  },
+  {
+   "item": "zereshk",
+   "name": "زرشک‌پلو با مرغ"
+  }
+ ],
+ "layout": [
+  {
+   "id": "kebab",
+   "title": "انواع کباب‌ها",
+   "subtitle": "خوراک، بدون برنج",
+   "rows": [
+    {
+     "item": "barg",
+     "v": "خوراک"
+    },
+    {
+     "item": "bareh",
+     "v": "خوراک"
+    },
+    {
+     "item": "torsh",
+     "v": "خوراک"
+    },
+    {
+     "item": "majlesi",
+     "v": "خوراک"
+    },
+    {
+     "item": "kubideh",
+     "v": "خوراک"
+    },
+    {
+     "item": "jooje-ostokhan",
+     "v": "خوراک"
+    },
+    {
+     "item": "jooje-saffron-sine",
+     "v": "خوراک"
+    },
+    {
+     "item": "jooje-saffron-ran",
+     "v": "خوراک"
+    },
+    {
+     "item": "sarashpaz",
+     "v": "خوراک"
+    },
+    {
+     "item": "jooje-torsh",
+     "v": "خوراک"
+    },
+    {
+     "item": "atishi",
+     "v": "خوراک"
+    },
+    {
+     "item": "tandoori",
+     "v": "خوراک"
+    },
+    {
+     "item": "mexican",
+     "v": "خوراک"
+    },
+    {
+     "item": "bbq",
+     "v": "خوراک"
+    },
+    {
+     "item": "bal",
+     "v": "خوراک"
+    },
+    {
+     "item": "bal-mexican",
+     "v": "خوراک"
+    },
+    {
+     "item": "kateef",
+     "v": "خوراک"
+    },
+    {
+     "item": "ghezelala",
+     "v": "خوراک",
+     "name": "قزل‌آلای کبابی"
+    }
+   ]
+  },
+  {
+   "id": "chelo",
+   "title": "انواع چلوکباب‌ها",
+   "subtitle": "همراه با برنج",
+   "rows": [
+    {
+     "item": "soltani",
+     "v": "با برنج"
+    },
+    {
+     "item": "barg",
+     "v": "با برنج",
+     "name": "چلوکباب برگ مخصوص",
+     "desc": ""
+    },
+    {
+     "item": "bareh",
+     "v": "با برنج",
+     "name": "چلوکباب بره",
+     "desc": ""
+    },
+    {
+     "item": "torsh",
+     "v": "با برنج",
+     "name": "چلوکباب ترش",
+     "desc": ""
+    },
+    {
+     "item": "majlesi",
+     "v": "با برنج",
+     "name": "چلوکباب کوبیده مجلسی",
+     "desc": ""
+    },
+    {
+     "item": "dosikh",
+     "v": "با برنج",
+     "desc": ""
+    },
+    {
+     "item": "kubideh",
+     "v": "با برنج",
+     "name": "چلوکباب تک‌سیخ",
+     "desc": ""
+    },
+    {
+     "item": "mix",
+     "v": "با سینه",
+     "name": "چلو میکس سینه",
+     "desc": ""
+    },
+    {
+     "item": "mix",
+     "v": "با ران",
+     "name": "چلو میکس ران",
+     "desc": ""
+    },
+    {
+     "item": "jooje-saffron-sine",
+     "v": "با برنج",
+     "name": "چلو جوجه سینه زعفرانی",
+     "desc": ""
+    },
+    {
+     "item": "jooje-saffron-ran",
+     "v": "با برنج",
+     "name": "چلو جوجه ران زعفرانی",
+     "desc": ""
+    },
+    {
+     "item": "jooje-ostokhan",
+     "v": "با برنج",
+     "name": "چلو جوجه با استخوان",
+     "desc": ""
+    },
+    {
+     "item": "sarashpaz",
+     "v": "با برنج",
+     "name": "چلو جوجه سرآشپز",
+     "desc": ""
+    },
+    {
+     "item": "jooje-torsh",
+     "v": "با برنج",
+     "name": "چلو جوجه ترش",
+     "desc": ""
+    },
+    {
+     "item": "atishi",
+     "v": "با برنج",
+     "name": "چلو جوجه آتیشی",
+     "desc": ""
+    },
+    {
+     "item": "tandoori",
+     "v": "با برنج",
+     "name": "چلو جوجه تندوری",
+     "desc": ""
+    },
+    {
+     "item": "mexican",
+     "v": "با برنج",
+     "name": "چلو جوجه مکزیکی",
+     "desc": ""
+    },
+    {
+     "item": "bbq",
+     "v": "با برنج",
+     "name": "چلو جوجه باربیکیو",
+     "desc": ""
+    },
+    {
+     "item": "ghezelala",
+     "v": "با برنج",
+     "name": "چلو ماهی قزل‌آلا",
+     "desc": ""
+    },
+    {
+     "item": "gheyme-ghorme",
+     "v": "خورشت (پرس)",
+     "name": "خورشت قیمه و قرمه (پرس)",
+     "desc": ""
+    },
+    {
+     "item": "gheyme-ghorme",
+     "v": "با برنج",
+     "name": "چلو قیمه و قرمه",
+     "desc": ""
+    },
+    {
+     "item": "zereshk",
+     "v": "یک پرس",
+     "desc": ""
+    }
+   ]
+  },
+  {
+   "id": "other",
+   "title": "مخلفات",
+   "subtitle": "",
+   "rows": [
+    {
+     "item": "chelokareh",
+     "v": "یک پرس",
+     "desc": "برنج ۱۰۰٪ ایرانی"
+    },
+    {
+     "item": "soup",
+     "v": "پرسی",
+     "name": "سوپ جو (پرسی)",
+     "desc": ""
+    },
+    {
+     "item": "soup",
+     "v": "کیلویی",
+     "name": "سوپ جو (کیلویی)",
+     "desc": ""
+    }
+   ]
+  }
+ ]
+}

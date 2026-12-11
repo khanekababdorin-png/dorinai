@@ -72,6 +72,7 @@ INSTALLED_APPS = [
     "apps.central",
     "apps.files",
     "apps.finance",
+    "apps.website",
 ]
 # Note: django.contrib.admin is intentionally NOT installed. All management is done
 # through owner-only pages that write audit records.
@@ -195,6 +196,12 @@ MEDIA_ROOT = Path(env("DORIN_UPLOAD_DIR", str(PROJECT_ROOT / ("data/live/uploads
 UPLOAD_MAX_MB = int(env("DORIN_UPLOAD_MAX_MB", "10"))
 DATA_UPLOAD_MAX_MEMORY_SIZE = 2_621_440           # form fields only (files are not counted)
 FILE_UPLOAD_PERMISSIONS = 0o640
+
+# ---------------------------------------------------------------- public website content (apps/website)
+# Source of the public site (pages, styles, images). Published versions are exported to WEBSITE_EXPORT_DIR as a
+# complete static site; nothing is uploaded to the live host by the application.
+WEBSITE_SOURCE_DIR = Path(env("DORIN_WEBSITE_SOURCE", str(BASE_DIR.parent / "website")))
+WEBSITE_EXPORT_DIR = Path(env("DORIN_WEBSITE_EXPORT", str(PROJECT_ROOT / ("data/live/website" if IS_PRODUCTION else "data/dev/website"))))
 
 # ---------------------------------------------------------------- static files
 STATIC_URL = "/static/"

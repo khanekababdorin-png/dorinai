@@ -51,6 +51,10 @@ ACTION_LABELS = {
     "expense_review.reset": "بررسی دوباره‌ی خرج (تغییر شرح)",
     "standing_approval.grant": "تأیید موقت شرح خرج",
     "standing_approval.revoke": "لغو تأیید موقت شرح خرج",
+    "website.draft_update": "تغییر پیش‌نویس سایت",
+    "website.draft_discard": "لغو پیش‌نویس سایت",
+    "website.publish": "انتشار نسخه‌ی سایت",
+    "website.image_upload": "بارگذاری تصویر سایت",
 }
 
 

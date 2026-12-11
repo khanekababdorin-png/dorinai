@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}متن صفحات{% endblock %}
+{% block content %}
+<div class="page-head"><h1>متن صفحات سایت</h1></div>
+{% include "website/_tabs.html" %}
+<p class="hint">فقط متن ساده؛ برای برگرداندن متن اصلی، کادر را با همان متن اصلی پر کنید یا خالی کنید. متن‌های داخل منو، پک‌ها و شعب از بخش‌های مربوط به خودشان تغییر می‌کنند.</p>
+<form method="post" class="form" novalidate>
+  {% csrf_token %}
+  {% for g in groups %}{% if g.items %}<section class="card"><h2>{{ g.label }}</h2>
+    {% for i in g.items %}<div class="field{% if i.changed %} is-changed{% endif %}">
+      <label for="t-{{ i.slot.key }}">{% if i.slot.tag == "h1" %}عنوان اصلی{% elif i.slot.tag == "p" %}متن{% else %}عنوان{% endif %}{% if i.changed %} <span class="pill pill--warn">تغییر در پیش‌نویس</span>{% endif %}</label>
+      <textarea id="t-{{ i.slot.key }}" name="t-{{ i.slot.key }}" rows="{% if i.slot.tag == 'p' %}3{% else %}1{% endif %}">{{ i.value }}</textarea>
+      {% if i.changed %}<div class="field__help">متن اصلی: <bdi>{{ i.slot.text }}</bdi></div>{% endif %}
+    </div>{% endfor %}
+  </section>{% endif %}{% endfor %}
+  {% if footer %}<section class="card"><h2>پاورقی (همه‌ی صفحات)</h2>
+    {% for f in footer %}<div class="field"><label for="t-{{ f.id }}">متن پاورقی</label><textarea id="t-{{ f.id }}" name="t-{{ f.id }}" rows="1">{{ f.value }}</textarea></div>{% endfor %}
+  </section>{% endif %}
+  <div class="form__actions form__actions--bar"><button type="submit" class="btn btn--primary">ذخیره در پیش‌نویس</button></div>
+</form>
+{% endblock %}

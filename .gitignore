@@ -37,3 +37,7 @@ node_modules/
 *.bak
 /shots/
 /screenshots/
+
+# Website work (1405/09/21): the original release ZIP and its extracted reference copy stay out of Git.
+website-source/
+website-work/

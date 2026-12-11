@@ -18,6 +18,7 @@ def nav(request):
                        for loc in Location.objects.filter(kind=Location.Kind.BRANCH, is_active=True,
                                                           branch_ops_enabled=True)],
                      (_reviews_label(), reverse("owner:expense_reviews"), ("owner:expense_review", "owner:standing")),
+                     ("سایت", reverse("website:home"), "website:"),
                      ("منابع شعب", reverse("owner:sources"), ("owner:source", "owner:persons", "finance:")),
                      ("حساب با مرکزی", reverse("owner:central"), ("owner:central", "central:")),
                      ("فایل‌ها", reverse("owner:files"), ("owner:files", "files:")),

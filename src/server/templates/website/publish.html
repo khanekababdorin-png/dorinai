@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}انتشار در سایت{% endblock %}
+{% block content %}
+<div class="page-head"><h1>انتشار در سایت</h1>{% url 'website:home' as back_url %}{% include "branch/_back.html" with url=back_url %}</div>
+<form method="post" class="card form narrow" novalidate>
+  {% csrf_token %}
+  {% if stale %}<div class="msg msg--error">{{ stale|length|fa }} مورد باید پیش از انتشار اصلاح شود.</div>{% endif %}
+  {% if changes %}<p>این تغییرات منتشر می‌شوند:</p><ul class="change-list">{% for c in changes %}<li><bdi>{{ c }}</bdi></li>{% endfor %}</ul>
+  {% else %}<p class="muted">تغییری برای انتشار نیست.</p>{% endif %}
+  <p><a href="{% url 'website:preview' %}" target="_blank" rel="noopener">ابتدا پیش‌نمایش را ببینید ↗</a></p>
+  <div class="field"><label for="note">توضیح این نسخه (اختیاری)</label><input id="note" type="text" name="note" maxlength="300"></div>
+  <div class="field"><label class="check"><input type="checkbox" name="confirm" value="yes"> تغییرات بالا را دیده‌ام و انتشار آن‌ها را تأیید می‌کنم.</label></div>
+  <div class="form__actions"><button type="submit" class="btn btn--primary"{% if not changes %} disabled{% endif %}>انتشار در سایت</button>
+    <a class="btn btn--ghost" href="{% url 'website:home' %}">انصراف</a></div>
+  <p class="hint">پس از انتشار، نسخه‌ی کامل سایت ساخته و در تاریخچه نگه‌داری می‌شود. بارگذاری روی هاست سایت فعلاً انجام نمی‌شود.</p>
+  <p class="hint">بسته‌ی انتشار عمداً فایل‌های سمت هاست را ندارد: فرم نظرات (submit.php)، صندوق پیام‌ها (inbox.php)، شمارش بازدید (track.php) و تنظیمات .htaccess؛ پیام‌های ذخیره‌شده‌ی نظرات هم بیرون از پوشه‌ی سایت هستند. هنگام بارگذاری، فقط فایل‌های بسته را روی فایل‌های موجود کپی کنید و هیچ فایل یا پوشه‌ای را روی هاست حذف نکنید.</p>
+</form>
+{% endblock %}

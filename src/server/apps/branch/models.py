@@ -45,6 +45,9 @@ class PaymentSource(models.Model):
     name = models.CharField("منبع پرداخت", max_length=100)
     kind = models.CharField("نوع منبع", max_length=16, choices=Kind.choices, default=Kind.OTHER)
     requires_note = models.BooleanField(default=False)   # "سایر": the user must say what it is
+    # Partners allowed to withdraw («خروج شرکا») from THIS source, as letters of finance.SourceExit.Title (owner
+    # 1405/09/23). Only letters also configured for the branch (Location.exit_titles) count. Managed by the owner.
+    exit_titles = models.CharField("افراد مجاز خروج", max_length=16, blank=True, default="")
     sort_order = models.PositiveSmallIntegerField(default=0)
     is_active = models.BooleanField(default=True)
 
@@ -162,6 +165,14 @@ class PersonAccount(models.Model):
     pos_name = models.CharField("نام پوز", max_length=100, blank=True)   # empty -> «پوز <نام شخص>»
     sort_order = models.PositiveSmallIntegerField(default=0)
     is_active = models.BooleanField(default=True)
+    # The shared central account of this person (apps/parties, owner 1405/09/22). Every «اشخاص» row of a cash closing
+    # for this «پوز X» is a payment on that account. `name` mirrors the counterparty's name.
+    counterparty = models.ForeignKey("parties.Counterparty", null=True, blank=True, on_delete=models.PROTECT,
+                                     related_name="pos_accounts", verbose_name="طرف‌حساب")
+    # The ledger this POS pays into (owner 1405/09/23): the counterparty's CENTRAL account (central supplier) or its
+    # account with THIS branch (branch supplier). `counterparty` always equals account.counterparty.
+    account = models.ForeignKey("parties.PartyAccount", null=True, blank=True, on_delete=models.PROTECT,
+                                related_name="pos_accounts", verbose_name="حساب")
 
     class Meta:
         ordering = ["sort_order", "id"]
@@ -176,7 +187,8 @@ class PersonAccount(models.Model):
         return self.pos_name or f"پوز {self.name}"
 
     def snapshot(self):
-        return {"name": self.name, "pos_name": self.pos_name, "is_active": self.is_active}
+        return {"name": self.name, "pos_name": self.pos_name, "is_active": self.is_active,
+                "counterparty_id": self.counterparty_id, "account_id": self.account_id}
 
 
 class CashClosingPersonLine(models.Model):

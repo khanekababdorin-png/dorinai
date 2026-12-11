@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}{{ cp.name }}{% endblock %}
+{% block content %}
+<div class="page-head"><h1>حساب‌های <bdi>{{ cp.name }}</bdi></h1>
+  {% url 'owner:parties' as back_url %}{% include "branch/_back.html" with url=back_url label="طرف‌حساب‌ها" %}</div>
+{% if not cp.is_active %}<div class="msg msg--warning">این طرف‌حساب غیرفعال است؛ سوابق همه‌ی حساب‌هایش باقی است.</div>{% endif %}
+<section class="card">
+  <div class="table-wrap"><table class="table table--cards">
+    <thead><tr><th>حساب</th><th class="num-col">افتتاحیه</th><th class="num-col">فاکتورها</th><th class="num-col">پرداخت‌ها</th><th class="num-col">مانده</th><th></th></tr></thead>
+    <tbody>
+    {% if ov.central %}{% include "parties/_account_row.html" with a=ov.central %}{% endif %}
+    {% for a in ov.branches %}{% include "parties/_account_row.html" with a=a %}{% endfor %}
+    {% if not ov.central and not ov.branches %}<tr><td colspan="6" class="empty-row muted">حسابی ندارد.</td></tr>{% endif %}
+    </tbody>
+  </table></div>
+  {% if ov.branches %}<p>جمع مانده حساب‌های شعب (دید تجمیعی): {% if ov.branch_total is not None %}<strong>{{ ov.branch_total|rial }}</strong>{% else %}<span class="missing">ناقص — افتتاحیه‌ی بعضی حساب‌ها ثبت نشده</span>{% endif %}</p>{% endif %}
+  {% if not ov.central %}<form method="post" action="{% url 'owner:party_central_open' cp.pk %}">{% csrf_token %}<button class="btn btn--ghost btn--sm" type="submit">افتتاح حساب مرکزی برای این شخص</button></form>{% endif %}
+</section>
+<section class="card">
+  <h2>پوزهای X این شخص در شعب</h2>
+  <ul class="file-list">{% for p in pos %}<li class="file-item{% if not p.is_active %} is-void{% endif %}"><span class="file-item__name">شعبه {{ p.location.name }}: <bdi>{{ p.pos_label }}</bdi></span>
+    <span class="file-item__meta muted">پرداخت‌ها به: {% if p.account %}{{ p.account.scope_label }}{% else %}—{% endif %}</span></li>{% empty %}<li class="muted">پوز X ندارد.</li>{% endfor %}</ul>
+</section>
+<div class="btn-row">
+  <a class="btn btn--ghost btn--sm" href="{% url 'owner:party_edit' cp.pk %}">ویرایش نام</a>
+  <a class="btn btn--ghost btn--sm" href="{% url 'owner:party_toggle' cp.pk %}">{% if cp.is_active %}غیرفعال‌کردن{% else %}فعال‌کردن{% endif %}</a>
+  <a class="btn btn--ghost btn--sm link--danger" href="{% url 'owner:party_delete' cp.pk %}">حذف</a>
+</div>
+{% endblock %}

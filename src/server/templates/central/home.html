@@ -39,7 +39,7 @@
     <h2>ب) پرداخت بدهی به مرکزی</h2>
     {% if request.can_write %}<a class="btn btn--primary btn--sm" href="{% url 'central:payment_new' request.location.code %}">+ ثبت پرداخت</a>{% endif %}
   </div>
-  <p class="muted">پرداخت فقط از «پوزهای X» گزارش صندوق همان روز یا هزینه‌های ثبت‌شده‌ی همان روز. مبلغ پرداخت از بدهی شعبه کم می‌شود.</p>
+  <p class="muted">پرداخت از هزینه‌های ثبت‌شده‌ی همان روز. پرداخت از «پوز X» تأمین‌کننده‌ی مرکزی فقط با <a href="{% url 'parties:barats' request.location.code %}">برات</a> ثبت می‌شود و اینجا با برچسب «برات» دیده می‌شود. مبلغ پرداخت از بدهی شعبه کم می‌شود.</p>
   <div class="table-wrap"><table class="table table--cards">
     <thead><tr><th>تاریخ</th><th>منبع پرداخت</th><th class="num-col">مبلغ (ریال)</th></tr></thead>
     <tbody>
@@ -55,14 +55,35 @@
 </section>
 
 <section class="card">
+  <div class="card__head">
+    <h2>ج) برگشت کالا به مرکزی</h2>
+    {% if request.can_write %}<a class="btn btn--primary btn--sm" href="{% url 'central:return_new' request.location.code %}">+ ثبت برگشت کالا</a>{% endif %}
+  </div>
+  <p class="muted">کالایی که شعبه به مرکزی پس می‌دهد. بدون هیچ پرداختی از بدهی شعبه کم می‌شود؛ پرداخت یا برات نیست.</p>
+  <div class="table-wrap"><table class="table table--cards">
+    <thead><tr><th>شماره</th><th>تاریخ</th><th>شرح</th><th class="num-col">مبلغ (ریال)</th></tr></thead>
+    <tbody>
+    {% for r in returns %}
+      <tr{% if r.is_void %} class="is-void"{% endif %}>
+        <td data-label="شماره"><a href="{% url 'central:return_detail' request.location.code r.pk %}"><bdi>{{ r.number }}</bdi></a></td>
+        <td data-label="تاریخ">{{ r.return_date|jdate }}</td>
+        <td data-label="شرح"><bdi>{{ r.description }}</bdi>{% if r.is_void %} <span class="pill pill--bad">باطل‌شده</span>{% endif %}</td>
+        <td data-label="مبلغ" class="num-col">{{ r.amount|rial }}</td>
+      </tr>
+    {% empty %}<tr><td colspan="4" class="empty-row">برگشت کالایی ثبت نشده است.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</section>
+
+<section class="card">
   <h2>سوابق حساب{% if as_of %} تا {{ as_of|jdate }}{% endif %}</h2>
   <div class="table-wrap"><table class="table table--cards">
-    <thead><tr><th>تاریخ</th><th>شرح</th><th class="num-col">فاکتور (بدهکار)</th><th class="num-col">پرداخت (بستانکار)</th><th class="num-col">مانده</th></tr></thead>
+    <thead><tr><th>تاریخ</th><th>شرح</th><th class="num-col">فاکتور (بدهکار)</th><th class="num-col">پرداخت / برگشت (بستانکار)</th><th class="num-col">مانده</th></tr></thead>
     <tbody>
     {% for r in rows %}
       <tr{% if r.obj.is_void or r.before_opening %} class="is-void"{% endif %}>
         <td data-label="تاریخ">{{ r.date|jdate }}</td>
-        <td data-label="شرح">{% if r.kind == "opening" %}<strong>مانده افتتاحیه</strong> — {{ r.obj.get_direction_display }}{% if r.obj.note %} <span class="muted">(<bdi>{{ r.obj.note }}</bdi>)</span>{% endif %}{% elif r.kind == "invoice" %}<a href="{% url 'central:invoice_detail' request.location.code r.obj.pk %}">فاکتور: <bdi>{{ r.obj.description }}</bdi></a>{% else %}<a href="{% url 'central:payment_detail' request.location.code r.obj.pk %}">پرداخت: <bdi>{{ r.obj.source_label }}</bdi></a>{% endif %}{% if r.obj.is_void %} <span class="pill pill--bad">باطل‌شده</span>{% endif %}{% if r.before_opening %} <span class="pill pill--muted">پیش از مانده افتتاحیه — داخل آن حساب شده</span>{% endif %}</td>
+        <td data-label="شرح">{% if r.kind == "opening" %}<strong>مانده افتتاحیه</strong> — {{ r.obj.get_direction_display }}{% if r.obj.note %} <span class="muted">(<bdi>{{ r.obj.note }}</bdi>)</span>{% endif %}{% elif r.kind == "invoice" %}<a href="{% url 'central:invoice_detail' request.location.code r.obj.pk %}">فاکتور{% if r.obj.origin == "transfer" %} (حواله {{ r.obj.external_ref }}){% endif %}: <bdi>{{ r.obj.description }}</bdi></a>{% elif r.kind == "return" %}<a href="{% url 'central:return_detail' request.location.code r.obj.pk %}">برگشت کالا {{ r.obj.number }}: <bdi>{{ r.obj.description }}</bdi></a>{% else %}<a href="{% url 'central:payment_detail' request.location.code r.obj.pk %}">پرداخت: <bdi>{{ r.obj.source_label }}</bdi></a>{% endif %}{% if r.obj.is_void %} <span class="pill pill--bad">باطل‌شده</span>{% endif %}{% if r.before_opening %} <span class="pill pill--muted">پیش از مانده افتتاحیه — داخل آن حساب شده</span>{% endif %}</td>
         <td data-label="فاکتور" class="num-col">{% if r.debit %}{{ r.debit|rial }}{% endif %}</td>
         <td data-label="پرداخت" class="num-col">{% if r.credit %}{{ r.credit|rial }}{% endif %}</td>
         <td data-label="مانده" class="num-col">{{ r.running|rial }}</td>

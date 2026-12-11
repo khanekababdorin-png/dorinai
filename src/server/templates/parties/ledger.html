@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}گردش حساب {{ cp.name }}{% endblock %}
+{% block content %}
+<div class="page-head"><h1>گردش حساب و سوابق پرداختی — <bdi>{{ cp.name }}</bdi> <small class="muted">({{ acc.scope_label }})</small></h1>
+  {% include "branch/_back.html" with url=back_url %}</div>
+{% if not acc.is_active or not cp.is_active %}<div class="msg msg--warning">این حساب غیرفعال است؛ سوابق و مانده‌ی آن باقی است و ثبت جدید نمی‌گیرد.</div>{% endif %}
+{% if acc.is_central %}<p class="muted">حساب مرکزی: بدهی آشپزخانه / انبار مرکزی به این تأمین‌کننده. پرداخت از پوز X او در هر شعبه و برات‌ها اینجا اثر می‌گذارند؛ این حساب فقط برای مالک قابل مشاهده است.</p>
+{% else %}<p class="muted">حساب این تأمین‌کننده با شعبه {{ acc.location.name }}؛ مستقل از حساب مرکزی و حساب شعب دیگر.</p>{% endif %}
+
+<section class="card">
+  <div class="card__head"><h2>وضعیت حساب</h2>
+    {% if can_write %}<div class="btn-row">
+      <a class="btn btn--primary btn--sm" href="{{ entry_url }}?kind=invoice">+ فاکتور</a>
+      {% if not acc.is_central %}<a class="btn btn--primary btn--sm" href="{{ entry_url }}?kind=payment">+ پرداخت</a>{% endif %}
+      <a class="btn btn--ghost btn--sm" href="{{ opening_url }}">مبلغ افتتاحیه</a>
+    </div>{% endif %}</div>
+  <dl class="kv">
+    <div><dt>مبلغ افتتاحیه</dt><dd>{% if led.account.opening %}{{ led.account.opening.signed_amount|rial }} — {{ led.account.opening.get_direction_display }} (از {{ led.account.opening.start_date|jdate }}){% else %}<span class="missing">ثبت نشده</span>{% endif %}</dd></div>
+    <div><dt>جمع فاکتورها</dt><dd>{{ led.account.invoices|rial }}</dd></div>
+    <div><dt>جمع پرداخت‌ها (در مانده)</dt><dd>{{ led.account.payments|rial }}</dd></div>
+    <div><dt>مانده فعلی</dt><dd>{% if led.account.balance is not None %}<strong>{{ led.account.balance|rial }}</strong> — {{ led.account.balance_label }}{% else %}<span class="missing">ناقص — افتتاحیه ثبت نشده</span>{% endif %}</dd></div>
+  </dl>
+</section>
+
+<form method="get" class="daynav" aria-label="فیلتر سوابق">
+  {% if acc.is_central %}{{ form.branch }}{% endif %}
+  {{ form.date_from }}
+  {{ form.date_to }}
+  <button type="submit" class="btn btn--ghost btn--sm">نمایش</button>
+  {% if filtered %}<a class="btn btn--ghost btn--sm" href="?">پاک‌کردن فیلتر</a>{% endif %}
+</form>
+{% for e in form.non_field_errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
+{% for f in form %}{% for e in f.errors %}<div class="msg msg--error" role="alert">{{ f.label }}: {{ e }}</div>{% endfor %}{% endfor %}
+
+<section class="card">
+  <h2>سوابق{% if led.location %} — شعبه {{ led.location.name }}{% endif %}{% if led.date_from or led.date_to %} — {% if led.date_from %}از {{ led.date_from|jdate }}{% endif %} {% if led.date_to %}تا {{ led.date_to|jdate }}{% endif %}{% endif %}</h2>
+  <p class="muted">به ترتیب تاریخ (قدیمی به جدید). پرداخت‌های پوز X مستقیم از گزارش‌های صندوق خوانده می‌شوند؛ اگر گزارشی ویرایش شود، همین‌جا هم به‌روز است.</p>
+  {% if led.show_running and led.date_from %}<p>مانده ابتدای بازه: {{ led.balance_before|rial }} — {{ before_label }}</p>{% endif %}
+  <div class="table-wrap"><table class="table table--cards">
+    <thead><tr><th>تاریخ</th><th>شعبه</th><th>نوع</th><th>شرح</th><th class="num-col">پرداخت</th><th class="num-col">فاکتور</th>{% if led.show_running %}<th class="num-col">مانده</th>{% endif %}<th>زمان ثبت</th></tr></thead>
+    <tbody>
+    {% for r in led.rows %}<tr{% if r.before_opening or r.is_void %} class="is-void"{% endif %}>
+      <td data-label="تاریخ">{{ r.day|jdate }}</td>
+      <td data-label="شعبه">{% if r.location %}<span class="pill pill--muted">شعبه {{ r.location.name }}</span>{% else %}<span class="muted">مرکزی</span>{% endif %}</td>
+      <td data-label="نوع">{{ r.kind_label }}{% for b in r.barats %}<div><span class="pill pill--good">برات {{ b.number }}</span></div>{% endfor %}{% if r.before_opening %}<div class="muted">پیش از افتتاحیه — داخل مبلغ افتتاحیه</div>{% endif %}</td>
+      <td data-label="شرح"><bdi>{{ r.description|default:"—" }}</bdi>{% if r.editable %}<div class="btn-row"><a href="{{ r.edit_url }}">اصلاح</a> <a class="link--danger" href="{{ r.void_url }}">ابطال</a></div>{% endif %}</td>
+      <td data-label="پرداخت" class="num-col">{% if r.is_payment %}{{ r.amount|rial }}{% endif %}</td>
+      <td data-label="فاکتور" class="num-col">{% if not r.is_payment %}{{ r.amount|rial }}{% endif %}</td>
+      {% if led.show_running %}<td data-label="مانده" class="num-col">{% if r.running is not None %}{{ r.running|rial }}{% else %}<span class="muted">—</span>{% endif %}</td>{% endif %}
+      <td data-label="زمان ثبت" class="muted">{{ r.recorded_at|jdatetime }} — <bdi>{{ r.by }}</bdi></td>
+    </tr>{% empty %}<tr><td colspan="8" class="empty-row muted">سابقه‌ای در این بازه نیست.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+  <dl class="kv">
+    <div><dt>جمع پرداخت‌های نمایش‌داده‌شده</dt><dd>{{ led.payments|rial }}</dd></div>
+    {% if acc.is_central %}{% for loc, total in led.by_branch %}<div><dt>— از شعبه {{ loc.name }}</dt><dd>{{ total|rial }}</dd></div>{% endfor %}{% endif %}
+    <div><dt>جمع فاکتورهای نمایش‌داده‌شده</dt><dd>{{ led.invoices|rial }}</dd></div>
+    {% if led.show_running %}<div><dt>مانده پایان بازه</dt><dd>{{ led.balance_end|rial }} — {{ end_label }}</dd></div>{% elif led.location %}<div><dt>مانده</dt><dd class="muted">با فیلتر شعبه، مانده‌ی جاری نمایش داده نمی‌شود چون حساب مرکزی بین سه شعبه مشترک است.</dd></div>{% endif %}
+  </dl>
+</section>
+
+<section class="card">
+  <h2>سابقه‌ی مبلغ افتتاحیه</h2>
+  <ul class="file-list">
+  {% for o in openings %}<li class="file-item{% if o.superseded_at %} is-void{% endif %}">
+    <span class="file-item__name">{{ o.signed_amount|rial }} — {{ o.get_direction_display }} از {{ o.start_date|jdate }}</span>
+    <span class="file-item__meta muted">{{ o.created_at|jdatetime }} — <bdi>{{ o.created_by.username }}</bdi> — <bdi>{{ o.note }}</bdi>{% if o.superseded_at %} — جایگزین‌شده{% else %} — <span class="pill pill--good">نسخه‌ی فعلی</span>{% endif %}</span>
+  </li>{% empty %}<li class="muted">افتتاحیه‌ای ثبت نشده است.</li>{% endfor %}
+  </ul>
+  {% if can_write %}<p><a class="link--danger" href="{{ toggle_url }}">{% if acc.is_active %}غیرفعال‌کردن این حساب{% else %}فعال‌کردن این حساب{% endif %}</a></p>{% elif user.is_owner or not acc.is_central %}{% if not acc.is_active %}<p><a href="{{ toggle_url }}">فعال‌کردن این حساب</a></p>{% endif %}{% endif %}
+</section>
+{% endblock %}

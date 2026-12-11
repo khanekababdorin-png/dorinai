@@ -17,8 +17,8 @@ from apps.core.models import AuditLog, Location
 from apps.core.money import format_amount, parse_amount
 from apps.files import services as file_services
 from . import services
-from .forms import InvoiceForm
-from .models import CentralInvoice, CentralPayment
+from .forms import InvoiceForm, ReturnForm, TransferForm
+from .models import CentralInvoice, CentralPayment, CentralReturn
 
 
 def _day(request, key="date"):
@@ -52,6 +52,7 @@ def home(request):
         "invoices": CentralInvoice.objects.filter(location=loc).select_related("created_by")[:20],
         "payments": CentralPayment.objects.filter(location=loc).select_related(
             "created_by", "person", "closing", "expense__payment_source")[:20],
+        "returns": CentralReturn.objects.filter(location=loc).select_related("created_by")[:20],
     })
 
 
@@ -112,6 +113,86 @@ def invoice_void(request, pk):
         "form": form, "title": "ابطال فاکتور مرکزی", "what": f"{inv.description} — {format_amount(inv.amount)} ریال", "back_url": back})
 
 
+# ------------------------------------------------------------------ goods returned to central (no payment)
+
+@branch_access(write=True)
+def return_form(request, pk=None):
+    loc = request.location
+    ret = get_object_or_404(CentralReturn, pk=pk, location=loc) if pk else None
+    if ret and (ret.is_void or not can_edit_day(request.user, loc, ret.return_date)):
+        messages.error(request, edit_window_message() if not ret.is_void else "این سند باطل شده است.")
+        return redirect("central:return_detail", location_code=loc.code, pk=ret.pk)
+    initial = {k: getattr(ret, k) for k in services.RETURN_FIELDS} if ret else {"return_date": timezone.localdate()}
+    form = ReturnForm(request.POST or None, initial=initial)
+    back = reverse("central:return_detail", kwargs={"location_code": loc.code, "pk": ret.pk}) if ret else _home(loc)
+    if request.method == "POST" and form.is_valid():
+        try:
+            ret = services.save_return(request, location=loc, ret=ret, data=form.cleaned_data)
+        except BusinessError as e:
+            form.add_error(None, str(e))
+        else:
+            messages.success(request, f"برگشت کالا {ret.number} ثبت شد و از بدهی شعبه به مرکزی کم شد (بدون پرداخت).")
+            return redirect("central:return_detail", location_code=loc.code, pk=ret.pk)
+    return render(request, "finance/owner_form.html", {
+        "form": form, "back_url": back,
+        "title": f"ویرایش برگشت کالا {ret.number}" if ret else "ثبت برگشت کالا به مرکزی",
+        "what": "برای کالایی که شعبه به مرکزی پس می‌دهد. بدهی شعبه به مرکزی را بدون هیچ پرداختی کم می‌کند؛ "
+                "پرداخت یا برات نیست و از هیچ منبعی پول خارج نمی‌کند."})
+
+
+@branch_access()
+def return_detail(request, pk):
+    loc = request.location
+    ret = get_object_or_404(CentralReturn.objects.select_related("created_by", "updated_by", "voided_by"), pk=pk, location=loc)
+    return render(request, "central/return_detail.html", {
+        "ret": ret, "can_edit": not ret.is_void and request.can_write and can_edit_day(request.user, loc, ret.return_date),
+        "files": file_services.attachments_for(ret), "link": file_services.link_key(ret), "history": _history(ret)})
+
+
+@branch_access(write=True)
+def return_void(request, pk):
+    loc = request.location
+    ret = get_object_or_404(CentralReturn, pk=pk, location=loc)
+    back = reverse("central:return_detail", kwargs={"location_code": loc.code, "pk": ret.pk})
+    form = VoidForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        try:
+            services.void_return(request, ret, form.cleaned_data["reason"])
+        except BusinessError as e:
+            messages.error(request, str(e))
+        else:
+            messages.success(request, "سند برگشت باطل شد (حذف نشده و در سوابق باقی می‌ماند).")
+        return redirect(back)
+    return render(request, "branch/void_confirm.html", {
+        "form": form, "title": f"ابطال برگشت کالا {ret.number}", "back_url": back,
+        "what": f"{ret.description} — {format_amount(ret.amount)} ریال"})
+
+
+@owner_required
+def owner_transfer(request, location_code):
+    """Owner only: record a central warehouse transfer (حواله). The same transfer number cannot be recorded twice."""
+    loc = get_object_or_404(Location, code=location_code, kind=Location.Kind.BRANCH)
+    form = TransferForm(request.POST or None, initial={"invoice_date": timezone.localdate(), "category": "other"})
+    if request.method == "POST" and form.is_valid():
+        d = form.cleaned_data
+        try:
+            inv, created = services.record_transfer_invoice(
+                request, location=loc, invoice_date=d["invoice_date"], amount=d["amount"], description=d["description"],
+                external_ref=d["external_ref"], category=d["category"], note=d["note"])
+        except BusinessError as e:
+            form.add_error(None, str(e))
+        else:
+            if created:
+                messages.success(request, f"حواله‌ی {inv.external_ref} برای شعبه {loc.name} ثبت شد.")
+            else:
+                messages.warning(request, f"حواله‌ی {inv.external_ref} قبلاً برای شعبه {loc.name} ثبت شده بود؛ دوباره ثبت نشد.")
+            return redirect("central:invoice_detail", location_code=loc.code, pk=inv.pk) if loc.branch_ops_enabled                 else redirect("owner:central")
+    return render(request, "finance/owner_form.html", {
+        "form": form, "back_url": reverse("owner:central"), "title": f"ثبت حواله‌ی مرکزی — شعبه {loc.name}",
+        "what": "حواله‌ی ارسال کالا از انبار مرکزی (سردخانه، برنج و ...) که بدهی شعبه به مرکزی را زیاد می‌کند. "
+                "هر شماره‌ی حواله برای هر شعبه فقط یک بار ثبت می‌شود. ماژول انبار هنوز ساخته نشده است."})
+
+
 # ------------------------------------------------------------------ payments
 
 def _parse_payment_rows(request):
@@ -153,7 +234,7 @@ def payment_form(request):
             else:
                 messages.success(request, "پرداخت به مرکزی ثبت شد و از بدهی شعبه کم شد.")
                 return redirect(_home(loc))
-    sources = services.sources_for_day(loc, day)
+    sources = services.sources_for_day(loc, day, include_person_pos=False)
     raw = raw + [{"source": "", "amount": "", "note": ""} for _ in range(max(0, 2 - len(raw)))]
     return render(request, "central/payment_form.html", {
         "day": day, "is_today": day >= timezone.localdate(), "prev_day": day - timedelta(days=1),
@@ -170,7 +251,8 @@ def payment_detail(request, pk):
     p = get_object_or_404(CentralPayment.objects.select_related(
         "created_by", "voided_by", "person", "closing", "expense__payment_source"), pk=pk, location=loc)
     return render(request, "central/payment_detail.html", {
-        "p": p, "can_void": not p.is_void and can_edit_day(request.user, loc, p.paid_on),
+        "p": p, "barat": p.barat_obj,
+        "can_void": not p.is_void and p.barat_obj is None and can_edit_day(request.user, loc, p.paid_on),
         "files": file_services.attachments_for(p), "link": file_services.link_key(p), "history": _history(p)})
 
 
@@ -201,6 +283,10 @@ def owner_overview(request):
     branches = []
     for loc in Location.objects.filter(kind=Location.Kind.BRANCH, is_active=True):
         branches.append({"location": loc, "balance": services.balance(loc, as_of) if loc.branch_ops_enabled else None})
+    live = [b["balance"] for b in branches if b["balance"]]
+    total = {"invoices": sum(b.invoices for b in live), "payments": sum(b.payments for b in live),
+             "returns": sum(b.returns for b in live), "balance": sum(b.balance for b in live),
+             "count": len(live), "of": len(branches)}
     return render(request, "central/owner_overview.html", {
-        "branches": branches, "as_of": as_of, "day": as_of or today, "is_today": not as_of or as_of >= today,
+        "branches": branches, "total": total, "as_of": as_of, "day": as_of or today, "is_today": not as_of or as_of >= today,
         "prev_day": (as_of or today) - timedelta(days=1), "next_day": (as_of or today) + timedelta(days=1)})

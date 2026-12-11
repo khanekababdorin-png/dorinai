@@ -1,7 +1,7 @@
 {% load fa %}{# data = BranchSources; show_actions = branch page with write access #}
 <div class="table-wrap">
 <table class="table table--cards sources-table">
-  <thead><tr><th>منبع</th><th class="num-col">افتتاحیه</th><th class="num-col">ورودی و واریزی</th><th class="num-col">خرج‌کرد</th><th class="num-col">خروج</th><th class="num-col">موجودی محاسباتی</th><th class="num-col">موجودی واقعی</th><th class="num-col">اختلاف</th><th>وضعیت</th>{% if show_actions %}<th></th>{% endif %}</tr></thead>
+  <thead><tr><th>منبع</th><th class="num-col">افتتاحیه</th><th class="num-col">ورودی و واریزی</th><th class="num-col">خرج‌کرد</th>{% if user.is_owner %}<th class="num-col">خروج</th>{% endif %}<th class="num-col">پرداخت به تأمین‌کننده</th><th class="num-col">موجودی محاسباتی</th><th class="num-col">موجودی واقعی</th><th class="num-col">اختلاف</th><th>وضعیت</th>{% if show_actions %}<th></th>{% endif %}</tr></thead>
   <tbody>
   {% for r in data.rows %}
     <tr{% if not r.source.is_active %} class="is-void"{% endif %}>
@@ -9,7 +9,8 @@
       <td data-label="افتتاحیه" class="num-col">{{ r.opening|rial }}{% if r.start_date %}<div class="muted small">از {{ r.start_date|jdate }}</div>{% endif %}</td>
       <td data-label="ورودی و واریزی" class="num-col">{{ r.inflow|rial }}</td>
       <td data-label="خرج‌کرد" class="num-col">{{ r.expenses|rial }}</td>
-      <td data-label="خروج" class="num-col">{{ r.exits|rial }}</td>
+      {% if user.is_owner %}<td data-label="خروج" class="num-col">{{ r.exits|rial }}</td>{% endif %}
+      <td data-label="پرداخت به تأمین‌کننده" class="num-col">{{ r.supplier|rial }}</td>
       <td data-label="موجودی محاسباتی" class="num-col"><strong>{{ r.computed|rial }}</strong></td>
       <td data-label="موجودی واقعی" class="num-col">
         {% if r.real is not None %}{{ r.real|rial }}{% else %}<span class="missing">ثبت نشده</span>{% endif %}
@@ -23,16 +24,17 @@
       </td>
       <td data-label="اختلاف" class="num-col">{% if r.diff is not None %}{{ r.diff|rial }}{% else %}<span class="muted">—</span>{% endif %}</td>
       <td data-label="وضعیت">{% include "finance/_status.html" %}</td>
-      {% if show_actions %}<td class="actions">{% if r.source.is_active and can_edit_day %}<a class="btn btn--ghost btn--sm" href="{% url 'finance:exit_new' request.location.code r.source.pk %}?date={{ data.day|jinput }}">خروج</a>{% endif %}</td>{% endif %}
+      {% if show_actions %}<td class="actions">{% if r.source.is_active and can_edit_day and r.source.exit_titles %}<a class="btn btn--ghost btn--sm" href="{% url 'finance:exit_new' request.location.code r.source.pk %}?date={{ data.day|jinput }}">خروج</a>{% endif %}</td>{% endif %}
     </tr>
-  {% empty %}<tr><td colspan="10" class="empty-row">منبعی تعریف نشده است.</td></tr>{% endfor %}
+  {% empty %}<tr><td colspan="11" class="empty-row">منبعی تعریف نشده است.</td></tr>{% endfor %}
   </tbody>
   {% if data.rows %}<tfoot><tr class="sources-total">
     <td data-label="جمع کل منابع"><strong>جمع کل منابع</strong></td>
     <td data-label="افتتاحیه" class="num-col">{{ data.opening|rial }}</td>
     <td data-label="ورودی و واریزی" class="num-col">{{ data.inflow|rial }}</td>
     <td data-label="خرج‌کرد" class="num-col">{{ data.expenses|rial }}</td>
-    <td data-label="خروج" class="num-col">{{ data.exits|rial }}</td>
+    {% if user.is_owner %}<td data-label="خروج" class="num-col">{{ data.exits|rial }}</td>{% endif %}
+    <td data-label="پرداخت به تأمین‌کننده" class="num-col">{{ data.supplier|rial }}</td>
     <td data-label="موجودی محاسباتی" class="num-col"><strong>{{ data.computed|rial }}</strong></td>
     <td data-label="موجودی واقعی" class="num-col">{% if data.real is not None %}{{ data.real|rial }}{% else %}<span class="missing">ناقص ({{ data.real_count|fa }} از {{ data.rows|length|fa }})</span>{% endif %}</td>
     <td data-label="اختلاف" class="num-col">{% if data.diff is not None %}{{ data.diff|rial }}{% else %}<span class="muted">—</span>{% endif %}</td>

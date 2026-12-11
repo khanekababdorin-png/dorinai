@@ -24,7 +24,7 @@ from apps.core.models import AuditLog, Location
 from apps.core.money import format_amount
 from . import services
 from .forms import (CentralOpeningForm, ExitForm, OpeningForm, PersonForm, RealBalanceForm, ReasonForm,
-                    SourceAddForm, SourceRenameForm)
+                    SourceAddForm, SourceExitTitlesForm, SourceRenameForm)
 from .models import SourceExit
 
 
@@ -90,7 +90,11 @@ def exit_form(request, pk):
         return redirect(_sources_url(loc, ex.exit_date))
     initial = {"exit_date": ex.exit_date, "title": ex.title, "amount": ex.amount, "note": ex.note} if ex \
         else {"exit_date": _day(request)}
-    form = ExitForm(request.POST or None, initial=initial)
+    titles = services.exit_titles(loc, keep=ex.title if ex else None, source=src)
+    if not titles:
+        messages.error(request, f"برای منبع «{src.name}» هیچ شخصی مجاز به خروج نیست.")
+        return redirect(_sources_url(loc, ex.exit_date if ex else _day(request)))
+    form = ExitForm(request.POST or None, initial=initial, titles=titles)
     if request.method == "POST" and form.is_valid():
         d = form.cleaned_data
         try:
@@ -136,24 +140,38 @@ def persons(request):
         "people": PersonAccount.objects.filter(location=loc).order_by("-is_active", "sort_order", "id")})
 
 
+def _person_has_history(person):
+    from apps.branch.models import CashClosingPersonLine
+    from apps.central.models import CentralPayment
+    return (CashClosingPersonLine.objects.filter(person=person).exists()
+            or CentralPayment.objects.filter(person=person).exists())
+
+
 @branch_access(write=True)
 def person_form(request, pk=None):
     loc = request.location
     person = get_object_or_404(PersonAccount, pk=pk, location=loc) if pk else None
-    form = PersonForm(request.POST or None, initial={"name": person.name, "pos_name": person.pos_name} if person else None)
+    locked = bool(person and _person_has_history(person))
+    form = PersonForm(request.POST or None, location=loc, current=person.account if person else None,
+                      lock_account=locked,
+                      initial={"account": person.account_id, "pos_name": person.pos_name} if person else None)
     if request.method == "POST" and form.is_valid():
-        name, pos_name = form.cleaned_data["name"].strip(), form.cleaned_data["pos_name"].strip()
-        if PersonAccount.objects.filter(location=loc, name=name).exclude(pk=pk).exists():
-            form.add_error("name", "این شخص قبلاً برای این شعبه ثبت شده است.")
+        acc, pos_name = form.cleaned_data["account"], form.cleaned_data["pos_name"].strip()
+        cp, name = acc.counterparty, acc.counterparty.name
+        if not acc.is_central and acc.location_id != loc.pk:
+            form.add_error("account", "این حساب متعلق به شعبه‌ی دیگری است.")
+        elif PersonAccount.objects.filter(location=loc, counterparty=cp).exclude(pk=pk).exists()                 or PersonAccount.objects.filter(location=loc, name=name).exclude(pk=pk).exists():
+            form.add_error("account", "برای این طرف‌حساب در این شعبه قبلاً پوز X ثبت شده است.")
         else:
             with transaction.atomic():
                 before = person.snapshot() if person else None
                 if person is None:
                     sort = (PersonAccount.objects.filter(location=loc).aggregate(m=Max("sort_order"))["m"] or 0) + 1
-                    person = PersonAccount.objects.create(location=loc, name=name, pos_name=pos_name, sort_order=sort)
+                    person = PersonAccount.objects.create(location=loc, name=name, pos_name=pos_name, sort_order=sort,
+                                                          counterparty=cp, account=acc)
                 else:
-                    person.name, person.pos_name = name, pos_name
-                    person.save(update_fields=["name", "pos_name"])
+                    person.name, person.pos_name, person.counterparty, person.account = name, pos_name, cp, acc
+                    person.save(update_fields=["name", "pos_name", "counterparty", "account"])
                 audit.log(request, "person.update" if before else "person.create", obj=person, location=loc,
                           before=before, after=person.snapshot(), summary=f"«{person.pos_label}» ({person.name})")
             messages.success(request, f"«{person.pos_label}» ذخیره شد.")
@@ -191,8 +209,14 @@ def owner_sources(request):
     branches = [{"location": loc, "data": services.branch_sources(loc, day) if loc.branch_ops_enabled else None,
                  "all_sources": PaymentSource.objects.filter(location=loc).order_by("sort_order", "id")}
                 for loc in _branches()]
+    live = [b["data"] for b in branches if b["data"]]
+
+    def total(attr):          # combined view of the branches; real balance only when every branch has one
+        vals = [getattr(d, attr) for d in live]
+        return None if not vals or any(v is None for v in vals) else sum(vals)
+    totals = {k: total(k) for k in ("inflow", "expenses", "exits", "supplier", "computed", "real")}
     return render(request, "finance/owner_sources.html", {
-        "branches": branches, "day": day, "is_today": day >= today, "prev_day": day - timedelta(days=1),
+        "branches": branches, "totals": totals, "live_count": len(live), "day": day, "is_today": day >= today, "prev_day": day - timedelta(days=1),
         "next_day": day + timedelta(days=1)})
 
 
@@ -222,6 +246,19 @@ def owner_source_add(request, location_code):
         messages.success(request, f"منبع «{src.name}» به شعبه {loc.name} اضافه شد.")
     return _owner_form(request, SourceAddForm(request.POST or None), f"افزودن منبع اصلی — شعبه {loc.name}",
                        "منبع جدید فقط برای همین شعبه است. منبع پوز/واریزی/نقدی یک ردیف ورودی در گزارش صندوق همین شعبه می‌گیرد.", act)
+
+
+@owner_required
+def owner_source_exit_titles(request, pk):
+    src = get_object_or_404(PaymentSource, pk=pk)
+    choices = services.exit_titles(src.location)
+
+    def act(d):
+        services.set_source_exit_titles(request, source=src, titles=d["titles"], reason=d["reason"])
+        messages.success(request, f"افراد مجاز خروج از «{src.name}» ذخیره شد.")
+    form = SourceExitTitlesForm(request.POST or None, choices=choices, initial={"titles": list(src.exit_titles or "")})
+    return _owner_form(request, form, f"افراد مجاز خروج شرکا — {src.name} (شعبه {src.location.name})",
+                       "فقط افراد علامت‌خورده می‌توانند از این منبع خروج ثبت کنند. خروج‌های قبلی تغییر نمی‌کنند.", act)
 
 
 @owner_required

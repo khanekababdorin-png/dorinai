@@ -20,6 +20,7 @@ def nav(request):
                      (_reviews_label(), reverse("owner:expense_reviews"), ("owner:expense_review", "owner:standing")),
                      ("سایت", reverse("website:home"), "website:"),
                      ("منابع شعب", reverse("owner:sources"), ("owner:source", "owner:persons", "finance:")),
+                     ("طرف‌حساب‌ها", reverse("owner:parties"), "owner:part"),
                      ("حساب با مرکزی", reverse("owner:central"), ("owner:central", "central:")),
                      ("فایل‌ها", reverse("owner:files"), ("owner:files", "files:")),
                      ("سوابق عملیات", reverse("owner:audit_log"), "owner:audit_log")]
@@ -30,6 +31,7 @@ def nav(request):
                      # «مطالبات» is part of «گزارش صندوق»; «حساب با مرکزی» takes its menu place (owner, 1405/09/21).
                      ("گزارش صندوق", reverse("branch:closing_list", args=[c]), ("branch:closing", "branch:receivable")),
                      ("منابع", reverse("finance:sources", args=[c]), "finance:"),
+                     ("تأمین‌کنندگان", reverse("parties:suppliers", args=[c]), "parties:"),
                      ("حساب با مرکزی", reverse("central:home", args=[c]), "central:"),
                      ("فایل‌ها", reverse("files:branch_list", args=[c]), "files:")]
     current = ""

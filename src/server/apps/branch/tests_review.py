@@ -87,7 +87,7 @@ class ExpenseReviewTests(TestCase):
         self.login(self.owner)
         self.decide(e.review, S.STANDING)
         # the same description in Fatemi is NOT covered by Shahin's approval
-        src = PaymentSource.objects.create(location=self.fatemi, code="cash", name="نقدی", kind="cash")
+        src = PaymentSource.objects.get(location=self.fatemi, code="cash")          # configured by branch/0012
         fe = Expense.objects.create(location=self.fatemi, expense_date=self.today, expense_time=datetime.time(9),
                                     amount=1000, description="خرید یخ", payment_source=src, created_by=self.other)
         req = self.client.get("/owner/").wsgi_request

@@ -58,6 +58,14 @@ class Base(TestCase):
         data.update(extra)
         return self.client.post("/branch/shahin/central/invoices/new/", data)
 
+    def barat(self, closing, person, amount, date_s=None, token=None):
+        """Since 1405/09/23 money in a «پوز X» reaches central ONLY through a barat (apps/parties)."""
+        from apps.parties import services as party_services
+        day = jalali.parse(date_s) if date_s else self.today
+        r = type("R", (), {"user": self.mgr, "META": {}})()
+        return party_services.create_barat(r, location=self.shahin, day=day, source_key=f"p:{closing.pk}:{person.pk}",
+                                           amount=amount, client_token=token or f"t{closing.pk}-{person.pk}-{amount}")[0]
+
     def pay(self, rows, date_s=None):
         data = {"date": date_s or self.today_s, "pay_source": [r[0] for r in rows],
                 "pay_amount": [r[1] for r in rows], "pay_note": [r[2] if len(r) > 2 else "" for r in rows]}
@@ -91,15 +99,19 @@ class CentralAccountTests(Base):
         self.expense(700000, day=self.today - datetime.timedelta(days=1), description="دیروز")
         keys = [s.key for s in services.sources_for_day(self.shahin, self.today)]
         labels = [s.label for s in services.sources_for_day(self.shahin, self.today)]
-        # «پوزهای X» first (the four «اشخاص» rows), then the day's expense; nothing else.
+        # «پوزهای X» first (the four «اشخاص» rows), then the day's expense; nothing else. (Used by barats.)
         self.assertEqual(len(keys), 5)
         self.assertTrue(all(k.startswith("p:") for k in keys[:4]))
         self.assertTrue(keys[4].startswith("e:"))
         self.assertTrue(labels[0].startswith("پوز آقای قاسمی"))
         for banned in ("EO", "PM", "نقدی", "واریزی"):
             self.assertFalse(any(banned in l.split("(")[0] for l in labels), banned)
+        # owner decision 1405/09/23: the ordinary payment form offers only the day's expenses (POS X -> barat only)
+        ordinary = services.sources_for_day(self.shahin, self.today, include_person_pos=False)
+        self.assertEqual([s.key[:2] for s in ordinary], ["e:"])
         page = self.client.get(f"/branch/shahin/central/payments/new/?date={self.today_s}").content.decode()
-        self.assertLess(page.index("پوز آقای قاسمی"), page.index("هزینه: خرید یخ"))
+        self.assertIn("هزینه: خرید یخ", page)
+        self.assertNotIn("پوز آقای قاسمی", page)
         self.assertNotIn("دیروز", page)
         self.assertNotIn("گزارش پوز تجمیعی", page)
 
@@ -109,23 +121,23 @@ class CentralAccountTests(Base):
         ghasemi = shahin_person("آقای قاسمی")
         key = f"p:{c.pk}:{ghasemi.pk}"                     # 100,000 recorded
         e = self.expense(500000)
-        r = self.pay([(key, "60,000", "بخشی"), (f"e:{e.pk}", "500000")])
+        # a «پوز X» row in the ordinary form is refused (owner 1405/09/23: barat only); nothing is saved
+        self.assertContains(self.pay([(key, "60,000")]), "برای این روز ثبت نشده")
+        self.assertEqual(CentralPayment.objects.count(), 0)
+        self.barat(c, ghasemi, 60_000)
+        r = self.pay([(f"e:{e.pk}", "300000"), (f"e:{e.pk}", "200000")])
         self.assertEqual(r.status_code, 302, r.content.decode()[:1500] if r.status_code != 302 else "")
         b = services.balance(self.shahin)
         self.assertEqual((b.payments, b.balance), (560000, 9440000))
-        # more than the remaining 40,000 of پوز قاسمی is rejected; nothing is saved
-        r = self.pay([(key, "50,000")])
-        self.assertContains(r, "از مانده‌ی قابل استفاده")
-        self.assertEqual(CentralPayment.objects.count(), 2)
-        # two rows of the same source in one form are added together before the check
-        r = self.pay([(key, "30,000"), (key, "20,000")])
-        self.assertContains(r, "از مانده‌ی قابل استفاده")
-        # the fully used expense is no longer offered
+        # two rows of the same source in one form are added together before the check; the used expense is refused
         self.assertNotIn(f"e:{e.pk}", [s.key for s in services.sources_for_day(self.shahin, self.today)])
         r = self.pay([(f"e:{e.pk}", "1")])
         self.assertContains(r, "از مانده‌ی قابل استفاده")
-        # the rest of پوز قاسمی is still usable
-        self.assertEqual(self.pay([(key, "40000")]).status_code, 302)
+        e2 = self.expense(100000, description="دوم")
+        self.assertContains(self.pay([(f"e:{e2.pk}", "60,000"), (f"e:{e2.pk}", "50,000")]), "از مانده‌ی قابل استفاده")
+        self.assertEqual(CentralPayment.objects.count(), 3)
+        # the rest of پوز قاسمی (40,000) is still usable, by barat
+        self.barat(c, ghasemi, 40_000)
         self.assertNotIn(key, [s.key for s in services.sources_for_day(self.shahin, self.today)])
 
     def test_unrecorded_or_other_day_sources_rejected(self):
@@ -148,13 +160,13 @@ class CentralAccountTests(Base):
         c = self.closing(1)
         page = self.client.get(f"/branch/shahin/central/payments/new/?date={self.today_s}").content.decode()
         self.assertIn("شیفت دوم هنوز ثبت نشده", page)
-        key = f"p:{c.pk}:{shahin_person('آقای ارش').pk}"
-        self.assertEqual(self.pay([(key, "400000")]).status_code, 302)   # warned, still allowed
+        self.barat(c, shahin_person("آقای ارش"), 400_000)                 # warned, still allowed
 
     def test_void_payment_frees_source_and_restores_debt(self):
         self.invoice("1,000,000")
         c = self.closing(1)
-        key = f"p:{c.pk}:{shahin_person('آقای ارش').pk}"
+        e = self.expense(400000)
+        key = f"e:{e.pk}"
         self.pay([(key, "400000")])
         p = CentralPayment.objects.get()
         self.assertEqual(services.balance(self.shahin).balance, 600000)
@@ -170,7 +182,8 @@ class CentralAccountTests(Base):
         c = self.closing(1)
         arash = shahin_person("آقای ارش")
         e = self.expense(500000)
-        self.pay([(f"p:{c.pk}:{arash.pk}", "300000"), (f"e:{e.pk}", "200000")])
+        self.barat(c, arash, 300_000)
+        self.pay([(f"e:{e.pk}", "200000")])
         # closing edit that drops ارش's row below 300,000 is refused; the closing stays as it was
         r = self.client.post(f"/branch/shahin/closings/{c.pk}/edit/",
                              closing_post(self.today_s, 1, pl_person=[str(arash.pk)], pl_amount=["100000"]))
@@ -194,7 +207,7 @@ class CentralAccountTests(Base):
         self.invoice("3,000,000", date_s=y)
         self.invoice("2,000,000")
         c = self.closing(1, date_s=y)
-        self.pay([(f"p:{c.pk}:{shahin_person('آقای ارش').pk}", "400000")], date_s=y)
+        self.barat(c, shahin_person("آقای ارش"), 400_000, date_s=y)
         self.assertEqual(services.balance(self.shahin, self.today - datetime.timedelta(days=1)).balance, 2600000)
         self.assertEqual(services.balance(self.shahin).balance, 4600000)
         rows = services.ledger(self.shahin)
@@ -206,7 +219,7 @@ class CentralAccountTests(Base):
     def test_central_owes_branch_status(self):
         self.invoice("100,000")
         c = self.closing(1)
-        self.pay([(f"p:{c.pk}:{shahin_person('آقای ارش').pk}", "400000")])
+        self.barat(c, shahin_person("آقای ارش"), 400_000)
         b = services.balance(self.shahin)
         self.assertEqual((b.balance, b.status, b.amount_abs), (-300000, "central_owes", 300000))
         self.assertContains(self.client.get("/branch/shahin/central/"), "مرکزی به شعبه بدهکار است")
@@ -414,5 +427,5 @@ class SettlementNotAnExpenseTests(Base):
         self.expense(500000)
         c = self.closing(1)
         from apps.branch import services as bs
-        self.pay([(f"p:{c.pk}:{shahin_person('آقای ارش').pk}", "400000")])
+        self.barat(c, shahin_person("آقای ارش"), 400_000)
         self.assertEqual(bs.day_summary(self.shahin, self.today).expenses, 500000)

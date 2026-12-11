@@ -19,6 +19,7 @@
     {% if p.is_void %}<div><dt>دلیل ابطال</dt><dd><bdi>{{ p.void_reason }}</bdi> ({{ p.voided_by.label }})</dd></div>{% endif %}
   </dl>
   {% if p.note %}<p><strong>توضیحات:</strong> <bdi>{{ p.note }}</bdi></p>{% endif %}
+  {% if barat %}<p class="hint">این پرداخت بخشی از <a href="{% url 'parties:barat_detail' request.location.code barat.pk %}">برات {{ barat.number }}</a> است و فقط همراه با همان برات باطل می‌شود.</p>{% endif %}
   {% if can_void %}<p><a class="btn btn--ghost btn--sm" href="{% url 'central:payment_void' request.location.code p.pk %}">ابطال این پرداخت</a></p>
   <p class="hint">پرداخت ثبت‌شده ویرایش نمی‌شود؛ برای اصلاح، آن را باطل و دوباره ثبت کنید. با ابطال، مبلغ منبع آزاد می‌شود.</p>{% endif %}
 </section>

@@ -17,6 +17,9 @@ class Location(models.Model):
     is_active = models.BooleanField("فعال", default=True)
     # True when the branch-manager dashboard (expenses + cash closing) is in operation for this branch.
     branch_ops_enabled = models.BooleanField("داشبورد شعبه فعال", default=False)
+    # «خروج» titles this branch may use, as letters of apps.finance.SourceExit.Title in display order
+    # (owner 1405/09/23: شاهین AFMO، شهرآرا AFM، فاطمی AFMH). Configuration only; the exit logic is shared.
+    exit_titles = models.CharField("عنوان‌های خروج", max_length=16, blank=True, default="")
 
     class Meta:
         ordering = ["sort_order", "id"]

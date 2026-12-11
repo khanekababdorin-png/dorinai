@@ -71,7 +71,7 @@ class SourceCalculationTests(Base):
         # «پوزهای X» are never main sources
         rows = services.branch_sources(self.shahin).rows
         self.assertFalse(any("قاسمی" in r.source.name for r in rows))
-        self.assertFalse(PaymentSource.objects.filter(location=self.fatemi).exists())
+        self.assertFalse(PaymentSource.objects.filter(location=self.fatemi, name__contains="قاسمی").exists())
 
     def test_inflow_to_its_own_source_only_no_x_pos_no_returns(self):
         self.closing(1)          # EO 10M, PM 20M, Omid 1M, Meysam 2M, cash 3M, «اشخاص» 1M, returns 0.5M
@@ -99,8 +99,10 @@ class SourceCalculationTests(Base):
         c = self.closing(1)
         e = self.expense("cash", 500000)
         self.client.post(f"/branch/shahin/central/payments/new/?date={self.today_s}", {
-            "date": self.today_s, "pay_source": [f"e:{e.pk}", f"p:{c.pk}:{shahin_person('آقای ارش').pk}"],
-            "pay_amount": ["300000", "400000"], "pay_note": ["", ""]})
+            "date": self.today_s, "pay_source": [f"e:{e.pk}"], "pay_amount": ["300000"], "pay_note": [""]})
+        from apps.parties import services as party_services        # «پوز X» -> central: barat only (1405/09/23)
+        party_services.create_barat(type("R", (), {"user": self.mgr, "META": {}})(), location=self.shahin, day=self.today,
+                                    source_key=f"p:{c.pk}:{shahin_person('آقای ارش').pk}", amount=400000, client_token="t")
         self.assertEqual(CentralPayment.objects.count(), 2)
         self.assertEqual(self.status("cash").computed, 3000000 - 500000)    # the expense once, not again for central
         self.assertEqual(services.branch_sources(self.shahin).computed, 36000000 - 500000)   # X POS payment: no effect
@@ -228,7 +230,7 @@ class OwnerSourceManagementTests(Base):
         new = PaymentSource.objects.get(location=self.shahin, name="پوز سامان")
         f = CashFieldDef.objects.get(source=new)
         self.assertEqual((f.role, f.kind, f.location), ("pos", "manual", self.shahin))
-        self.assertFalse(PaymentSource.objects.filter(location=self.fatemi).exists())
+        self.assertFalse(PaymentSource.objects.filter(location=self.fatemi, name="پوز سامان").exists())  # only its branch
         # it is entered in the cash closing and counted in «کل صندوق» and in its own source
         self.login(self.mgr)
         page = self.client.get("/branch/shahin/closings/new/?shift=1").content.decode()
@@ -301,7 +303,11 @@ class CentralOpeningTests(Base):
 
 class PosXManagementTests(Base):
     def test_manager_manages_own_pos_x(self):
-        r = self.client.post("/branch/shahin/pos-x/new/", {"pos_name": "پوز ملت رضایی", "name": "آقای رضایی"})
+        from apps.parties.models import Counterparty
+        from apps.parties.models import PartyAccount
+        cp = Counterparty.objects.create(name="آقای رضایی")         # counterparties are defined by the owner
+        acc = PartyAccount.objects.create(counterparty=cp, location=None)
+        r = self.client.post("/branch/shahin/pos-x/new/", {"pos_name": "پوز ملت رضایی", "account": acc.pk})
         self.assertEqual(r.status_code, 302)
         p = PersonAccount.objects.get(name="آقای رضایی")
         self.assertEqual((p.location, p.pos_label), (self.shahin, "پوز ملت رضایی"))
@@ -318,8 +324,9 @@ class PosXManagementTests(Base):
         c = self.closing(1)
         arash = shahin_person("آقای ارش")
         key = f"p:{c.pk}:{arash.pk}"
-        self.client.post(f"/branch/shahin/central/payments/new/?date={self.today_s}",
-                         {"date": self.today_s, "pay_source": [key], "pay_amount": ["100000"], "pay_note": [""]})
+        from apps.parties import services as party_services
+        party_services.create_barat(type("R", (), {"user": self.mgr, "META": {}})(), location=self.shahin, day=self.today,
+                                    source_key=key, amount=100000, client_token="t")
         self.client.post(f"/branch/shahin/pos-x/{arash.pk}/toggle/")
         self.assertNotIn(key, [s.key for s in central_services.sources_for_day(self.shahin, self.today)])
         r = self.client.post(f"/branch/shahin/central/payments/new/?date={self.today_s}",
@@ -344,7 +351,11 @@ class PosXManagementTests(Base):
         self.login(self.owner)
         self.assertEqual(self.client.get("/owner/sources/").status_code, 200)
         self.assertEqual(self.client.get("/owner/pos-x/").status_code, 200)
-        r = self.client.post("/branch/shahin/pos-x/new/", {"pos_name": "", "name": "آقای مالک‌افزود"})
+        from apps.parties.models import Counterparty
+        from apps.parties.models import PartyAccount
+        cp = Counterparty.objects.create(name="آقای مالک‌افزود")
+        acc = PartyAccount.objects.create(counterparty=cp, location=None)
+        r = self.client.post("/branch/shahin/pos-x/new/", {"pos_name": "", "account": acc.pk})
         self.assertEqual(r.status_code, 302)                                   # the owner manages every branch
 
     def test_owner_dashboard_shows_per_source_breakdown(self):

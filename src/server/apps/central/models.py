@@ -1,7 +1,7 @@
 """
 «حساب با مرکزی»: the running account between one branch and the central office (owner request 1405/09/21).
 
-    مانده بدهی شعبه = Σ فاکتورهای ورودی از مرکزی − Σ پرداخت‌های شعبه به مرکزی
+    مانده بدهی شعبه = Σ فاکتورهای ورودی از مرکزی − Σ پرداخت‌های شعبه به مرکزی − Σ برگشت کالا به مرکزی
     (positive = شعبه بدهکار، zero = تسویه، negative = مرکزی بدهکار)
 
 Design notes
@@ -38,17 +38,58 @@ class CentralInvoice(VoidableModel):
     note = models.CharField("توضیحات", max_length=500, blank=True)
     # Document number in the central warehouse / Sepidar, for a future connection. Optional.
     external_ref = models.CharField("شماره‌ی فاکتور مرکزی", max_length=64, blank=True)
+
+    class Origin(models.TextChoices):
+        MANUAL = "manual", "ثبت دستی"
+        TRANSFER = "transfer", "حواله‌ی انبار مرکزی (اتصال آینده)"
+
+    # Where the debt event came from. Future warehouse transfers (حواله: سردخانه، برنج، ...) are recorded through
+    # services.record_transfer_invoice with origin=transfer; one transfer document = at most one invoice per branch.
+    origin = models.CharField("منشأ", max_length=16, choices=Origin.choices, default=Origin.MANUAL)
     updated_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     updated_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["-invoice_date", "-id"]
-        constraints = [models.CheckConstraint(name="central_invoice_amount_positive", condition=Q(amount__gt=0))]
+        constraints = [
+            models.CheckConstraint(name="central_invoice_amount_positive", condition=Q(amount__gt=0)),
+            models.UniqueConstraint(fields=["location", "external_ref"], condition=Q(origin="transfer"),
+                                    name="uniq_central_transfer_ref"),
+        ]
 
     def snapshot(self):
-        return {"date": self.invoice_date.isoformat(), "category": self.category, "description": self.description,
+        return {"date": self.invoice_date.isoformat(), "category": self.category, "origin": self.origin, "description": self.description,
                 "amount": self.amount, "note": self.note, "external_ref": self.external_ref,
                 "is_void": self.is_void, "void_reason": self.void_reason}
+
+
+class CentralReturn(VoidableModel):
+    """«برگشت کالا به مرکزی» (owner decision 1405/09/23): goods sent back from the branch to the central office.
+    It reduces the branch's debt WITHOUT any payment: no money source, never a payment or a barat. Entered by the branch
+    (within the edit window) or the owner; edited with audit, voided with a reason, never deleted."""
+    location = models.ForeignKey(Location, on_delete=models.PROTECT, related_name="central_returns")
+    return_date = models.DateField("تاریخ برگشت", db_index=True)
+    category = models.CharField("نوع اقلام", max_length=16, choices=CentralInvoice.Category.choices,
+                                default=CentralInvoice.Category.RAW)
+    description = models.CharField("شرح اقلام برگشتی", max_length=300)
+    amount = models.BigIntegerField("مبلغ (ریال)")
+    external_ref = models.CharField("شماره‌ی سند برگشت / فاکتور مرجع", max_length=64, blank=True)
+    note = models.CharField("توضیحات", max_length=500, blank=True)
+    updated_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    updated_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-return_date", "-id"]
+        constraints = [models.CheckConstraint(name="central_return_amount_positive", condition=Q(amount__gt=0))]
+
+    @property
+    def number(self):
+        return f"R-{self.pk:05d}"
+
+    def snapshot(self):
+        return {"number": self.number, "date": self.return_date.isoformat(), "category": self.category,
+                "description": self.description, "amount": self.amount, "external_ref": self.external_ref,
+                "note": self.note, "is_void": self.is_void, "void_reason": self.void_reason}
 
 
 class CentralPayment(VoidableModel):
@@ -81,10 +122,21 @@ class CentralPayment(VoidableModel):
         ]
 
     @property
+    def barat_obj(self):
+        """The barat document this payment belongs to (apps/parties), or None."""
+        try:
+            return self.barat
+        except models.ObjectDoesNotExist:
+            return None
+
+    @property
     def source_label(self):
         if self.source_kind == self.SourceKind.PERSON_POS:
-            return f"{self.person.pos_label} — {self.closing.get_shift_display()}"
-        return f"هزینه: {self.expense.description} ({self.expense.payment_source.name})"
+            label = f"{self.person.pos_label} — {self.closing.get_shift_display()}"
+        else:
+            label = f"هزینه: {self.expense.description} ({self.expense.payment_source.name})"
+        b = self.barat_obj
+        return f"برات {b.number}: {label}" if b else label
 
     def snapshot(self):
         return {"paid_on": self.paid_on.isoformat(), "amount": self.amount, "note": self.note,

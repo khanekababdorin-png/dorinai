@@ -73,7 +73,8 @@ def _suggest_response(request, key, scope, location=None):
 
 
 def branch_suggest(request, location_code, key):
-    """Suggestions for a branch form: only that branch's saved records, only for a user who may write there."""
+    """Suggestions for a branch form, only for a user who may write in that branch. Texts are shared by all branches
+    (owner 1405/09/22) except `shared=False` keys (apps/core/suggest.py)."""
     from apps.accounts.permissions import branch_access
 
     @branch_access(write=True)

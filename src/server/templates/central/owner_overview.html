@@ -17,12 +17,25 @@
       <div class="bcard__note"><span class="pill {% if b.balance.status == 'branch_owes' %}pill--warn{% elif b.balance.status == 'settled' %}pill--good{% else %}pill--muted{% endif %}">{{ b.balance.status_label }}</span></div>
       <dl class="kv">
         <div><dt>فاکتورها</dt><dd>{{ b.balance.invoices|rial }}</dd></div>
-        <div><dt>پرداخت‌ها</dt><dd>{{ b.balance.payments|rial }}</dd></div>
+        <div><dt>پرداخت‌ها (با برات)</dt><dd>{{ b.balance.payments|rial }}</dd></div>
+        <div><dt>برگشت کالا</dt><dd>{{ b.balance.returns|rial }}</dd></div>
       </dl>
       <p class="btn-row"><a class="btn btn--ghost btn--sm" href="{% url 'central:home' b.location.code %}{% if as_of %}?date={{ as_of|jinput }}{% endif %}">جزئیات و سوابق</a>
+        <a class="btn btn--ghost btn--sm" href="{% url 'owner:central_transfer' b.location.code %}">ثبت حواله</a>
         <a class="btn btn--ghost btn--sm" href="{% url 'owner:central_opening' b.location.code %}">{% if b.balance.opening_obj %}اصلاح{% else %}ثبت{% endif %} مانده افتتاحیه</a></p>
     {% else %}<span class="missing">داشبورد این شعبه هنوز فعال نیست</span>{% endif %}
   </article>
   {% endfor %}
+  <article class="bcard bcard--total">
+    <h2 class="bcard__title">جمع بدهی شعب به مرکزی</h2>
+    <div class="bcard__value">{{ total.balance|rial }} <small>ریال</small></div>
+    {% if total.count < total.of %}<div class="bcard__note"><span class="pill pill--warn">ناقص</span> فقط {{ total.count|fa }} شعبه از {{ total.of|fa }} شعبه</div>{% endif %}
+    <dl class="kv">
+      <div><dt>فاکتورها</dt><dd>{{ total.invoices|rial }}</dd></div>
+      <div><dt>پرداخت‌ها</dt><dd>{{ total.payments|rial }}</dd></div>
+      <div><dt>برگشت کالا</dt><dd>{{ total.returns|rial }}</dd></div>
+    </dl>
+    <p class="muted">مثبت = شعب به مرکزی بدهکارند. حساب هر شعبه مستقل است؛ این جمع فقط دید تجمیعی است.</p>
+  </article>
 </section>
 {% endblock %}

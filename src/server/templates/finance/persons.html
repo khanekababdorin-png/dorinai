@@ -7,12 +7,12 @@
   {% if request.can_write %}<a class="btn btn--primary" href="{% url 'finance:person_new' request.location.code %}">+ پوز X جدید</a>{% endif %}
 </div>
 <section class="card">
-  <p class="muted">پوزهای X متعلق به افراد متفرقه‌اند و جزو منابع اصلی و محاسبات موجودی نیستند. فقط در ردیف «اشخاص» گزارش صندوق و انتخاب منبع پرداخت به مرکزی به کار می‌روند. پوز غیرفعال برای ثبت جدید انتخاب نمی‌شود؛ سوابقش باقی است.</p>
+  <p class="muted">پوزهای X متعلق به افراد متفرقه‌اند و جزو منابع اصلی و محاسبات موجودی نیستند. فقط در ردیف «اشخاص» گزارش صندوق و انتخاب منبع پرداخت به مرکزی به کار می‌روند. پوز غیرفعال برای ثبت جدید انتخاب نمی‌شود؛ سوابقش باقی است. صاحب هر پوز از فهرست طرف‌حساب‌های مشترک انتخاب می‌شود که مالک تعیین می‌کند.</p>
   <ul class="file-list">
   {% for p in people %}
     <li class="file-item{% if not p.is_active %} is-void{% endif %}">
       <span class="file-item__name">{{ p.pos_label }}</span>
-      <span class="file-item__meta muted">صاحب پوز: <bdi>{{ p.name }}</bdi> — {% if p.is_active %}<span class="pill pill--good">فعال</span>{% else %}<span class="pill pill--muted">غیرفعال</span>{% endif %}</span>
+      <span class="file-item__meta muted">طرف‌حساب: <bdi>{{ p.name }}</bdi>{% if p.counterparty and not p.counterparty.is_active %} <span class="pill pill--muted">طرف‌حساب غیرفعال</span>{% endif %} — {% if p.is_active %}<span class="pill pill--good">فعال</span>{% else %}<span class="pill pill--muted">غیرفعال</span>{% endif %}</span>
       {% if request.can_write %}<span class="file-item__actions">
         <a href="{% url 'finance:person_edit' request.location.code p.pk %}">ویرایش</a>
         <form method="post" action="{% url 'finance:person_toggle' request.location.code p.pk %}" class="inline">{% csrf_token %}<button type="submit" class="link">{% if p.is_active %}غیرفعال‌کردن{% else %}فعال‌کردن{% endif %}</button></form>

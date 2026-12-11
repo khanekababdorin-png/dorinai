@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}ثبت برات{% endblock %}
+{% block content %}
+<div class="page-head"><h1>ثبت برات — شعبه {{ request.location.name }}</h1>
+  {% url 'parties:barats' request.location.code as back_url %}{% include "branch/_back.html" with url=back_url label="برات‌ها" %}</div>
+<form method="get" class="daynav" aria-label="روز پرداخت">
+  <input type="text" name="date" class="jdate" dir="ltr" readonly autocomplete="off" value="{{ day|jinput }}" aria-label="تاریخ پرداخت">
+  <button type="submit" class="btn btn--ghost btn--sm">نمایش منابع این روز</button>
+</form>
+{% for w in warnings %}<div class="msg msg--warning">{{ w }}</div>{% endfor %}
+{% if not can_edit_day %}<div class="msg msg--error">ثبت برای این تاریخ در محدوده‌ی مجاز ویرایش شما نیست.</div>
+{% elif not sources %}<div class="card"><p class="muted">برای {{ day|jdate }} منبع قابل استفاده‌ای نیست: باید در گزارش صندوق همین روز مبلغی در پوز یک تأمین‌کننده‌ی مرکزی ثبت شده باشد، یا هزینه‌ای برای این روز ثبت شده باشد که هنوز استفاده نشده.</p></div>
+{% else %}
+<form method="post" class="card form narrow" novalidate{% if form.errors %} data-dirty{% endif %}>
+  {% csrf_token %}
+  <input type="hidden" name="date" value="{{ day|jinput }}">
+  {{ form.client_token }}
+  {% for e in form.non_field_errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
+  <p class="hint">تاریخ برات: {{ day|jdate }}. با ثبت، هم بدهی مرکزی به این تأمین‌کننده و هم بدهی این شعبه به مرکزی به همین مبلغ کم می‌شود. مانده‌ی این حساب‌ها در این صفحه نشان داده نمی‌شود.</p>
+  {% include "accounts/_field.html" with field=form.source %}
+  {% include "accounts/_field.html" with field=form.account %}
+  {% include "accounts/_field.html" with field=form.amount %}
+  {% include "accounts/_field.html" with field=form.description %}
+  <div class="form__actions form__actions--bar"><button type="submit" class="btn btn--primary">ثبت برات</button>
+    <a class="btn btn--ghost" href="{% url 'parties:barats' request.location.code %}">انصراف</a></div>
+</form>
+{% endif %}
+{% endblock %}

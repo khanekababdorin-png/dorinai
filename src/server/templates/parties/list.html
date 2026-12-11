@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}طرف‌حساب‌ها و تأمین‌کنندگان{% endblock %}
+{% block content %}
+<div class="page-head"><h1>طرف‌حساب‌ها و تأمین‌کنندگان</h1>
+  <div class="btn-row">
+    <a class="btn btn--primary" href="{% url 'owner:party_new' %}">+ طرف‌حساب جدید</a>
+    <a class="btn btn--ghost btn--sm" href="{% url 'owner:party_barats' %}">برات‌ها{% if pending %} ({{ pending|fa }} بدون برات){% endif %}</a>
+  </div></div>
+<p class="muted">هر شخص یک هویت دارد، ولی <strong>حساب مرکزی</strong> (تأمین‌کننده‌ی آشپزخانه و انبار مرکزی) و <strong>حساب هر شعبه</strong> (تأمین‌کننده‌ی همان شعبه) کاملاً جدا محاسبه می‌شوند.
+  مانده = افتتاحیه + فاکتورها − پرداخت‌ها = بدهی دُرین به تأمین‌کننده (منفی یعنی تأمین‌کننده بدهکار است).</p>
+<section class="card">
+  <div class="table-wrap"><table class="table table--cards">
+    <thead><tr><th>طرف‌حساب</th><th class="num-col">مانده حساب مرکزی</th><th>حساب‌های شعب</th><th class="num-col">جمع مانده شعب</th><th>وضعیت</th><th></th></tr></thead>
+    <tbody>
+    {% for r in rows %}<tr{% if not r.ov.counterparty.is_active %} class="is-void"{% endif %}>
+      <td data-label="طرف‌حساب"><a href="{% url 'owner:party_detail' r.ov.counterparty.pk %}"><bdi>{{ r.ov.counterparty.name }}</bdi></a>
+        {% for p in r.pos %}<div class="muted">شعبه {{ p.location.name }}: <bdi>{{ p.pos_label }}</bdi> → {% if p.account.is_central %}حساب مرکزی{% else %}حساب شعبه{% endif %}</div>{% endfor %}</td>
+      <td data-label="مانده حساب مرکزی" class="num-col">{% if r.ov.central %}{% if r.ov.central.balance is not None %}<a href="{% url 'owner:party_account' r.ov.central.acc.pk %}">{{ r.ov.central.balance|rial }}</a><div class="muted">{{ r.ov.central.balance_label }}</div>{% else %}<a href="{% url 'owner:party_account' r.ov.central.acc.pk %}"><span class="missing">ناقص — افتتاحیه ثبت نشده</span></a>{% endif %}{% else %}<span class="muted">حساب مرکزی ندارد</span>{% endif %}</td>
+      <td data-label="حساب‌های شعب">{% for a in r.ov.branches %}<div><a href="{% url 'owner:party_account' a.acc.pk %}">شعبه {{ a.acc.location.name }}</a>: {% if a.balance is not None %}{{ a.balance|rial }}{% else %}<span class="missing">ناقص</span>{% endif %}{% if not a.acc.is_active %} <span class="pill pill--muted">غیرفعال</span>{% endif %}</div>{% empty %}<span class="muted">—</span>{% endfor %}</td>
+      <td data-label="جمع مانده شعب" class="num-col">{% if r.ov.branches %}{% if r.ov.branch_total is not None %}{{ r.ov.branch_total|rial }}{% else %}<span class="missing">ناقص</span>{% endif %}{% else %}<span class="muted">—</span>{% endif %}</td>
+      <td data-label="وضعیت">{% if r.ov.counterparty.is_active %}<span class="pill pill--good">فعال</span>{% else %}<span class="pill pill--muted">غیرفعال</span>{% endif %}</td>
+      <td class="actions"><a class="btn btn--primary btn--sm" href="{% url 'owner:party_detail' r.ov.counterparty.pk %}">حساب‌ها و گردش حساب</a></td>
+    </tr>{% empty %}<tr><td colspan="6" class="empty-row muted">طرف‌حسابی ثبت نشده است.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+  <p class="hint">«جمع مانده شعب» فقط برای دید تجمیعی مالک است؛ حساب‌ها با هم ادغام نمی‌شوند و حساب مرکزی در آن نیست.</p>
+</section>
+{% endblock %}

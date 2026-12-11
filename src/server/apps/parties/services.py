@@ -1,0 +1,700 @@
+"""
+The ONE calculation of supplier / counterparty accounts and barats, and every write operation on them.
+
+ACCOUNTS (PartyAccount): central (location NULL, owner only) or with one branch (that branch's manager + owner).
+
+    مانده = افتتاحیه (علامت‌دار) + Σ فاکتورها − Σ پرداخت‌ها      = بدهی دُرین به تأمین‌کننده
+    > 0 «دُرین به تأمین‌کننده بدهکار است»   < 0 «تأمین‌کننده به دُرین بدهکار است»   0 «تسویه»
+
+  Payments of an account:
+    - CURRENT «اشخاص» rows (CashClosingPersonLine, superseded_at NULL) of every «پوز X» linked to it (read, never copied);
+    - its non-void PAYMENT entries;
+    - (central accounts) non-void barats paid from an EXPENSE (a barat paid from a «پوز X» row is already that row).
+  Invoices: non-void INVOICE entries. Records dated before the current opening's start date are inside the opening.
+  No opening -> balance None («افتتاحیه ثبت نشده»), never zero.
+
+BARAT: see apps/parties/models.py. Effect 1 (supplier) is the «پوز X» row / the expense barat row above; effect 2
+(branch -> central) is the CentralPayment created with it, counted by apps/central like any payment, so the same
+money can never be used twice (sources capped inside a locked transaction, closing/expense guards in apps/central).
+
+ACCESS (checked here AND in the views):
+    owner           every account, every barat
+    branch manager  only accounts WITH ITS OWN BRANCH (view + manage, dated records within the edit window) and the
+                    barats of its own branch (create / void within the edit window); NEVER central accounts
+    others          nothing
+"""
+from dataclasses import dataclass, field
+from datetime import date, datetime
+
+from django.db import IntegrityError, transaction
+from django.db.models import Max, Q, Sum
+from django.utils import timezone
+
+from apps.branch.models import CashClosing, CashClosingPersonLine, PersonAccount
+from apps.branch.services import BusinessError, check_edit_day
+from apps.central import services as central_services
+from apps.central.models import CentralPayment
+from apps.core import audit, jalali
+from apps.core.money import format_amount
+from .models import Barat, Counterparty, CounterpartyEntry, CounterpartyOpening, PartyAccount
+
+
+# ------------------------------------------------------------------ access
+
+def can_view_account(user, acc) -> bool:
+    if user.is_owner:
+        return True
+    return bool(user.is_branch_manager and not acc.is_central and acc.location_id == user.location_id)
+
+
+def _check_account_write(user, acc, *days):
+    """Owner: always. Branch manager: only an account with its own branch, dated records within the edit window."""
+    if user.is_owner:
+        return
+    if not can_view_account(user, acc):
+        raise BusinessError("دسترسی به این حساب مجاز نیست.")
+    for d in days:
+        if d is not None:
+            check_edit_day(user, acc.location, d)
+
+
+def _require_owner(user):
+    if not user.is_owner:
+        raise BusinessError("این کار فقط از داشبورد مالک مجاز است.")
+
+
+# ------------------------------------------------------------------ reading
+
+def central_account(cp):
+    return PartyAccount.objects.filter(counterparty=cp, location__isnull=True).first()
+
+
+def branch_accounts(location, include_inactive=True):
+    qs = PartyAccount.objects.filter(location=location).select_related("counterparty", "location")
+    return qs if include_inactive else qs.filter(is_active=True, counterparty__is_active=True)
+
+
+def current_opening(acc):
+    return acc.openings.filter(superseded_at__isnull=True).first()
+
+
+def _payment_lines(acc):
+    return (CashClosingPersonLine.objects.filter(person__account=acc, superseded_at__isnull=True)
+            .select_related("closing__location", "person", "created_by"))
+
+
+def _entries(acc):
+    return CounterpartyEntry.objects.filter(account=acc, is_void=False).select_related("location", "created_by")
+
+
+def _expense_barats(acc):
+    """Barats paid from an expense: their own row is the payment to the supplier (central accounts only)."""
+    return Barat.objects.filter(account=acc, is_void=False, source_kind=Barat.SourceKind.EXPENSE).select_related(
+        "location", "created_by", "expense")
+
+
+def balance_label(value):
+    if value is None:
+        return "افتتاحیه ثبت نشده"
+    if value > 0:
+        return "دُرین به تأمین‌کننده بدهکار است"
+    if value < 0:
+        return "تأمین‌کننده به دُرین بدهکار است"
+    return "تسویه"
+
+
+@dataclass
+class Account:
+    acc: PartyAccount
+    opening: CounterpartyOpening | None
+    payments: int            # Σ payments counted in the balance (from the opening's start date)
+    invoices: int            # Σ invoices counted in the balance
+    payments_all: int        # Σ every payment, also those before the opening's start date
+
+    @property
+    def counterparty(self):
+        return self.acc.counterparty
+
+    @property
+    def balance(self):
+        """None when no opening is recorded (never shown as zero)."""
+        if self.opening is None:
+            return None
+        return self.opening.signed_amount + self.invoices - self.payments
+
+    @property
+    def balance_label(self):
+        return balance_label(self.balance)
+
+
+def _sum(qs):
+    return qs.aggregate(s=Sum("amount"))["s"] or 0
+
+
+def account(acc, as_of: date | None = None) -> Account:
+    """Totals straight from the database (aggregates)."""
+    op = current_opening(acc)
+    lines = _payment_lines(acc)
+    pays = _entries(acc).filter(kind=CounterpartyEntry.Kind.PAYMENT)
+    invs = _entries(acc).filter(kind=CounterpartyEntry.Kind.INVOICE)
+    barats = _expense_barats(acc)
+    if as_of:
+        lines, pays = lines.filter(closing__business_date__lte=as_of), pays.filter(entry_date__lte=as_of)
+        invs, barats = invs.filter(entry_date__lte=as_of), barats.filter(barat_date__lte=as_of)
+    payments_all = _sum(lines) + _sum(pays) + _sum(barats)
+    if op:
+        lines, pays = lines.filter(closing__business_date__gte=op.start_date), pays.filter(entry_date__gte=op.start_date)
+        invs, barats = invs.filter(entry_date__gte=op.start_date), barats.filter(barat_date__gte=op.start_date)
+    return Account(acc, op, _sum(lines) + _sum(pays) + _sum(barats), _sum(invs), payments_all)
+
+
+@dataclass
+class Overview:
+    """One identity for the owner: its central account and its branch accounts, never merged."""
+    counterparty: Counterparty
+    central: Account | None
+    branches: list
+
+    @property
+    def branch_total(self):
+        """Σ of the branch balances (owner's combined view). None if any branch account has no opening."""
+        if not self.branches or any(a.balance is None for a in self.branches):
+            return None
+        return sum(a.balance for a in self.branches)
+
+
+def overview(cp) -> Overview:
+    accs = list(PartyAccount.objects.filter(counterparty=cp).select_related("location", "counterparty"))
+    central = next((account(a) for a in accs if a.is_central), None)
+    return Overview(cp, central, [account(a) for a in accs if not a.is_central])
+
+
+@dataclass
+class Row:
+    day: date
+    recorded_at: datetime
+    location: object         # Location or None
+    kind: str                # "pos" | "barat" | CounterpartyEntry.Kind
+    kind_label: str
+    description: str
+    amount: int              # always positive
+    signed: int              # effect on the balance (+ increases what DORIN owes)
+    by: str
+    before_opening: bool = False
+    running: int | None = None
+    obj: object = None
+    barats: list = field(default_factory=list)     # barat documents linked to this «پوز X» row
+    is_void: bool = False                          # listed for traceability, never counted
+
+    @property
+    def is_payment(self):
+        return self.signed < 0
+
+
+@dataclass
+class Ledger:
+    account: Account
+    rows: list = field(default_factory=list)
+    balance_before: int | None = None
+    show_running: bool = True
+    location: object = None
+    date_from: date | None = None
+    date_to: date | None = None
+
+    @property
+    def payments(self):
+        return sum(r.amount for r in self.rows if r.is_payment and not r.is_void)
+
+    @property
+    def invoices(self):
+        return sum(r.amount for r in self.rows if not r.is_payment and not r.is_void)
+
+    @property
+    def balance_end(self):
+        if not self.show_running:
+            return None
+        counted = [r for r in self.rows if r.running is not None]
+        return counted[-1].running if counted else self.balance_before
+
+    def by_branch(self):
+        totals = {}
+        for r in self.rows:
+            if r.is_payment and not r.is_void and r.location is not None:
+                totals[r.location] = totals.get(r.location, 0) + r.amount
+        return sorted(totals.items(), key=lambda kv: kv[0].pk)
+
+
+def _all_rows(acc, op):
+    shifts = dict(CashClosing.Shift.choices)
+    barat_by_line = {}
+    for b in Barat.objects.filter(account=acc, is_void=False, source_kind=Barat.SourceKind.PERSON_POS):
+        barat_by_line.setdefault((b.closing_id, b.person_id), []).append(b)
+    rows = []
+    for l in _payment_lines(acc):
+        c = l.closing
+        desc = f"گزارش صندوق {shifts[c.shift]} — {l.person.pos_label}" + (f" — {c.note}" if c.note else "")
+        rows.append(Row(day=c.business_date, recorded_at=l.created_at, location=c.location, kind="pos",
+                        kind_label="پرداخت از پوز X", description=desc, amount=l.amount, signed=-l.amount,
+                        by=l.created_by.username, obj=c, barats=barat_by_line.get((c.pk, l.person_id), [])))
+    for e in CounterpartyEntry.objects.filter(account=acc).select_related("location", "created_by", "payment_source"):
+        desc = " — ".join(x for x in (e.description, e.external_ref and f"سند {e.external_ref}",
+                                     e.payment_source and f"از منبع {e.payment_source.name}") if x)
+        rows.append(Row(day=e.entry_date, recorded_at=e.created_at, location=e.location, kind=e.kind,
+                        kind_label=e.get_kind_display() + (" (باطل)" if e.is_void else ""),
+                        description=desc + (f" — دلیل ابطال: {e.void_reason}" if e.is_void else ""),
+                        amount=e.amount, signed=e.signed_amount, by=e.created_by.username, obj=e, is_void=e.is_void))
+    for b in _expense_barats(acc):
+        rows.append(Row(day=b.barat_date, recorded_at=b.created_at, location=b.location, kind="barat",
+                        kind_label=f"برات {b.number} (پرداخت شعبه)",
+                        description=" — ".join(x for x in (f"هزینه: {b.expense.description}", b.description) if x),
+                        amount=b.amount, signed=-b.amount, by=b.created_by.username, obj=b, barats=[b]))
+    rows.sort(key=lambda r: (r.day, r.recorded_at))
+    running = op.signed_amount if op else None
+    for r in rows:
+        if r.is_void:
+            continue
+        if op and r.day < op.start_date:
+            r.before_opening = True
+        elif running is not None:
+            running += r.signed
+            r.running = running
+    return rows
+
+
+def ledger(acc, *, location=None, date_from: date | None = None, date_to: date | None = None) -> Ledger:
+    """History (گردش حساب) of ONE account, oldest first. The running balance always covers the whole account; with a
+    branch filter (central accounts) it is hidden because it would mix in other branches' rows."""
+    acc_t = account(acc)
+    rows = _all_rows(acc, acc_t.opening)
+    out = Ledger(account=acc_t, show_running=acc_t.opening is not None and location is None,
+                 location=location, date_from=date_from, date_to=date_to)
+    if out.show_running:
+        before = [r for r in rows if date_from and r.day < date_from and r.running is not None]
+        out.balance_before = before[-1].running if before else acc_t.opening.signed_amount
+    out.rows = [r for r in rows
+                if (location is None or (r.location is not None and r.location.pk == location.pk))
+                and (date_from is None or r.day >= date_from) and (date_to is None or r.day <= date_to)]
+    return out
+
+
+def account_has_history(acc) -> bool:
+    return (CashClosingPersonLine.objects.filter(person__account=acc).exists()
+            or CentralPayment.objects.filter(person__account=acc).exists()
+            or CounterpartyEntry.objects.filter(account=acc).exists()
+            or CounterpartyOpening.objects.filter(account=acc).exists()
+            or Barat.objects.filter(account=acc).exists())
+
+
+def has_history(cp) -> bool:
+    return any(account_has_history(a) for a in PartyAccount.objects.filter(counterparty=cp)) or \
+        CashClosingPersonLine.objects.filter(person__counterparty=cp).exists()
+
+
+def pos_account_choices(location):
+    """Accounts a «پوز X» of this branch may pay into: active central accounts and this branch's active accounts."""
+    return (PartyAccount.objects.filter(Q(location__isnull=True) | Q(location=location), is_active=True,
+                                        counterparty__is_active=True)
+            .select_related("counterparty", "location").order_by("location_id", "counterparty__name"))
+
+
+# ------------------------------------------------------------------ owner: identities and central accounts
+
+def _clean_name(name):
+    name = " ".join((name or "").split())
+    if not name:
+        raise BusinessError("نام تأمین‌کننده / طرف‌حساب را بنویسید.")
+    return name[:100]
+
+
+def _new_counterparty(request, name, note=""):
+    sort = (Counterparty.objects.aggregate(m=Max("sort_order"))["m"] or 0) + 1
+    cp = Counterparty.objects.create(name=name, note=note.strip()[:300], sort_order=sort, created_by=request.user)
+    audit.log(request, "counterparty.create", obj=cp, after=cp.snapshot(), summary=f"طرف‌حساب جدید «{cp.name}»")
+    return cp
+
+
+def _new_account(request, cp, location):
+    acc = PartyAccount.objects.create(counterparty=cp, location=location, created_by=request.user)
+    audit.log(request, "party_account.create", obj=acc, location=location, after=acc.snapshot(),
+              summary=f"افتتاح {acc.scope_label} برای «{cp.name}»")
+    return acc
+
+
+@transaction.atomic
+def create_counterparty(request, *, name, note="", central=True):
+    """Owner: a new identity, with its central account when `central` (a central supplier)."""
+    _require_owner(request.user)
+    name = _clean_name(name)
+    if Counterparty.objects.filter(name=name).exists():
+        raise BusinessError("طرف‌حسابی با این نام وجود دارد.")
+    cp = _new_counterparty(request, name, note)
+    if central:
+        _new_account(request, cp, None)
+    return cp
+
+
+@transaction.atomic
+def ensure_central_account(request, cp):
+    _require_owner(request.user)
+    return central_account(cp) or _new_account(request, cp, None)
+
+
+@transaction.atomic
+def update_counterparty(request, *, cp, name, note, reason):
+    """Rename / change the note. Linked «پوز X» rows of every branch take the new name; history is untouched."""
+    _require_owner(request.user)
+    if not reason.strip():
+        raise BusinessError("دلیل تغییر را بنویسید.")
+    name = _clean_name(name)
+    if Counterparty.objects.filter(name=name).exclude(pk=cp.pk).exists():
+        raise BusinessError("طرف‌حساب دیگری با این نام وجود دارد.")
+    linked = list(PersonAccount.objects.filter(counterparty=cp).select_related("location"))
+    for p in linked:
+        if PersonAccount.objects.filter(location=p.location_id, name=name).exclude(pk=p.pk).exists():
+            raise BusinessError(f"در شعبه {p.location.name} پوز X دیگری با نام «{name}» هست.")
+    before = cp.snapshot()
+    cp.name, cp.note = name, note.strip()[:300]
+    cp.save(update_fields=["name", "note"])
+    for p in linked:
+        if p.name != name:
+            pb = p.snapshot()
+            p.name = name
+            p.save(update_fields=["name"])
+            audit.log(request, "person.update", obj=p, location=p.location, before=pb, after=p.snapshot(),
+                      summary=f"نام صاحب «{p.pos_label}» با طرف‌حساب هماهنگ شد.")
+    audit.log(request, "counterparty.update", obj=cp, before=before, after=cp.snapshot(),
+              summary=f"ویرایش طرف‌حساب «{cp.name}». دلیل: {reason}")
+    return cp
+
+
+@transaction.atomic
+def set_active(request, *, cp, active, reason):
+    _require_owner(request.user)
+    if not reason.strip():
+        raise BusinessError("دلیل را بنویسید.")
+    before = cp.snapshot()
+    cp.is_active = active
+    cp.save(update_fields=["is_active"])
+    audit.log(request, "counterparty.activate" if active else "counterparty.deactivate", obj=cp, before=before,
+              after=cp.snapshot(), summary=f"طرف‌حساب «{cp.name}» {'فعال' if active else 'غیرفعال'} شد. دلیل: {reason}")
+
+
+@transaction.atomic
+def delete_counterparty(request, *, cp, reason):
+    """Only an identity with NO history in any account and no linked «پوز X»; otherwise deactivate it."""
+    _require_owner(request.user)
+    if not reason.strip():
+        raise BusinessError("دلیل را بنویسید.")
+    if has_history(cp):
+        raise BusinessError("این طرف‌حساب سابقه‌ی مالی یا افتتاحیه دارد و حذف نمی‌شود؛ آن را غیرفعال کنید.")
+    if PersonAccount.objects.filter(counterparty=cp).exists():
+        raise BusinessError("این طرف‌حساب به پوز X شعبه‌ای وصل است و حذف نمی‌شود؛ آن را غیرفعال کنید.")
+    before, pk = cp.snapshot(), cp.pk
+    PartyAccount.objects.filter(counterparty=cp).delete()          # empty accounts only (checked above)
+    cp.delete()
+    cp.pk = pk
+    audit.log(request, "counterparty.delete", obj=cp, before=before, summary=f"حذف طرف‌حساب «{before['name']}». دلیل: {reason}")
+
+
+# ------------------------------------------------------------------ branch accounts (branch manager + owner)
+
+@transaction.atomic
+def open_branch_account(request, *, location, counterparty=None, name=""):
+    """A supplier account with ONE branch. The identity is an existing counterparty or a new name (created here)."""
+    u = request.user
+    if not (u.is_owner or (u.is_branch_manager and u.location_id == location.pk)):
+        raise BusinessError("دسترسی به حساب‌های این شعبه مجاز نیست.")
+    if counterparty is None:
+        name = _clean_name(name)
+        counterparty = Counterparty.objects.filter(name=name).first() or _new_counterparty(request, name)
+    if not counterparty.is_active:
+        raise BusinessError("این طرف‌حساب غیرفعال است.")
+    if PartyAccount.objects.filter(counterparty=counterparty, location=location).exists():
+        raise BusinessError(f"«{counterparty.name}» در شعبه {location.name} حساب دارد.")
+    return _new_account(request, counterparty, location)
+
+
+@transaction.atomic
+def set_account_active(request, *, acc, active, reason):
+    if acc.is_central:
+        _require_owner(request.user)
+    _check_account_write(request.user, acc)
+    if not reason.strip():
+        raise BusinessError("دلیل را بنویسید.")
+    before = acc.snapshot()
+    acc.is_active = active
+    acc.save(update_fields=["is_active"])
+    audit.log(request, "party_account.activate" if active else "party_account.deactivate", obj=acc, location=acc.location,
+              before=before, after=acc.snapshot(),
+              summary=f"{acc} {'فعال' if active else 'غیرفعال'} شد. دلیل: {reason}")
+
+
+@transaction.atomic
+def set_opening(request, *, acc, direction, amount, start_date, note):
+    """New version of an account's opening; the previous one is kept (superseded). Records are untouched.
+    Central accounts: owner only. Branch accounts: that branch's manager or the owner."""
+    if acc.is_central:
+        _require_owner(request.user)
+    _check_account_write(request.user, acc)
+    if direction not in CounterpartyOpening.Direction.values:
+        raise BusinessError("وضعیت حساب نامعتبر است.")
+    amount = 0 if direction == CounterpartyOpening.Direction.SETTLED else (amount or 0)
+    if amount < 0:
+        raise BusinessError("مبلغ افتتاحیه نمی‌تواند منفی باشد.")
+    if direction != CounterpartyOpening.Direction.SETTLED and amount == 0:
+        raise BusinessError("مبلغ را وارد کنید یا «حساب تسویه است» را انتخاب کنید.")
+    if not note.strip():
+        raise BusinessError("دلیل یا توضیح را بنویسید.")
+    old = current_opening(acc)
+    if old:
+        old.superseded_at, old.superseded_by = timezone.now(), request.user
+        old.save(update_fields=["superseded_at", "superseded_by"])
+    new = CounterpartyOpening.objects.create(counterparty=acc.counterparty, account=acc, direction=direction,
+                                             amount=amount, start_date=start_date, note=note.strip()[:300],
+                                             created_by=request.user)
+    audit.log(request, "counterparty_opening.update" if old else "counterparty_opening.create", obj=new,
+              location=acc.location, before=old.snapshot() if old else None, after=new.snapshot(),
+              summary=f"افتتاحیه {acc}: {new.get_direction_display()} {format_amount(amount)} ریال از "
+                      f"{jalali.format_date(start_date)}. {note}")
+    return new
+
+
+ENTRY_FIELDS = ("kind", "entry_date", "amount", "description", "external_ref", "payment_source")
+
+
+def _check_payment_source(acc, source, day, amount, exclude_entry=None):
+    """A manual payment (owner decision 1405/09/23) always leaves ONE main source of the account's branch, and never
+    more than that source holds on its day and today. Central accounts have no branch source: their payments are
+    the «پوز X» rows and barats only."""
+    from apps.finance.services import available_balance
+    if acc.is_central:
+        raise BusinessError("پرداخت به تأمین‌کننده‌ی مرکزی فقط از راه پوز X (گزارش صندوق) یا برات ثبت می‌شود؛ "
+                            "مرکزی هنوز منبع مالی ثبت‌شده‌ای ندارد.")
+    if source is None:
+        raise BusinessError("منبع پرداخت را انتخاب کنید؛ پرداخت بدون منبع ثبت نمی‌شود.")
+    if source.location_id != acc.location_id or not source.is_active:
+        raise BusinessError("منبع پرداخت باید یکی از منابع فعال همین شعبه باشد.")
+    available = available_balance(source, day, exclude_supplier=exclude_entry)
+    if amount > available:
+        raise BusinessError(f"مبلغ پرداخت از موجودی قابل استفاده‌ی «{source.name}» "
+                            f"({format_amount(max(available, 0))} ریال) بیشتر است.")
+
+
+@transaction.atomic
+def save_entry(request, *, acc, entry=None, kind, entry_date, amount, description="", external_ref="",
+               payment_source=None):
+    """Create or correct an invoice / manual payment of ONE account. A correction keeps the before/after values in the
+    audit log; the date limits apply to both the old and the new date. A payment needs a main source of the branch."""
+    if acc.is_central:
+        _require_owner(request.user)
+    if kind not in CounterpartyEntry.Kind.values:
+        raise BusinessError("نوع رویداد نامعتبر است.")
+    if not amount or amount <= 0:
+        raise BusinessError("مبلغ باید بیشتر از صفر باشد.")
+    if not acc.is_active or not acc.counterparty.is_active:
+        raise BusinessError("این حساب غیرفعال است.")
+    _check_account_write(request.user, acc, entry_date, entry.entry_date if entry else None)
+    if kind == CounterpartyEntry.Kind.PAYMENT:
+        from apps.finance.services import _lock
+        if acc.is_central:
+            _check_payment_source(acc, payment_source, entry_date, amount)       # always refused, with the reason
+        _lock(acc.location)              # serialises every outflow of this branch's sources
+        _check_payment_source(acc, payment_source, entry_date, amount, exclude_entry=entry.pk if entry else None)
+    else:
+        payment_source = None
+    data = {"kind": kind, "entry_date": entry_date, "amount": amount, "description": description.strip()[:300],
+            "external_ref": external_ref.strip()[:60], "payment_source": payment_source}
+    if entry is None:
+        entry = CounterpartyEntry(counterparty=acc.counterparty, account=acc, location=acc.location,
+                                  created_by=request.user)
+        before, action = None, "counterparty_entry.create"
+    else:
+        if entry.is_void:
+            raise BusinessError("این رویداد باطل شده است.")
+        if entry.account_id != acc.pk:
+            raise BusinessError("این رویداد متعلق به حساب دیگری است.")
+        before, action = entry.snapshot(), "counterparty_entry.update"
+        entry.updated_by, entry.updated_at = request.user, timezone.now()
+    for k, v in data.items():
+        setattr(entry, k, v)
+    entry.save()
+    audit.log(request, action, obj=entry, location=acc.location, before=before, after=entry.snapshot(),
+              summary=f"{entry.get_kind_display()} {acc}: {format_amount(amount)} ریال — {jalali.format_date(entry_date)}")
+    return entry
+
+
+def add_entry(request, *, cp, kind, entry_date, amount, description="", location=None, external_ref=""):
+    """Backward-compatible entry point (1405/09/22): an entry on the counterparty's central account (owner)."""
+    _require_owner(request.user)
+    acc = central_account(cp) or ensure_central_account(request, cp)
+    return save_entry(request, acc=acc, kind=kind, entry_date=entry_date, amount=amount, description=description,
+                      external_ref=external_ref)      # invoices; a central account takes no manual payment
+
+
+@transaction.atomic
+def void_entry(request, entry, reason):
+    acc = entry.account
+    if acc.is_central:
+        _require_owner(request.user)
+    _check_account_write(request.user, acc, entry.entry_date)
+    if entry.is_void:
+        raise BusinessError("این رویداد قبلاً باطل شده است.")
+    if not reason.strip():
+        raise BusinessError("دلیل ابطال را بنویسید.")
+    before = entry.snapshot()
+    entry.is_void, entry.voided_by, entry.voided_at, entry.void_reason = True, request.user, timezone.now(), reason.strip()[:300]
+    entry.save()
+    audit.log(request, "counterparty_entry.void", obj=entry, location=acc.location, before=before, after=entry.snapshot(),
+              summary=f"ابطال {entry.get_kind_display()} {acc}. دلیل: {reason}")
+
+
+# ------------------------------------------------------------------ barats
+
+@dataclass
+class BaratSource:
+    src: object                       # apps.central.services.Source
+    account: PartyAccount | None      # the supplier's central account for a «پوز X» row (fixed); None for an expense
+
+    @property
+    def key(self):
+        return self.src.key
+
+    @property
+    def label(self):
+        return self.src.label + (f" — {self.account.counterparty.name}" if self.account else "")
+
+
+def barat_sources(location, day, only_available=True) -> list[BaratSource]:
+    """Real payments a barat can point to: the day's «پوز X» rows whose POS pays into a CENTRAL account, and the day's
+    recorded expenses. The remaining amount is shared with ordinary central payments (one cap per source)."""
+    persons = {p.pk: p for p in PersonAccount.objects.filter(location=location).select_related("account__counterparty")}
+    out = []
+    for s in central_services.sources_for_day(location, day, only_available=only_available):
+        if s.kind == CentralPayment.SourceKind.PERSON_POS:
+            p = persons.get(s.person_id)
+            if p and p.account and p.account.is_central:
+                out.append(BaratSource(s, p.account))
+        else:
+            out.append(BaratSource(s, None))
+    return out
+
+
+def central_supplier_accounts():
+    return (PartyAccount.objects.filter(location__isnull=True, is_active=True, counterparty__is_active=True)
+            .select_related("counterparty").order_by("counterparty__name"))
+
+
+def _check_barat_write(user, location, *days):
+    if not (user.is_owner or (user.is_branch_manager and user.location_id == location.pk)):
+        raise BusinessError("ثبت برات فقط برای شعبه‌ی خود مجاز است.")
+    for d in days:
+        check_edit_day(user, location, d)
+
+
+@transaction.atomic
+def create_barat(request, *, location, day, source_key, amount, client_token, account=None, description=""):
+    """Records ONE barat. Returns (barat, created). A resubmitted form (same client_token) returns the existing
+    document instead of a second one."""
+    if not client_token or len(client_token) > 64:
+        raise BusinessError("فرم نامعتبر است؛ صفحه را دوباره باز کنید.")
+    existing = Barat.objects.filter(client_token=client_token).first()
+    if existing:
+        if existing.location_id != location.pk:
+            raise BusinessError("فرم نامعتبر است؛ صفحه را دوباره باز کنید.")
+        return existing, False
+    _check_barat_write(request.user, location, day)
+    if not amount or amount <= 0:
+        raise BusinessError("مبلغ باید بیشتر از صفر باشد.")
+    central_services._lock_branch(location)            # serialises every use of this branch's payment sources
+    sources = {s.key: s for s in barat_sources(location, day, only_available=False)}
+    bs = sources.get(source_key)
+    if bs is None:
+        raise BusinessError("منبع پرداخت انتخاب‌شده برای این روز ثبت نشده یا پوز آن متعلق به تأمین‌کننده‌ی مرکزی نیست.")
+    if bs.account is not None:
+        if account is not None and account.pk != bs.account.pk:
+            raise BusinessError("این پوز متعلق به تأمین‌کننده‌ی دیگری است.")
+        account = bs.account
+    if account is None or not account.is_central:
+        raise BusinessError("تأمین‌کننده‌ی مرکزی را انتخاب کنید.")
+    if not account.is_active or not account.counterparty.is_active:
+        raise BusinessError("حساب این تأمین‌کننده غیرفعال است.")
+    if amount > bs.src.remaining:
+        raise BusinessError(f"مبلغ از مانده‌ی قابل استفاده‌ی «{bs.src.label}» "
+                            f"({format_amount(max(bs.src.remaining, 0))} ریال) بیشتر است.")
+    desc = description.strip()[:300]
+    pay = CentralPayment.objects.create(
+        location=location, paid_on=day, amount=amount, note=f"برات — {account.counterparty.name}"[:300],
+        source_kind=bs.src.kind, closing_id=bs.src.closing_id, person_id=bs.src.person_id,
+        expense_id=bs.src.expense_id, created_by=request.user)
+    try:
+        with transaction.atomic():
+            barat = Barat.objects.create(
+                location=location, account=account, barat_date=day, amount=amount, description=desc,
+                source_kind=bs.src.kind, closing_id=bs.src.closing_id, person_id=bs.src.person_id,
+                expense_id=bs.src.expense_id, central_payment=pay, client_token=client_token, created_by=request.user)
+    except IntegrityError:            # the same form submitted twice at the same moment
+        transaction.set_rollback(True)
+        raise BusinessError("این برات قبلاً ثبت شده است.")
+    pay.note = f"برات {barat.number} — {account.counterparty.name}"[:300]
+    pay.save(update_fields=["note"])
+    audit.log(request, "central_payment.create", obj=pay, location=location, after=pay.snapshot(),
+              summary=f"پرداخت به مرکزی {format_amount(amount)} ریال با برات {barat.number}")
+    audit.log(request, "barat.create", obj=barat, location=location, after=barat.snapshot(),
+              summary=f"برات {barat.number}: شعبه {location.name} ← {account.counterparty.name} (مرکزی) "
+                      f"{format_amount(amount)} ریال از «{bs.src.label}»")
+    return barat, True
+
+
+@transaction.atomic
+def update_barat(request, barat, *, description):
+    """Only the description is corrected; amount, source or supplier: void and record again."""
+    if barat.is_void:
+        raise BusinessError("این برات باطل شده است.")
+    _check_barat_write(request.user, barat.location, barat.barat_date)
+    before = barat.snapshot()
+    barat.description, barat.updated_by, barat.updated_at = description.strip()[:300], request.user, timezone.now()
+    barat.save(update_fields=["description", "updated_by", "updated_at"])
+    audit.log(request, "barat.update", obj=barat, location=barat.location, before=before, after=barat.snapshot(),
+              summary=f"اصلاح شرح برات {barat.number}")
+
+
+@transaction.atomic
+def void_barat(request, barat, reason):
+    """Voids the barat AND its central payment together: both effects disappear and the source is free again."""
+    if barat.is_void:
+        raise BusinessError("این برات قبلاً باطل شده است.")
+    if not reason.strip():
+        raise BusinessError("دلیل ابطال را بنویسید.")
+    _check_barat_write(request.user, barat.location, barat.barat_date)
+    now, reason = timezone.now(), reason.strip()[:300]
+    pay = barat.central_payment
+    pb = pay.snapshot()
+    pay.is_void, pay.voided_by, pay.voided_at, pay.void_reason = True, request.user, now, f"ابطال برات {barat.number}: {reason}"[:300]
+    pay.save()
+    before = barat.snapshot()
+    barat.is_void, barat.voided_by, barat.voided_at, barat.void_reason = True, request.user, now, reason
+    barat.save()
+    audit.log(request, "central_payment.void", obj=pay, location=barat.location, before=pb, after=pay.snapshot(),
+              summary=f"ابطال پرداخت به مرکزی همراه با برات {barat.number}")
+    audit.log(request, "barat.void", obj=barat, location=barat.location, before=before, after=barat.snapshot(),
+              summary=f"ابطال برات {barat.number}. دلیل: {reason}")
+
+
+def pending_barat_lines(location=None):
+    """«پوز X» rows paid to a CENTRAL supplier whose amount is not (fully) covered by a barat / central payment:
+    the supplier got the money but the branch's debt to central has not been reduced yet. Control list only."""
+    qs = (CashClosingPersonLine.objects.filter(superseded_at__isnull=True, person__account__location__isnull=True,
+                                               person__account__isnull=False)
+          .values("closing_id", "closing__business_date", "closing__shift", "closing__location_id",
+                  "closing__location__name", "closing__location__code", "person_id", "person__name", "person__pos_name")
+          .annotate(total=Sum("amount")).order_by("-closing__business_date", "closing__shift"))
+    if location is not None:
+        qs = qs.filter(closing__location=location)
+    shifts = dict(CashClosing.Shift.choices)
+    out = []
+    for r in qs:
+        used = central_services.person_pos_used(r["closing_id"], r["person_id"])
+        if r["total"] > used:
+            out.append({**r, "used": used, "remaining": r["total"] - used, "shift_label": shifts[r["closing__shift"]],
+                        "pos_label": r["person__pos_name"] or f"پوز {r['person__name']}"})
+    return out

@@ -1,8 +1,9 @@
 from django.urls import path
 
-from apps.central.views import owner_overview
+from apps.central.views import owner_overview, owner_transfer
 from apps.files.views import owner_files
 from apps.finance import views as finance_views
+from apps.parties import views as party_views
 from . import views
 
 app_name = "owner"
@@ -14,11 +15,29 @@ urlpatterns = [
     path("sources/", finance_views.owner_sources, name="sources"),
     path("sources/<slug:location_code>/new/", finance_views.owner_source_add, name="source_add"),
     path("sources/s/<int:pk>/rename/", finance_views.owner_source_rename, name="source_rename"),
+    path("sources/s/<int:pk>/exit-titles/", finance_views.owner_source_exit_titles, name="source_exit_titles"),
     path("sources/s/<int:pk>/toggle/", finance_views.owner_source_toggle, name="source_toggle"),
     path("sources/s/<int:pk>/delete/", finance_views.owner_source_delete, name="source_delete"),
     path("sources/s/<int:pk>/opening/", finance_views.owner_source_opening, name="source_opening"),
     path("central/<slug:location_code>/opening/", finance_views.owner_central_opening, name="central_opening"),
+    path("central/<slug:location_code>/transfer/", owner_transfer, name="central_transfer"),
     path("pos-x/", finance_views.owner_persons, name="persons"),
+    path("parties/", party_views.party_list, name="parties"),
+    path("parties/new/", party_views.party_new, name="party_new"),
+    path("parties/<int:pk>/", party_views.party_ledger, name="party_ledger"),
+    path("parties/<int:pk>/accounts/", party_views.party_detail, name="party_detail"),
+    path("parties/<int:pk>/central/open/", party_views.party_central_open, name="party_central_open"),
+    path("parties/account/<int:pk>/", party_views.party_account, name="party_account"),
+    path("parties/account/<int:pk>/opening/", party_views.party_account_opening, name="party_account_opening"),
+    path("parties/account/<int:pk>/entry/", party_views.party_entry_new, name="party_entry_new"),
+    path("parties/account/<int:pk>/toggle/", party_views.party_account_toggle, name="party_account_toggle"),
+    path("parties/entries/<int:pk>/edit/", party_views.party_entry_edit, name="party_entry_edit"),
+    path("parties/entries/<int:pk>/void/", party_views.party_entry_void, name="party_entry_void"),
+    path("parties/barats/", party_views.owner_barats, name="party_barats"),
+    path("parties/<int:pk>/edit/", party_views.party_edit, name="party_edit"),
+    path("parties/<int:pk>/opening/", party_views.party_opening, name="party_opening"),
+    path("parties/<int:pk>/toggle/", party_views.party_toggle, name="party_toggle"),
+    path("parties/<int:pk>/delete/", party_views.party_delete, name="party_delete"),
     path("expense-reviews/", views.expense_reviews, name="expense_reviews"),
     path("expense-reviews/<int:pk>/", views.expense_review_detail, name="expense_review_detail"),
     path("expense-reviews/<int:pk>/decide/", views.expense_review_decide, name="expense_review_decide"),

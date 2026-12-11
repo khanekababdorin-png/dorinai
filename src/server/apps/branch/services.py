@@ -230,7 +230,9 @@ class PersonLine:
 
 
 def active_persons(location):
-    return list(PersonAccount.objects.filter(location=location, is_active=True))
+    """«پوز X» offered for NEW cash-closing rows: active, and linked to an active shared counterparty (apps/parties)."""
+    return list(PersonAccount.objects.filter(location=location, is_active=True, counterparty__is_active=True,
+                                             account__is_active=True))
 
 
 def current_person_lines(closing: CashClosing):

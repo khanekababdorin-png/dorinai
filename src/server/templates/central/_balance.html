@@ -8,8 +8,10 @@
   <dl class="kv">
     <div><dt>مانده افتتاحیه{% if balance.opening_obj %} (از {{ balance.opening_obj.start_date|jdate }}){% endif %}</dt><dd>{% if balance.opening_obj %}{{ balance.opening_obj.amount|rial }} — {{ balance.opening_obj.get_direction_display }}{% else %}<span class="missing">ثبت نشده (صفر فرض شده)</span>{% endif %}</dd></div>
     <div><dt>جمع فاکتورهای ورودی از مرکزی</dt><dd>{{ balance.invoices|rial }}</dd></div>
-    <div><dt>جمع پرداخت‌های شعبه به مرکزی</dt><dd>{{ balance.payments|rial }}</dd></div>
+    <div><dt>جمع پرداخت‌های شعبه به مرکزی (شامل برات)</dt><dd>{{ balance.payments|rial }}</dd></div>
+    <div><dt>جمع برگشت کالا به مرکزی</dt><dd>{{ balance.returns|rial }}</dd></div>
   </dl>
-  <p class="formula">مانده بدهی شعبه = مانده افتتاحیه + مجموع فاکتورهای ورودی از مرکزی − مجموع پرداخت‌های شعبه به مرکزی (موارد باطل‌شده و سوابق پیش از تاریخ مانده افتتاحیه دوباره حساب نمی‌شوند).</p>
-  {% if user.is_owner %}<p><a class="btn btn--ghost btn--sm" href="{% url 'owner:central_opening' request.location.code %}">{% if balance.opening_obj %}اصلاح{% else %}ثبت{% endif %} مانده افتتاحیه (فقط مالک)</a></p>{% endif %}
+  <p class="formula">مانده بدهی شعبه = مانده افتتاحیه + مجموع فاکتورهای ورودی از مرکزی − مجموع پرداخت‌های شعبه به مرکزی − مجموع برگشت کالا (موارد باطل‌شده و سوابق پیش از تاریخ مانده افتتاحیه دوباره حساب نمی‌شوند).</p>
+  {% if user.is_owner %}<p><a class="btn btn--ghost btn--sm" href="{% url 'owner:central_transfer' request.location.code %}">ثبت حواله‌ی مرکزی (فقط مالک)</a>
+    <a class="btn btn--ghost btn--sm" href="{% url 'owner:central_opening' request.location.code %}">{% if balance.opening_obj %}اصلاح{% else %}ثبت{% endif %} مانده افتتاحیه (فقط مالک)</a></p>{% endif %}
 </section>

@@ -1,4 +1,4 @@
-"""Smart autocomplete (apps/core/suggest.py): branch isolation, access, ranking, Persian matching, free text.
+"""Smart autocomplete (apps/core/suggest.py): sharing between branches, access, ranking, Persian matching, free text.
 Temporary test database only."""
 import datetime
 
@@ -18,7 +18,7 @@ class SuggestTests(TestCase):
         self.owner, self.mgr, self.other, self.shahin, self.fatemi = make_users()
         self.today = timezone.localdate()
         self.cash = PaymentSource.objects.get(location=self.shahin, code="cash")
-        self.fsrc = PaymentSource.objects.create(location=self.fatemi, code="cash", name="نقدی فاطمی", kind="cash")
+        self.fsrc = PaymentSource.objects.get(location=self.fatemi, code="cash")     # configured by branch/0012
         self.login(self.mgr)
 
     def login(self, user):
@@ -57,16 +57,31 @@ class SuggestTests(TestCase):
         self.assertEqual(self.items("expense.description", "باطل"), [])
         self.assertEqual(self.items("void.reason", "اشتباه"), ["اشتباه ثبت شد"])
 
-    def test_branch_isolation(self):
-        self.exp("خرید یخ شاهین")
-        self.exp("خرید یخ فاطمی", loc=self.fatemi)
-        self.assertEqual(self.items("expense.description", "خرید یخ"), ["خرید یخ شاهین"])
-        # another branch's manager cannot query Shahin at all
+    def test_descriptions_shared_by_all_three_branches(self):
+        """Owner 1405/09/22: a text saved in any branch is suggested in every branch; the source is global."""
+        from apps.core.models import Location
+        shahrara = Location.objects.get(code="shahrara")
+        Location.objects.filter(code__in=["fatemi", "shahrara"]).update(branch_ops_enabled=True)
+        mgr_r = User.objects.create_user("t_shahrara", password=PW, role=Role.BRANCH_MANAGER, location=shahrara)
+        self.exp("نان سنگک")                                   # first recorded in Shahin
+        self.exp("نان لواش فاطمی", loc=self.fatemi)
+        for user, branch in ((self.mgr, "shahin"), (self.other, "fatemi"), (mgr_r, "shahrara")):
+            self.login(user)
+            got = self.items("expense.description", "نا", branch)       # from the first letters, not the whole word
+            self.assertIn("نان سنگک", got, branch)
+            self.assertIn("نان لواش فاطمی", got, branch)
+        # still: a manager may only call through their own branch URL
         self.login(self.other)
-        self.assertEqual(self.get("expense.description", "خرید").status_code, 404)
-        # the owner may query each branch, still scoped to the branch in the URL
-        self.login(self.owner)
-        self.assertEqual(self.items("expense.description", "خرید یخ"), ["خرید یخ شاهین"])
+        self.assertEqual(self.get("expense.description", "نان", "shahin").status_code, 404)
+        # void texts of any branch are never suggested
+        self.exp("نان باطل فاطمی", loc=self.fatemi, void=True)
+        self.assertNotIn("نان باطل فاطمی", self.items("expense.description", "نان", "fatemi"))
+        # customer names (personal data) stay in their own branch
+        Receivable.objects.create(location=self.shahin, customer_name="آقای کریمی", amount=10, created_on=self.today,
+                                  origin="legacy", created_by=self.mgr)
+        self.assertEqual(self.items("receivable.customer_name", "کریم", "fatemi"), [])
+        self.login(self.mgr)
+        self.assertEqual(self.items("receivable.customer_name", "کریم"), ["آقای کریمی"])
 
     def test_access_levels(self):
         self.exp("خرید یخ")
@@ -108,7 +123,7 @@ class SuggestTests(TestCase):
                                       amount=5, created_by=self.owner)
         Receivable.objects.create(location=self.shahin, customer_name="آقای کریمی", amount=10, created_on=self.today,
                                   origin="legacy", created_by=self.mgr)
-        self.assertEqual(self.items("invoice.description", "مرغ"), ["مرغ منجمد"])
+        self.assertCountEqual(self.items("invoice.description", "مرغ"), ["مرغ منجمد", "مرغ تازه فاطمی"])   # shared
         self.assertEqual(self.items("receivable.customer_name", "کریم"), ["آقای کریمی"])
         self.assertEqual(len(self.items("expense.description", "x")), 0)
 

@@ -4,9 +4,12 @@ Smart autocomplete: ONE registry and ONE lookup for every repeated text field of
 A field opts in by carrying `data-suggest="<key>"` (Django widget attrs or template markup); static/js/app.js does the
 rest. Suggestions are built ONLY from records that were actually saved (void/cancelled records excluded) — never from
 text being typed — and they are scoped on the server:
-  - "branch" keys: only the branch in the URL, and only for a user who may write in that branch (branch_access)
+  - "branch" keys: asked through a branch URL by a user who may write in that branch (branch_access). Since owner
+    request 1405/09/22 they are SHARED: the saved texts of ALL branches are suggested in every branch (e.g. «نان سنگک»
+    recorded in Shahin is suggested in Shahrara and Fatemi too). Only text is shared, never amounts or records.
+    Exception: `shared=False` keys (customer names = personal data) stay limited to the branch in the URL.
   - "owner"  keys: only for the owner (owner_required)
-So no user ever sees another branch's text. To add a field: add one entry here and `data-suggest` to the input.
+To add a field: add one entry here and `data-suggest` to the input.
 """
 import re
 from dataclasses import dataclass
@@ -30,6 +33,7 @@ class Source:
 class SuggestField:
     scope: str              # "branch" | "owner"
     sources: tuple
+    shared: bool = True     # branch keys: True = texts of every branch (owner 1405/09/22); False = this branch only
 
 
 _NOT_VOID = (("is_void", False),)
@@ -38,19 +42,28 @@ REGISTRY = {
     "expense.description": SuggestField("branch", (Source("branch.Expense", "description", _NOT_VOID),)),
     "expense.source_note": SuggestField("branch", (Source("branch.Expense", "source_note", _NOT_VOID),)),
     "closing.note": SuggestField("branch", (Source("branch.CashClosing", "note"),)),
-    "receivable.customer_name": SuggestField("branch", (Source("branch.Receivable", "customer_name", _NOT_VOID),)),
+    # customer names are personal data: never shown to another branch
+    "receivable.customer_name": SuggestField("branch", (Source("branch.Receivable", "customer_name", _NOT_VOID),),
+                                             shared=False),
     "receivable.note": SuggestField("branch", (Source("branch.Receivable", "note", _NOT_VOID),)),
     "invoice.description": SuggestField("branch", (Source("central.CentralInvoice", "description", _NOT_VOID),)),
+    "return.description": SuggestField("branch", (Source("central.CentralReturn", "description", _NOT_VOID),)),
     "invoice.note": SuggestField("branch", (Source("central.CentralInvoice", "note", _NOT_VOID),)),
     "central_payment.note": SuggestField("branch", (Source("central.CentralPayment", "note", _NOT_VOID),)),
     "exit.note": SuggestField("branch", (Source("finance.SourceExit", "note", _NOT_VOID),)),
     "file.title": SuggestField("branch", (Source("files.Attachment", "title", _NOT_VOID),)),
-    # reasons given when something was voided in this branch
+    # supplier accounts with a branch (never the central accounts' texts) and barats
+    "party_entry.description": SuggestField("branch", (Source("parties.CounterpartyEntry", "description",
+                                                              _NOT_VOID + (("location__isnull", False),)),)),
+    "barat.description": SuggestField("branch", (Source("parties.Barat", "description", _NOT_VOID),)),
+    # reasons given when something was voided
     "void.reason": SuggestField("branch", tuple(
         Source(m, "void_reason", (("is_void", True),)) for m in (
             "branch.Expense", "branch.Receivable", "branch.ReceivablePayment", "central.CentralInvoice",
             "central.CentralPayment", "finance.SourceExit", "files.Attachment"))),
     # owner forms (the owner sees every branch anyway)
+    "party_entry.description_all": SuggestField("owner", (Source("parties.CounterpartyEntry", "description", _NOT_VOID,
+                                                                 location_field=None),)),
     "source.name": SuggestField("owner", (Source("branch.PaymentSource", "name", location_field=None),)),
     "opening.note": SuggestField("owner", (Source("finance.SourceOpening", "note", location_field=None),
                                            Source("central.CentralOpening", "note", location_field=None))),
@@ -83,7 +96,7 @@ def suggest(key: str, query: str, location=None) -> list[str]:
     for src in spec.sources:
         Model = apps.get_model(src.model)
         qs = Model.objects.filter(**dict(src.filters))
-        if spec.scope == "branch":
+        if spec.scope == "branch" and not spec.shared:
             qs = qs.filter(**{_LOCATION_PATHS.get(src.model, src.location_field): location})
         rows = (qs.exclude(**{src.field: ""}).values(src.field)
                 .annotate(n=Count("pk"), last=Max("pk")).order_by("-last")[:SCAN_LIMIT])

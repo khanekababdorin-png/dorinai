@@ -61,4 +61,26 @@
   </article>
 </section>
 <p class="hint">منبع: ثبت مدیران شعب در همین سامانه. فروش = کل صندوق بعد از مرجوعی (جمع دو شیفت). زمان نمایش: {{ updated_at|jdatetime }}</p>
+
+<section class="card" id="partner-exits">
+  <div class="card__head"><h2>خروج شرکا</h2>
+    <span class="muted">از {{ pe_start|jdate }} تا {{ day|jdate }}</span></div>
+  <p class="muted">برداشت شرکا از منابع شعب، بر اساس تاریخ خود خروج‌ها (خروج‌های باطل‌شده حساب نمی‌شوند). خروج شرکا هزینه‌ی عملیاتی نیست و در «هزینه‌ها» نیامده است. این بخش فقط برای مالک است.</p>
+  <div class="branch-cards">
+    {% for box in pe_boxes %}
+    <article class="bcard">
+      <h3 class="bcard__title">{{ box.title }}</h3>
+      <div class="bcard__value">{% if box.total %}{{ box.total|rial }} <small>ریال</small>{% else %}<span class="missing">خروجی ثبت نشده</span>{% endif %}</div>
+      <div class="bcard__note muted">{% for c in box.titles %}{{ c }}{% if not forloop.last %} + {% endif %}{% endfor %}</div>
+      <dl class="kv">{% for c, v in box.by_title.items %}<div><dt>خروج {{ c }}</dt><dd>{% if v %}{{ v|rial }}{% else %}<span class="muted">—</span>{% endif %}</dd></div>{% endfor %}</dl>
+    </article>
+    {% endfor %}
+    <article class="bcard bcard--total">
+      <h3 class="bcard__title">{{ pe_total.title }}</h3>
+      <div class="bcard__value">{% if pe_total.total %}{{ pe_total.total|rial }} <small>ریال</small>{% else %}<span class="missing">خروجی ثبت نشده</span>{% endif %}</div>
+      <div class="bcard__note muted">فقط {% for c in pe_total.titles %}{{ c }}{% if not forloop.last %} + {% endif %}{% endfor %} (خروج اختصاصی هر شعبه در این جمع نیست)</div>
+      <dl class="kv">{% for c, v in pe_total.by_title.items %}<div><dt>خروج {{ c }}</dt><dd>{% if v %}{{ v|rial }}{% else %}<span class="muted">—</span>{% endif %}</dd></div>{% endfor %}</dl>
+    </article>
+  </div>
+</section>
 {% endblock %}

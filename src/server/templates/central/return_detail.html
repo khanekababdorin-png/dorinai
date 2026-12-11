@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}برگشت کالا {{ ret.number }}{% endblock %}
+{% block content %}
+<div class="page-head"><h1>برگشت کالا به مرکزی — <bdi>{{ ret.number }}</bdi></h1>
+  {% if ret.is_void %}<span class="pill pill--bad">باطل‌شده</span>{% endif %}
+  {% url 'central:home' request.location.code as back_url %}{% include "branch/_back.html" with url=back_url label="حساب با مرکزی" %}
+</div>
+<section class="card">
+  <p class="hint">این سند بدهی شعبه به مرکزی را بدون پرداخت کم می‌کند؛ پرداخت نقدی یا برات نیست و از هیچ منبعی پول خارج نمی‌کند.</p>
+  <dl class="kv">
+    <div><dt>شماره‌ی سند</dt><dd><bdi>{{ ret.number }}</bdi></dd></div>
+    <div><dt>تاریخ</dt><dd>{{ ret.return_date|jdate:"weekday" }}</dd></div>
+    <div><dt>نوع اقلام</dt><dd>{{ ret.get_category_display }}</dd></div>
+    <div><dt>شرح</dt><dd><bdi>{{ ret.description }}</bdi></dd></div>
+    <div><dt>مبلغ</dt><dd>{{ ret.amount|rial }} ریال</dd></div>
+    {% if ret.external_ref %}<div><dt>شماره‌ی سند برگشت / مرجع</dt><dd><bdi>{{ ret.external_ref }}</bdi></dd></div>{% endif %}
+    <div><dt>ثبت‌کننده</dt><dd>{{ ret.created_by.label }} — {{ ret.created_at|jdatetime }}</dd></div>
+    {% if ret.updated_at %}<div><dt>آخرین ویرایش</dt><dd>{{ ret.updated_by.label }} — {{ ret.updated_at|jdatetime }}</dd></div>{% endif %}
+    {% if ret.is_void %}<div><dt>دلیل ابطال</dt><dd><bdi>{{ ret.void_reason }}</bdi> ({{ ret.voided_by.label }})</dd></div>{% endif %}
+  </dl>
+  {% if ret.note %}<p><strong>توضیحات:</strong> <bdi>{{ ret.note }}</bdi></p>{% endif %}
+  {% if can_edit %}<div class="btn-row">
+    <a class="btn btn--ghost btn--sm" href="{% url 'central:return_edit' request.location.code ret.pk %}">ویرایش</a>
+    <a class="btn btn--ghost btn--sm" href="{% url 'central:return_void' request.location.code ret.pk %}">ابطال</a>
+  </div>{% endif %}
+</section>
+{% include "files/_attachments.html" %}
+{% include "branch/_history.html" %}
+{% endblock %}

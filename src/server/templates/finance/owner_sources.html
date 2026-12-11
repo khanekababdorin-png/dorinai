@@ -9,7 +9,7 @@
 <section class="card">
   <h2>مقایسه‌ی شعب — {{ day|jdate:"weekday" }}</h2>
   <div class="table-wrap"><table class="table table--cards">
-    <thead><tr><th>شعبه</th><th class="num-col">ورودی و واریزی</th><th class="num-col">خرج‌کرد</th><th class="num-col">خروج</th><th class="num-col">موجودی محاسباتی</th><th class="num-col">موجودی واقعی</th><th>هشدارها</th></tr></thead>
+    <thead><tr><th>شعبه</th><th class="num-col">ورودی و واریزی</th><th class="num-col">خرج‌کرد</th><th class="num-col">خروج</th><th class="num-col">پرداخت به تأمین‌کننده</th><th class="num-col">موجودی محاسباتی</th><th class="num-col">موجودی واقعی</th><th>هشدارها</th></tr></thead>
     <tbody>
     {% for b in branches %}<tr>
       <td data-label="شعبه">شعبه {{ b.location.name }}</td>
@@ -17,13 +17,25 @@
       <td data-label="ورودی و واریزی" class="num-col">{{ b.data.inflow|rial }}</td>
       <td data-label="خرج‌کرد" class="num-col">{{ b.data.expenses|rial }}</td>
       <td data-label="خروج" class="num-col">{{ b.data.exits|rial }}</td>
+      <td data-label="پرداخت به تأمین‌کننده" class="num-col">{{ b.data.supplier|rial }}</td>
       <td data-label="موجودی محاسباتی" class="num-col">{{ b.data.computed|rial }}</td>
       <td data-label="موجودی واقعی" class="num-col">{% if b.data.real is not None %}{{ b.data.real|rial }}{% else %}<span class="missing">ناقص</span>{% endif %}</td>
       <td data-label="هشدارها">{% if b.data.warnings %}{% for r in b.data.warnings %}<div><span class="pill {% if r.status == 'fee' %}pill--warn{% else %}pill--bad{% endif %}">{{ r.source.name }}: {{ r.status_label }}</span></div>{% endfor %}{% else %}<span class="muted">—</span>{% endif %}</td>
-      {% else %}<td colspan="6" data-label="وضعیت"><span class="missing">داشبورد این شعبه هنوز فعال نیست</span></td>{% endif %}
+      {% else %}<td colspan="7" data-label="وضعیت"><span class="missing">داشبورد این شعبه هنوز فعال نیست</span></td>{% endif %}
     </tr>{% endfor %}
     </tbody>
+    <tfoot><tr class="sources-total">
+      <td data-label="جمع"><strong>جمع شعب</strong>{% if live_count < branches|length %} <span class="pill pill--warn">ناقص: {{ live_count|fa }} از {{ branches|length|fa }}</span>{% endif %}</td>
+      <td data-label="ورودی و واریزی" class="num-col">{{ totals.inflow|rial }}</td>
+      <td data-label="خرج‌کرد" class="num-col">{{ totals.expenses|rial }}</td>
+      <td data-label="خروج" class="num-col">{{ totals.exits|rial }}</td>
+      <td data-label="پرداخت به تأمین‌کننده" class="num-col">{{ totals.supplier|rial }}</td>
+      <td data-label="موجودی محاسباتی" class="num-col"><strong>{{ totals.computed|rial }}</strong></td>
+      <td data-label="موجودی واقعی" class="num-col">{% if totals.real is not None %}{{ totals.real|rial }}{% else %}<span class="missing">ناقص</span>{% endif %}</td>
+      <td></td>
+    </tr></tfoot>
   </table></div>
+  <p class="hint">هر شعبه منابع مستقل خودش را دارد (مثلاً «پوز PM شهرآرا» و «پوز PM شاهین» دو منبع جدا هستند)؛ ردیف جمع فقط برای دید تجمیعی مالک است.</p>
 </section>
 
 {% for b in branches %}
@@ -44,6 +56,7 @@
       <span class="file-item__meta muted">{{ s.get_kind_display }} — {% if s.is_active %}<span class="pill pill--good">فعال</span>{% else %}<span class="pill pill--muted">غیرفعال</span>{% endif %}</span>
       <span class="file-item__actions">
         <a href="{% url 'owner:source_opening' s.pk %}">موجودی افتتاحیه</a>
+        <a href="{% url 'owner:source_exit_titles' s.pk %}">افراد مجاز خروج ({% if s.exit_titles %}{{ s.exit_titles }}{% else %}هیچ‌کس{% endif %})</a>
         <a href="{% url 'owner:source_rename' s.pk %}">تغییر نام</a>
         <a href="{% url 'owner:source_toggle' s.pk %}">{% if s.is_active %}غیرفعال‌کردن{% else %}فعال‌کردن{% endif %}</a>
         <a class="link--danger" href="{% url 'owner:source_delete' s.pk %}">حذف</a>

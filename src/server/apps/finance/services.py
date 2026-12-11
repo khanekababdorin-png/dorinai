@@ -2,6 +2,7 @@
 The ONE calculation of main-source balances, used by the branch dashboard and the owner dashboard alike.
 
     موجودی محاسباتی = موجودی افتتاحیه + Σ ورودی (گزارش صندوق) − Σ خرج‌کرد (هزینه‌ها) − Σ خروج‌ها
+                      − Σ پرداخت دستی به تأمین‌کنندگان (apps/parties CounterpartyEntry.payment_source; 1405/09/23)
     اختلاف          = موجودی واقعی − موجودی محاسباتی            (only when a real balance is recorded for that day)
 
 Counted from the opening's start date up to the day asked for. Every transaction belongs to exactly one source:
@@ -50,28 +51,41 @@ def _sum(qs, field="amount"):
     return qs.aggregate(s=Sum(field))["s"] or 0
 
 
-def source_totals(source, day: date, start: date | None, exclude_exit=None):
-    """(inflow, expenses, exits) of one source for records dated start..day."""
+def source_totals(source, day: date, start: date | None, exclude_exit=None, exclude_supplier=None):
+    """(inflow, expenses, exits, supplier) of one source for records dated start..day. `supplier` = manual payments to
+    suppliers paid from this source (never an operating expense)."""
+    from apps.parties.models import CounterpartyEntry      # local import: apps.parties depends on this app's neighbours
     inflow = CashClosingValue.objects.filter(field__source=source, closing__location=source.location_id,
                                              closing__business_date__lte=day)
     expenses = Expense.objects.filter(payment_source=source, is_void=False, expense_date__lte=day)
     exits = SourceExit.objects.filter(source=source, is_void=False, exit_date__lte=day)
+    supplier = CounterpartyEntry.objects.filter(payment_source=source, is_void=False, entry_date__lte=day,
+                                                kind=CounterpartyEntry.Kind.PAYMENT)
     if start:
         inflow = inflow.filter(closing__business_date__gte=start)
         expenses = expenses.filter(expense_date__gte=start)
         exits = exits.filter(exit_date__gte=start)
+        supplier = supplier.filter(entry_date__gte=start)
     if exclude_exit:
         exits = exits.exclude(pk=exclude_exit)
-    return _sum(inflow), _sum(expenses), _sum(exits)
+    if exclude_supplier:
+        supplier = supplier.exclude(pk=exclude_supplier)
+    return _sum(inflow), _sum(expenses), _sum(exits), _sum(supplier)
 
 
-def computed_balance(source, day: date, exclude_exit=None) -> int:
+def computed_balance(source, day: date, exclude_exit=None, exclude_supplier=None) -> int:
     op = current_opening(source)
     start = op.start_date if op else None
     if start and day < start:
         return 0
-    inflow, expenses, exits = source_totals(source, day, start, exclude_exit)
-    return (op.amount if op else 0) + inflow - expenses - exits
+    inflow, expenses, exits, supplier = source_totals(source, day, start, exclude_exit, exclude_supplier)
+    return (op.amount if op else 0) + inflow - expenses - exits - supplier
+
+
+def available_balance(source, day: date, exclude_exit=None, exclude_supplier=None) -> int:
+    """What may still leave the source on `day`: never more than its balance that day, nor than today's."""
+    return min(computed_balance(source, day, exclude_exit, exclude_supplier),
+               computed_balance(source, max(day, timezone.localdate()), exclude_exit, exclude_supplier))
 
 
 @dataclass
@@ -83,6 +97,7 @@ class SourceStatus:
     inflow: int = 0
     expenses: int = 0
     exits: int = 0
+    supplier: int = 0                   # manual payments to suppliers from this source
     computed: int = 0
     real: int | None = None             # None = «موجودی واقعی ثبت نشده»
     diff: int | None = None             # real − computed (cumulative)
@@ -109,9 +124,9 @@ def source_status(source, day: date) -> SourceStatus:
     op = current_opening(source)
     st = SourceStatus(source=source, day=day, opening=op.amount if op else 0, start_date=op.start_date if op else None)
     if not (st.start_date and day < st.start_date):
-        st.inflow, st.expenses, st.exits = source_totals(source, day, st.start_date)
-        st.computed = st.opening + st.inflow - st.expenses - st.exits
-    st.has_history = bool(op or st.inflow or st.expenses or st.exits or has_history(source))
+        st.inflow, st.expenses, st.exits, st.supplier = source_totals(source, day, st.start_date)
+        st.computed = st.opening + st.inflow - st.expenses - st.exits - st.supplier
+    st.has_history = bool(op or st.inflow or st.expenses or st.exits or st.supplier or has_history(source))
     real = current_real(source, day)
     if real is None:
         return st
@@ -144,7 +159,9 @@ def source_status(source, day: date) -> SourceStatus:
 
 def has_history(source) -> bool:
     """True when the source has any financial record (then it can only be deactivated, never deleted)."""
+    from apps.parties.models import CounterpartyEntry
     return (Expense.objects.filter(payment_source=source).exists()
+            or CounterpartyEntry.objects.filter(payment_source=source).exists()
             or CashClosingValue.objects.filter(field__source=source).exists()
             or SourceExit.objects.filter(source=source).exists()
             or SourceOpening.objects.filter(source=source).exists()
@@ -177,6 +194,8 @@ class BranchSources:
     @property
     def exits(self): return self._total("exits")
     @property
+    def supplier(self): return self._total("supplier")
+    @property
     def computed(self): return self._total("computed")
 
     @property
@@ -208,8 +227,7 @@ def branch_sources(location, day: date | None = None) -> BranchSources:
 
 def _check_exit_amount(source, day, amount, exclude_exit=None):
     """An exit may not exceed the computed balance on its day, nor make today's balance negative."""
-    available = min(computed_balance(source, day, exclude_exit),
-                    computed_balance(source, max(day, timezone.localdate()), exclude_exit))
+    available = available_balance(source, day, exclude_exit)
     if amount > available:
         raise BusinessError(f"مبلغ خروج از موجودی قابل استفاده‌ی «{source.name}» ({format_amount(max(available, 0))} ریال) بیشتر است.")
 
@@ -218,10 +236,69 @@ def _lock(location):
     Location.objects.select_for_update().filter(pk=location.pk).first()
 
 
+def exit_titles(location, keep=None, source=None):
+    """[(code, label)] of the partners («خروج شرکا») who may withdraw: those of the branch (Location.exit_titles), and
+    when `source` is given only those allowed for that source (PaymentSource.exit_titles), in the branch's order.
+    A letter is the SAME person in every branch (A, F, M shared; O only Shahin; H only Fatemi).
+    `keep` = the current title of an exit being edited, kept selectable even if no longer allowed."""
+    labels = dict(SourceExit.Title.choices)
+    codes = [c for c in (location.exit_titles or "") if c in labels]
+    if source is not None:
+        codes = [c for c in codes if c in (source.exit_titles or "")]
+    if keep and keep not in codes:
+        codes.append(keep)
+    return [(c, labels[c]) for c in codes]
+
+
+def shared_exit_titles(locations):
+    """Partners present in EVERY given branch (A, F, M): the owner's combined «خروج شرکا» box counts only these."""
+    sets = [set(l.exit_titles or "") for l in locations]
+    common = set.intersection(*sets) if sets else set()
+    return [c for c, _ in SourceExit.Title.choices if c in common]
+
+
+def jalali_month_start(day: date) -> date:
+    jy, jm, _ = jalali.gregorian_to_jalali(day.year, day.month, day.day)
+    return date(*jalali.jalali_to_gregorian(jy, jm, 1))
+
+
+@dataclass
+class PartnerExitBox:
+    title: str
+    titles: list                      # letters counted in this box
+    by_title: dict                    # letter -> amount
+    location: object = None           # None = the combined box
+
+    @property
+    def total(self):
+        return sum(self.by_title.values())
+
+
+def partner_exits(day: date, locations):
+    """OWNER ONLY (owner dashboard). Partners' withdrawals from the first day of the Jalali month of `day` up to `day`,
+    by the exits' own dates, non-void exits only. One box per branch with its own partners, and a combined box that
+    counts only the partners shared by all branches (A + F + M; O and H are left out)."""
+    start = jalali_month_start(day)
+    rows = (SourceExit.objects.filter(is_void=False, exit_date__gte=start, exit_date__lte=day, location__in=locations)
+            .values("location_id", "title").annotate(s=Sum("amount")))
+    sums = {(r["location_id"], r["title"]): r["s"] for r in rows}
+    boxes = []
+    for loc in locations:
+        titles = [c for c, _ in exit_titles(loc)]
+        boxes.append(PartnerExitBox(f"شعبه {loc.name}", titles, {c: sums.get((loc.pk, c), 0) for c in titles}, loc))
+    shared = shared_exit_titles(locations)
+    combined = PartnerExitBox(f"مجموع {jalali.to_fa_digits(len(locations))} شعبه", shared,
+                              {c: sum(sums.get((l.pk, c), 0) for l in locations) for c in shared})
+    return start, boxes, combined
+
+
 @transaction.atomic
 def save_exit(request, *, location, source, exit_obj=None, day, title, amount, note=""):
     if source.location_id != location.id:
         raise BusinessError("این منبع متعلق به این شعبه نیست.")
+    keep = exit_obj.title if exit_obj is not None and exit_obj.source_id == source.pk else None
+    if title not in dict(exit_titles(location, keep=keep, source=source)):
+        raise BusinessError("این شخص برای برداشت از این منبع مجاز نیست.")
     if exit_obj is None and not source.is_active:
         raise BusinessError("این منبع غیرفعال است.")
     if amount <= 0:
@@ -304,7 +381,7 @@ def set_opening(request, *, source, amount, start_date, note):
 
 
 def _source_snapshot(s):
-    return {"code": s.code, "name": s.name, "kind": s.kind, "is_active": s.is_active}
+    return {"code": s.code, "name": s.name, "kind": s.kind, "is_active": s.is_active, "exit_titles": s.exit_titles}
 
 
 @transaction.atomic
@@ -326,7 +403,8 @@ def add_source(request, *, location, name, kind, reason):
         n += 1
         code = f"src{n}"
     sort = (PaymentSource.objects.filter(location=location).aggregate(m=Max("sort_order"))["m"] or 0) + 1
-    src = PaymentSource.objects.create(location=location, code=code, name=name, kind=kind, sort_order=sort)
+    src = PaymentSource.objects.create(location=location, code=code, name=name, kind=kind, sort_order=sort,
+                                       exit_titles=location.exit_titles or "")   # all the branch's partners at first
     # Cash-closing row: placed right after the branch's last source-linked field (before «اشخاص», receivables…).
     last = CashFieldDef.objects.filter(location=location, source__isnull=False).aggregate(m=Max("sort_order"))["m"]
     pos = (last or 0) + 1
@@ -339,6 +417,21 @@ def add_source(request, *, location, name, kind, reason):
     audit.log(request, "source.create", obj=src, location=location, after=_source_snapshot(src),
               summary=f"افزودن منبع «{name}» ({src.get_kind_display()}) به شعبه {location.name}. دلیل: {reason}")
     return src
+
+
+@transaction.atomic
+def set_source_exit_titles(request, *, source, titles, reason):
+    """Owner only: which partners may withdraw from this source (only partners of its branch). Past exits stay."""
+    _require_owner(request.user)
+    if not reason.strip():
+        raise BusinessError("دلیل را بنویسید.")
+    allowed = [c for c in (source.location.exit_titles or "") if c in titles]
+    before = _source_snapshot(source)
+    source.exit_titles = "".join(allowed)
+    source.save(update_fields=["exit_titles"])
+    audit.log(request, "source.exit_titles", obj=source, location=source.location, before=before,
+              after=_source_snapshot(source),
+              summary=f"افراد مجاز خروج از «{source.name}»: {'، '.join(allowed) or 'هیچ‌کس'}. دلیل: {reason}")
 
 
 @transaction.atomic

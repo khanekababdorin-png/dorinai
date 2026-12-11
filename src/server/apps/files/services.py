@@ -8,7 +8,7 @@ from django.utils import timezone
 
 from apps.branch.models import CashClosing, Expense
 from apps.branch.services import BusinessError, can_edit_day
-from apps.central.models import CentralInvoice, CentralPayment
+from apps.central.models import CentralInvoice, CentralPayment, CentralReturn
 from apps.core import audit
 from .models import Attachment
 
@@ -29,8 +29,10 @@ ACCEPT_ATTR = ",".join(ALLOWED)
 INLINE_TYPES = {"image/jpeg", "image/png", "image/webp", "application/pdf"}
 
 # Records a file may be attached to: key used in URLs -> model. Every one has a `location` field.
-LINKABLE = {"expense": Expense, "closing": CashClosing, "invoice": CentralInvoice, "central_payment": CentralPayment}
-LINK_LABELS = {"expense": "هزینه", "closing": "گزارش صندوق", "invoice": "فاکتور مرکزی", "central_payment": "پرداخت به مرکزی"}
+LINKABLE = {"expense": Expense, "closing": CashClosing, "invoice": CentralInvoice, "central_payment": CentralPayment,
+            "central_return": CentralReturn}
+LINK_LABELS = {"expense": "هزینه", "closing": "گزارش صندوق", "invoice": "فاکتور مرکزی", "central_payment": "پرداخت به مرکزی",
+               "central_return": "برگشت کالا به مرکزی"}
 
 
 def max_bytes():

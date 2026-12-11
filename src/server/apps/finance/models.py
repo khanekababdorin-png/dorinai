@@ -63,6 +63,7 @@ class SourceExit(VoidableModel):
         F = "F", "خروج F"
         M = "M", "خروج M"
         O = "O", "خروج O"
+        H = "H", "خروج H"
 
     location = models.ForeignKey(Location, on_delete=models.PROTECT, related_name="source_exits")
     source = models.ForeignKey(PaymentSource, on_delete=models.PROTECT, related_name="exits")

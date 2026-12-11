@@ -1,4 +1,5 @@
 from django import forms
+from django.db import models
 
 from apps.branch.models import PaymentSource
 from apps.central.models import CentralOpening
@@ -15,6 +16,11 @@ class ExitForm(forms.Form):
     note = forms.CharField(label="توضیحات (اختیاری)", max_length=300, required=False,
                            widget=forms.TextInput(attrs={"autocomplete": "off", "data-suggest": "exit.note"}))
 
+    def __init__(self, *args, titles=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        if titles is not None:            # only the branch's own titles (finance.services.exit_titles)
+            self.fields["title"].choices = titles
+
 
 class RealBalanceForm(forms.Form):
     amount = AmountField(label="موجودی واقعی (ریال)")
@@ -26,6 +32,16 @@ class SourceAddForm(forms.Form):
         attrs={"autocomplete": "off", "data-suggest": "source.name", "data-suggest-scope": "owner"}))
     kind = forms.ChoiceField(label="نوع منبع", choices=[(k, v) for k, v in PaymentSource.Kind.choices if k != "other"])
     reason = forms.CharField(**REASON)
+
+
+class SourceExitTitlesForm(forms.Form):
+    titles = forms.MultipleChoiceField(label="افراد مجاز به خروج از این منبع", required=False,
+                                       widget=forms.CheckboxSelectMultiple)
+    reason = forms.CharField(**REASON)
+
+    def __init__(self, *args, choices=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["titles"].choices = choices
 
 
 class SourceRenameForm(forms.Form):
@@ -54,7 +70,31 @@ class CentralOpeningForm(forms.Form):
     note = forms.CharField(**OPENING_NOTE)
 
 
+class AccountChoiceField(forms.ModelChoiceField):
+    def label_from_instance(self, acc):
+        return f"{acc.counterparty.name} — {'تأمین‌کننده‌ی مرکزی' if acc.is_central else 'حساب همین شعبه'}"
+
+
 class PersonForm(forms.Form):
+    """«پوز X» of one branch. Its owner is picked as an ACCOUNT (owner 1405/09/23): a central supplier's central
+    account, or a supplier account of THIS branch. Every «اشخاص» row of the POS is a payment on that account.
+    No balance is shown here."""
+    account = AccountChoiceField(label="صاحب پوز / حساب", queryset=None, empty_label="انتخاب کنید",
+                                 help_text="تأمین‌کننده‌ی مرکزی را مالک تعریف می‌کند؛ حساب تأمین‌کننده‌ی شعبه را در "
+                                           "«تأمین‌کنندگان» باز کنید.")
     pos_name = forms.CharField(label="نام پوز", max_length=100, required=False,
-                               help_text="خالی بماند تا «پوز <نام شخص>» نمایش داده شود.")
-    name = forms.CharField(label="نام شخص صاحب پوز", max_length=100)
+                               help_text="خالی بماند تا «پوز <نام طرف‌حساب>» نمایش داده شود.")
+
+    def __init__(self, *args, location=None, current=None, lock_account=False, **kwargs):
+        from apps.parties.models import PartyAccount
+        from apps.parties.services import pos_account_choices
+        super().__init__(*args, **kwargs)
+        qs = pos_account_choices(location)
+        if current is not None:            # keep the current (maybe deactivated) account selectable
+            qs = (PartyAccount.objects.filter(models.Q(pk__in=qs.values("pk")) | models.Q(pk=current.pk))
+                  .select_related("counterparty", "location"))
+        self.fields["account"].queryset = qs
+        if lock_account:
+            self.fields["account"].disabled = True
+            self.fields["account"].help_text = ("این پوز سابقه‌ی ثبت دارد؛ حساب آن عوض نمی‌شود تا سوابق به حساب "
+                                                "دیگری نرود. برای حساب دیگر، پوز X جدید بسازید.")

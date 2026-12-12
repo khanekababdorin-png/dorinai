@@ -76,5 +76,5 @@ PM reviews this report against the acceptance criteria; owner accepts → PM set
 |---|---|
 | Result | (PM, after owner acceptance) |
 | Accepted by owner | — |
-| Commit(s) | (pending) |
+| Commit(s) | 940406c (main T-001 commit); hash-record commit follows |
 | WORKLOG | W-008 |

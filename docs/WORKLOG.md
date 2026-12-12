@@ -39,7 +39,7 @@ Note on dates (owner decision 1405/09/21: no date is changed or guessed): D-010 
 | W-005 | 1405/09/20 (2026-12-11) | — | Owner oversight of expenses | 2ef8b9f | not recorded |
 | W-006 | 1405/09/20 (2026-12-11) | — | Website redesign layer and owner content management | a07b555 | 129 (CLAUDE.md §15) |
 | W-007 | 1405/09/21 (2026-12-12) | — | Multi-branch accounting: suppliers, barat, returns, Shahrara/Fatemi, partner exits | 2fec6df | 169 (commit message) |
-| W-008 | 1405/09/22 (2026-12-13) | T-001 | Documentation system created; CLAUDE.md, deployment doc and phase1 doc annotated (add-only) | see next entry | 169 run, 169 passed, 0 failed; check: no issues; makemigrations: no changes |
+| W-008 | 1405/09/22 (2026-12-13) | T-001 | Documentation system created; CLAUDE.md, deployment doc and phase1 doc annotated (add-only) | 940406c | 169 run, 169 passed, 0 failed; check: no issues; makemigrations: no changes |
 
 W-002…W-008 are on `feature/shahin-central-account-files`. Counts W-001…W-007 are as reported at the time, not re-run.
 

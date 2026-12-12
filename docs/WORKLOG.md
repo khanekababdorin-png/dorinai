@@ -31,6 +31,7 @@ Owner-approved decisions only. The binding text is in the CLAUDE.md section name
 | D-019 | 1405/09/22 (2026-12-13) | The system must not depend on any specific AI vendor (including Claude). It works fully without AI; AI features go through a separate, replaceable layer; repo docs stay the reference. | Owner | CLAUDE.md §3; T-002 plan §11 |
 | D-020 | 1405/09/22 (2026-12-13) | The system must keep working without internet: systems and dashboards keep running; only the links between them pause and sync when back. Architecture to meet this is [PROPOSED] (T-002 plan §12), not decided. | Owner | CLAUDE.md §3; T-002 plan §11–12 |
 | D-021 | 1405/09/22 (2026-12-13) | Backups: daily kept 30 days + monthly kept 12 months; off-site = Iranian S3-compatible storage (automatic, daily, encrypted) + monthly copy to the owner's external drive. Provider/cost need owner approval before purchase. (Owner delegated the choice to the PM.) | Owner | CLAUDE.md §17 item 2; deployment doc §4, §5, §8; T-002 plan §9.1–9.2 |
+| D-022 | 1405/09/22 (2026-12-13) | Direction: the public website moves from Radcom shared hosting to the project VPS. khanekababdorin.ir = public site (www redirects to it), app.khanekababdorin.ir = DORIN AI, api.khanekababdorin.ir = API (DNS record created only when a real API exists). Technical details are [PROPOSED] in T-003. D-016 still applies: the current site, hosting and DNS stay until the new one is tested and approved. The current live version moves first; the redesigned `src/website` is published later as a separate step. The owner has no domain email. | Approved by the PM on the owner's delegation (owner condition: only essential caution, keep project speed) | CLAUDE.md §14 (Website and domains), §17 item 3, §19; deployment doc §2, §6.3, §9; docs/tasks/T-003-approved-plan.md |
 
 Note on dates (owner decision 1405/09/21: no date is changed or guessed): D-010 and D-011 keep the dates written in CLAUDE.md (1405/09/22, 1405/09/23). The commit that implemented them (W-007) is dated 2026-12-12 Tehran time = 1405/09/21, and the earlier commits 2026-12-11 = 1405/09/20. The reason for the difference is unknown.
 
@@ -49,6 +50,7 @@ Note on dates (owner decision 1405/09/21: no date is changed or guessed): D-010 
 | W-009 | 1405/09/23 (2026-12-13, as given by the owner) | T-001a | Docs correction: Shahin is a prototype branch, not central (CLAUDE.md §14 note + annotation; WORKLOG D-017; T-001 note) | see git log (T-001a commit) | 169 run, 169 passed, 0 failed; check: no issues |
 | W-009 (date correction) | (اصلاح: 1405/09/22 — خطای مدیر پروژه) | T-001a | Date of W-009 is 1405/09/22 (2026-12-13) | see git log | — |
 | W-010 | 1405/09/22 (2026-12-13) | T-002 | Docs only: T-002 task file; decisions D-018…D-021; CLAUDE.md principles block, §17 update, T-001a date fix; PROJECT_MASTER notes; deployment doc Superseded notes, public-site IP removed (D-018), new §8 | see git log (T-002 commit) | 169 run, 169 passed, 0 failed; check: no issues; makemigrations: no changes |
+| W-011 | 1405/09/22 (2026-12-13) | T-003 | Docs only: T-003 task file and approved plan; decision D-022; event I-008; CLAUDE.md §14/§17/§19 notes; deployment doc §2 and §6.3 notes, new §9; PROJECT_MASTER §17 note | see git log (T-003 commit) | 169 run, 169 passed, 0 failed; check: no issues; makemigrations: no changes |
 
 W-002…W-008 are on `feature/shahin-central-account-files`. Counts W-001…W-007 are as reported at the time, not re-run.
 
@@ -65,3 +67,4 @@ Details: `docs/architecture/deployment-and-security.md` §6–7. No IPs, ports o
 | I-005 | تاریخ دقیق نامشخص | SSH login as root succeeded | [DONE-VERIFIED] |
 | I-006 | تاریخ دقیق نامشخص | Initial check: UFW off; root login and password authentication on — initial state, needs security review | [DONE-REVIEW] |
 | I-007 | 1405/09/21 (2026-12-12) | Not done: app deployment, website move to VPS, any DNS change. Current stage: preparation and documentation only | status note |
+| I-008 | 1405/09/22 (2026-12-13) | Website migration plan prepared (T-003); no server, DNS or hosting change made | status note |

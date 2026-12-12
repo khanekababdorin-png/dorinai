@@ -404,6 +404,7 @@ Future requirement (NOT to be implemented until approved):
 Website and domains:
 
 * The public website stays at https://khanekababdorin.ir (static site on Plesk shared hosting, DNS at Radcom). It is separate from the management app.
+  (Superseded in direction 1405/09/22: the public site will move to the VPS — D-022 [DECIDED]; plan [PROPOSED]: docs/tasks/T-003-approved-plan.md. Until cutover it stays on Plesk.)
 * The management app will be at https://app.khanekababdorin.ir on a separate VPS (not created yet). The public site will get a «ورود کارکنان» link to it.
   (Superseded in part 1405/09/21: a VPS has been acquired; the app is NOT deployed and app.khanekababdorin.ir is not set up. Details and status: docs/architecture/deployment-and-security.md §6–7.)
 * Do not modify the live website, DNS or hosting without explicit approval. Details: `docs/architecture/deployment-and-security.md`.
@@ -476,6 +477,7 @@ Run and test (from `D:\dorinai\src\server`):
    (Update 1405/09/21: VPS provider and plan chosen — see docs/architecture/deployment-and-security.md §6. Still open: DNS record `app`, deployment, SSH/firewall hardening, off-site backup location and retention (14 vs 30 days proposed).)
    (Update 1405/09/22: backup retention and off-site storage DECIDED — daily 30 days + monthly 12 months; Iranian S3-compatible storage + monthly copy to the owner's external drive; provider/cost need owner approval (docs/WORKLOG.md D-021). SSH/firewall hardening, deployment and the offline architecture (D-020) are still [PROPOSED]: docs/tasks/T-002-approved-plan.md.)
 3. How a published website release reaches the live host (khanekababdorin.ir): manual zip upload, automatic upload to Plesk (FTPS/SSH credentials), or serving the public site from the VPS (needs a DNS change). The «ورود کارکنان» link is already in the new site source but is NOT live.
+   (Update 1405/09/22: serving the public site from the VPS is chosen (D-022); the upload method for releases is [PROPOSED] (docs/tasks/T-003-approved-plan.md §6).)
 4. Legacy receivables (debts from before the system): registering them is not limited by date. Voiding one follows the edit window, based on the day it was entered. Owner to confirm.
 5. Whether managers may still see the stored (now unused) values that were typed into the calculated fields before 1405/09/20. They exist only in the development database.
 6. Currency for display (rial is used everywhere now).
@@ -515,10 +517,12 @@ Run and test (from `D:\dorinai\src\server`):
 * PostgreSQL in production (configuration ready, not installed) (§6).
 * Central-manager dashboard: inventory-shortage alerts only (§14).
 * Current website and DNS unchanged until a new version is moved, tested and approved (deployment doc §6).
+* Public website moves to the VPS; subdomains root/app/api (D-022).
 
 [PROPOSED] پیشنهاد یا برنامه آینده
 * Deployment stack and paths, backups (14 vs 30 days), off-site backup, SSH/firewall hardening (deployment doc §3–4, §6–7).
 * Moving the public website to the VPS; api.khanekababdorin.ir (PROJECT_MASTER §17) — NOT done.
+  (direction decided D-022; plan T-003)
 * §17 open items; central-office money source; warehouse/stock module; branch growth competition (§14, §17).
 * Owner dashboard with profit, liquidity, inventory, manager performance (PROJECT_MASTER §6); spec v0.1 never approved.
 * Sepidz Excel import; production batches and jet-printer labels; ordering, DORIN POS with caller ID, bank gateway, Snapp/Tapsi box; HR; CRM and marketing automation; offline mode and local AI model (PROJECT_MASTER §8–14).

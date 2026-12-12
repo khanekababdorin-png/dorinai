@@ -27,6 +27,8 @@ Staff (phones/PCs) ──► app.khanekababdorin.ir (separate VPS)
 - The public website and the management backend stay **fully separate**: different servers, no shared database, no shared credentials.
 - The app is NOT hosted on the Plesk shared plan. Shared plans usually cannot run a long-running Python service plus PostgreSQL with full control, and business data must stay on a server DORIN controls.
 
+(Superseded 1405/09/22: the target architecture changes per D-022 — the public site and the app will run on the same VPS, isolated from each other; see §9 and T-003.)
+
 ## 3. Required configuration (to be done only after owner approval)
 
 1. **VPS**: Ubuntu 24.04 LTS, ≥2 GB RAM, ≥2 vCPU, ≥40 GB SSD, with a fixed public IPv4. A data centre in Iran is recommended so staff phones get stable access.
@@ -104,6 +106,7 @@ Rule (owner, 1405/09/21): the current site must not go offline because of VPS wo
 | SSH connection and root login succeeded | تاریخ دقیق نامشخص | [DONE-VERIFIED] |
 | DORIN AI deployed on the VPS | — | NOT done |
 | Website moved to the VPS | — | NOT done ([PROPOSED], needs technical review and owner approval) |
+| Website moved to the VPS (note 1405/09/22) | — | direction [DECIDED] D-022; plan [PROPOSED] T-003; NOT done |
 | Current stage | 1405/09/21 | Infrastructure preparation and documentation only; no DNS change, current host kept |
 
 ### 6.4 Proposed deployment (NOT implemented)
@@ -134,3 +137,28 @@ No IP, port, server name or credential is recorded here (D-018).
 | §12 | Offline architecture options | [PROPOSED] |
 
 [PROPOSED] A single central VPS alone does not meet D-020 (working without internet): if a branch loses internet it cannot reach the server. Options: a local server per branch, an offline mode in the browser (PWA), or a hybrid. This needs a separate architecture task and owner approval.
+
+## 9. T-003 website migration plan (added 1405/09/22 (2026-12-13); full text: docs/tasks/T-003-approved-plan.md)
+
+Direction [DECIDED] (D-022): the public website moves from Radcom shared hosting to the project VPS; khanekababdorin.ir = site (www redirects to it), app. = DORIN AI, api. = API (only when a real API exists). Nothing below is done. No IP, port, server name, email or credential is recorded here (D-018).
+
+| Plan section | Subject | Status |
+|---|---|---|
+| §1 | Current state: site live on Radcom Plesk; NS at Radcom; app. not created; VPS bought, not hardened; owner has no domain email | [DONE-VERIFIED] / [DONE-REVIEW] as marked in the plan |
+| §2 | Site dependencies: static files, Google verification file, three PHP files, message files (no database), `mail()` notification, `.htaccess` rules, SSL, DNS | [DONE-VERIFIED] (findings); effects [PROPOSED] |
+| §3 | Isolation of site and app on one VPS | [PROPOSED] |
+| §4 | Advisor notes (hardening first, D-020, single point of failure, own security updates) | [PROPOSED] |
+| §5 | Step-by-step migration (prerequisites → hardening → hosting → copy → test without DNS → low TTL → cutover → 3-day monitoring → owner sign-off) | [PROPOSED], each step with its own approval |
+| §6 | Publishing later site releases to the VPS | [PROPOSED] |
+| §7 | Rollback | [PROPOSED] |
+
+Key points [PROPOSED]:
+* Nameservers at IRNIC are NOT changed; only the `@` and `www` records in the Radcom DNS panel are pointed to the VPS. All other records stay untouched.
+* VPS hardening (T-002 §7) is done before any public hosting.
+* Isolation: separate Linux users for site and app, separate Nginx vhosts, separate directories, its own PHP-FPM pool for the site; PostgreSQL local only, for the app.
+* TTL of `@` and `www` lowered before cutover (only the TTL, not the target).
+* Three days of monitoring after cutover.
+* Rollback = restore the two records to their previous values; the old host stays active and untouched until the owner's final sign-off.
+* The site's message files are customer data: backed up per D-021, never in Git.
+* D-020: the app cannot rely only on the VPS; offline operation of branches stays a separate architecture task (T-002 §12).
+* The current live version moves first; the redesigned `src/website` is published later as a separate step.

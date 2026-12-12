@@ -15,7 +15,7 @@ class CounterpartyForm(forms.Form):
     note = forms.CharField(label="توضیحات (اختیاری)", max_length=300, required=False)
     central = forms.BooleanField(label="تأمین‌کننده‌ی مرکزی است (حساب مرکزی باز شود)", required=False, initial=True,
                                  help_text="برای تأمین‌کننده‌ای که فقط به یک شعبه جنس می‌دهد، تیک را بردارید؛ "
-                                           "حساب شعبه‌ای را مدیر همان شعبه باز می‌کند.")
+                                           "حساب شعبه‌ای را مالک از صفحه‌ی تأمین‌کنندگان همان شعبه باز می‌کند.")
 
 
 class CounterpartyEditForm(forms.Form):
@@ -37,7 +37,12 @@ class OpeningForm(forms.Form):
 
 
 class BranchAccountForm(forms.Form):
-    """Open a supplier account WITH THIS BRANCH: pick an existing name or type a new one."""
+    """OWNER ONLY (T-005): open a counterparty account from a branch page. Required choice «طرف حساب مرکزی» /
+    «طرف حساب خود شعبه» (= the existing central / branch account kind); pick an existing name or type a new one."""
+    scope = forms.ChoiceField(label="نوع طرف حساب", widget=forms.RadioSelect,
+                              choices=[("central", "طرف حساب مرکزی"), ("branch", "طرف حساب خود شعبه")],
+                              help_text="مرکزی = بدهی آشپزخانه / انبار مرکزی به این طرف حساب (مشترک همه‌ی شعب). "
+                                        "خود شعبه = حساب جدا فقط با همین شعبه.")
     counterparty = forms.ModelChoiceField(label="تأمین‌کننده‌ی ثبت‌شده", queryset=None, required=False,
                                           empty_label="— از فهرست انتخاب کنید —")
     new_name = forms.CharField(label="یا نام تأمین‌کننده‌ی جدید", max_length=100, required=False,

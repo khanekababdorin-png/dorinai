@@ -4,7 +4,7 @@
 {% block content %}
 <div class="page-head"><h1>تأمین‌کنندگان شعبه {{ request.location.name }}</h1>
   <div class="btn-row">
-    {% if request.can_write %}<a class="btn btn--primary" href="{% url 'parties:supplier_new' request.location.code %}">+ حساب تأمین‌کننده</a>{% endif %}
+    {% if user.is_owner %}<a class="btn btn--primary" href="{% url 'parties:supplier_new' request.location.code %}">+ طرف حساب جدید</a>{% endif %}
     <a class="btn btn--ghost btn--sm" href="{% url 'parties:barats' request.location.code %}">برات (پرداخت به تأمین‌کننده‌ی مرکزی){% if pending %} — {{ pending|fa }} مورد بدون برات{% endif %}</a>
   </div></div>
 <p class="muted">حساب تأمین‌کنندگانی که مستقیم به همین شعبه جنس می‌دهند (مثل تره‌بار). مانده = افتتاحیه + فاکتورها − پرداخت‌ها = بدهی شعبه به تأمین‌کننده. حساب هر شعبه جداست.</p>

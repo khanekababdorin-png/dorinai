@@ -179,7 +179,7 @@ class BranchAccountTests(Base):
 
     def test_same_supplier_independent_per_branch(self):
         veg = Counterparty.objects.create(name="تره‌بار نمونه")
-        s = services.open_branch_account(req(self.mgr), location=self.shahin, counterparty=veg)
+        s = services.open_branch_account(req(self.owner), location=self.shahin, counterparty=veg)   # owner only (T-005)
         f = self.branch_acc(self.fatemi, cp=veg)
         for acc, amount in ((s, 700_000), (f, 50_000)):
             self.opening(acc=acc, direction="settled", amount=0)
@@ -190,16 +190,20 @@ class BranchAccountTests(Base):
         self.assertEqual((services.account(s).balance, services.account(f).balance), (500_000, 50_000))
         self.assertIsNone(services.central_account(veg))            # no central account was created
         with self.assertRaises(services.BusinessError):
-            services.open_branch_account(req(self.mgr), location=self.shahin, counterparty=veg)   # one per branch
+            services.open_branch_account(req(self.owner), location=self.shahin, counterparty=veg)   # one per branch
 
     def test_manager_full_cycle_via_pages(self):
-        r = self.client.post("/branch/shahin/suppliers/new/", {"counterparty": "", "new_name": "سبزی فروشی آزمون"})
+        # T-005: the OWNER opens the account (choice «طرف حساب خود شعبه») and sets its opening; the manager records.
+        self.login(self.owner)
+        r = self.client.post("/branch/shahin/suppliers/new/", {"scope": "branch", "counterparty": "",
+                                                              "new_name": "سبزی فروشی آزمون"})
         self.assertEqual(r.status_code, 302)
         acc = PartyAccount.objects.get(counterparty__name="سبزی فروشی آزمون", location=self.shahin)
         base = f"/branch/shahin/suppliers/{acc.pk}/"
         self.assertEqual(self.client.post(base + "opening/", {"direction": "we_owe", "amount": "1000000",
                                                               "start_date": jalali.format_input(self.yesterday),
                                                               "note": "دفتر قبلی"}).status_code, 302)
+        self.login(self.mgr)
         d = jalali.format_input(self.today)
         cash = self.fund()
         r = self.client.post(base + "entry/", {"kind": "payment", "entry_date": d, "amount": "1000000", "description": "تسویه"})

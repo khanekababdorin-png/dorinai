@@ -18,6 +18,7 @@ def nav(request):
                        for loc in Location.objects.filter(kind=Location.Kind.BRANCH, is_active=True,
                                                           branch_ops_enabled=True)],
                      (_reviews_label(), reverse("owner:expense_reviews"), ("owner:expense_review", "owner:standing")),
+                     (_exit_reviews_label(), reverse("owner:exit_reviews"), "owner:exit_review"),
                      ("سایت", reverse("website:home"), "website:"),
                      ("منابع شعب", reverse("owner:sources"), ("owner:source", "owner:persons", "finance:")),
                      ("طرف‌حساب‌ها", reverse("owner:parties"), "owner:part"),
@@ -46,6 +47,13 @@ def _reviews_label():
     from apps.branch.review import pending_count
     n = pending_count()
     return f"بررسی خرج‌ها ({jalali.to_fa_digits(n)})" if n else "بررسی خرج‌ها"
+
+
+def _exit_reviews_label():
+    """«بررسی خروج‌ها» with the number of partner exits waiting for the owner (T-005)."""
+    from apps.finance.services import pending_exit_count
+    n = pending_exit_count()
+    return f"بررسی خروج‌ها ({jalali.to_fa_digits(n)})" if n else "بررسی خروج‌ها"
 
 
 def clock(request):

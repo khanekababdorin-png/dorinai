@@ -6,6 +6,7 @@ and barats. A central account is never reachable through a branch URL (404). Eve
 apps/parties/services.py. Both sides use the same helpers and templates.
 """
 from django.contrib import messages
+from django.core.exceptions import PermissionDenied
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -98,6 +99,7 @@ def _ledger_page(request, acc, urls):
         r.void_url = urls.entry_void(r.obj) if r.editable else ""
     return render(request, "parties/ledger.html", {
         "acc": acc, "cp": acc.counterparty, "led": led, "form": form, "urls": urls, "can_write": can_write,
+        "can_manage": request.user.is_owner,          # opening / activate / deactivate: owner only (T-005)
         "filtered": bool(loc or date_from or date_to), "openings": acc.openings.select_related("created_by"),
         "before_label": services.balance_label(led.balance_before), "end_label": services.balance_label(led.balance_end),
         "opening_url": urls.opening(acc), "entry_url": urls.entry_new(acc), "toggle_url": urls.toggle(acc),
@@ -325,19 +327,29 @@ def suppliers(request):
         "accounts": accounts, "urls": Urls(loc), "pending": len(services.pending_barat_lines(loc))})
 
 
+def _owner_only(request):
+    """T-005 (owner decision 1405/09/22): opening accounts, activating / deactivating them and opening balances are
+    OWNER ONLY. A branch manager gets 403 (also checked in apps/parties/services.py)."""
+    if not request.user.is_owner:
+        raise PermissionDenied
+
+
 @branch_access(write=True)
 def supplier_new(request):
+    _owner_only(request)
     loc = request.location
-    taken = PartyAccount.objects.filter(location=loc).values("counterparty_id")
-    qs = Counterparty.objects.filter(is_active=True).exclude(pk__in=taken).order_by("name")
+    qs = Counterparty.objects.filter(is_active=True).order_by("name")
 
     def act(d):
-        acc = services.open_branch_account(request, location=loc, counterparty=d["counterparty"], name=d["new_name"])
+        acc = services.open_account_from_branch(request, location=loc, scope=d["scope"], counterparty=d["counterparty"],
+                                                name=d["new_name"])
         messages.success(request, f"{acc} باز شد. مبلغ افتتاحیه را ثبت کنید.")
+        if acc.is_central:
+            return reverse("owner:party_account", args=[acc.pk])
         return reverse("parties:supplier", args=[loc.code, acc.pk])
-    return _form(request, BranchAccountForm(request.POST or None, queryset=qs), f"حساب تأمین‌کننده‌ی جدید — شعبه {loc.name}",
-                 "این حساب فقط مال همین شعبه است و از حساب مرکزی و حساب شعب دیگر جداست.", act,
-                 reverse("parties:suppliers", args=[loc.code]))
+    return _form(request, BranchAccountForm(request.POST or None, queryset=qs), f"طرف حساب جدید — شعبه {loc.name}",
+                 "نوع طرف حساب را حتماً انتخاب کنید. حساب مرکزی و حساب هر شعبه جدا از هم نگه داشته می‌شوند و هرگز "
+                 "ادغام نمی‌شوند.", act, reverse("parties:suppliers", args=[loc.code]))
 
 
 @branch_access()
@@ -347,7 +359,9 @@ def supplier(request, pk):
 
 @branch_access(write=True)
 def supplier_opening(request, pk):
-    return _opening_page(request, _branch_acc(request, pk), Urls(request.location))
+    acc = _branch_acc(request, pk)      # a central / other branch's account -> 404 first
+    _owner_only(request)
+    return _opening_page(request, acc, Urls(request.location))
 
 
 @branch_access(write=True)
@@ -369,7 +383,9 @@ def supplier_entry_void(request, pk):
 
 @branch_access(write=True)
 def supplier_toggle(request, pk):
-    return _toggle_page(request, _branch_acc(request, pk), Urls(request.location))
+    acc = _branch_acc(request, pk)      # a central / other branch's account -> 404 first
+    _owner_only(request)
+    return _toggle_page(request, acc, Urls(request.location))
 
 
 @branch_access()

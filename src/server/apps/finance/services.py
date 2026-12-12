@@ -320,6 +320,7 @@ def save_exit(request, *, location, source, exit_obj=None, day, title, amount, n
     exit_obj.save()
     audit.log(request, action, obj=exit_obj, location=location, before=before, after=exit_obj.snapshot(),
               summary=f"{exit_obj.get_title_display()} از «{source.name}»: {format_amount(amount)} ریال")
+    on_exit_saved(request, exit_obj, created=before is None)    # owner review: marks only, never blocks (T-005)
     return exit_obj
 
 
@@ -484,3 +485,47 @@ def delete_source(request, *, source, reason):
               summary=f"حذف منبع بدون سابقه‌ی «{source.name}». دلیل: {reason}")
     source.cash_fields.all().delete()
     source.delete()
+
+
+# ------------------------------------------------------------------ owner review of exits (T-005; control only)
+# Recording, balances, caps and partner_exits never read ExitReview. A branch manager's exit is «در انتظار تأیید مالک»;
+# an owner-recorded exit needs no review. A manager's later edit of a decided exit sends it for review again.
+
+def on_exit_saved(request, exit_obj, created):
+    from .models import ExitReview
+    S = ExitReview.Status
+    rv = ExitReview.objects.filter(exit=exit_obj).first()
+    if request.user.is_owner:
+        if rv is None and created:
+            ExitReview.objects.create(exit=exit_obj, location=exit_obj.location, status=S.NOT_REQUIRED)
+        return                                        # an owner edit keeps the current review status
+    if rv is None:
+        ExitReview.objects.create(exit=exit_obj, location=exit_obj.location, status=S.PENDING)
+    elif rv.status != S.PENDING:
+        before = rv.snapshot()
+        rv.status, rv.decided_by, rv.decided_at, rv.note = S.PENDING, None, None, ""
+        rv.save()
+        audit.log(request, "exit_review.reset", obj=rv, location=rv.location, before=before, after=rv.snapshot(),
+                  summary="خروج اصلاح شد؛ دوباره در انتظار تأیید مالک.")
+
+
+@transaction.atomic
+def decide_exit(request, review, decision, note=""):
+    from .models import ExitReview
+    _require_owner(request.user)
+    if decision not in (ExitReview.Status.APPROVED, ExitReview.Status.REJECTED):
+        raise BusinessError("تصمیم نامعتبر است.")
+    before = review.snapshot()
+    review.status, review.decided_by, review.decided_at = decision, request.user, timezone.now()
+    review.note = note.strip()[:300]
+    review.save()
+    ex = review.exit
+    audit.log(request, "exit_review.decide", obj=review, location=review.location, before=before, after=review.snapshot(),
+              summary=f"{review.get_status_display()} — {ex.get_title_display()} از «{ex.source.name}» "
+                      f"{format_amount(ex.amount)} ریال (شعبه {review.location.name})")
+    return review
+
+
+def pending_exit_count():
+    from .models import ExitReview
+    return ExitReview.objects.filter(status=ExitReview.Status.PENDING).count()

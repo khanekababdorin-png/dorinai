@@ -34,12 +34,12 @@ def dashboard(request):
         return {"value": sum(vals) if vals else None, "count": len(vals), "of": len(branches)}
 
     from apps.branch.review import pending_count
-    from apps.finance.services import partner_exits
+    from apps.finance.services import partner_exits, pending_exit_count
     live = [b["location"] for b in branches if b["summary"] is not None]
     pe_start, pe_boxes, pe_total = partner_exits(day, live)
     return render(request, "owner/dashboard.html", {
         "pe_start": pe_start, "pe_boxes": pe_boxes, "pe_total": pe_total,
-        "pending_reviews": pending_count(),
+        "pending_reviews": pending_count(), "pending_exits": pending_exit_count(),
         "day": day, "is_today": day == today, "prev_day": day - timedelta(days=1),
         "next_day": day + timedelta(days=1), "branches": branches,
         "total_sales": total("sales"), "total_expenses": total("expenses"),
@@ -138,3 +138,45 @@ def standing_revoke(request, pk):
             messages.success(request, f"تأیید موقت «{sa.label}» لغو شد؛ ثبت‌های بعدی دوباره برای بررسی می‌آیند.")
             return redirect(_reviews_url())
     return render(request, "owner/standing_revoke.html", {"sa": sa, "error": error})
+
+
+# ------------------------------------------------------------------ owner review of partner exits (T-005; control only)
+
+@owner_required
+def exit_reviews(request):
+    """Partner exits of every branch with their review status (pending first by default). Never changes a figure."""
+    from apps.finance.models import ExitReview, SourceExit
+    status = request.GET.get("status", "pending")
+    code = request.GET.get("branch", "")
+    qs = (SourceExit.objects.select_related("location", "source", "created_by", "review", "review__decided_by")
+          .order_by("-exit_date", "-id"))
+    if status == "none":
+        qs = qs.filter(review__isnull=True)
+    elif status in ExitReview.Status.values:
+        qs = qs.filter(review__status=status)
+    if code:
+        qs = qs.filter(location__code=code)
+    page = Paginator(qs, 40).get_page(request.GET.get("page"))
+    counts = {s: ExitReview.objects.filter(status=s).count() for s in ExitReview.Status.values}
+    return render(request, "owner/exit_reviews.html", {
+        "page": page, "status": status, "branch": code, "statuses": ExitReview.Status.choices, "counts": counts,
+        "branches": Location.objects.filter(kind=Location.Kind.BRANCH, is_active=True), "query": request.GET.urlencode()})
+
+
+@owner_required
+@require_POST
+def exit_review_decide(request, pk):
+    from django.contrib import messages
+    from django.urls import reverse
+    from apps.branch.services import BusinessError
+    from apps.finance import services as finance
+    from apps.finance.models import ExitReview
+    rv = get_object_or_404(ExitReview.objects.select_related("exit__source", "location"), pk=pk)
+    try:
+        finance.decide_exit(request, rv, request.POST.get("decision", ""), request.POST.get("note", ""))
+    except BusinessError as e:
+        messages.error(request, str(e))
+    else:
+        messages.success(request, f"تصمیم ثبت شد: {rv.get_status_display()}")
+    q = request.POST.get("back", "")
+    return redirect(reverse("owner:exit_reviews") + (q if q.startswith("?") else ""))

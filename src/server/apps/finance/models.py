@@ -81,3 +81,29 @@ class SourceExit(VoidableModel):
     def snapshot(self):
         return {"source": self.source.name, "date": self.exit_date.isoformat(), "title": self.title,
                 "amount": self.amount, "note": self.note, "is_void": self.is_void, "void_reason": self.void_reason}
+
+
+class ExitReview(models.Model):
+    """Owner review of a partner exit (owner decision 1405/09/22, T-005). A CONTROL layer only, modelled on the expense
+    review (apps/branch/review.py): it never blocks, changes or removes an exit, and NO calculation reads it (balances,
+    caps, partner_exits). One row per exit; exits recorded before this feature have no row («بدون بررسی»)."""
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "در انتظار تأیید مالک"
+        APPROVED = "approved", "تأیید"
+        REJECTED = "rejected", "عدم تأیید"
+        NOT_REQUIRED = "not_required", "ثبت مالک (بدون نیاز به بررسی)"
+
+    exit = models.OneToOneField(SourceExit, on_delete=models.PROTECT, related_name="review")
+    location = models.ForeignKey(Location, on_delete=models.PROTECT, related_name="exit_reviews")
+    status = models.CharField("وضعیت بررسی", max_length=16, choices=Status.choices, db_index=True)
+    decided_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    decided_at = models.DateTimeField(null=True, blank=True)
+    note = models.CharField("توضیح مالک", max_length=300, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+    def snapshot(self):
+        return {"exit_id": self.exit_id, "status": self.status, "note": self.note}

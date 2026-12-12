@@ -42,4 +42,6 @@ urlpatterns = [
     path("expense-reviews/<int:pk>/", views.expense_review_detail, name="expense_review_detail"),
     path("expense-reviews/<int:pk>/decide/", views.expense_review_decide, name="expense_review_decide"),
     path("standing-approvals/<int:pk>/revoke/", views.standing_revoke, name="standing_revoke"),
+    path("exit-reviews/", views.exit_reviews, name="exit_reviews"),
+    path("exit-reviews/<int:pk>/decide/", views.exit_review_decide, name="exit_review_decide"),
 ]

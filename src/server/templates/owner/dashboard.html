@@ -8,6 +8,7 @@
 </div>
 {% include "branch/_daynav.html" %}
 {% if pending_reviews %}<div class="msg msg--info" role="status">{{ pending_reviews|fa }} خرج در انتظار بررسی شماست. <a href="{% url 'owner:expense_reviews' %}">بررسی خرج‌ها</a> (ثبت خرج‌ها منتظر شما نمی‌ماند و در جمع‌ها حساب شده‌اند.)</div>{% endif %}
+{% if pending_exits %}<div class="msg msg--info" role="status">{{ pending_exits|fa }} خروج شرکا در انتظار تأیید شماست. <a href="{% url 'owner:exit_reviews' %}">بررسی خروج‌ها</a> (ثبت خروج منتظر شما نمی‌ماند و در موجودی منابع و جمع خروج‌ها حساب شده است.)</div>{% endif %}
 
 <section class="branch-cards">
   {% for b in branches %}

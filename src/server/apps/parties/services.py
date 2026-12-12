@@ -19,8 +19,9 @@ money can never be used twice (sources capped inside a locked transaction, closi
 
 ACCESS (checked here AND in the views):
     owner           every account, every barat
-    branch manager  only accounts WITH ITS OWN BRANCH (view + manage, dated records within the edit window) and the
-                    barats of its own branch (create / void within the edit window); NEVER central accounts
+    branch manager  only accounts WITH ITS OWN BRANCH (view; invoices / payments within the edit window) and the
+                    barats of its own branch (create / void within the edit window); NEVER central accounts.
+                    Opening, activating / deactivating accounts and opening balances: OWNER ONLY (T-005)
     others          nothing
 """
 from dataclasses import dataclass, field
@@ -396,14 +397,13 @@ def delete_counterparty(request, *, cp, reason):
     audit.log(request, "counterparty.delete", obj=cp, before=before, summary=f"حذف طرف‌حساب «{before['name']}». دلیل: {reason}")
 
 
-# ------------------------------------------------------------------ branch accounts (branch manager + owner)
+# ------------------------------------------------------------------ branch accounts (owner opens/manages; manager records)
 
 @transaction.atomic
 def open_branch_account(request, *, location, counterparty=None, name=""):
-    """A supplier account with ONE branch. The identity is an existing counterparty or a new name (created here)."""
-    u = request.user
-    if not (u.is_owner or (u.is_branch_manager and u.location_id == location.pk)):
-        raise BusinessError("دسترسی به حساب‌های این شعبه مجاز نیست.")
+    """A supplier account with ONE branch. The identity is an existing counterparty or a new name (created here).
+    OWNER ONLY since T-005 (owner decision 1405/09/22): branch managers no longer open accounts."""
+    _require_owner(request.user)
     if counterparty is None:
         name = _clean_name(name)
         counterparty = Counterparty.objects.filter(name=name).first() or _new_counterparty(request, name)
@@ -415,10 +415,28 @@ def open_branch_account(request, *, location, counterparty=None, name=""):
 
 
 @transaction.atomic
+def open_account_from_branch(request, *, location, scope, counterparty=None, name=""):
+    """OWNER ONLY (T-005): the «حساب تأمین‌کننده‌ی جدید» form of a branch page with its required choice:
+    scope "central" = «طرف حساب مرکزی» (the identity's central account, location NULL);
+    scope "branch"  = «طرف حساب خود شعبه» (an account with this branch). Uses the existing account kinds only."""
+    _require_owner(request.user)
+    if scope == "branch":
+        return open_branch_account(request, location=location, counterparty=counterparty, name=name)
+    if scope != "central":
+        raise BusinessError("نوع طرف حساب را انتخاب کنید: مرکزی یا خود شعبه.")
+    if counterparty is None:
+        name = _clean_name(name)
+        counterparty = Counterparty.objects.filter(name=name).first() or _new_counterparty(request, name)
+    if not counterparty.is_active:
+        raise BusinessError("این طرف‌حساب غیرفعال است.")
+    if central_account(counterparty):
+        raise BusinessError(f"«{counterparty.name}» حساب مرکزی دارد.")
+    return _new_account(request, counterparty, None)
+
+
+@transaction.atomic
 def set_account_active(request, *, acc, active, reason):
-    if acc.is_central:
-        _require_owner(request.user)
-    _check_account_write(request.user, acc)
+    _require_owner(request.user)          # every account, central or branch: owner only (T-005)
     if not reason.strip():
         raise BusinessError("دلیل را بنویسید.")
     before = acc.snapshot()
@@ -432,10 +450,8 @@ def set_account_active(request, *, acc, active, reason):
 @transaction.atomic
 def set_opening(request, *, acc, direction, amount, start_date, note):
     """New version of an account's opening; the previous one is kept (superseded). Records are untouched.
-    Central accounts: owner only. Branch accounts: that branch's manager or the owner."""
-    if acc.is_central:
-        _require_owner(request.user)
-    _check_account_write(request.user, acc)
+    OWNER ONLY for every account, central or branch (T-005, owner decision 1405/09/22)."""
+    _require_owner(request.user)
     if direction not in CounterpartyOpening.Direction.values:
         raise BusinessError("وضعیت حساب نامعتبر است.")
     amount = 0 if direction == CounterpartyOpening.Direction.SETTLED else (amount or 0)

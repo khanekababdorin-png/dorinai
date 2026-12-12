@@ -43,6 +43,8 @@ ACTION_LABELS = {
     "source_exit.create": "ثبت خروج از منبع",
     "source_exit.update": "اصلاح خروج",
     "source_exit.void": "ابطال خروج",
+    "exit_review.decide": "تصمیم مالک درباره‌ی خروج",
+    "exit_review.reset": "بررسی دوباره‌ی خروج (اصلاح مدیر)",
     "person.create": "افزودن پوز X",
     "person.update": "ویرایش پوز X",
     "person.activate": "فعال‌سازی پوز X",

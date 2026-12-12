@@ -13,7 +13,7 @@
     {% if can_write %}<div class="btn-row">
       <a class="btn btn--primary btn--sm" href="{{ entry_url }}?kind=invoice">+ فاکتور</a>
       {% if not acc.is_central %}<a class="btn btn--primary btn--sm" href="{{ entry_url }}?kind=payment">+ پرداخت</a>{% endif %}
-      <a class="btn btn--ghost btn--sm" href="{{ opening_url }}">مبلغ افتتاحیه</a>
+      {% if can_manage %}<a class="btn btn--ghost btn--sm" href="{{ opening_url }}">مبلغ افتتاحیه</a>{% endif %}
     </div>{% endif %}</div>
   <dl class="kv">
     <div><dt>مبلغ افتتاحیه</dt><dd>{% if led.account.opening %}{{ led.account.opening.signed_amount|rial }} — {{ led.account.opening.get_direction_display }} (از {{ led.account.opening.start_date|jdate }}){% else %}<span class="missing">ثبت نشده</span>{% endif %}</dd></div>
@@ -68,6 +68,6 @@
     <span class="file-item__meta muted">{{ o.created_at|jdatetime }} — <bdi>{{ o.created_by.username }}</bdi> — <bdi>{{ o.note }}</bdi>{% if o.superseded_at %} — جایگزین‌شده{% else %} — <span class="pill pill--good">نسخه‌ی فعلی</span>{% endif %}</span>
   </li>{% empty %}<li class="muted">افتتاحیه‌ای ثبت نشده است.</li>{% endfor %}
   </ul>
-  {% if can_write %}<p><a class="link--danger" href="{{ toggle_url }}">{% if acc.is_active %}غیرفعال‌کردن این حساب{% else %}فعال‌کردن این حساب{% endif %}</a></p>{% elif user.is_owner or not acc.is_central %}{% if not acc.is_active %}<p><a href="{{ toggle_url }}">فعال‌کردن این حساب</a></p>{% endif %}{% endif %}
+  {% if can_manage %}<p><a class="{% if acc.is_active %}link--danger{% endif %}" href="{{ toggle_url }}">{% if acc.is_active %}غیرفعال‌کردن این حساب{% else %}فعال‌کردن این حساب{% endif %}</a></p>{% endif %}
 </section>
 {% endblock %}

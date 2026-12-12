@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}بررسی خروج‌ها{% endblock %}
+{% block content %}
+<div class="page-head"><h1>بررسی خروج شرکا</h1></div>
+<p class="muted">ثبت خروج هیچ‌وقت منتظر تأیید نمی‌ماند. «عدم تأیید» خروج را حذف یا باطل نمی‌کند و از موجودی منابع یا جمع خروج‌ها خارج نمی‌کند؛ این بخش فقط برای کنترل و اطلاع مالک است. برای اصلاح مبلغ، خود خروج را اصلاح یا باطل کنید.</p>
+
+<form method="get" class="daynav">
+  <select name="status" aria-label="وضعیت">
+    <option value="pending"{% if status == "pending" %} selected{% endif %}>در انتظار تأیید ({{ counts.pending|fa }})</option>
+    <option value="all"{% if status == "all" %} selected{% endif %}>همه‌ی خروج‌ها</option>
+    {% for v, l in statuses %}{% if v != "pending" %}<option value="{{ v }}"{% if status == v %} selected{% endif %}>{{ l }}</option>{% endif %}{% endfor %}
+    <option value="none"{% if status == "none" %} selected{% endif %}>بدون بررسی (پیش از این قابلیت)</option>
+  </select>
+  <select name="branch" aria-label="شعبه">
+    <option value="">همه‌ی شعب</option>
+    {% for b in branches %}<option value="{{ b.code }}"{% if b.code == branch %} selected{% endif %}>شعبه {{ b.name }}</option>{% endfor %}
+  </select>
+  <button type="submit" class="btn btn--ghost btn--sm">نمایش</button>
+</form>
+
+<section class="card">
+  <div class="table-wrap"><table class="table table--cards reviews-table">
+    <thead><tr><th>تاریخ</th><th>شعبه</th><th>خروج</th><th class="num-col">مبلغ (ریال)</th><th>منبع / ثبت‌کننده</th><th>وضعیت</th><th>تصمیم</th></tr></thead>
+    <tbody>
+    {% for x in page %}{% with rv=x.review %}
+      <tr{% if x.is_void %} class="is-void"{% endif %}>
+        <td data-label="تاریخ">{{ x.exit_date|jdate }}</td>
+        <td data-label="شعبه">{{ x.location.name }}</td>
+        <td data-label="خروج">{{ x.get_title_display }}{% if x.note %}<div class="muted small"><bdi>{{ x.note }}</bdi></div>{% endif %}{% if x.is_void %} <span class="pill pill--bad">باطل‌شده</span>{% endif %}</td>
+        <td data-label="مبلغ" class="num-col">{{ x.amount|rial }}</td>
+        <td data-label="منبع">{{ x.source.name }}<div class="muted small">{{ x.created_by.label }} — {{ x.created_at|jdatetime }}</div></td>
+        <td data-label="وضعیت">
+          {% if not rv %}<span class="pill pill--muted">بدون بررسی (پیش از این قابلیت)</span>
+          {% elif rv.status == "pending" %}<span class="pill pill--warn">{{ rv.get_status_display }}</span>
+          {% elif rv.status == "rejected" %}<span class="pill pill--bad">{{ rv.get_status_display }}</span>
+          {% elif rv.status == "approved" %}<span class="pill pill--good">{{ rv.get_status_display }}</span>
+          {% else %}<span class="pill pill--muted">{{ rv.get_status_display }}</span>{% endif %}
+          {% if rv.decided_at %}<div class="muted small">{{ rv.decided_by.label }} — {{ rv.decided_at|jdatetime }}</div>{% endif %}
+          {% if rv.note %}<div class="muted small"><bdi>{{ rv.note }}</bdi></div>{% endif %}
+        </td>
+        <td data-label="تصمیم">{% if rv and rv.status != "not_required" %}
+          <form method="post" action="{% url 'owner:exit_review_decide' rv.pk %}" class="review-actions">
+            {% csrf_token %}<input type="hidden" name="back" value="?{{ query }}">
+            <input type="text" name="note" placeholder="توضیح (اختیاری)" aria-label="توضیح مالک" maxlength="300" autocomplete="off">
+            <div class="btn-row">
+              <button type="submit" name="decision" value="approved" class="btn btn--ghost btn--sm">تأیید</button>
+              <button type="submit" name="decision" value="rejected" class="btn btn--ghost btn--sm link--danger">عدم تأیید</button>
+            </div>
+          </form>{% endif %}</td>
+      </tr>
+    {% endwith %}{% empty %}<tr><td colspan="7" class="empty-row">موردی نیست.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+  {% include "files/_pager.html" %}
+</section>
+{% endblock %}

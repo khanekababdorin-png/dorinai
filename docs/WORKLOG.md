@@ -51,6 +51,7 @@ Note on dates (owner decision 1405/09/21: no date is changed or guessed): D-010 
 | W-009 (date correction) | (اصلاح: 1405/09/22 — خطای مدیر پروژه) | T-001a | Date of W-009 is 1405/09/22 (2026-12-13) | see git log | — |
 | W-010 | 1405/09/22 (2026-12-13) | T-002 | Docs only: T-002 task file; decisions D-018…D-021; CLAUDE.md principles block, §17 update, T-001a date fix; PROJECT_MASTER notes; deployment doc Superseded notes, public-site IP removed (D-018), new §8 | see git log (T-002 commit) | 169 run, 169 passed, 0 failed; check: no issues; makemigrations: no changes |
 | W-011 | 1405/09/22 (2026-12-13) | T-003 | Docs only: T-003 task file and approved plan; decision D-022; event I-008; CLAUDE.md §14/§17/§19 notes; deployment doc §2 and §6.3 notes, new §9; PROJECT_MASTER §17 note | see git log (T-003 commit) | 169 run, 169 passed, 0 failed; check: no issues; makemigrations: no changes |
+| W-012 | 1405/09/22 (2026-12-13) | T-004 | T-004: branch-manager users created for Shahrara and Fatemi in the dev DB (no passwords recorded) | see git log (T-004 commit) | not run (no code change) |
 
 W-002…W-008 are on `feature/shahin-central-account-files`. Counts W-001…W-007 are as reported at the time, not re-run.
 

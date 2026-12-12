@@ -4,7 +4,7 @@ Pointer only. Details live in the task file.
 
 | Field | Value |
 |---|---|
-| Active task | [T-001 — Documentation and task-handoff workflow](tasks/T-001-documentation-workflow.md) |
+| Active task | [T-002 — Backup and VPS-preparation plan (docs only)](tasks/T-002-backup-vps-plan.md) |
 | Status | review |
 | Next step owner | PM / owner |
 | Branch | feature/shahin-central-account-files |
@@ -14,6 +14,7 @@ Pointer only. Details live in the task file.
 
 | ID | Title | Status |
 |---|---|---|
+| T-001 | Documentation and task-handoff workflow (incl. T-001a) | review — waiting for owner acceptance |
 | — | Next Phase 1 step: depends on owner decisions in CLAUDE.md §17 (deployment, website release path, legacy receivables, …) | waiting for owner |
 
 Rules: one active task at a time. PM changes the active task; Claude Code updates only Status, Next step owner and Updated.

@@ -8,10 +8,12 @@ Inspected: 1405/09/20 (2026-12-11), using read-only DNS and HTTP checks.
 
 | Item | Finding |
 |---|---|
-| Public website | `https://khanekababdorin.ir` (and `www`) → `185.192.112.15`. nginx in front of **Plesk** (`X-Powered-By: PleskLin`): a shared hosting panel. A static Persian RTL HTML site. |
+| Public website | `https://khanekababdorin.ir` (and `www`) → `<Radcom shared host IP, kept outside the repo>`. nginx in front of **Plesk** (`X-Powered-By: PleskLin`): a shared hosting panel. A static Persian RTL HTML site. |
 | DNS | Nameservers `ns2.radcom.hosting`, `ns84.radcom.hosting`. The DNS zone is managed at the hosting provider (Radcom). |
 | `app.khanekababdorin.ir` | **Does not exist yet** (NXDOMAIN). |
 | Management app | Runs only locally (`src/server`, Django). Not reachable from the internet. |
+
+(Superseded 1405/09/22: the public-website IP address that was written in this table must not be in the repository (D-018); it was replaced by a placeholder and is kept outside the repo. See T-002.)
 
 ## 2. Target architecture
 
@@ -55,6 +57,7 @@ Staff (phones/PCs) ──► app.khanekababdorin.ir (separate VPS)
 | Audit integrity | `AuditLog` is append-only in the application (update/delete raise errors) and stores user, time, IP and before/after values. | A database admin could still change rows. Recommended: a PostgreSQL trigger blocking UPDATE/DELETE on `core_auditlog`, a DB user for the app without TRUNCATE, and audit rows included in off-site backups. |
 | Backups | **None yet.** | Daily `pg_dump` (compressed, encrypted) kept 30 days on the VPS + copied off-server (owner-controlled storage). The uploads folder (`DORIN_UPLOAD_DIR`) must be backed up together with the database. Weekly automated restore test into a scratch database. Back up `.env` separately and securely. |
 | Backups (update 1405/09/21) | Still none. | Alternative proposal in PROJECT_MASTER §16: daily DB + files, at least 14 days, plus off-VPS copy. Owner to choose (CLAUDE.md §17 item 2). |
+| Backups (Superseded 1405/09/22: … see T-002) | Retention and off-site DECIDED (D-021). | Daily kept 30 days + monthly kept 12 months; off-site = Iranian S3-compatible storage (automatic, daily, encrypted) + monthly copy to the owner's external drive. Provider/cost need owner approval before purchase. The 30-day and 14-day proposals above are superseded. |
 | Restore | Not tested. | Document and rehearse: create DB → `pg_restore` → `migrate` → start the service. Target: restore in under 1 hour. |
 | Monitoring | None. | Recommended: uptime check of `/accounts/login/`, disk-space alert, certificate-expiry alert. |
 | Updates | Manual. | Monthly OS and Python package updates; run the tests before each deploy. |
@@ -65,6 +68,7 @@ Staff (phones/PCs) ──► app.khanekababdorin.ir (separate VPS)
    (Superseded in part 1405/09/21: provider and plan chosen (§6). Still open: who holds the credentials.)
 2. Approval to add the DNS record `app` at Radcom.
 3. Where off-site backups are stored, and backup retention.
+   (Superseded 1405/09/22: decided — D-021, see §8 and T-002. Still open: choice of storage provider and its cost.)
 4. Approval to add the «ورود کارکنان» link to the live website.
 
 ## 6. Infrastructure history and current state (added 1405/09/21 (2026-12-12), from owner information)
@@ -110,3 +114,23 @@ Rule (owner, 1405/09/21): the current site must not go offline because of VPS wo
 
 [DONE-REVIEW] As reported at first inspection (date unknown): UFW firewall off; SSH active; root login on; password authentication on.
 This is the INITIAL state, not an approved configuration. Target per §3–4: firewall with only 80/443/SSH open, key-only SSH. No SSH or firewall setting may be changed without a verified alternative access path, a rollback plan and owner approval.
+
+## 8. T-002 plan (added 1405/09/22 (2026-12-13); full text: docs/tasks/T-002-approved-plan.md)
+
+No IP, port, server name or credential is recorded here (D-018).
+
+| Plan section | Subject | Status |
+|---|---|---|
+| §1 | Current state: app only on the owner's Windows Surface with SQLite; `backups/` empty; `data/` not in Git | [DONE-VERIFIED] (whether real data is in the dev DB: unknown, treated as possibly real) |
+| §2 | Backup on the Surface now (immediate manual copy; later a backup script) | [PROPOSED] |
+| §3 | Backups after moving to the VPS and PostgreSQL (`pg_dump`, uploads, `.env` separate, encrypted) | [PROPOSED] |
+| §4 | Retention: daily 30 days + monthly 12 months | [DECIDED] (D-021) |
+| §5 | Off-site: Iranian S3-compatible storage + monthly copy to owner's external drive | [DECIDED] (D-021); provider and cost need owner approval |
+| §6 | Restore tests (before go-live, monthly, Surface test) | [PROPOSED] |
+| §7 | VPS hardening checklist, prerequisites and rollback | [PROPOSED] (each step with owner approval) |
+| §8 | Launch order without touching the current site or DNS | [PROPOSED] |
+| §9 | Owner answers of 1405/09/22 | recorded (D-018, D-021) |
+| §11 | Owner principles: confidentiality, AI-vendor independence, working without internet | [DECIDED] (D-018…D-020) |
+| §12 | Offline architecture options | [PROPOSED] |
+
+[PROPOSED] A single central VPS alone does not meet D-020 (working without internet): if a branch loses internet it cannot reach the server. Options: a local server per branch, an offline mode in the browser (PWA), or a hybrid. This needs a separate architecture task and owner approval.

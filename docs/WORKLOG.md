@@ -27,6 +27,10 @@ Owner-approved decisions only. The binding text is in the CLAUDE.md section name
 | D-016 | 1405/09/21 (2026-12-12) | Current website and its DNS stay unchanged until a new version is fully moved, tested and approved; VPS work = infrastructure preparation and documentation only | Owner | deployment doc §6 |
 | D-017 | 1405/09/23 (2026-12-13, as given by the owner) | Shahin is a normal branch, not the center, headquarters or a reference/master; it was only the first prototype, and the Shahrara and Fatemi dashboards were copied from it. The Git branch name does not imply Shahin is central (branch not renamed). | Owner | CLAUDE.md §14 (Branches) |
 | D-017 (date correction) | (اصلاح: 1405/09/22 — خطای مدیر پروژه) | Date of D-017 is 1405/09/22 (2026-12-13); the decision text is unchanged | Owner | — |
+| D-018 | 1405/09/22 (2026-12-13) | Confidentiality of sensitive data is the basis of all work. All secrets (passwords, SSH keys, backup decryption key, `.env`, server IP/access) are held ONLY by the owner; no AI agent keeps them; never in Git, docs or chat. | Owner | CLAUDE.md §3 (block after principle 10); T-002 plan §9.4, §11 |
+| D-019 | 1405/09/22 (2026-12-13) | The system must not depend on any specific AI vendor (including Claude). It works fully without AI; AI features go through a separate, replaceable layer; repo docs stay the reference. | Owner | CLAUDE.md §3; T-002 plan §11 |
+| D-020 | 1405/09/22 (2026-12-13) | The system must keep working without internet: systems and dashboards keep running; only the links between them pause and sync when back. Architecture to meet this is [PROPOSED] (T-002 plan §12), not decided. | Owner | CLAUDE.md §3; T-002 plan §11–12 |
+| D-021 | 1405/09/22 (2026-12-13) | Backups: daily kept 30 days + monthly kept 12 months; off-site = Iranian S3-compatible storage (automatic, daily, encrypted) + monthly copy to the owner's external drive. Provider/cost need owner approval before purchase. (Owner delegated the choice to the PM.) | Owner | CLAUDE.md §17 item 2; deployment doc §4, §5, §8; T-002 plan §9.1–9.2 |
 
 Note on dates (owner decision 1405/09/21: no date is changed or guessed): D-010 and D-011 keep the dates written in CLAUDE.md (1405/09/22, 1405/09/23). The commit that implemented them (W-007) is dated 2026-12-12 Tehran time = 1405/09/21, and the earlier commits 2026-12-11 = 1405/09/20. The reason for the difference is unknown.
 
@@ -44,6 +48,7 @@ Note on dates (owner decision 1405/09/21: no date is changed or guessed): D-010 
 | W-008 | 1405/09/22 (2026-12-13) | T-001 | Documentation system created; CLAUDE.md, deployment doc and phase1 doc annotated (add-only) | 940406c | 169 run, 169 passed, 0 failed; check: no issues; makemigrations: no changes |
 | W-009 | 1405/09/23 (2026-12-13, as given by the owner) | T-001a | Docs correction: Shahin is a prototype branch, not central (CLAUDE.md §14 note + annotation; WORKLOG D-017; T-001 note) | see git log (T-001a commit) | 169 run, 169 passed, 0 failed; check: no issues |
 | W-009 (date correction) | (اصلاح: 1405/09/22 — خطای مدیر پروژه) | T-001a | Date of W-009 is 1405/09/22 (2026-12-13) | see git log | — |
+| W-010 | 1405/09/22 (2026-12-13) | T-002 | Docs only: T-002 task file; decisions D-018…D-021; CLAUDE.md principles block, §17 update, T-001a date fix; PROJECT_MASTER notes; deployment doc Superseded notes, public-site IP removed (D-018), new §8 | see git log (T-002 commit) | 169 run, 169 passed, 0 failed; check: no issues; makemigrations: no changes |
 
 W-002…W-008 are on `feature/shahin-central-account-files`. Counts W-001…W-007 are as reported at the time, not re-run.
 

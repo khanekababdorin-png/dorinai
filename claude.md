@@ -63,6 +63,11 @@ These principles are mandatory:
 9. Test data must always remain separate from real business data.
 10. No important architectural decision may be changed silently.
 
+[DECIDED] Owner principles of 1405/09/22 (2026-12-13) (docs/WORKLOG.md D-018…D-020; docs/tasks/T-002-approved-plan.md §11):
+* Confidentiality (D-018): confidentiality of sensitive data is the basis of all work. All secrets (passwords, SSH keys, backup decryption key, `.env`, server IP/access) are held ONLY by the owner; no AI agent keeps them; never in Git, docs or chat.
+* Independence from any AI vendor (D-019): the system must not depend on any specific AI or company, including Claude. It works fully without AI; AI features go through a separate, replaceable layer; the repository documents stay the reference.
+* Working without internet (D-020): if the internet is cut, systems and dashboards keep running; only the links between them pause and sync when back. The architecture to meet this is [PROPOSED] (T-002 plan §12), not decided.
+
 4. Current Business Environment
 
 The central kitchen currently handles:
@@ -263,6 +268,7 @@ Branches and dashboards:
 
 * Three branches: Shahrara (شهرآرا), Fatemi (فاطمی) and Shahin (شاهین). There is also one central kitchen (`central_kitchen`).
   (Note T-001a, owner 1405/09/23: Shahin is a normal branch, NOT the center, headquarters or a reference/master branch. It was only the first prototype; the Shahrara and Fatemi dashboards were copied from it. The Git branch name `feature/shahin-central-account-files` does not imply that Shahin is central. The only center is the central kitchen.)
+  (اصلاح تاریخ: تاریخ صحیح این یادداشت 1405/09/22 (2026-12-13) است، نه 1405/09/23 — خطای مدیر پروژه.)
 * Five dashboards are planned: owner, central manager, and one per branch manager (Shahrara, Fatemi, Shahin).
 * All branch-manager dashboards use ONE shared template and ONE shared calculation engine. Never build separate apps per branch or hardcode a branch's sources or fields in shared code.
 * Each branch's data and configuration are separate: payment sources and cash-closing fields are defined per branch.
@@ -468,6 +474,7 @@ Run and test (from `D:\dorinai\src\server`):
 1. (Done 1405/09/23) Shahrara and Fatemi sources and fields. Branch manager accounts for them still have to be created by the owner.
 2. Online deployment: VPS provider and cost, the DNS record `app` at Radcom, SSH credentials holder, and off-site backup location and retention.
    (Update 1405/09/21: VPS provider and plan chosen — see docs/architecture/deployment-and-security.md §6. Still open: DNS record `app`, deployment, SSH/firewall hardening, off-site backup location and retention (14 vs 30 days proposed).)
+   (Update 1405/09/22: backup retention and off-site storage DECIDED — daily 30 days + monthly 12 months; Iranian S3-compatible storage + monthly copy to the owner's external drive; provider/cost need owner approval (docs/WORKLOG.md D-021). SSH/firewall hardening, deployment and the offline architecture (D-020) are still [PROPOSED]: docs/tasks/T-002-approved-plan.md.)
 3. How a published website release reaches the live host (khanekababdorin.ir): manual zip upload, automatic upload to Plesk (FTPS/SSH credentials), or serving the public site from the VPS (needs a DNS change). The «ورود کارکنان» link is already in the new site source but is NOT live.
 4. Legacy receivables (debts from before the system): registering them is not limited by date. Voiding one follows the edit window, based on the day it was entered. Owner to confirm.
 5. Whether managers may still see the stored (now unused) values that were typed into the calculated fields before 1405/09/20. They exist only in the development database.

@@ -26,6 +26,7 @@ Owner-approved decisions only. The binding text is in the CLAUDE.md section name
 | D-015 | 1405/09/21 (2026-12-12) | Commit/push only to the current feature branch after tests and secrets check; no merge to `main` without owner approval; no secrets, server IPs, SSH ports or login details in docs or Git | Owner | §18 |
 | D-016 | 1405/09/21 (2026-12-12) | Current website and its DNS stay unchanged until a new version is fully moved, tested and approved; VPS work = infrastructure preparation and documentation only | Owner | deployment doc §6 |
 | D-017 | 1405/09/23 (2026-12-13, as given by the owner) | Shahin is a normal branch, not the center, headquarters or a reference/master; it was only the first prototype, and the Shahrara and Fatemi dashboards were copied from it. The Git branch name does not imply Shahin is central (branch not renamed). | Owner | CLAUDE.md §14 (Branches) |
+| D-017 (date correction) | (اصلاح: 1405/09/22 — خطای مدیر پروژه) | Date of D-017 is 1405/09/22 (2026-12-13); the decision text is unchanged | Owner | — |
 
 Note on dates (owner decision 1405/09/21: no date is changed or guessed): D-010 and D-011 keep the dates written in CLAUDE.md (1405/09/22, 1405/09/23). The commit that implemented them (W-007) is dated 2026-12-12 Tehran time = 1405/09/21, and the earlier commits 2026-12-11 = 1405/09/20. The reason for the difference is unknown.
 
@@ -42,6 +43,7 @@ Note on dates (owner decision 1405/09/21: no date is changed or guessed): D-010 
 | W-007 | 1405/09/21 (2026-12-12) | — | Multi-branch accounting: suppliers, barat, returns, Shahrara/Fatemi, partner exits | 2fec6df | 169 (commit message) |
 | W-008 | 1405/09/22 (2026-12-13) | T-001 | Documentation system created; CLAUDE.md, deployment doc and phase1 doc annotated (add-only) | 940406c | 169 run, 169 passed, 0 failed; check: no issues; makemigrations: no changes |
 | W-009 | 1405/09/23 (2026-12-13, as given by the owner) | T-001a | Docs correction: Shahin is a prototype branch, not central (CLAUDE.md §14 note + annotation; WORKLOG D-017; T-001 note) | see git log (T-001a commit) | 169 run, 169 passed, 0 failed; check: no issues |
+| W-009 (date correction) | (اصلاح: 1405/09/22 — خطای مدیر پروژه) | T-001a | Date of W-009 is 1405/09/22 (2026-12-13) | see git log | — |
 
 W-002…W-008 are on `feature/shahin-central-account-files`. Counts W-001…W-007 are as reported at the time, not re-run.
 

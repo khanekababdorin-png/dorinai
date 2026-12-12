@@ -1,0 +1,58 @@
+# DORIN AI — Work log
+
+Append-only: never edit or delete an entry; correct with a new entry referencing the old one.
+Dates: Jalali (Gregorian). Status tags: see AGENTS.md §5.
+
+## Part A — Decision log
+
+Owner-approved decisions only. The binding text is in the CLAUDE.md section named.
+
+| ID | Date | Decision | Source | Where |
+|---|---|---|---|---|
+| D-001 | before 1405/09/18 (date not recorded) | Move from Phase 0 to Phase 1 | Owner | CLAUDE.md §10 |
+| D-002 | 1405/09/19 | Django 6 + server-rendered UI; PostgreSQL target, SQLite local only | Owner | §6, §15 |
+| D-003 | 1405/09/20 | Cash-closing and daily-sales formulas, first version (partly superseded by D-005) | Owner | §14 |
+| D-004 | 1405/09/21 | Responsive design is a standing requirement | Owner | §5 |
+| D-005 | 1405/09/21 | «فیش مرجوعی» inside «کل صندوق» once; empty amounts = 0; «کل شیفت» | Owner | §14 |
+| D-006 | 1405/09/21 | «حساب با مرکزی»; central payment = settlement, not expense | Owner | §14 |
+| D-007 | 1405/09/21 | Main financial sources, one calculation, Shaparak warning, owner-only source management | Owner | §14 |
+| D-008 | 1405/09/21 | Files; owner expense review (control only); smart autocomplete; own password change | Owner | §14 |
+| D-009 | 1405/09/21 | Website content managed by owner, draft → publish; nothing uploaded automatically | Owner | §14 |
+| D-010 | 1405/09/22 | Counterparty identity vs account; shared autocomplete across branches | Owner | §14 |
+| D-011 | 1405/09/23 | Shahrara/Fatemi sources; barat; returns to central; partner exits; manual supplier payment needs a source | Owner | §14 |
+| D-012 | 1405/09/21 (2026-12-12) | Roles: owner = final decision-maker; Claude Desktop = PM, architect, proposing decision-maker; Claude Code = implementer (code, tests, documentation); ChatGPT = independent reviewer of architecture, product, decisions and results. CLAUDE.md §1 ChatGPT line kept unchanged. | Owner | §1, §18 |
+| D-013 | 1405/09/21 (2026-12-12) | Documentation system: AGENTS.md, WORKLOG, CURRENT_TASK, tasks/, PROJECT_MASTER; four status tags; history never deleted | Owner | §18, §19 |
+| D-014 | 1405/09/21 (2026-12-12) | PM prepares execution prompts for Claude Code, reviews results, defines corrective tasks; business and sensitive changes still need owner approval | Owner | §18 |
+| D-015 | 1405/09/21 (2026-12-12) | Commit/push only to the current feature branch after tests and secrets check; no merge to `main` without owner approval; no secrets, server IPs, SSH ports or login details in docs or Git | Owner | §18 |
+| D-016 | 1405/09/21 (2026-12-12) | Current website and its DNS stay unchanged until a new version is fully moved, tested and approved; VPS work = infrastructure preparation and documentation only | Owner | deployment doc §6 |
+
+Note on dates (owner decision 1405/09/21: no date is changed or guessed): D-010 and D-011 keep the dates written in CLAUDE.md (1405/09/22, 1405/09/23). The commit that implemented them (W-007) is dated 2026-12-12 Tehran time = 1405/09/21, and the earlier commits 2026-12-11 = 1405/09/20. The reason for the difference is unknown.
+
+## Part B — Change history
+
+| ID | Date | Task | Change | Commit | Tests (as reported) |
+|---|---|---|---|---|---|
+| W-001 | 1405/09/20 (2026-12-11) | — | Initial operational dashboards and business rules (`main`) | a621e31 | 24 (CLAUDE.md §11) |
+| W-002 | 1405/09/20 (2026-12-11) | — | Shahin dashboard: full shift, returns formula, central account, files, own password, mobile | f2839b8 | not recorded |
+| W-003 | 1405/09/20 (2026-12-11) | — | Main financial sources: balances, exits, real balance, Shaparak fee, openings, POS X | 2c30143 | not recorded |
+| W-004 | 1405/09/20 (2026-12-11) | — | Smart autocomplete | e036bdc | not recorded |
+| W-005 | 1405/09/20 (2026-12-11) | — | Owner oversight of expenses | 2ef8b9f | not recorded |
+| W-006 | 1405/09/20 (2026-12-11) | — | Website redesign layer and owner content management | a07b555 | 129 (CLAUDE.md §15) |
+| W-007 | 1405/09/21 (2026-12-12) | — | Multi-branch accounting: suppliers, barat, returns, Shahrara/Fatemi, partner exits | 2fec6df | 169 (commit message) |
+| W-008 | 1405/09/22 (2026-12-13) | T-001 | Documentation system created; CLAUDE.md, deployment doc and phase1 doc annotated (add-only) | see next entry | 169 run, 169 passed, 0 failed; check: no issues; makemigrations: no changes |
+
+W-002…W-008 are on `feature/shahin-central-account-files`. Counts W-001…W-007 are as reported at the time, not re-run.
+
+## Part C — Infrastructure events
+
+Details: `docs/architecture/deployment-and-security.md` §6–7. No IPs, ports or login details here.
+
+| ID | Date | Event | Status |
+|---|---|---|---|
+| I-001 | تاریخ دقیق نامشخص | Public website prepared by Claude; Netlify plan cancelled; hosted on Radcom | [DONE-VERIFIED] |
+| I-002 | تاریخ دقیق نامشخص (owner, 2026-12-12: less than a week on Radcom) | Nameservers/DNS of khanekababdorin.ir changed at IRNIC to Radcom; site reachable after propagation | [DONE-VERIFIED] |
+| I-003 | before 1405/09/20 (exact date unknown) | app.khanekababdorin.ir designated for the management app; not created | [DECIDED] |
+| I-004 | تاریخ دقیق نامشخص (before 2026-12-12) | VPS acquired: Radcom VPS16, Ubuntu 24.04.4 LTS | [DONE-VERIFIED] |
+| I-005 | تاریخ دقیق نامشخص | SSH login as root succeeded | [DONE-VERIFIED] |
+| I-006 | تاریخ دقیق نامشخص | Initial check: UFW off; root login and password authentication on — initial state, needs security review | [DONE-REVIEW] |
+| I-007 | 1405/09/21 (2026-12-12) | Not done: app deployment, website move to VPS, any DNS change. Current stage: preparation and documentation only | status note |

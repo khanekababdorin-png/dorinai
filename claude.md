@@ -11,6 +11,14 @@ You are the software engineer and implementation partner responsible for buildin
 
 ChatGPT acts as the system architect, project manager, and reviewer. The business owner makes final decisions.
 
+Role split (owner decision 1405/09/21 (2026-12-12); docs/WORKLOG.md D-012; docs/PROJECT_MASTER.md §18):
+
+* Owner: final decision-maker.
+* Claude Desktop (Claude Manager): project manager, architect and proposing decision-maker; writes task files and execution prompts for Claude Code, reviews results.
+* Claude Code in VS Code: implementer of code changes, tests and documentation.
+* ChatGPT: independent reviewer of architecture and product, and of decisions and results.
+* All agents use the same repository documents; only one agent changes code at a time. Procedure: section 18.
+
 Your role is to implement approved decisions, not independently redefine the business or project architecture.
 
 All communication with the owner must be in clear, simple Persian.
@@ -209,7 +217,10 @@ The following work has already been completed:
 * Initial project folders created.
 * CLAUDE.md created.
 * (1405/09/19) Operational owner dashboard and Shahin branch-manager dashboard built in `src/server`: login, owner-only user management, expenses, two-shift cash closing, receivables, owner dashboard, audit log and PWA. 24 automated tests pass. Checked in Chrome on mobile and desktop sizes.
+  (Superseded 1405/09/21: 24 was the count on that date; see the update below.)
 * NOT yet done: online deployment, PostgreSQL installation, backups, the Shahrara/Fatemi/central-manager dashboards, and the first Git commit.
+  (Superseded in part 1405/09/21: Git commits exist since 1405/09/20; Shahrara/Fatemi dashboards operational (§14). Still NOT done: online deployment, PostgreSQL installation, backups, central-manager dashboard.)
+* (Update 1405/09/21 (2026-12-12)) 7 commits; `main` = initial commit only; work on `feature/shahin-central-account-files`; remote `origin` = private GitHub repo `dorinai`. Last commit reports 169 tests. History: docs/WORKLOG.md. A VPS was acquired but nothing is deployed: docs/architecture/deployment-and-security.md §6.
 
 Do not recreate these items unless a real problem is identified.
 
@@ -241,6 +252,8 @@ The owner is not a professional software developer. Instructions must therefore 
 13. Current Phase
 
 Phase 1 is in progress. The initial environment inspection is finished. The owner and Shahin dashboards are built and tested locally, but not deployed. The next step depends on the owner's decisions listed in section 17. Wait for approval before starting any new major step.
+
+Active task: `docs/CURRENT_TASK.md`; task files: `docs/tasks/`.
 
 The most important rule: Build DORIN AI as a reliable, owner-controlled business system, not as a quick demonstration or disposable prototype.
 
@@ -384,6 +397,7 @@ Website and domains:
 
 * The public website stays at https://khanekababdorin.ir (static site on Plesk shared hosting, DNS at Radcom). It is separate from the management app.
 * The management app will be at https://app.khanekababdorin.ir on a separate VPS (not created yet). The public site will get a «ورود کارکنان» link to it.
+  (Superseded in part 1405/09/21: a VPS has been acquired; the app is NOT deployed and app.khanekababdorin.ir is not set up. Details and status: docs/architecture/deployment-and-security.md §6–7.)
 * Do not modify the live website, DNS or hosting without explicit approval. Details: `docs/architecture/deployment-and-security.md`.
 
 15. Actual Architecture (as built)
@@ -391,7 +405,12 @@ Website and domains:
 ```
 D:\dorinai
   claude.md                 this file (central instructions)
+  AGENTS.md                 how agents work: read order, roles, task lifecycle, status tags, Git/secrets rules
   .gitignore                excludes .venv, databases, .env, backups
+  docs/PROJECT_MASTER.md    owner's master business context v1.0 (business reference, not implementation status)
+  docs/WORKLOG.md           decision log, change history, infrastructure events (append-only)
+  docs/CURRENT_TASK.md      pointer to the active task
+  docs/tasks/               one file per task (T-NNN-*.md) + _TEMPLATE.md
   docs/architecture/phase1-operational-dashboards.md   technical details of the dashboards
   docs/architecture/deployment-and-security.md         hosting/DNS/HTTPS plan, production-readiness review, backups
   docs/dashboard/owner-dashboard-spec.md               earlier draft spec (v0.1)
@@ -406,6 +425,7 @@ D:\dorinai
     apps/branch/            PaymentSource, Expense, CashFieldDef, CashClosing(+Value), PersonAccount,
                             CashClosingPersonLine, Receivable, ReceivablePayment;
                             services.py = ALL business calculations + edit window; tests.py (129 tests in the whole suite, incl. tests_review.py and the apps/central, apps/finance, apps/core and apps/website tests)
+                            (Superseded 1405/09/21: 129 was the count then; the last commit reports 169 — see §11.)
     apps/owner/             owner dashboard, audit log page
     apps/central/           «حساب با مرکزی»: CentralInvoice, CentralPayment; services.py = balance, sources, guards
     apps/files/             Attachment (uploads, access-checked download)
@@ -445,7 +465,52 @@ Run and test (from `D:\dorinai\src\server`):
 
 1. (Done 1405/09/23) Shahrara and Fatemi sources and fields. Branch manager accounts for them still have to be created by the owner.
 2. Online deployment: VPS provider and cost, the DNS record `app` at Radcom, SSH credentials holder, and off-site backup location and retention.
+   (Update 1405/09/21: VPS provider and plan chosen — see docs/architecture/deployment-and-security.md §6. Still open: DNS record `app`, deployment, SSH/firewall hardening, off-site backup location and retention (14 vs 30 days proposed).)
 3. How a published website release reaches the live host (khanekababdorin.ir): manual zip upload, automatic upload to Plesk (FTPS/SSH credentials), or serving the public site from the VPS (needs a DNS change). The «ورود کارکنان» link is already in the new site source but is NOT live.
 4. Legacy receivables (debts from before the system): registering them is not limited by date. Voiding one follows the edit window, based on the day it was entered. Owner to confirm.
 5. Whether managers may still see the stored (now unused) values that were typed into the calculated fields before 1405/09/20. They exist only in the development database.
 6. Currency for display (rial is used everywhere now).
+
+18. Documentation and Task Handoff (owner decisions 1405/09/21 (2026-12-12); WORKLOG D-012…D-016)
+
+* Roles: see §1. Owner decides; Claude Desktop = PM/architect/proposing decision-maker; Claude Code = implementer; ChatGPT = independent reviewer.
+* Documents (one place per subject, no duplicates):
+  - CLAUDE.md: binding rules, business decisions, architecture, status index (§19). Single source of truth.
+  - docs/PROJECT_MASTER.md: owner's business reference and long-term goals. Not implementation status.
+  - AGENTS.md: how agents work.
+  - docs/WORKLOG.md: decisions (owner-approved, dated, with source), change history, infrastructure events. Append-only.
+  - docs/tasks/T-NNN-*.md: goal, acceptance criteria, constraints, execution prompt, report, test results, final status.
+  - docs/CURRENT_TASK.md: the active task.
+  - docs/architecture/deployment-and-security.md: deployment, server, security, backups (covers Deployment/Security/Operations until a separate operations doc is needed).
+* Flow: owner request → PM checks docs and real repo state → PM writes task + execution prompt → owner approves → Claude Code implements only that scope, tests, reports → PM reviews (corrective task if needed) → owner accepts → done.
+* Business and sensitive changes always need owner approval; technical ability never implies permission to change financial, accounting or operational rules.
+* Status tags: [DONE-VERIFIED] انجام‌شده و تأییدشده, [DONE-REVIEW] انجام‌شده ولی نیازمند بررسی, [DECIDED] تصمیم‌گیری‌شده ولی اجرانشده, [PROPOSED] پیشنهاد یا برنامه آینده.
+* History is never deleted or rewritten; outdated text is tagged `(Superseded <date>: …)`. Dates and facts are never guessed.
+* GitHub (private `dorinai`) = version store; D:\dorinai = primary documentation reference. Commits only to the current feature branch after tests and a secrets check; no merge to `main` without owner approval. No secrets, server IPs, SSH ports or login details in docs or Git.
+
+19. Status Index (1405/09/21 (2026-12-12); details in the sections named)
+
+[DONE-VERIFIED] انجام‌شده و تأییدشده
+* Git repository, 7 commits, branch feature/shahin-central-account-files, private GitHub remote (§11).
+* Public website live at khanekababdorin.ir on Radcom hosting; DNS/NS at Radcom (deployment doc §1, §6).
+* VPS acquired (Radcom VPS16, Ubuntu 24.04.4 LTS); SSH access works (deployment doc §6).
+
+[DONE-REVIEW] انجام‌شده ولی نیازمند بررسی
+* Management app built locally, not deployed; last reported 169 tests; formal owner acceptance per module not recorded: login/roles/user management/audit/PWA; three branch dashboards (expenses, cash closing, receivables, «پوزهای X»); owner dashboard (sales/expenses, partner exits); «حساب با مرکزی» and returns; main financial sources; counterparties and barat; files; expense review; autocomplete; own password (§14, §15).
+* Website source redesign and owner content management (`src/website`, `apps/website`); not on the live host (§14).
+* VPS initial security state: UFW off, root login and password auth on — needs security review (deployment doc §7).
+* Live website forms (e.g. review form) need a functional check (PROJECT_MASTER §17).
+
+[DECIDED] تصمیم‌گیری‌شده ولی اجرانشده
+* Management app at app.khanekababdorin.ir on the VPS (DNS record not created; not deployed) (§14).
+* PostgreSQL in production (configuration ready, not installed) (§6).
+* Central-manager dashboard: inventory-shortage alerts only (§14).
+* Current website and DNS unchanged until a new version is moved, tested and approved (deployment doc §6).
+
+[PROPOSED] پیشنهاد یا برنامه آینده
+* Deployment stack and paths, backups (14 vs 30 days), off-site backup, SSH/firewall hardening (deployment doc §3–4, §6–7).
+* Moving the public website to the VPS; api.khanekababdorin.ir (PROJECT_MASTER §17) — NOT done.
+* §17 open items; central-office money source; warehouse/stock module; branch growth competition (§14, §17).
+* Owner dashboard with profit, liquidity, inventory, manager performance (PROJECT_MASTER §6); spec v0.1 never approved.
+* Sepidz Excel import; production batches and jet-printer labels; ordering, DORIN POS with caller ID, bank gateway, Snapp/Tapsi box; HR; CRM and marketing automation; offline mode and local AI model (PROJECT_MASTER §8–14).
+* Python 3.15.3 compatibility check with dependencies (PROJECT_MASTER §15).

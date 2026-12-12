@@ -1,0 +1,66 @@
+# AGENTS.md — How agents work in DORIN AI
+
+For any AI agent working in this repository (mainly Claude Code in VS Code).
+It contains NO business rules. Binding rules: `CLAUDE.md`. Business reference: `docs/PROJECT_MASTER.md`.
+
+## 1. Read order (every session, before any change)
+
+1. `CLAUDE.md` — principles, business decisions (§14), architecture (§15), open items (§17), workflow (§18), status index (§19).
+2. `docs/CURRENT_TASK.md` → the active task file in `docs/tasks/`.
+3. Last entries of `docs/WORKLOG.md`.
+4. Only the docs and code the task touches. `docs/PROJECT_MASTER.md` when business context is needed.
+
+Chat history is never the reference. If chat and the repository disagree, the repository wins; report the difference.
+
+## 2. Roles
+
+| Role | Who | Does | Does not |
+|---|---|---|---|
+| Final decision-maker | Owner | Business and financial decisions, priorities, approval of tasks, sensitive changes, deploys, merges. | — |
+| Project manager, architect, proposing decision-maker | Claude Desktop (Claude Manager) | Reviews docs and real repo state, defines goal and scope, writes task files and the execution prompt for Claude Code, reviews results, defines corrective tasks, records decisions. | Write application code; approve on the owner's behalf; assume permission to change financial, accounting or operational rules. |
+| Implementer | Claude Code in VS Code | Implements only the approved task scope, tests, documents (task report, WORKLOG), commits and pushes to the current feature branch. | Change anything outside the task scope; redefine business rules or architecture; deploy; merge. |
+| Independent reviewer | ChatGPT | Independent review of architecture, product, decisions and results. | Change the repository directly; approve on the owner's behalf. |
+
+- All agents use the same repository documents. There must never be two conflicting references.
+- Only one agent changes code at a time.
+
+## 3. Task lifecycle
+
+```
+draft ─(owner approves)─► approved ─► in-progress ─► review ─(owner accepts)─► done
+                                          │              └─(changes needed)─► in-progress
+                                          └─► blocked (exact question to PM/owner)
+any state ─(owner cancels)─► cancelled
+```
+
+1. PM creates `docs/tasks/T-NNN-<name>.md` from `_TEMPLATE.md` (goal, acceptance criteria, constraints, scope, execution prompt), status `draft`.
+2. Owner approves → PM sets `approved`, records who/when, points `docs/CURRENT_TASK.md` to it.
+3. Claude Code runs the execution prompt: `in-progress` → implement → test → fill report → `review` (or `blocked`).
+4. PM reviews against the acceptance criteria; owner accepts → `done`, final status filled.
+5. Every status change: one line in `docs/WORKLOG.md` Part B.
+
+Who writes what in a task file: PM = header, Goal, Acceptance criteria, Constraints, Scope, Execution prompt. Claude Code = Implementation report, Test results, Open issues, Next step; it never edits the PM sections, only adds questions in "Questions for PM/owner". Final status: PM after owner acceptance.
+
+## 4. Implementer rules
+
+- Smallest complete change inside the task scope; preserve behaviour; follow CLAUDE.md §15–16.
+- At start: `git status` must show no unexpected changes; otherwise stop and report.
+- No unapproved change to business rules, financial/accounting logic, permissions, security, server, DNS, hosting or the production database. No destructive operation.
+- Tests (from `src\server`): `..\..\.venv\Scripts\python.exe manage.py test`, `manage.py check`, `manage.py makemigrations --check --dry-run`. Report exact numbers (passed / failed / not run + reason). Never report a result that was not produced.
+- Reports to the owner: short, simple Persian.
+
+## 5. Documentation rules
+
+- Tag every status statement: **[DONE-VERIFIED]** انجام‌شده و تأییدشده, **[DONE-REVIEW]** انجام‌شده ولی نیازمند بررسی, **[DECIDED]** تصمیم‌گیری‌شده ولی اجرانشده, **[PROPOSED]** پیشنهاد یا برنامه آینده. A plan is never written as done.
+- Never delete or rewrite history or business decisions. Outdated text stays and gets `(Superseded <date>: …)` with a pointer to the new text.
+- Never guess a date or a fact; write «تاریخ دقیق نامشخص» or «نیازمند تأیید».
+- A business decision enters CLAUDE.md §14 and the decision log only after owner approval, with date and source.
+- Dates: Jalali first, Gregorian in brackets: `1405/09/21 (2026-12-12)`.
+
+## 6. Git, GitHub and secrets
+
+- GitHub (`origin`, private repo `dorinai`) is the version store. `D:\dorinai` is the primary documentation reference.
+- Before every commit: review `git diff`; run the tests (§4); scan the staged changes for secrets — passwords, keys, tokens, `.env` content, IP addresses of servers, SSH ports, server names, login commands, real business data. Any hit → do not commit; report.
+- Stage files by explicit path (no `git add -A`). Commit message starts with the task id (`T-NNN: …`).
+- Commit and push ONLY to the current feature branch. No merge into `main`, no rebase of pushed history, no force-push without explicit owner approval.
+- Never commit `data/`, `backups/`, `.env`, databases, `website-source/`, `website-work/`.

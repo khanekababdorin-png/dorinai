@@ -262,10 +262,12 @@ The most important rule: Build DORIN AI as a reliable, owner-controlled business
 Branches and dashboards:
 
 * Three branches: Shahrara (شهرآرا), Fatemi (فاطمی) and Shahin (شاهین). There is also one central kitchen (`central_kitchen`).
+  (Note T-001a, owner 1405/09/23: Shahin is a normal branch, NOT the center, headquarters or a reference/master branch. It was only the first prototype; the Shahrara and Fatemi dashboards were copied from it. The Git branch name `feature/shahin-central-account-files` does not imply that Shahin is central. The only center is the central kitchen.)
 * Five dashboards are planned: owner, central manager, and one per branch manager (Shahrara, Fatemi, Shahin).
 * All branch-manager dashboards use ONE shared template and ONE shared calculation engine. Never build separate apps per branch or hardcode a branch's sources or fields in shared code.
 * Each branch's data and configuration are separate: payment sources and cash-closing fields are defined per branch.
 * Shahrara and Fatemi payment sources were provided by the owner on 1405/09/23 (see below). Their cash-closing fields copy Shahin's structure.
+  (جایگزین‌شده — شاهین فقط نمونهٔ اولیه است، نه مرکز؛ T-001a)
 * (1405/09/23) All three branch dashboards are operational on the SAME template and engine; Shahrara and Fatemi were configured only by data migration `apps/branch/migrations/0012_*` (own sources and cash-closing fields, `branch_ops_enabled=True`). A branch's dashboard is switched on with `Location.branch_ops_enabled`.
 * Sources (owner 1405/09/23): شاهین: پوز EO، پوز PM شاهین، واریزی آقا امید، واریزی آقا میثم، منبع نقدی. شهرآرا: پوز PM شهرآرا، واریزی BS، منبع نقدی. فاطمی: پوز GF، واریزی BH، انتقال تنخواه (kind deposit)، منبع نقدی. «پوز PM شهرآرا» and «پوز PM شاهین» are separate rows and never mix. Branch manager users are created by the owner in user management.
 * «اشخاص» / «پوزهای X» (personal POS of individuals) started for Shahin as قاسمی، حامدی، حیرانی، ارش، توکلی (`PersonAccount`, data migration `apps/branch/migrations/0006_*`); since 1405/09/21 they are managed in the app (see «Main financial sources»). The cash-closing form starts with one «اشخاص» row; the manager adds rows and picks the person for each. The rows' sum is a deposit (field kind `person_lines`, role `deposit`). Edited rows are kept as superseded, never deleted. The old four fixed fields `acct_*` are deactivated, not deleted.

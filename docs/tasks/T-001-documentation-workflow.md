@@ -78,3 +78,8 @@ PM reviews this report against the acceptance criteria; owner accepts → PM set
 | Accepted by owner | — |
 | Commit(s) | 940406c (main T-001 commit); hash-record commit follows |
 | WORKLOG | W-008 |
+
+## T-001a correction (1405/09/23, owner instruction)
+- Owner fact: Shahin is a normal branch, NOT the center, headquarters or a reference/master. It was only the first prototype; the Shahrara and Fatemi dashboards were copied from it. The Git branch name `feature/shahin-central-account-files` does not imply that Shahin is central and is not renamed.
+- Applied add-only: CLAUDE.md §14 (note under the branches line; «copy Shahin's structure» annotated), WORKLOG D-017 and W-009.
+- Not changed (reported only): code and test URLs `/branch/shahin/central/...` are Shahin's own «حساب با مرکزی» page (the same route exists for every branch), so they do not name Shahin as central. `docs/architecture/phase1-operational-dashboards.md` (title and «فقط شاهین فعال است») is historical and out of T-001a's scope.

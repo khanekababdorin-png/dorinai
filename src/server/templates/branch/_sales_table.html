@@ -1,0 +1,19 @@
+{% load fa %}{# rows from views._sales_rows; shared by closing_list and the dashboard (T-007) #}
+  <div class="table-wrap">
+  <table class="table table--cards">
+    <thead><tr><th>تاریخ</th><th>شیفت اول — فروش</th><th>شیفت دوم — فروش</th><th>کل شیفت — فروش</th><th class="num-col">فروش روز (ریال)</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td data-label="تاریخ">{{ r.day|jdate:"weekday" }}</td>
+        <td data-label="شیفت اول">{% if r.s1 %}<a href="{% url 'branch:closing_detail' request.location.code r.s1.closing.pk %}">{{ r.s1.sales|rial }}</a>{% elif r.s3 %}<span class="muted">—</span>{% else %}<span class="missing">ثبت نشده</span>{% endif %}</td>
+        <td data-label="شیفت دوم">{% if r.s2 %}<a href="{% url 'branch:closing_detail' request.location.code r.s2.closing.pk %}">{{ r.s2.sales|rial }}</a>{% elif r.s3 %}<span class="muted">—</span>{% else %}<span class="missing">ثبت نشده</span>{% endif %}</td>
+        <td data-label="کل شیفت">{% if r.s3 %}<a href="{% url 'branch:closing_detail' request.location.code r.s3.closing.pk %}">{{ r.s3.sales|rial }}</a>{% else %}<span class="muted">—</span>{% endif %}</td>
+        <td data-label="فروش روز" class="num-col">{{ r.total|rial }}{% if not r.complete %} <span class="pill pill--warn">ناقص</span>{% endif %}</td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="5" class="empty-row">{{ empty_text|default:"هنوز گزارشی ثبت نشده است." }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>

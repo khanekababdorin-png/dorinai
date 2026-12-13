@@ -26,20 +26,37 @@ def nav(request):
                      ("فایل‌ها", reverse("owner:files"), ("owner:files", "files:")),
                      ("سوابق عملیات", reverse("owner:audit_log"), "owner:audit_log")]
         elif u.is_branch_manager and u.location and u.location.branch_ops_enabled:
-            c = u.location.code
-            items = [("امروز", reverse("branch:dashboard", args=[c]), "branch:dashboard"),
-                     ("هزینه‌ها", reverse("branch:expense_list", args=[c]), "branch:expense"),
-                     # «مطالبات» is part of «گزارش صندوق»; «حساب با مرکزی» takes its menu place (owner, 1405/09/21).
-                     ("گزارش صندوق", reverse("branch:closing_list", args=[c]), ("branch:closing", "branch:receivable")),
-                     ("منابع", reverse("finance:sources", args=[c]), "finance:"),
-                     ("تأمین‌کنندگان", reverse("parties:suppliers", args=[c]), "parties:"),
-                     ("حساب با مرکزی", reverse("central:home", args=[c]), "central:"),
-                     ("فایل‌ها", reverse("files:branch_list", args=[c]), "files:")]
+            # T-007 (owner 1405/09/23): the manager's menu = the 5 branch tabs (same list as the owner's tab bar).
+            items = branch_tab_items(u.location)
     current = ""
     rm = getattr(request, "resolver_match", None)
     if rm:
         current = f"{rm.namespace}:{rm.url_name}"
-    return {"nav_items": [{"label": l, "url": url, "active": current.startswith(p)} for l, url, p in items]}
+    tabs = []
+    loc = getattr(request, "location", None)
+    if u is not None and u.is_authenticated and u.is_owner and loc is not None and current.startswith(BRANCH_NAMESPACES):
+        tabs = [{"label": l, "url": url, "active": current.startswith(p)} for l, url, p in branch_tab_items(loc)]
+    return {"nav_items": [{"label": l, "url": url, "active": current.startswith(p)} for l, url, p in items],
+            "branch_tabs": tabs}
+
+
+BRANCH_NAMESPACES = ("branch:", "finance:", "parties:", "central:", "files:")
+
+
+def branch_tab_items(loc):
+    """T-007 (owner request 1405/09/23, layout only): the 5 tabs of EVERY branch dashboard, right to left. ONE list for
+    all three branches; the only branch-specific part is the branch name in tab 4, read from the Location row.
+    Each tab opens existing pages; the URL-name prefixes mark which pages belong to which tab."""
+    c = loc.code
+    return [
+        ("گزارش صندوق", reverse("branch:dashboard", args=[c]),
+         ("branch:dashboard", "branch:closing", "branch:receivable", "branch:payment")),
+        ("خرج‌کردها و موجودی کارت‌ها", reverse("finance:sources", args=[c]),
+         ("finance:sources", "finance:real_balance", "finance:exit", "branch:expense")),
+        ("طرف‌حساب‌ها", reverse("parties:suppliers", args=[c]), ("parties:", "finance:person")),
+        (f"حساب {loc.name} با مرکزی", reverse("central:home", args=[c]), ("central:",)),
+        ("ارسال عکس و فایل", reverse("files:branch_list", args=[c]), ("files:",)),
+    ]
 
 
 def _reviews_label():

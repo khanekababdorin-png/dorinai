@@ -177,7 +177,7 @@ class FlowTests(TestCase):
                 "expense_date": self.today_s, "expense_time": "13:45", "amount": amt,
                 "description": desc, "payment_source": src.pk, "next": "dashboard"})
             self.assertEqual(r.status_code, 302)
-        page = self.client.get("/branch/shahin/").content.decode()
+        page = self.client.get("/branch/shahin/sources/").content.decode()   # T-007: expenses are on tab 2
         self.assertIn("خرید نان", page)
         self.assertIn("۴٬۰۰۰٬۰۰۰", page)   # daily total
         e = Expense.objects.get(description="گاز")
@@ -310,7 +310,7 @@ class FlowTests(TestCase):
         self.client.post(reverse("accounts:logout"))
         self.assertEqual(self.client.get("/branch/shahin/").status_code, 302)
         self.login(self.mgr)
-        self.assertContains(self.client.get("/branch/shahin/"), "ماندگاری")
+        self.assertContains(self.client.get("/branch/shahin/sources/"), "ماندگاری")   # T-007: tab 2
 
     # 6 + 7. owner dashboard ----------------------------------------------
     def test_06_owner_sees_shahin_data_and_missing_labels(self):

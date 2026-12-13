@@ -135,7 +135,7 @@ class SuggestTests(TestCase):
     def test_forms_opt_in_and_body_scope(self):
         checks = {
             "/branch/shahin/expenses/new/": ['data-suggest="expense.description"', 'data-suggest="expense.source_note"'],
-            "/branch/shahin/": ['data-suggest="expense.description"'],
+            "/branch/shahin/sources/": ['data-suggest="expense.description"'],   # T-007: expense form on tab 2
             "/branch/shahin/closings/new/?shift=1": ['data-suggest="receivable.customer_name"', 'data-suggest="closing.note"'],
             "/branch/shahin/receivables/new/": ['data-suggest="receivable.customer_name"', 'data-suggest="receivable.note"'],
             "/branch/shahin/central/invoices/new/": ['data-suggest="invoice.description"', 'data-suggest="invoice.note"'],

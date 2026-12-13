@@ -339,6 +339,7 @@ Branch dashboard UI (owner request 1405/09/20):
 * (1405/09/21) Date fields are read-only and picked only from a Jalali calendar (icon inside the field; `static/js/app.js`). The server still validates the date.
 * (1405/09/21) The top bar shows a live Jalali date and clock in Iran time (Asia/Tehran), driven by the server's time.
 * (1405/09/21) «مطالبات» has no separate menu item; it is a box on the «گزارش صندوق» page (all receivable pages and functions are unchanged).
+* (T-007, owner request 1405/09/23, layout only) Every branch dashboard has 5 tabs, right to left: «گزارش صندوق» (closing + month daily sales) · «خرج‌کردها و موجودی کارت‌ها» (one panel per main source + expense form; `/branch/<b>/sources/`) · «طرف‌حساب‌ها» · «حساب {branch} با مرکزی» · «ارسال عکس و فایل». ONE list for all branches: `apps/core/context_processors.branch_tab_items`; the manager's menu = the tabs, the owner sees the same tab bar on branch pages. All URLs unchanged. Gaps not built: docs/tasks/T-007-branch-dashboard-tabs.md §9.
 * (1405/09/21) Shahin expense payment sources: «سایر موارد» deactivated (kept for older expenses), «منبع نقدی» added (migration `0007_*`).
 
 «حساب با مرکزی» (owner request 1405/09/21; `apps/central`):

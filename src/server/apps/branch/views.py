@@ -44,18 +44,19 @@ def _expense_initial():
 
 @branch_access()
 def dashboard(request):
+    """Tab 1 «گزارش صندوق» (T-007, layout only): today's shift boxes and day total, then the daily sales of the
+    current Jalali month up to today (the same rows as «گزارش‌های صندوق»). Expenses and sources moved to tab 2."""
     loc = request.location
     today = _today()
-    expenses = services.with_central_used(
-        Expense.objects.filter(location=loc, expense_date=today).select_related("payment_source", "created_by"))
     closings = {c.shift: c for c in CashClosing.objects.filter(location=loc, business_date=today)}
     summary = services.day_summary(loc, today)
-    form = ExpenseForm(location=loc, initial=_expense_initial()) if request.can_write else None
     shifts = _shift_cards(loc, today, closings)
-    from apps.finance.services import branch_sources   # local import: finance depends on branch
+    from apps.finance.services import jalali_month_start   # local import: finance depends on branch
+    month_start = jalali_month_start(today)
+    month = CashClosing.objects.filter(location=loc, business_date__gte=month_start, business_date__lte=today)
     return render(request, "branch/dashboard.html", {
-        "today": today, "expenses": expenses, "summary": summary, "form": form, "shifts": shifts,
-        "sources": branch_sources(loc, today)})
+        "today": today, "summary": summary, "shifts": shifts, "month_start": month_start,
+        "month_rows": _sales_rows(month.select_related("created_by"))})
 
 
 # ------------------------------------------------------------------ expenses
@@ -98,6 +99,8 @@ def expense_create(request):
         messages.success(request, f"هزینه‌ی {format_amount(e.amount)} ریال ثبت شد.")
         if request.POST.get("next") == "dashboard":
             return redirect("branch:dashboard", location_code=loc.code)
+        if request.POST.get("next") == "sources":       # tab 2 «خرج‌کردها و موجودی کارت‌ها» (T-007)
+            return redirect(f"{_url('finance:sources', loc)}?date={jalali.format_input(e.expense_date)}")
         return redirect(f"{_url('branch:expense_list', loc)}?date={jalali.format_input(e.expense_date)}")
     return render(request, "branch/expense_form.html", {"form": form, "title": "ثبت هزینه"})
 
@@ -171,7 +174,17 @@ def expense_void(request, pk):
 @branch_access()
 def closing_list(request):
     loc = request.location
-    closings = list(CashClosing.objects.filter(location=loc).select_related("created_by")[:120])
+    rows = _sales_rows(CashClosing.objects.filter(location=loc).select_related("created_by")[:120])
+    # «مطالبات» now lives inside «گزارش صندوق» (owner request 1405/09/21): show its open total here.
+    open_items = services.open_receivables(loc)
+    return render(request, "branch/closing_list.html", {
+        "rows": rows, "open_receivables_total": sum(r.remaining for r in open_items),
+        "open_receivables_count": len(open_items)})
+
+
+def _sales_rows(closings):
+    """One row per day (newest first) with each shift's sales and the day's sales; shared by «گزارش‌های صندوق»
+    and the month list of tab 1 (moved unchanged out of closing_list, T-007)."""
     days = {}
     for c in closings:
         days.setdefault(c.business_date, {})[c.shift] = {"closing": c, "sales": services.closing_sales(c)}
@@ -182,11 +195,7 @@ def closing_list(request):
         rows.append({"day": day, "s1": by_shift.get(1), "s2": by_shift.get(2), "s3": full,
                      "total": sum(v["sales"] for v in by_shift.values() if v["sales"] is not None),
                      "complete": complete})
-    # «مطالبات» now lives inside «گزارش صندوق» (owner request 1405/09/21): show its open total here.
-    open_items = services.open_receivables(loc)
-    return render(request, "branch/closing_list.html", {
-        "rows": rows, "open_receivables_total": sum(r.remaining for r in open_items),
-        "open_receivables_count": len(open_items)})
+    return rows
 
 
 def _shift_cards(loc, day, closings):

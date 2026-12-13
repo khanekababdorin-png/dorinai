@@ -545,11 +545,13 @@
 
   document.addEventListener("DOMContentLoaded", function () {
     // Phones: the menu scrolls sideways; keep the current page's item in view.
-    var active = document.querySelector(".nav a.is-active");
-    if (active && active.parentElement.scrollWidth > active.parentElement.clientWidth) {
+    // (T-007: also the owner's branch tab bar, so every bar is handled.)
+    Array.prototype.forEach.call(document.querySelectorAll(".nav a.is-active"), function (active) {
       var nav = active.parentElement;
-      nav.scrollLeft = active.offsetLeft - (nav.clientWidth - active.offsetWidth) / 2;
-    }
+      if (nav.scrollWidth > nav.clientWidth) {
+        nav.scrollLeft = active.offsetLeft - (nav.clientWidth - active.offsetWidth) / 2;
+      }
+    });
     startClock();
     enhanceDateInputs();
     enhanceSuggestFields();

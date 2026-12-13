@@ -1,19 +1,91 @@
 {% extends "base.html" %}
 {% load fa %}
-{% block title %}منابع مالی{% endblock %}
+{% block title %}خرج‌کردها و موجودی کارت‌ها{% endblock %}
 {% block content %}
+{# T-007 (owner 1405/09/23, layout only): tab 2 of every branch. One panel per main source of the branch (data.rows = #}
+{# its PaymentSource rows, never a hardcoded list). Every figure comes from finance.services.branch_sources as before. #}
 <div class="page-head">
-  <h1>منابع مالی — شعبه {{ request.location.name }}</h1>
+  <h1>خرج‌کردها و موجودی کارت‌ها — شعبه {{ request.location.name }}</h1>
   {% if user.is_owner %}{% url 'owner:sources' as back_url %}{% include "branch/_back.html" with url=back_url label="منابع شعب" %}{% else %}{% url 'branch:dashboard' request.location.code as back_url %}{% include "branch/_back.html" with url=back_url %}{% endif %}
 </div>
 {% include "branch/_daynav.html" %}
 
+{% if form %}
+<section class="card" id="expense-form">
+  <h2>ثبت هزینه — {{ day|jdate }}</h2>
+  <p class="muted">منبع پرداخت را در فرم انتخاب کنید؛ هزینه فقط از موجودی همان منبع کم می‌شود.</p>
+  <form method="post" action="{% url 'branch:expense_create' request.location.code %}" class="form" novalidate>
+    {% csrf_token %}<input type="hidden" name="next" value="sources">
+    {% include "branch/_expense_form_fields.html" %}
+    <button type="submit" class="btn btn--primary btn--block">ثبت هزینه</button>
+  </form>
+</section>
+{% endif %}
+
+<div class="source-panels">
+{% for r in data.rows %}
+<section class="card source-panel{% if not r.source.is_active %} is-void{% endif %}" id="source-{{ r.source.pk }}">
+  <div class="card__head">
+    <h2>{{ r.source.name }} <span class="muted small">({{ r.source.get_kind_display }})</span>{% if not r.source.is_active %} <span class="pill pill--muted">غیرفعال</span>{% endif %}</h2>
+    <span>{% include "finance/_status.html" %}</span>
+  </div>
+  <dl class="kv">
+    <div><dt>افتتاحیه{% if r.start_date %} <span class="muted small">از {{ r.start_date|jdate }}</span>{% endif %}</dt><dd>{{ r.opening|rial }}</dd></div>
+    <div><dt>ورودی از گزارش صندوق</dt><dd>{{ r.inflow|rial }}</dd></div>
+    <div><dt>خرج‌کرد</dt><dd>{{ r.expenses|rial }}</dd></div>
+    {% if user.is_owner %}<div><dt>خروج شرکا</dt><dd>{{ r.exits|rial }}</dd></div>{% endif %}
+    <div><dt>پرداخت به تأمین‌کننده</dt><dd>{{ r.supplier|rial }}</dd></div>
+    <div><dt><strong>موجودی محاسباتی</strong></dt><dd><strong>{{ r.computed|rial }}</strong></dd></div>
+    <div><dt>موجودی واقعی</dt><dd>{% if r.real is not None %}{{ r.real|rial }}{% else %}<span class="missing">ثبت نشده</span>{% endif %}</dd></div>
+    <div><dt>اختلاف</dt><dd>{% if r.diff is not None %}{{ r.diff|rial }}{% else %}<span class="muted">—</span>{% endif %}</dd></div>
+  </dl>
+  {% if request.can_write and can_edit_day and r.source.is_active %}
+  <form method="post" action="{% url 'finance:real_balance' request.location.code r.source.pk %}" class="real-form">
+    {% csrf_token %}<input type="hidden" name="date" value="{{ data.day|jinput }}">
+    <input type="text" name="amount" class="amount" dir="ltr" inputmode="numeric" autocomplete="off" placeholder="موجودی واقعی پایان {{ data.day|jdate }}" aria-label="موجودی واقعی {{ r.source.name }}" value="">
+    <input type="hidden" name="note" value="">
+    <button type="submit" class="btn btn--ghost btn--sm">{% if r.real is not None %}اصلاح موجودی واقعی{% else %}ثبت موجودی واقعی{% endif %}</button>
+  </form>{% endif %}
+
+  <h3 class="source-panel__sub">هزینه‌های این روز از این منبع</h3>
+  <ul class="source-mini">
+  {% for e in expenses %}{% if e.payment_source_id == r.source.pk %}
+    <li{% if e.is_void %} class="is-void"{% endif %}><span class="source-mini__name"><bdi>{{ e.description }}</bdi>{% if e.is_void %} <span class="pill pill--bad">باطل‌شده</span>{% endif %}</span><span class="source-mini__val">{{ e.amount|rial }} <small>ریال</small></span></li>
+  {% endif %}{% endfor %}
+  </ul>
+
+  <h3 class="source-panel__sub">خروج شرکا از این منبع</h3>
+  <ul class="source-mini">
+  {% for x in exits %}{% if x.source_id == r.source.pk %}
+    <li{% if x.is_void %} class="is-void"{% endif %}><span class="source-mini__name">{{ x.get_title_display }}{% if x.is_void %} <span class="pill pill--bad">باطل‌شده</span>{% endif %}</span><span class="source-mini__val">{{ x.amount|rial }} <small>ریال</small></span></li>
+  {% endif %}{% endfor %}
+  </ul>
+  {% if request.can_write and r.source.is_active and can_edit_day and r.source.exit_titles %}
+  <a class="btn btn--ghost btn--sm" href="{% url 'finance:exit_new' request.location.code r.source.pk %}?date={{ data.day|jinput }}">+ ثبت خروج از {{ r.source.name }}</a>{% endif %}
+</section>
+{% empty %}
+<section class="card"><p class="empty-row">منبعی تعریف نشده است.</p></section>
+{% endfor %}
+</div>
+
 <section class="card">
-  <div class="card__head"><h2>وضعیت منابع تا پایان {{ day|jdate:"weekday" }}</h2></div>
-  {% include "finance/_table.html" with show_actions=request.can_write %}
+  <details>
+    <summary><strong>جدول خلاصه‌ی همه‌ی منابع تا پایان {{ day|jdate:"weekday" }}</strong></summary>
+    {% include "finance/_table.html" with show_actions=False %}
+  </details>
   <p class="formula">موجودی محاسباتی = موجودی افتتاحیه + ورودی و واریزی گزارش صندوق − خرج‌کرد (هزینه‌ها) − خروج شرکا − پرداخت به تأمین‌کننده. خروج شرکا هزینه‌ی عملیاتی نیست. اختلاف = موجودی واقعی − موجودی محاسباتی.
   برای پوزها کسری جدیدِ هر روز تا {{ fee_limit|rial }} ریال (۱۵۰ هزار تومان) «کسری احتمالی کارمزد شاپرک» است و بیشتر از آن «هشدار مغایرت». کارمزد خودکار خرج یا خروج ثبت نمی‌شود.
   «پوزهای X» و فیش مرجوعی در این حساب‌ها نیستند.</p>
+</section>
+
+<section class="card">
+  <div class="card__head">
+    <h2>هزینه‌های این روز</h2>
+    <div class="total">جمع: {{ summary.expenses|rial }}{% if summary.expenses is not None %} <small>ریال</small>{% endif %}</div>
+  </div>
+  {% if summary.central_settlement %}<p class="muted">{{ summary.central_settlement|rial }} ریال پرداخت به مرکزی در این جمع حساب نشده است؛ این مبلغ در «حساب با مرکزی» آمده است.</p>{% endif %}
+  {% include "branch/_expense_table.html" %}
+  <a class="btn btn--ghost btn--sm" href="{% url 'branch:expense_list' request.location.code %}?date={{ day|jinput }}">فهرست کامل هزینه‌ها و جمع هر منبع</a>
 </section>
 
 <section class="card">

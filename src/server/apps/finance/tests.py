@@ -367,4 +367,4 @@ class PosXManagementTests(Base):
         page = self.client.get("/owner/sources/").content.decode()
         for text in ("مقایسه‌ی شعب", "پوز EO", "منبع نقدی", "موجودی محاسباتی", "کسری احتمالی کارمزد شاپرک", "جمع کل منابع"):
             self.assertIn(text, page)
-        self.assertContains(self.client.get("/branch/shahin/"), "وضعیت منابع امروز")
+        self.assertContains(self.client.get("/branch/shahin/sources/"), "موجودی محاسباتی")   # T-007: sources on tab 2

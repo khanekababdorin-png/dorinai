@@ -102,6 +102,9 @@ bdi, .plain { unicode-bidi: plaintext; }
   padding: 8px 14px; border-radius: 999px; font-weight: 500; font-size: .95rem;
 }
 .nav a.is-active { background: var(--burgundy-800); color: #fff; }
+/* T-007: the owner's branch tab bar under the main menu (not sticky, so it never covers the main menu) */
+.nav--tabs { position: static; background: var(--cream-50); }
+.nav--tabs a { border: 1px solid var(--line); }
 
 /* ---- layout ---- */
 .page { max-width: 1080px; margin: 0 auto; padding: 16px clamp(12px, 4vw, 28px) 48px; }
@@ -448,3 +451,10 @@ input[type=radio] { width: auto; min-height: 0; }
 .check { display: flex; gap: 10px; align-items: flex-start; font-weight: 600; }
 .check input { width: auto; min-height: 0; margin-top: 7px; }
 @media (max-width: 720px) { .site-item .grid-2 { grid-template-columns: 1fr; } }
+
+/* ---- T-007: tab 2, one panel per main source (one column on phones, two on wide screens) ---- */
+.source-panels { display: grid; grid-template-columns: 1fr; gap: 0 16px; }
+@media (min-width: 900px) { .source-panels { grid-template-columns: 1fr 1fr; } }
+.source-panel .kv { grid-template-columns: 1fr; }
+.source-panel__sub { font-size: .95rem; margin: 14px 0 4px; color: var(--ink-2); }
+.source-panel .real-form input.amount { flex: 1; }

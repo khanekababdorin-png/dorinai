@@ -57,36 +57,12 @@
   <p class="formula">کل فروش روز = صندوق بعد از مرجوعیِ شیفت اول + صندوق بعد از مرجوعیِ شیفت دوم (یا صندوق بعد از مرجوعیِ «کل شیفت»)</p>
 </section>
 
-{% if sources %}
-<section class="card" id="sources">
+<section class="card" id="month-sales">
   <div class="card__head">
-    <h2>وضعیت منابع امروز</h2>
-    <a class="btn btn--ghost btn--sm" href="{% url 'finance:sources' request.location.code %}">جزئیات، خروج و موجودی واقعی</a>
+    <h2>فروش از ابتدای ماه تا امروز</h2>
+    <a class="btn btn--ghost btn--sm" href="{% url 'branch:closing_list' request.location.code %}">همه‌ی گزارش‌ها و مطالبات</a>
   </div>
-  <ul class="source-mini">
-  {% for r in sources.rows %}{% if r.source.is_active %}<li><span class="source-mini__name">{{ r.source.name }}</span><span class="source-mini__val">{{ r.computed|rial }} <small>ریال</small></span><span>{% include "finance/_status.html" %}</span></li>{% endif %}{% endfor %}
-  </ul>
-  <div class="total">جمع موجودی محاسباتی منابع: {{ sources.computed|rial }} <small>ریال</small></div>
-</section>
-{% endif %}
-
-{% if form %}
-<section class="card">
-  <h2>ثبت هزینه</h2>
-  <form method="post" action="{% url 'branch:expense_create' request.location.code %}" class="form" novalidate>
-    {% csrf_token %}<input type="hidden" name="next" value="dashboard">
-    {% include "branch/_expense_form_fields.html" %}
-    <button type="submit" class="btn btn--primary btn--block">ثبت هزینه</button>
-  </form>
-</section>
-{% endif %}
-
-<section class="card">
-  <div class="card__head">
-    <h2>هزینه‌های امروز</h2>
-    <div class="total">جمع: {{ summary.expenses|rial }}{% if summary.expenses is not None %} <small>ریال</small>{% endif %}</div>
-  </div>
-  {% if summary.central_settlement %}<p class="muted">{{ summary.central_settlement|rial }} ریال پرداخت به مرکزی در این جمع حساب نشده است؛ این مبلغ در «حساب با مرکزی» آمده است.</p>{% endif %}
-  {% include "branch/_expense_table.html" %}
+  <p class="muted">از {{ month_start|jdate }} تا {{ today|jdate }}، فروش هر روز به تفکیک شیفت. روزی که گزارش ندارد در این فهرست نیست.</p>
+  {% include "branch/_sales_table.html" with rows=month_rows empty_text="در این ماه هنوز گزارشی ثبت نشده است." %}
 </section>
 {% endblock %}

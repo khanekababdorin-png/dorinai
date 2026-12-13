@@ -15,8 +15,9 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from apps.accounts.permissions import branch_access, owner_required
-from apps.branch.forms import VoidForm
-from apps.branch.models import PaymentSource, PersonAccount
+from apps.branch import services as branch_services
+from apps.branch.forms import ExpenseForm, VoidForm
+from apps.branch.models import Expense, PaymentSource, PersonAccount
 from apps.branch.services import BusinessError, can_edit_day
 from apps.central import services as central_services
 from apps.core import audit, jalali
@@ -47,15 +48,25 @@ def _sources_url(loc, day=None):
 
 @branch_access()
 def sources_home(request):
+    """Tab 2 «خرج‌کردها و موجودی کارت‌ها» (T-007, layout only): one panel per main source of the branch (read from
+    its PaymentSource rows), the existing expense form and the day's expenses. No new calculation."""
     loc = request.location
     day = _day(request)
     today = timezone.localdate()
     data = services.branch_sources(loc, day)
     exits = SourceExit.objects.filter(location=loc, exit_date=day).select_related("source", "created_by")
+    expenses = branch_services.with_central_used(
+        Expense.objects.filter(location=loc, expense_date=day).select_related("payment_source", "created_by"))
+    edit_day = can_edit_day(request.user, loc, day)
+    form = None
+    if request.can_write and edit_day:
+        now = timezone.localtime()
+        form = ExpenseForm(location=loc, initial={"expense_date": day, "expense_time": now.strftime("%H:%M")})
     return render(request, "finance/sources.html", {
         "data": data, "day": day, "is_today": day >= today, "prev_day": day - timedelta(days=1),
-        "next_day": day + timedelta(days=1), "exits": exits, "can_edit_day": can_edit_day(request.user, loc, day),
-        "fee_limit": services.SHAPARAK_FEE_LIMIT_PER_DAY})
+        "next_day": day + timedelta(days=1), "exits": exits, "can_edit_day": edit_day,
+        "fee_limit": services.SHAPARAK_FEE_LIMIT_PER_DAY, "expenses": expenses, "form": form,
+        "summary": branch_services.day_summary(loc, day)})
 
 
 @branch_access(write=True)

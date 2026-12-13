@@ -98,3 +98,19 @@ class PersonForm(forms.Form):
             self.fields["account"].disabled = True
             self.fields["account"].help_text = ("این پوز سابقه‌ی ثبت دارد؛ حساب آن عوض نمی‌شود تا سوابق به حساب "
                                                 "دیگری نرود. برای حساب دیگر، پوز X جدید بسازید.")
+
+
+class CentralSupplierPaymentForm(forms.Form):
+    """T-014 (owner 1405/09/23, D-032): «پرداخت به تأمین‌کننده مرکزی» inside a source card (the source is in the URL).
+    One save = expense from the source + barat (parties.services.pay_central_supplier)."""
+    account = AccountChoiceField(label="تأمین‌کننده‌ی مرکزی", queryset=None, empty_label="انتخاب کنید")
+    amount = AmountField(label="مبلغ (ریال)", allow_zero=False)
+    day = JalaliDateField(label="تاریخ")
+    note = forms.CharField(label="توضیحات (اختیاری)", max_length=300, required=False,
+                           widget=forms.TextInput(attrs={"autocomplete": "off"}))
+    client_token = forms.CharField(widget=forms.HiddenInput, max_length=64)
+
+    def __init__(self, *args, **kwargs):
+        from apps.parties.services import central_supplier_accounts
+        super().__init__(*args, **kwargs)
+        self.fields["account"].queryset = central_supplier_accounts()

@@ -24,6 +24,7 @@ ACCESS (checked here AND in the views):
                     Opening, activating / deactivating accounts and opening balances: OWNER ONLY (T-005)
     others          nothing
 """
+import uuid
 from dataclasses import dataclass, field
 from datetime import date, datetime
 
@@ -319,6 +320,8 @@ def _new_account(request, cp, location):
     acc = PartyAccount.objects.create(counterparty=cp, location=location, created_by=request.user)
     audit.log(request, "party_account.create", obj=acc, location=location, after=acc.snapshot(),
               summary=f"افتتاح {acc.scope_label} برای «{cp.name}»")
+    if location is None and cp.is_active:
+        sync_central_pos(request, acc)          # T-014: a new central supplier appears in every branch's closing
     return acc
 
 
@@ -396,6 +399,9 @@ def set_active(request, *, cp, active, reason):
     cp.save(update_fields=["is_active"])
     audit.log(request, "counterparty.activate" if active else "counterparty.deactivate", obj=cp, before=before,
               after=cp.snapshot(), summary=f"طرف‌حساب «{cp.name}» {'فعال' if active else 'غیرفعال'} شد. دلیل: {reason}")
+    acc = central_account(cp)
+    if active and acc is not None:
+        sync_central_pos(request, acc)          # T-014
 
 
 @transaction.atomic
@@ -406,9 +412,15 @@ def delete_counterparty(request, *, cp, reason):
         raise BusinessError("دلیل را بنویسید.")
     if has_history(cp):
         raise BusinessError("این طرف‌حساب سابقه‌ی مالی یا افتتاحیه دارد و حذف نمی‌شود؛ آن را غیرفعال کنید.")
-    if PersonAccount.objects.filter(counterparty=cp).exists():
-        raise BusinessError("این طرف‌حساب به پوز X شعبه‌ای وصل است و حذف نمی‌شود؛ آن را غیرفعال کنید.")
+    from apps.central.models import CentralPayment as _CP
+    persons = PersonAccount.objects.filter(counterparty=cp)
+    if _CP.objects.filter(person__in=persons).exists() or Barat.objects.filter(person__in=persons).exists():
+        raise BusinessError("این طرف‌حساب به پوز X شعبه‌ای با سابقه وصل است و حذف نمی‌شود؛ آن را غیرفعال کنید.")
     before, pk = cp.snapshot(), cp.pk
+    for p in persons:          # T-014: «پوز X» rows never used (e.g. added automatically for a central supplier)
+        audit.log(request, "person.delete", obj=p, location=p.location, before=p.snapshot(),
+                  summary=f"حذف «{p.pos_label}» بدون سابقه همراه با طرف‌حساب «{cp.name}»")
+    persons.delete()
     PartyAccount.objects.filter(counterparty=cp).delete()          # empty accounts only (checked above)
     cp.delete()
     cp.pk = pk
@@ -463,6 +475,8 @@ def set_account_active(request, *, acc, active, reason):
     audit.log(request, "party_account.activate" if active else "party_account.deactivate", obj=acc, location=acc.location,
               before=before, after=acc.snapshot(),
               summary=f"{acc} {'فعال' if active else 'غیرفعال'} شد. دلیل: {reason}")
+    if active and acc.is_central and acc.counterparty.is_active:
+        sync_central_pos(request, acc)          # T-014
 
 
 @transaction.atomic
@@ -625,6 +639,33 @@ def _check_barat_write(user, location, *days):
         check_edit_day(user, location, d)
 
 
+def _make_barat(request, *, location, account, day, amount, src, client_token, description="",
+                origin=Barat.Origin.MANUAL):
+    """Creates the barat AND its central payment (the two effects). Callers have checked access, cap and lock."""
+    pay = CentralPayment.objects.create(
+        location=location, paid_on=day, amount=amount, note=f"برات — {account.counterparty.name}"[:300],
+        source_kind=src.kind, closing_id=src.closing_id, person_id=src.person_id,
+        expense_id=src.expense_id, created_by=request.user)
+    try:
+        with transaction.atomic():
+            barat = Barat.objects.create(
+                location=location, account=account, barat_date=day, amount=amount, description=description[:300],
+                source_kind=src.kind, closing_id=src.closing_id, person_id=src.person_id,
+                expense_id=src.expense_id, central_payment=pay, client_token=client_token, origin=origin,
+                created_by=request.user)
+    except IntegrityError:            # the same form submitted twice at the same moment
+        transaction.set_rollback(True)
+        raise BusinessError("این برات قبلاً ثبت شده است.")
+    pay.note = f"برات {barat.number} — {account.counterparty.name}"[:300]
+    pay.save(update_fields=["note"])
+    audit.log(request, "central_payment.create", obj=pay, location=location, after=pay.snapshot(),
+              summary=f"پرداخت به مرکزی {format_amount(amount)} ریال با برات {barat.number}")
+    audit.log(request, "barat.create", obj=barat, location=location, after=barat.snapshot(),
+              summary=f"برات {barat.number}: شعبه {location.name} ← {account.counterparty.name} (مرکزی) "
+                      f"{format_amount(amount)} ریال از «{src.label}» ({barat.get_origin_display()})")
+    return barat
+
+
 @transaction.atomic
 def create_barat(request, *, location, day, source_key, amount, client_token, account=None, description=""):
     """Records ONE barat. Returns (barat, created). A resubmitted form (same client_token) returns the existing
@@ -655,28 +696,116 @@ def create_barat(request, *, location, day, source_key, amount, client_token, ac
     if amount > bs.src.remaining:
         raise BusinessError(f"مبلغ از مانده‌ی قابل استفاده‌ی «{bs.src.label}» "
                             f"({format_amount(max(bs.src.remaining, 0))} ریال) بیشتر است.")
-    desc = description.strip()[:300]
-    pay = CentralPayment.objects.create(
-        location=location, paid_on=day, amount=amount, note=f"برات — {account.counterparty.name}"[:300],
-        source_kind=bs.src.kind, closing_id=bs.src.closing_id, person_id=bs.src.person_id,
-        expense_id=bs.src.expense_id, created_by=request.user)
-    try:
-        with transaction.atomic():
-            barat = Barat.objects.create(
-                location=location, account=account, barat_date=day, amount=amount, description=desc,
-                source_kind=bs.src.kind, closing_id=bs.src.closing_id, person_id=bs.src.person_id,
-                expense_id=bs.src.expense_id, central_payment=pay, client_token=client_token, created_by=request.user)
-    except IntegrityError:            # the same form submitted twice at the same moment
-        transaction.set_rollback(True)
-        raise BusinessError("این برات قبلاً ثبت شده است.")
-    pay.note = f"برات {barat.number} — {account.counterparty.name}"[:300]
-    pay.save(update_fields=["note"])
-    audit.log(request, "central_payment.create", obj=pay, location=location, after=pay.snapshot(),
-              summary=f"پرداخت به مرکزی {format_amount(amount)} ریال با برات {barat.number}")
-    audit.log(request, "barat.create", obj=barat, location=location, after=barat.snapshot(),
-              summary=f"برات {barat.number}: شعبه {location.name} ← {account.counterparty.name} (مرکزی) "
-                      f"{format_amount(amount)} ریال از «{bs.src.label}»")
-    return barat, True
+    return _make_barat(request, location=location, account=account, day=day, amount=amount, src=bs.src,
+                       client_token=client_token, description=description.strip()), True
+
+
+# ------------------------------------------------------------------ T-014: automatic barat from the cash closing
+
+def sync_closing_barats(request, closing):
+    """T-014 (owner 1405/09/23, D-032): every amount on a CENTRAL supplier's «پوز X» in a cash closing is ALWAYS a
+    payment of the branch's debt to central. Called by apps/branch save_closing after the «اشخاص» rows are replaced:
+    per (closing, person) ONE automatic barat (origin «closing») = Σ current rows − what earlier manual barats /
+    payments already use. A changed amount voids the automatic barat (with its central payment) and records a new
+    one; a removed row voids it. Never for historic closings (auto_barat False)."""
+    if not closing.auto_barat:
+        return
+    location = closing.location
+    central_services._lock_branch(location)
+    totals = {}
+    for l in closing.person_lines.filter(superseded_at__isnull=True).select_related("person__account__counterparty"):
+        if l.person.account_id and l.person.account.is_central:
+            totals[l.person_id] = totals.get(l.person_id, 0) + l.amount
+    autos = {b.person_id: b for b in Barat.objects.filter(closing=closing, origin=Barat.Origin.CLOSING, is_void=False)
+             .select_related("central_payment", "account")}
+    persons = {p.pk: p for p in PersonAccount.objects.filter(pk__in=set(totals) | set(autos)).select_related("account")}
+    for pid in sorted(set(totals) | set(autos)):
+        auto = autos.get(pid)
+        other = CentralPayment.objects.filter(closing=closing, person_id=pid, is_void=False)
+        if auto:
+            other = other.exclude(pk=auto.central_payment_id)
+        target = max(totals.get(pid, 0) - (other.aggregate(s=Sum("amount"))["s"] or 0), 0)
+        if auto and auto.amount == target:
+            continue
+        if auto:
+            _void_barat_record(request, auto, "اصلاح خودکار پس از ویرایش گزارش صندوق")
+        if target > 0:
+            p = persons[pid]
+            src = central_services.Source(
+                key=f"p:{closing.pk}:{pid}", kind=CentralPayment.SourceKind.PERSON_POS,
+                label=f"{p.pos_label} — {closing.get_shift_display()}", amount=totals[pid], used=0,
+                closing_id=closing.pk, person_id=pid)
+            _make_barat(request, location=location, account=p.account, day=closing.business_date, amount=target,
+                        src=src, client_token=f"auto-{closing.pk}-{pid}-{uuid.uuid4().hex[:12]}",
+                        description="خودکار از گزارش صندوق", origin=Barat.Origin.CLOSING)
+
+
+def sync_central_pos(request, account=None):
+    """T-014 (owner 1405/09/23, D-032): the «پوز X» of every ACTIVE central supplier exists in EVERY branch with a
+    dashboard, so it is offered in every cash-closing form. Adds missing rows only (same rule as data migration
+    parties/0009): an existing «پوز X» of that account in the branch (active or not) is left as it is; a name already
+    used by another «پوز X» of the branch is skipped."""
+    accounts = PartyAccount.objects.filter(location__isnull=True, is_active=True, counterparty__is_active=True)
+    if account is not None:
+        accounts = accounts.filter(pk=account.pk)
+    created = []
+    for loc in Location.objects.filter(branch_ops_enabled=True):
+        for acc in accounts.select_related("counterparty"):
+            name = acc.counterparty.name
+            if PersonAccount.objects.filter(location=loc, account=acc).exists() or \
+                    PersonAccount.objects.filter(location=loc, name=name).exists():
+                continue
+            sort = (PersonAccount.objects.filter(location=loc).aggregate(m=Max("sort_order"))["m"] or 0) + 1
+            p = PersonAccount.objects.create(location=loc, name=name, sort_order=sort, counterparty=acc.counterparty,
+                                             account=acc)
+            audit.log(request, "person.create", obj=p, location=loc, after=p.snapshot(),
+                      summary=f"«{p.pos_label}» ({name}) — خودکار برای تأمین‌کننده‌ی مرکزی")
+            created.append(p)
+    return created
+
+
+# ------------------------------------------------------------------ T-014: one form «پرداخت به تأمین‌کننده مرکزی»
+
+@transaction.atomic
+def pay_central_supplier(request, *, location, source, account, day, amount, note="", client_token):
+    """T-014 (owner 1405/09/23, D-032): a branch pays a CENTRAL supplier by bank from one of its main sources.
+    ONE save = an expense from the source (source −amount; listed with the badge «تسویه مرکزی» and COUNTED in the
+    branch's expenses, owner decision: central invoices are not in any cost total) + a barat from that expense
+    (branch -> central −amount, central -> supplier −amount). Capped at the source's balance. Returns (barat, created)."""
+    from apps.branch import review
+    from apps.branch.models import Expense
+    from apps.finance.services import _lock, available_balance
+    if not client_token or len(client_token) > 64:
+        raise BusinessError("فرم نامعتبر است؛ صفحه را دوباره باز کنید.")
+    existing = Barat.objects.filter(client_token=client_token).first()
+    if existing:
+        if existing.location_id != location.pk:
+            raise BusinessError("فرم نامعتبر است؛ صفحه را دوباره باز کنید.")
+        return existing, False
+    _check_barat_write(request.user, location, day)
+    if not amount or amount <= 0:
+        raise BusinessError("مبلغ باید بیشتر از صفر باشد.")
+    if source is None or source.location_id != location.pk or not source.is_active:
+        raise BusinessError("منبع پرداخت باید یکی از منابع فعال همین شعبه باشد.")
+    if account is None or not account.is_central or not account.is_active or not account.counterparty.is_active:
+        raise BusinessError("تأمین‌کننده‌ی مرکزی فعال را انتخاب کنید.")
+    _lock(location)
+    available = available_balance(source, day)
+    if amount > available:
+        raise BusinessError(f"مبلغ پرداخت از موجودی قابل استفاده‌ی «{source.name}» "
+                            f"({format_amount(max(available, 0))} ریال) بیشتر است.")
+    note = (note or "").strip()[:300]
+    e = Expense.objects.create(location=location, expense_date=day,
+                               expense_time=timezone.localtime().time().replace(second=0, microsecond=0),
+                               amount=amount, description=f"پرداخت به تأمین‌کننده‌ی مرکزی {account.counterparty.name}"[:200],
+                               payment_source=source, source_note=note, created_by=request.user)
+    audit.log(request, "expense.create", obj=e, location=location, after=e.snapshot(),
+              summary=f"هزینه {format_amount(e.amount)} ریال — {e.description} (تسویه مرکزی)")
+    review.on_expense_saved(request, e)
+    src = central_services.Source(key=f"e:{e.pk}", kind=CentralPayment.SourceKind.EXPENSE,
+                                  label=f"هزینه: {e.description} ({source.name})", amount=amount, used=0, expense_id=e.pk)
+    return _make_barat(request, location=location, account=account, day=day, amount=amount, src=src,
+                       client_token=client_token, description=note, origin=Barat.Origin.SUPPLIER), True
 
 
 @transaction.atomic
@@ -692,14 +821,8 @@ def update_barat(request, barat, *, description):
               summary=f"اصلاح شرح برات {barat.number}")
 
 
-@transaction.atomic
-def void_barat(request, barat, reason):
-    """Voids the barat AND its central payment together: both effects disappear and the source is free again."""
-    if barat.is_void:
-        raise BusinessError("این برات قبلاً باطل شده است.")
-    if not reason.strip():
-        raise BusinessError("دلیل ابطال را بنویسید.")
-    _check_barat_write(request.user, barat.location, barat.barat_date)
+def _void_barat_record(request, barat, reason):
+    """Voids the barat AND its central payment together (both effects disappear, the source is free again)."""
     now, reason = timezone.now(), reason.strip()[:300]
     pay = barat.central_payment
     pb = pay.snapshot()
@@ -712,6 +835,30 @@ def void_barat(request, barat, reason):
               summary=f"ابطال پرداخت به مرکزی همراه با برات {barat.number}")
     audit.log(request, "barat.void", obj=barat, location=barat.location, before=before, after=barat.snapshot(),
               summary=f"ابطال برات {barat.number}. دلیل: {reason}")
+
+
+@transaction.atomic
+def void_barat(request, barat, reason):
+    """Voids the barat AND its central payment together. T-014: an automatic barat of a cash closing follows the
+    closing (edit the «اشخاص» row instead); a «پرداخت به تأمین‌کننده مرکزی» also voids its expense (one document)."""
+    if barat.is_void:
+        raise BusinessError("این برات قبلاً باطل شده است.")
+    if not reason.strip():
+        raise BusinessError("دلیل ابطال را بنویسید.")
+    if barat.origin == Barat.Origin.CLOSING:
+        raise BusinessError("این برات خودکار از گزارش صندوق ساخته شده است؛ برای تغییر یا حذف آن، ردیف «اشخاص» همان "
+                            "گزارش صندوق را ویرایش کنید.")
+    _check_barat_write(request.user, barat.location, barat.barat_date)
+    _void_barat_record(request, barat, reason)
+    if barat.origin == Barat.Origin.SUPPLIER and barat.expense_id:
+        e = barat.expense
+        if not e.is_void:
+            before = e.snapshot()
+            e.is_void, e.voided_by, e.voided_at = True, request.user, timezone.now()
+            e.void_reason = f"ابطال برات {barat.number}: {reason.strip()}"[:300]
+            e.save()
+            audit.log(request, "expense.void", obj=e, location=e.location, before=before, after=e.snapshot(),
+                      summary=f"ابطال هزینه {format_amount(e.amount)} ریال همراه با برات {barat.number}")
 
 
 def pending_barat_lines(location=None):

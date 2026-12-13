@@ -11,7 +11,7 @@ from django.utils import timezone
 from apps.accounts.models import Role, User
 from apps.branch import services as branch_services
 from apps.branch.models import CashClosing, CashFieldDef, Expense, PaymentSource, PersonAccount
-from apps.branch.tests import PW, closing_post, make_users, shahin_person
+from apps.branch.tests import PW, closing_post, legacy_closings, make_users, shahin_person
 from apps.central import services as central_services
 from apps.central.models import CentralInvoice, CentralOpening, CentralPayment
 from apps.core import jalali
@@ -24,6 +24,7 @@ D = datetime.timedelta
 
 class Base(TestCase):
     def setUp(self):
+        legacy_closings(self)            # pre-T-014 (historic) closings: no automatic barat
         self.owner, self.mgr, self.other, self.shahin, self.fatemi = make_users()
         self.today = timezone.localdate()
         self.yesterday = self.today - D(days=1)

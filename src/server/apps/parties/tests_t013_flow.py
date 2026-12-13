@@ -11,12 +11,12 @@ Scenario on 1405/09/21 for each branch (one test per branch, so the other two br
   F. same figures on branch pages and owner pages; central manager sees no balance
   G. branch pays central supplier «ظروف X» W by bank from its own source  -> source −W, branch→central −W, supplier −W
 
-What works today is asserted in FlowTests. Where the owner's expectation («ONE entry») is not met by the current
-design, the expected behaviour is written in GapTests and marked expectedFailure, so the suite stays green and the gap
-is visible. Details: docs/tasks/T-013-money-flow-audit.md.
+T-014 (owner 1405/09/23, D-032) closed the three gaps found by T-013 (C: automatic barat from the closing row;
+E: every central supplier's POS in every branch; G: one form «پرداخت به تأمین‌کننده مرکزی», counted as an expense).
+The former expectedFailure tests now pass (OwnerExpectationTests). Details: docs/tasks/T-013-money-flow-audit.md,
+docs/tasks/T-014-close-money-flow-gaps.md.
 """
 import datetime
-import unittest
 
 from django.test import TestCase, override_settings
 from django.urls import reverse
@@ -33,7 +33,7 @@ from apps.core.models import Location
 from apps.core.money import format_amount
 from apps.finance import services as finance
 from apps.parties import services as parties
-from apps.parties.models import Counterparty, CounterpartyEntry
+from apps.parties.models import Barat, Counterparty, CounterpartyEntry
 
 D = jalali.parse("1405/09/21")
 X, Y, Z, W = 500_000_000, 300_000_000, 120_000_000, 80_000_000
@@ -136,20 +136,14 @@ class FlowTests(Base):
         for o in others:
             self.assertEqual(self.branch_debt(o), 0)
 
-        # C. the branch swipes Z on «پوز قاسمی» in its cash closing
+        # C. the branch swipes Z on «پوز قاسمی» in its cash closing: ONE entry, both debts (T-014)
         pa = self.ghasemi_pos(loc)
         closing = self.save_closing(loc, pa)
         self.assertEqual(parties.account(self.gc).balance, X - Z)          # (2) central -> supplier reduced once
-        self.assertEqual(self.branch_debt(loc), Y)                          # (1) NOT yet: needs a barat (GAP-C)
-        pending = [p for p in parties.pending_barat_lines(loc) if p["person_id"] == pa.pk]
-        self.assertEqual([p["remaining"] for p in pending], [Z])            # listed as «بدون برات»
-        barat, created = parties.create_barat(m, location=loc, day=D, source_key=f"p:{closing.pk}:{pa.pk}",
-                                              amount=Z, client_token=f"c-{code}")
-        self.assertTrue(created)
-        self.assertEqual(self.branch_debt(loc), Y - Z)                      # (1) reduced by the barat
-        self.assertEqual(parties.account(self.gc).balance, X - Z)          # supplier NOT reduced a second time
-        self.assertEqual(parties.create_barat(m, location=loc, day=D, source_key=f"p:{closing.pk}:{pa.pk}",
-                                              amount=Z, client_token=f"c-{code}"), (barat, False))  # resubmit
+        self.assertEqual(self.branch_debt(loc), Y - Z)                      # (1) branch -> central by the auto barat
+        self.assertEqual([p for p in parties.pending_barat_lines(loc) if p["person_id"] == pa.pk], [])
+        auto = Barat.objects.get(closing=closing, person=pa, is_void=False)
+        self.assertEqual((auto.origin, auto.amount, auto.account), (Barat.Origin.CLOSING, Z, self.gc))
         with self.assertRaises(BusinessError):                              # the POS row is used up
             parties.create_barat(m, location=loc, day=D, source_key=f"p:{closing.pk}:{pa.pk}", amount=1,
                                  client_token=f"c2-{code}")
@@ -168,16 +162,18 @@ class FlowTests(Base):
         self.assertEqual(finance.computed_balance(src, D), OPENING_SRC + POS_IN - EXPENSE - EXIT)
         self.assertEqual(branch_services.day_summary(loc, D).expenses, EXPENSE)  # exit is not an expense
 
-        # G. bank payment W to central supplier «ظروف X» from the same source (today: expense + barat)
-        e = self.expense(loc, src, W, "واریز به ظروف X")
-        parties.create_barat(m, location=loc, day=D, source_key=f"e:{e.pk}", amount=W, client_token=f"g-{code}",
-                             account=self.crockery)
+        # G. bank payment W to central supplier «ظروف X»: ONE form in the source card (T-014)
+        self.login(self.mgr[code])
+        r = self.client.post(f"/branch/{code}/sources/{src.pk}/central-supplier/?date={jalali.format_input(D)}", {
+            "account": str(self.crockery.pk), "amount": "80,000,000", "day": jalali.format_input(D), "note": "ظروف",
+            "client_token": f"g-{code}"})
+        self.assertEqual(r.status_code, 302)
         computed = OPENING_SRC + POS_IN - EXPENSE - EXIT - W
         self.assertEqual(finance.computed_balance(src, D), computed)                # (1) source −W, once
         self.assertEqual(self.branch_debt(loc), Y - Z - W)                          # (2) branch -> central −W
         self.assertEqual(parties.account(self.crockery).balance, CROCKERY_INVOICE - W)   # (3) central -> supplier −W
-        self.assertEqual(branch_services.day_summary(loc, D).expenses, EXPENSE)    # W is a settlement, not a cost
-        with self.assertRaises(BusinessError):          # a manual payment on a central account is refused (GAP-G)
+        self.assertEqual(branch_services.day_summary(loc, D).expenses, EXPENSE + W)   # counted as expense (D-032)
+        with self.assertRaises(BusinessError):          # a manual payment entry on a central account stays refused
             parties.save_entry(o, acc=self.crockery, kind=CounterpartyEntry.Kind.PAYMENT, entry_date=D, amount=1,
                                payment_source=src)
 
@@ -188,7 +184,7 @@ class FlowTests(Base):
             self.assertEqual(self.branch_debt(o_loc), 0)
             self.assertFalse(CounterpartyEntry.objects.filter(location=o_loc).exists())
 
-        # E. «پوز قاسمی» is offered in this branch's closing form (after it exists for the branch)
+        # E. «پوز قاسمی» is offered in this branch's closing form
         self.login(self.mgr[code])
         form = self.client.get(f"/branch/{code}/closings/new/?shift=1")
         self.assertContains(form, pa.pos_label)
@@ -222,12 +218,11 @@ class FlowTests(Base):
         self.run_flow("fatemi")
 
 
-class GapTests(Base):
-    """The owner's expected behaviour where the app differs today. expectedFailure = GAP is still open; when a fix
-    lands, the test passes, Python reports «unexpected success» and the marker must be removed."""
+class OwnerExpectationTests(Base):
+    """The owner's expected «one entry» behaviour that T-013 found missing (gaps C, E, G); passing since T-014."""
 
     def _gap_c(self, code):
-        """GAP-C: ONE cash-closing row on a central supplier's «پوز X» should also lower branch -> central."""
+        """GAP-C: ONE cash-closing row on a central supplier's «پوز X» also lowers branch -> central."""
         loc = self.locs[code]
         central.save_invoice(req(self.owner), location=loc, invoice=None, data={
             "invoice_date": D, "amount": Y, "category": CentralInvoice.Category.OTHER, "description": "فروش به شعبه",
@@ -236,12 +231,12 @@ class GapTests(Base):
         self.assertEqual(self.branch_debt(loc), Y - Z)
 
     def _gap_e(self, code):
-        """GAP-E: a central supplier's POS should be offered in every branch's closing form without per-branch setup."""
+        """GAP-E: a central supplier's POS is offered in every branch's closing form without per-branch setup."""
         self.login(self.mgr[code])
         self.assertContains(self.client.get(f"/branch/{code}/closings/new/?shift=1"), "آقای قاسمی")
 
     def _gap_g(self, code):
-        """GAP-G: ONE payment entry from a branch source to a central supplier should do all three effects."""
+        """GAP-G: ONE payment from a branch source to a central supplier does all three effects."""
         loc = self.locs[code]
         src, _ = self.bank_source(loc)
         o = req(self.owner)
@@ -249,43 +244,35 @@ class GapTests(Base):
         central.save_invoice(o, location=loc, invoice=None, data={
             "invoice_date": D, "amount": Y, "category": CentralInvoice.Category.OTHER, "description": "فروش به شعبه",
             "external_ref": "", "note": ""})
-        parties.save_entry(req(self.mgr[code]), acc=self.crockery, kind=CounterpartyEntry.Kind.PAYMENT, entry_date=D,
-                           amount=W, payment_source=src)
+        parties.pay_central_supplier(req(self.mgr[code]), location=loc, source=src, account=self.crockery, day=D,
+                                     amount=W, client_token=f"gap-g-{code}")
         self.assertEqual(finance.computed_balance(src, D), 0)
         self.assertEqual(self.branch_debt(loc), Y - W)
         self.assertEqual(parties.account(self.crockery).balance, CROCKERY_INVOICE - W)
 
-    @unittest.expectedFailure
     def test_gap_c_shahin(self):
         self._gap_c("shahin")
 
-    @unittest.expectedFailure
     def test_gap_c_shahrara(self):
         self._gap_c("shahrara")
 
-    @unittest.expectedFailure
     def test_gap_c_fatemi(self):
         self._gap_c("fatemi")
 
-    def test_e_shahin_has_it_from_data_migration(self):
-        self._gap_e("shahin")              # Shahin's «پوز قاسمی» was created by data migration branch/0006
+    def test_gap_e_shahin(self):
+        self._gap_e("shahin")
 
-    @unittest.expectedFailure
     def test_gap_e_shahrara(self):
         self._gap_e("shahrara")
 
-    @unittest.expectedFailure
     def test_gap_e_fatemi(self):
         self._gap_e("fatemi")
 
-    @unittest.expectedFailure
     def test_gap_g_shahin(self):
         self._gap_g("shahin")
 
-    @unittest.expectedFailure
     def test_gap_g_shahrara(self):
         self._gap_g("shahrara")
 
-    @unittest.expectedFailure
     def test_gap_g_fatemi(self):
         self._gap_g("fatemi")

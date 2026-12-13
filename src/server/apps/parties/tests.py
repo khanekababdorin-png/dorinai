@@ -14,7 +14,7 @@ from django.utils import timezone
 
 from apps.accounts.models import Role, User
 from apps.branch.models import CashClosing, CashClosingPersonLine, Expense, PaymentSource, PersonAccount
-from apps.branch.tests import PW, closing_post, make_users, shahin_person
+from apps.branch.tests import PW, closing_post, legacy_closings, make_users, shahin_person
 from apps.central import services as central_services
 from apps.central.models import CentralInvoice, CentralPayment
 from apps.core import jalali
@@ -257,7 +257,9 @@ class BranchAccountTests(Base):
 # ------------------------------------------------------------------ barat (three-way settlement)
 
 class BaratTests(Base):
+    """Manual barats from «پوز X» rows: the path of HISTORIC closings (before T-014). New closings: tests_t014.py."""
     def setUp(self):
+        legacy_closings(self)
         super().setUp()
         self.login(self.owner)
         self.client.post("/owner/central/shahin/opening/", {"direction": "branch_owes", "amount": "1000000",

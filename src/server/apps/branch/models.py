@@ -155,6 +155,9 @@ class CashClosing(models.Model):
     created_at = models.DateTimeField("زمان ثبت", auto_now_add=True)
     updated_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     updated_at = models.DateTimeField(null=True, blank=True)
+    # T-014 (owner 1405/09/23, D-032): «اشخاص» rows on a CENTRAL supplier's «پوز X» create their barat automatically.
+    # Only closings created after T-014 (True); historic closings (False by migration) are never auto-converted.
+    auto_barat = models.BooleanField(default=True, editable=False)
 
     class Meta:
         ordering = ["-business_date", "-shift"]

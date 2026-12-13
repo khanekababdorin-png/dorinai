@@ -4,6 +4,7 @@ Branch pages (branch_access): the source status of one branch, exits, real balan
 Owner pages (owner_required): source management, openings and the central-account opening for every branch.
 Every owner-only operation is ALSO refused in apps/finance/services.py when the user is not the owner.
 """
+import uuid
 from datetime import timedelta
 
 from django.contrib import messages
@@ -24,7 +25,7 @@ from apps.core import audit, jalali
 from apps.core.models import AuditLog, Location
 from apps.core.money import format_amount
 from . import services
-from .forms import (CentralOpeningForm, ExitForm, OpeningForm, PersonForm, RealBalanceForm, ReasonForm,
+from .forms import (CentralOpeningForm, CentralSupplierPaymentForm, ExitForm, OpeningForm, PersonForm, RealBalanceForm, ReasonForm,
                     SourceAddForm, SourceExitTitlesForm, SourceRenameForm)
 from .models import SourceExit
 
@@ -67,12 +68,42 @@ def sources_home(request):
         if request.can_write and edit_day and r.source.is_active:
             form = ExpenseForm(location=loc, auto_id=f"id_src{r.source.pk}_%s",
                                initial={"expense_date": day, "expense_time": now, "payment_source": r.source.pk})
-        panels.append({"r": r, "form": form})
+        pay_form = None
+        if request.can_write and edit_day and r.source.is_active:     # T-014: «پرداخت به تأمین‌کننده مرکزی»
+            pay_form = CentralSupplierPaymentForm(auto_id=f"id_csp{r.source.pk}_%s", initial={
+                "day": day, "client_token": uuid.uuid4().hex})
+        panels.append({"r": r, "form": form, "pay_form": pay_form})
     return render(request, "finance/sources.html", {
         "data": data, "panels": panels, "day": day, "is_today": day >= today, "prev_day": day - timedelta(days=1),
         "next_day": day + timedelta(days=1), "exits": exits, "can_edit_day": edit_day,
         "fee_limit": services.SHAPARAK_FEE_LIMIT_PER_DAY, "expenses": expenses,
         "summary": branch_services.day_summary(loc, day)})
+
+
+@branch_access(write=True)
+@require_POST
+def central_supplier_payment(request, pk):
+    """T-014 (D-032): ONE save reduces the source, the branch's debt to central and central's debt to the supplier."""
+    from apps.parties import services as parties_services
+    loc = request.location
+    src = get_object_or_404(PaymentSource, pk=pk, location=loc, is_active=True)
+    form = CentralSupplierPaymentForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, "فرم «پرداخت به تأمین‌کننده مرکزی» کامل نیست: " +
+                       " ".join(str(e) for errs in form.errors.values() for e in errs))
+        return redirect(_sources_url(loc, _day(request)))
+    d = form.cleaned_data
+    try:
+        barat, created = parties_services.pay_central_supplier(
+            request, location=loc, source=src, account=d["account"], day=d["day"], amount=d["amount"],
+            note=d["note"], client_token=d["client_token"])
+    except BusinessError as e:
+        messages.error(request, str(e))
+        return redirect(_sources_url(loc, d["day"]))
+    if created:
+        messages.success(request, f"پرداخت {format_amount(barat.amount)} ریال به «{barat.account.counterparty.name}» "
+                                  f"ثبت شد (برات {barat.number}).")
+    return redirect(_sources_url(loc, barat.barat_date))
 
 
 @branch_access(write=True)

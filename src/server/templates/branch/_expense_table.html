@@ -6,7 +6,7 @@
   {% for e in expenses %}
     <tr{% if e.is_void %} class="is-void"{% endif %}>
       <td data-label="ساعت">{{ e.expense_time|hm }}</td>
-      <td data-label="شرح"><bdi>{{ e.description }}</bdi>{% if e.is_void %} <span class="pill pill--bad">باطل‌شده</span> <span class="muted">({{ e.void_reason }})</span>{% elif e.updated_at %} <span class="pill pill--muted">ویرایش‌شده</span>{% endif %}{% if e.central_used and not e.is_void %} <span class="pill pill--muted" title="خارج از جمع هزینه‌ها">پرداخت به مرکزی: {{ e.central_used|rial }}</span>{% endif %}</td>
+      <td data-label="شرح"><bdi>{{ e.description }}</bdi>{% if e.is_void %} <span class="pill pill--bad">باطل‌شده</span> <span class="muted">({{ e.void_reason }})</span>{% elif e.updated_at %} <span class="pill pill--muted">ویرایش‌شده</span>{% endif %}{% if e.supplier_settlement and not e.is_void %} <span class="pill pill--warn" title="پرداخت به تأمین‌کننده‌ی مرکزی؛ از بدهی شعبه به مرکزی و بدهی مرکزی به تأمین‌کننده کم شده و جزو هزینه‌ها حساب می‌شود">تسویه مرکزی</span>{% endif %}{% if e.central_used and not e.is_void %} <span class="pill pill--muted" title="خارج از جمع هزینه‌ها">پرداخت به مرکزی: {{ e.central_used|rial }}</span>{% endif %}</td>
       <td data-label="منبع">{{ e.payment_source.name }}{% if e.source_note %} — <bdi>{{ e.source_note }}</bdi>{% endif %}</td>
       <td data-label="مبلغ" class="num-col">{{ e.amount|rial }}</td>
       <td data-label="ثبت‌کننده">{{ e.created_by.label }}</td>

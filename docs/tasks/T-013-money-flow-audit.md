@@ -75,3 +75,6 @@ PM/owner: answer the three questions in §9; then a separate implementation task
 
 ## 11. Final status (وضعیت نهایی)
 review — audit delivered; no app change.
+
+## 12. Follow-up
+Gaps C, E and G closed by T-014 (D-032); the expectedFailure tests now pass. See docs/tasks/T-014-close-money-flow-gaps.md.

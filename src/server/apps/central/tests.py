@@ -13,7 +13,7 @@ from django.utils import timezone
 
 from apps.accounts.models import Role, User
 from apps.branch.models import CashClosing, Expense, PaymentSource
-from apps.branch.tests import PW, closing_post, make_users, shahin_person
+from apps.branch.tests import PW, closing_post, legacy_closings, make_users, shahin_person
 from apps.core import jalali
 from apps.core.models import AuditLog
 from apps.files.models import Attachment
@@ -40,6 +40,7 @@ def confirm_all_by_central(qs):
 
 class Base(TestCase):
     def setUp(self):
+        legacy_closings(self)            # these tests cover the pre-T-014 (historic) path
         self.owner, self.mgr, self.other, self.shahin, self.fatemi = make_users()
         self.today = timezone.localdate()
         self.today_s = jalali.format_input(self.today)

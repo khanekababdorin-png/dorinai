@@ -263,16 +263,28 @@ def day_summary(location, day: date) -> DaySummary:
     return s
 
 
+SUPPLIER_ORIGIN = "supplier_payment"      # parties.Barat.Origin.SUPPLIER (T-014)
+
+
 def with_central_used(expenses):
-    """Annotates each expense with `central_used`: the amount of it paid to the central office (non-void)."""
-    return expenses.annotate(central_used=Coalesce(
-        Sum("central_payments__amount", filter=Q(central_payments__is_void=False)), 0))
+    """Annotates each expense with `central_used`: the amount of it paid to the central office (non-void), left out of
+    the expense totals; and `supplier_settlement` (T-014): the amount paid to a central supplier with the form
+    «پرداخت به تأمین‌کننده مرکزی» — badge «تسویه مرکزی», COUNTED as an expense (owner decision D-032)."""
+    live = Q(central_payments__is_void=False)
+    supplier = Q(central_payments__barat__origin=SUPPLIER_ORIGIN)
+    return expenses.annotate(
+        central_used=Coalesce(Sum("central_payments__amount", filter=live & (
+            Q(central_payments__barat__isnull=True) | ~supplier)), 0),
+        supplier_settlement=Coalesce(Sum("central_payments__amount", filter=live & supplier), 0))
 
 
 def central_settlement_total(location, day) -> int:
+    """Part of the day's expenses paid to central and left OUT of the expense totals. T-014: a payment made with the
+    form «پرداخت به تأمین‌کننده مرکزی» stays IN the expenses (owner decision D-032; central invoices are not costs)."""
     from apps.central.models import CentralPayment    # local import: avoids a cycle
     return (CentralPayment.objects.filter(location=location, is_void=False, expense__expense_date=day,
-                                          expense__is_void=False).aggregate(s=Sum("amount"))["s"] or 0)
+                                          expense__is_void=False).exclude(barat__origin=SUPPLIER_ORIGIN)
+            .aggregate(s=Sum("amount"))["s"] or 0)
 
 
 # ------------------------------------------------------------------ shift modes
@@ -386,6 +398,9 @@ def save_closing(request, *, location, closing, business_date, shift, manual_val
         for pos, line in enumerate(person_lines):
             CashClosingPersonLine.objects.create(closing=closing, person=persons[line.person_id],
                                                  amount=line.amount, position=pos, created_by=user)
+        # T-014 (D-032): rows on a CENTRAL supplier's «پوز X» = payment to central -> automatic barat, kept in step.
+        from apps.parties.services import sync_closing_barats      # local import: avoids a cycle
+        sync_closing_barats(request, closing)
         if action == "closing.update":
             # «پوزهای X» already used for payments to the central office cannot be reduced below the used amount.
             from apps.central.services import check_closing_person_amounts   # local import: avoids a cycle

@@ -38,7 +38,7 @@
   <h3 class="source-panel__sub">هزینه‌های این روز از این منبع</h3>
   <ul class="source-mini">
   {% for e in expenses %}{% if e.payment_source_id == r.source.pk %}
-    <li{% if e.is_void %} class="is-void"{% endif %}><span class="source-mini__name"><bdi>{{ e.description }}</bdi>{% if e.is_void %} <span class="pill pill--bad">باطل‌شده</span>{% endif %}</span><span class="source-mini__val">{{ e.amount|rial }} <small>ریال</small></span></li>
+    <li{% if e.is_void %} class="is-void"{% endif %}><span class="source-mini__name"><bdi>{{ e.description }}</bdi>{% if e.supplier_settlement and not e.is_void %} <span class="pill pill--warn">تسویه مرکزی</span>{% endif %}{% if e.is_void %} <span class="pill pill--bad">باطل‌شده</span>{% endif %}</span><span class="source-mini__val">{{ e.amount|rial }} <small>ریال</small></span></li>
   {% endif %}{% endfor %}
   </ul>
 
@@ -58,6 +58,17 @@
       {% csrf_token %}<input type="hidden" name="next" value="sources">
       {% include "branch/_expense_source_fields.html" with form=p.form src=r.source %}
       <button type="submit" class="btn btn--primary btn--block">ثبت هزینه از {{ r.source.name }}</button>
+    </form>
+  </details>{% endif %}
+  {% if p.pay_form %}
+  <details class="inline-form">
+    <summary>+ پرداخت به تأمین‌کننده مرکزی از {{ r.source.name }}</summary>
+    <form method="post" action="{% url 'finance:central_supplier_payment' request.location.code r.source.pk %}?date={{ data.day|jinput }}" class="form" novalidate>
+      {% csrf_token %}
+      <p class="hint">یک ثبت: از موجودی «{{ r.source.name }}» کم می‌شود، از بدهی شعبه به مرکزی و از بدهی مرکزی به همین تأمین‌کننده کم می‌شود. در فهرست هزینه‌ها با برچسب «تسویه مرکزی» می‌آید.</p>
+      {% for field in p.pay_form %}{% if field.is_hidden %}{{ field }}{% elif field.name == "amount" %}<div class="field{% if field.errors %} has-error{% endif %}"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}
+        <div class="amount-preview" data-for="{{ field.id_for_label }}" aria-live="polite"></div></div>{% else %}{% include "accounts/_field.html" %}{% endif %}{% endfor %}
+      <button type="submit" class="btn btn--primary btn--block">ثبت پرداخت به تأمین‌کننده مرکزی</button>
     </form>
   </details>{% endif %}
 </section>

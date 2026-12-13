@@ -31,6 +31,15 @@ def make_users():
     return owner, mgr, other, shahin, fatemi
 
 
+def legacy_closings(testcase):
+    """Closings behave like HISTORIC closings (before T-014, auto_barat False): no automatic barat, «پوز X» rows are
+    settled with central by hand (barat). Used by the older tests of that path, which is still valid for history."""
+    from unittest import mock
+    p = mock.patch("apps.parties.services.sync_closing_barats", lambda request, closing: None)
+    p.start()
+    testcase.addCleanup(p.stop)
+
+
 def shahin_person(name):
     return PersonAccount.objects.get(location__code="shahin", name=name)
 
@@ -82,10 +91,14 @@ class UnitTests(TestCase):
         sources = list(PaymentSource.objects.filter(location=shahin, is_active=True).values_list("name", flat=True))
         # 1405/09/21: «سایر موارد» deactivated (kept for older expenses), «منبع نقدی» added.
         self.assertEqual(sources, ["پوز EO", "پوز PM شاهین", "واریزی آقا امید", "واریزی آقا میثم", "منبع نقدی"])
-        # «اشخاص» of Shahin (owner decision 1405/09/20); they exist only for Shahin.
+        # «اشخاص» of Shahin (owner decision 1405/09/20). T-014 (D-032): every central supplier's «پوز X» also exists
+        # in the other branches (data migration parties/0009), linked to the same central account.
         persons = list(PersonAccount.objects.filter(location=shahin, is_active=True).values_list("name", flat=True))
         self.assertEqual(persons, ["آقای قاسمی", "آقای حامدی", "آقای حیرانی", "آقای ارش", "آقای توکلی"])
-        self.assertFalse(PersonAccount.objects.exclude(location=shahin).exists())
+        for code in ("shahrara", "fatemi"):
+            others = PersonAccount.objects.filter(location__code=code)
+            self.assertEqual(sorted(others.values_list("name", flat=True)), sorted(persons))
+            self.assertTrue(all(p.account.is_central for p in others))
         f = CashFieldDef.objects.get(location=shahin, code="person_accounts")
         self.assertEqual((f.kind, f.role), ("person_lines", "deposit"))
         # The old fixed fields are only deactivated (kept), never deleted.

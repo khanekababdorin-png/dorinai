@@ -163,6 +163,11 @@ class Barat(VoidableModel):
         PERSON_POS = "person_pos", "پوز X تأمین‌کننده (ردیف اشخاص گزارش صندوق)"
         EXPENSE = "expense", "هزینه‌ی ثبت‌شده‌ی همان روز"
 
+    class Origin(models.TextChoices):            # T-014 (owner 1405/09/23, D-032)
+        MANUAL = "manual", "برات دستی"
+        CLOSING = "closing", "خودکار از گزارش صندوق"          # kept in step with the closing's «اشخاص» rows
+        SUPPLIER = "supplier_payment", "پرداخت به تأمین‌کننده‌ی مرکزی"   # one form: expense + barat (counted as expense)
+
     location = models.ForeignKey(Location, on_delete=models.PROTECT, related_name="barats")      # paying branch
     account = models.ForeignKey(PartyAccount, on_delete=models.PROTECT, related_name="barats")   # central account
     barat_date = models.DateField("تاریخ", db_index=True)
@@ -176,6 +181,7 @@ class Barat(VoidableModel):
     central_payment = models.OneToOneField("central.CentralPayment", on_delete=models.PROTECT, related_name="barat")
     # one submitted form = at most one document (double click / resubmit cannot create a second barat)
     client_token = models.CharField(max_length=64, unique=True)
+    origin = models.CharField("نوع ثبت", max_length=20, choices=Origin.choices, default=Origin.MANUAL)
     updated_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     updated_at = models.DateTimeField(null=True, blank=True)
 
@@ -196,5 +202,5 @@ class Barat(VoidableModel):
         return {"number": self.number, "location": self.location_id, "account": self.account_id,
                 "date": self.barat_date.isoformat(), "amount": self.amount, "description": self.description,
                 "source_kind": self.source_kind, "closing_id": self.closing_id, "person_id": self.person_id,
-                "expense_id": self.expense_id, "central_payment_id": self.central_payment_id,
+                "expense_id": self.expense_id, "central_payment_id": self.central_payment_id, "origin": self.origin,
                 "is_void": self.is_void, "void_reason": self.void_reason}

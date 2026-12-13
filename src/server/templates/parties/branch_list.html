@@ -13,14 +13,26 @@
   <div class="table-wrap"><table class="table table--cards">
     <thead><tr><th>تأمین‌کننده</th><th class="num-col">افتتاحیه</th><th class="num-col">فاکتورها</th><th class="num-col">پرداخت‌ها</th><th class="num-col">مانده</th><th></th></tr></thead>
     <tbody>
-    {% for a in accounts %}<tr{% if not a.acc.is_active or not a.acc.counterparty.is_active %} class="is-void"{% endif %}>
+    {% for row in rows %}{% with a=row.a inv=row.form %}<tr{% if not a.acc.is_active or not a.acc.counterparty.is_active %} class="is-void"{% endif %}>
       <td data-label="تأمین‌کننده"><a href="{% url 'parties:supplier' request.location.code a.acc.pk %}"><bdi>{{ a.acc.counterparty.name }}</bdi></a>{% if not a.acc.is_active %} <span class="pill pill--muted">غیرفعال</span>{% endif %}</td>
       <td data-label="افتتاحیه" class="num-col">{% if a.opening %}{{ a.opening.signed_amount|rial }}{% else %}<span class="missing">ثبت نشده</span>{% endif %}</td>
       <td data-label="فاکتورها" class="num-col">{{ a.invoices|rial }}</td>
       <td data-label="پرداخت‌ها" class="num-col">{{ a.payments_all|rial }}</td>
       <td data-label="مانده" class="num-col">{% if a.balance is not None %}{{ a.balance|rial }}<div class="muted">{{ a.balance_label }}</div>{% else %}<span class="missing">ناقص — افتتاحیه ثبت نشده</span>{% endif %}</td>
-      <td class="actions"><a class="btn btn--primary btn--sm" href="{% url 'parties:supplier' request.location.code a.acc.pk %}">گردش حساب و ثبت فاکتور</a></td>
-    </tr>{% empty %}<tr><td colspan="6" class="empty-row muted">حساب تأمین‌کننده‌ای برای این شعبه باز نشده است.</td></tr>{% endfor %}
+      <td class="actions"><a class="btn btn--ghost btn--sm" href="{% url 'parties:supplier' request.location.code a.acc.pk %}">گردش حساب</a>
+        {% if inv %}<details class="inline-form">
+          <summary>ثبت فاکتور</summary>
+          <form method="post" action="{% url 'parties:supplier_entry_new' request.location.code a.acc.pk %}" class="form" novalidate>
+            {% csrf_token %}<input type="hidden" name="next" value="suppliers"><input type="hidden" name="kind" value="invoice">
+            {% with field=inv.entry_date %}{% include "accounts/_field.html" %}{% endwith %}
+            <div class="field"><label for="{{ inv.amount.id_for_label }}">{{ inv.amount.label }}</label>{{ inv.amount }}
+              <div class="amount-preview" data-for="{{ inv.amount.id_for_label }}" aria-live="polite"></div></div>
+            {% with field=inv.description %}{% include "accounts/_field.html" %}{% endwith %}
+            {% with field=inv.external_ref %}{% include "accounts/_field.html" %}{% endwith %}
+            <button type="submit" class="btn btn--primary btn--block">ثبت فاکتور برای <bdi>{{ a.acc.counterparty.name }}</bdi></button>
+          </form>
+        </details>{% endif %}</td>
+    </tr>{% endwith %}{% empty %}<tr><td colspan="6" class="empty-row muted">حساب تأمین‌کننده‌ای برای این شعبه باز نشده است.</td></tr>{% endfor %}
     </tbody>
   </table></div>
 </section>

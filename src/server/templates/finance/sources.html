@@ -10,20 +10,8 @@
 </div>
 {% include "branch/_daynav.html" %}
 
-{% if form %}
-<section class="card" id="expense-form">
-  <h2>ثبت هزینه — {{ day|jdate }}</h2>
-  <p class="muted">منبع پرداخت را در فرم انتخاب کنید؛ هزینه فقط از موجودی همان منبع کم می‌شود.</p>
-  <form method="post" action="{% url 'branch:expense_create' request.location.code %}" class="form" novalidate>
-    {% csrf_token %}<input type="hidden" name="next" value="sources">
-    {% include "branch/_expense_form_fields.html" %}
-    <button type="submit" class="btn btn--primary btn--block">ثبت هزینه</button>
-  </form>
-</section>
-{% endif %}
-
 <div class="source-panels">
-{% for r in data.rows %}
+{% for p in panels %}{% with r=p.r %}
 <section class="card source-panel{% if not r.source.is_active %} is-void{% endif %}" id="source-{{ r.source.pk }}">
   <div class="card__head">
     <h2>{{ r.source.name }} <span class="muted small">({{ r.source.get_kind_display }})</span>{% if not r.source.is_active %} <span class="pill pill--muted">غیرفعال</span>{% endif %}</h2>
@@ -42,7 +30,7 @@
   {% if request.can_write and can_edit_day and r.source.is_active %}
   <form method="post" action="{% url 'finance:real_balance' request.location.code r.source.pk %}" class="real-form">
     {% csrf_token %}<input type="hidden" name="date" value="{{ data.day|jinput }}">
-    <input type="text" name="amount" class="amount" dir="ltr" inputmode="numeric" autocomplete="off" placeholder="موجودی واقعی پایان {{ data.day|jdate }}" aria-label="موجودی واقعی {{ r.source.name }}" value="">
+    <input type="text" name="amount" class="amount" dir="ltr" inputmode="numeric" autocomplete="off" placeholder="موجودی واقعی" aria-label="موجودی واقعی {{ r.source.name }}" value="">
     <input type="hidden" name="note" value="">
     <button type="submit" class="btn btn--ghost btn--sm">{% if r.real is not None %}اصلاح موجودی واقعی{% else %}ثبت موجودی واقعی{% endif %}</button>
   </form>{% endif %}
@@ -62,7 +50,18 @@
   </ul>
   {% if request.can_write and r.source.is_active and can_edit_day and r.source.exit_titles %}
   <a class="btn btn--ghost btn--sm" href="{% url 'finance:exit_new' request.location.code r.source.pk %}?date={{ data.day|jinput }}">+ ثبت خروج از {{ r.source.name }}</a>{% endif %}
+
+  {% if p.form %}
+  <details class="inline-form">
+    <summary>+ ثبت هزینه از {{ r.source.name }}</summary>
+    <form method="post" action="{% url 'branch:expense_create' request.location.code %}" class="form" novalidate>
+      {% csrf_token %}<input type="hidden" name="next" value="sources">
+      {% include "branch/_expense_source_fields.html" with form=p.form src=r.source %}
+      <button type="submit" class="btn btn--primary btn--block">ثبت هزینه از {{ r.source.name }}</button>
+    </form>
+  </details>{% endif %}
 </section>
+{% endwith %}
 {% empty %}
 <section class="card"><p class="empty-row">منبعی تعریف نشده است.</p></section>
 {% endfor %}

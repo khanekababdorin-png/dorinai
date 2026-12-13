@@ -58,14 +58,20 @@ def sources_home(request):
     expenses = branch_services.with_central_used(
         Expense.objects.filter(location=loc, expense_date=day).select_related("payment_source", "created_by"))
     edit_day = can_edit_day(request.user, loc, day)
-    form = None
-    if request.can_write and edit_day:
-        now = timezone.localtime()
-        form = ExpenseForm(location=loc, initial={"expense_date": day, "expense_time": now.strftime("%H:%M")})
+    # T-008: each active source card has its OWN expense form with the source pre-set (hidden field). It posts to the
+    # same expense_create view (same ExpenseForm validation: only this branch's active sources; same owner review).
+    now = timezone.localtime().strftime("%H:%M")
+    panels = []
+    for r in data.rows:
+        form = None
+        if request.can_write and edit_day and r.source.is_active:
+            form = ExpenseForm(location=loc, auto_id=f"id_src{r.source.pk}_%s",
+                               initial={"expense_date": day, "expense_time": now, "payment_source": r.source.pk})
+        panels.append({"r": r, "form": form})
     return render(request, "finance/sources.html", {
-        "data": data, "day": day, "is_today": day >= today, "prev_day": day - timedelta(days=1),
+        "data": data, "panels": panels, "day": day, "is_today": day >= today, "prev_day": day - timedelta(days=1),
         "next_day": day + timedelta(days=1), "exits": exits, "can_edit_day": edit_day,
-        "fee_limit": services.SHAPARAK_FEE_LIMIT_PER_DAY, "expenses": expenses, "form": form,
+        "fee_limit": services.SHAPARAK_FEE_LIMIT_PER_DAY, "expenses": expenses,
         "summary": branch_services.day_summary(loc, day)})
 
 

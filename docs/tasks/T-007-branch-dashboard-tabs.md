@@ -63,9 +63,11 @@ Given in chat (T-007, owner request 1405/09/23, LAYOUT ONLY); summarised in §1�
 ## 9. Open issues — gaps NOT built (need a decision / a separate task)
 1. Tab 1: the month list shows the existing per-day sales; a **month total** and a **choice of date** (it always runs up to today) do not exist.
 2. Tab 2: an expense form **per source panel** (source preselected) does not exist; there is one shared expense form where the source is chosen.
-3. Tab 4: a branch **confirmation of central invoices** does not exist (invoices are entered by hand, edited/voided with audit).
+3. Tab 4: a branch **confirmation of central invoices** does not exist (invoices are entered by hand, edited/voided with audit). → **STANDBY** (owner, T-008 prompt): waits until the central-manager dashboard exists.
 4. Tab 5: a **message box to the owner's dashboard** does not exist (no message model); voice messages do not exist either.
 5. Tab 3: invoices are recorded on each account page (existing); there is no invoice form directly on the list.
+
+Update (T-008, W-017): gaps 1, 2 and 5 are done in T-008; gap 3 is on standby; gap 4 is still open.
 
 ## 10. Next step
 PM/owner review the layout on a phone and decide which gaps (§9) become tasks.

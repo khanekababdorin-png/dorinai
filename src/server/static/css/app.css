@@ -458,3 +458,14 @@ input[type=radio] { width: auto; min-height: 0; }
 .source-panel .kv { grid-template-columns: 1fr; }
 .source-panel__sub { font-size: .95rem; margin: 14px 0 4px; color: var(--ink-2); }
 .source-panel .real-form input.amount { flex: 1; }
+
+/* ---- T-008 ---- */
+.month-total { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; margin: 10px 0 6px; font-size: 1.05rem; }
+.inline-form { margin-top: 10px; border-top: 1px dashed var(--line); padding-top: 8px; }
+.inline-form > summary { cursor: pointer; font-weight: 600; color: var(--burgundy-800); padding: 8px 0; min-height: 44px; }
+.inline-form .form { margin-top: 6px; }
+.table .actions .inline-form { white-space: normal; min-width: 280px; text-align: right; }
+@media (max-width: 720px) {
+  .table .actions .inline-form { min-width: 0; }
+  .inline-form .grid-2 { grid-template-columns: 1fr; }
+}

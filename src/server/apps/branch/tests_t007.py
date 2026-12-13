@@ -79,5 +79,5 @@ class BranchTabsTests(TestCase):
     def test_tab1_shows_closing_and_month_sales(self):
         self.login(self.mgrs["shahrara"])
         page = self.client.get("/branch/shahrara/").content.decode()
-        for text in ("گزارش بستن صندوق امروز", "کل فروش روز", "فروش از ابتدای ماه تا امروز"):
+        for text in ("گزارش بستن صندوق امروز", "کل فروش روز", "فروش از ابتدای ماه تا"):   # T-008: heading ends with the picked date
             self.assertIn(text, page)

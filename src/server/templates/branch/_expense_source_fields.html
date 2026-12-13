@@ -1,0 +1,14 @@
+{# T-008: expense form inside one source card; the source is pre-set and not editable (hidden). form = ExpenseForm with a #}
+{# per-source auto_id, src = the PaymentSource. The server still checks the source belongs to this branch. #}
+<input type="hidden" name="{{ form.payment_source.html_name }}" value="{{ src.pk }}">
+<div class="grid-2">
+  {% with field=form.expense_date %}{% include "accounts/_field.html" %}{% endwith %}
+  {% with field=form.expense_time %}{% include "accounts/_field.html" %}{% endwith %}
+</div>
+<div class="field">
+  <label for="{{ form.amount.id_for_label }}">{{ form.amount.label }}</label>
+  {{ form.amount }}
+  <div class="amount-preview" data-for="{{ form.amount.id_for_label }}" aria-live="polite"></div>
+</div>
+{% with field=form.description %}{% include "accounts/_field.html" %}{% endwith %}
+{% if src.requires_note %}{% with field=form.source_note %}{% include "accounts/_field.html" %}{% endwith %}{% endif %}

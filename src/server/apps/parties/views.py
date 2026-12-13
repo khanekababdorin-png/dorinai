@@ -135,6 +135,8 @@ def _entry_page(request, acc, urls, entry=None):
                                 amount=d["amount"], description=d["description"], external_ref=d["external_ref"],
                                 payment_source=d.get("payment_source"))
         messages.success(request, f"{e.get_kind_display()} {format_amount(e.amount)} ریال در {acc} ثبت شد.")
+        if not entry and request.POST.get("next") == "suppliers" and urls.loc is not None:   # T-008 inline form
+            return reverse("parties:suppliers", args=[urls.loc.code])
     title = f"اصلاح {entry.get_kind_display()} — {acc}" if entry else f"ثبت فاکتور یا پرداخت — {acc}"
     return _form(request, form, title, "فاکتور بدهی دُرین را زیاد و پرداخت آن را کم می‌کند. هر پرداخت باید منبع داشته "
                  "باشد و از موجودی همان منبع شعبه کم می‌شود. اصلاح‌ها با مقدار قبلی و جدید در سوابق عملیات ثبت می‌شوند. "
@@ -341,8 +343,18 @@ def _branch_acc(request, pk):
 def suppliers(request):
     loc = request.location
     accounts = [services.account(a) for a in services.branch_accounts(loc)]
+    # T-008: an inline «ثبت فاکتور» form per active account. It posts to the existing supplier_entry_new view of
+    # THAT account (account in the URL; another branch's account = 404) and is saved by services.save_entry.
+    today = timezone.localdate()
+    rows = []
+    for a in accounts:
+        form = None
+        if request.can_write and a.acc.is_active and a.acc.counterparty.is_active:
+            form = EntryForm(initial={"kind": "invoice", "entry_date": today}, auto_id=f"id_inv{a.acc.pk}_%s",
+                             owner_scope=request.user.is_owner, sources=None)   # sources=None: invoice fields only
+        rows.append({"a": a, "form": form})
     return render(request, "parties/branch_list.html", {
-        "accounts": accounts, "urls": Urls(loc), "pending": len(services.pending_barat_lines(loc))})
+        "accounts": accounts, "rows": rows, "urls": Urls(loc), "pending": len(services.pending_barat_lines(loc))})
 
 
 def _owner_only(request):

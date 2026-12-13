@@ -166,6 +166,56 @@ def closing_sales(closing: CashClosing):
     return closing_figures(closing)[1]["sales"]
 
 
+def sales_rows(closings):
+    """One row per day (newest first): each shift's sales and the day's sales (= the daily-sales rule above, read
+    from closing_sales). Shared by «گزارش‌های صندوق» and the month list of tab «گزارش صندوق» (T-007/T-008)."""
+    days = {}
+    for c in closings:
+        days.setdefault(c.business_date, {})[c.shift] = {"closing": c, "sales": closing_sales(c)}
+    rows = []
+    for day, by_shift in sorted(days.items(), reverse=True):
+        full = by_shift.get(FULL)
+        complete = (full is not None and full["sales"] is not None) or             all(by_shift.get(s) and by_shift[s]["sales"] is not None for s in SPLIT)
+        rows.append({"day": day, "s1": by_shift.get(1), "s2": by_shift.get(2), "s3": full,
+                     "total": sum(v["sales"] for v in by_shift.values() if v["sales"] is not None),
+                     "complete": complete})
+    return rows
+
+
+def jalali_month_start(day: date) -> date:
+    jy, jm, _ = jalali.gregorian_to_jalali(day.year, day.month, day.day)
+    return date(*jalali.jalali_to_gregorian(jy, jm, 1))
+
+
+@dataclass
+class MonthSales:
+    start: date
+    day: date
+    rows: list                 # sales_rows of the period, newest first
+    total: int | None          # Σ day sales recorded; None = no closing in the period («داده ثبت نشده»)
+    day_count: int             # calendar days from start to day
+    missing_days: int          # days without any closing
+    incomplete_days: int       # days with a closing but not a complete day
+
+    @property
+    def complete(self):
+        return self.total is not None and not self.missing_days and not self.incomplete_days
+
+
+def month_sales(location, day: date) -> MonthSales:
+    """T-008 (owner 1405/09/23), READ ONLY: daily sales from the 1st of `day`'s Jalali month up to `day`, and the
+    month-to-date total = Σ of the day sales above (no new rule). Missing / partial days are counted so the page
+    labels the total «ناقص» instead of treating them as zero."""
+    start = jalali_month_start(day)
+    closings = CashClosing.objects.filter(location=location, business_date__gte=start, business_date__lte=day)
+    rows = sales_rows(closings.select_related("created_by"))
+    day_count = (day - start).days + 1
+    return MonthSales(start=start, day=day, rows=rows,
+                      total=sum(r["total"] for r in rows) if rows else None,
+                      day_count=day_count, missing_days=day_count - len(rows),
+                      incomplete_days=sum(1 for r in rows if not r["complete"]))
+
+
 @dataclass
 class DaySummary:
     location_id: int

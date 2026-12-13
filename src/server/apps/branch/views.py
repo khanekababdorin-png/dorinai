@@ -44,19 +44,20 @@ def _expense_initial():
 
 @branch_access()
 def dashboard(request):
-    """Tab 1 «گزارش صندوق» (T-007, layout only): today's shift boxes and day total, then the daily sales of the
-    current Jalali month up to today (the same rows as «گزارش‌های صندوق»). Expenses and sources moved to tab 2."""
+    """Tab 1 «گزارش صندوق»: today's shift boxes and day total (T-007), then — for the day picked in the Jalali date
+    picker (default today, T-008) — the daily sales of that Jalali month up to that day and the month-to-date total
+    (services.month_sales, read only). Expenses and sources are on tab 2."""
     loc = request.location
     today = _today()
+    day = _day_from_query(request)
+    if day > today:
+        messages.error(request, "تاریخ آینده قابل نمایش نیست؛ امروز نمایش داده می‌شود.")
+        day = today
     closings = {c.shift: c for c in CashClosing.objects.filter(location=loc, business_date=today)}
-    summary = services.day_summary(loc, today)
-    shifts = _shift_cards(loc, today, closings)
-    from apps.finance.services import jalali_month_start   # local import: finance depends on branch
-    month_start = jalali_month_start(today)
-    month = CashClosing.objects.filter(location=loc, business_date__gte=month_start, business_date__lte=today)
     return render(request, "branch/dashboard.html", {
-        "today": today, "summary": summary, "shifts": shifts, "month_start": month_start,
-        "month_rows": _sales_rows(month.select_related("created_by"))})
+        "today": today, "summary": services.day_summary(loc, today), "shifts": _shift_cards(loc, today, closings),
+        "day": day, "prev_day": day - timedelta(days=1), "next_day": day + timedelta(days=1), "is_today": day >= today,
+        "month": services.month_sales(loc, day)})
 
 
 # ------------------------------------------------------------------ expenses
@@ -174,28 +175,12 @@ def expense_void(request, pk):
 @branch_access()
 def closing_list(request):
     loc = request.location
-    rows = _sales_rows(CashClosing.objects.filter(location=loc).select_related("created_by")[:120])
+    rows = services.sales_rows(CashClosing.objects.filter(location=loc).select_related("created_by")[:120])
     # «مطالبات» now lives inside «گزارش صندوق» (owner request 1405/09/21): show its open total here.
     open_items = services.open_receivables(loc)
     return render(request, "branch/closing_list.html", {
         "rows": rows, "open_receivables_total": sum(r.remaining for r in open_items),
         "open_receivables_count": len(open_items)})
-
-
-def _sales_rows(closings):
-    """One row per day (newest first) with each shift's sales and the day's sales; shared by «گزارش‌های صندوق»
-    and the month list of tab 1 (moved unchanged out of closing_list, T-007)."""
-    days = {}
-    for c in closings:
-        days.setdefault(c.business_date, {})[c.shift] = {"closing": c, "sales": services.closing_sales(c)}
-    rows = []
-    for day, by_shift in sorted(days.items(), reverse=True):
-        full = by_shift.get(services.FULL)
-        complete = (full is not None and full["sales"] is not None) or             all(by_shift.get(s) and by_shift[s]["sales"] is not None for s in services.SPLIT)
-        rows.append({"day": day, "s1": by_shift.get(1), "s2": by_shift.get(2), "s3": full,
-                     "total": sum(v["sales"] for v in by_shift.values() if v["sales"] is not None),
-                     "complete": complete})
-    return rows
 
 
 def _shift_cards(loc, day, closings):

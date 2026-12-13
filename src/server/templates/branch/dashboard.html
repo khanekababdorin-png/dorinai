@@ -59,10 +59,18 @@
 
 <section class="card" id="month-sales">
   <div class="card__head">
-    <h2>فروش از ابتدای ماه تا امروز</h2>
+    <h2>فروش از ابتدای ماه تا {{ day|jdate }}</h2>
     <a class="btn btn--ghost btn--sm" href="{% url 'branch:closing_list' request.location.code %}">همه‌ی گزارش‌ها و مطالبات</a>
   </div>
-  <p class="muted">از {{ month_start|jdate }} تا {{ today|jdate }}، فروش هر روز به تفکیک شیفت. روزی که گزارش ندارد در این فهرست نیست.</p>
-  {% include "branch/_sales_table.html" with rows=month_rows empty_text="در این ماه هنوز گزارشی ثبت نشده است." %}
+  {% include "branch/_daynav.html" %}
+  <div class="month-total">
+    <span>جمع فروش از {{ month.start|jdate }} تا {{ day|jdate }}:</span>
+    {% if month.total is None %}<strong class="missing">داده ثبت نشده</strong>
+    {% else %}<strong>{{ month.total|rial }} <small>ریال</small></strong>
+      {% if month.complete %}<span class="pill pill--good">کامل</span>{% else %}<span class="pill pill--warn">ناقص</span>{% endif %}
+    {% endif %}
+  </div>
+  {% if month.total is not None and not month.complete %}<p class="muted">{% if month.missing_days %}{{ month.missing_days|fa }} روز از {{ month.day_count|fa }} روز گزارش صندوق ندارد{% endif %}{% if month.missing_days and month.incomplete_days %} و {% endif %}{% if month.incomplete_days %}{{ month.incomplete_days|fa }} روز فقط یک شیفت دارد{% endif %}؛ جمع فقط فروش ثبت‌شده است.</p>{% endif %}
+  {% include "branch/_sales_table.html" with rows=month.rows empty_text="در این ماه تا این تاریخ گزارشی ثبت نشده است." %}
 </section>
 {% endblock %}

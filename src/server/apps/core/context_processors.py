@@ -41,7 +41,7 @@ def nav(request):
             "branch_tabs": tabs}
 
 
-BRANCH_NAMESPACES = ("branch:", "finance:", "parties:", "central:", "files:")
+BRANCH_NAMESPACES = ("branch:", "finance:", "parties:", "central:", "files:", "personnel:")
 
 
 def branch_tab_items(loc):
@@ -57,6 +57,7 @@ def branch_tab_items(loc):
         ("طرف‌حساب‌ها", reverse("parties:suppliers", args=[c]), ("parties:", "finance:person")),
         (f"حساب {loc.name} با مرکزی", reverse("central:home", args=[c]), ("central:",)),
         ("ارسال عکس و فایل", reverse("files:branch_list", args=[c]), ("files:",)),
+        ("پرسنل", reverse("personnel:list", args=[c]), ("personnel:",)),     # T-011 (owner 1405/09/23)
     ]
 
 

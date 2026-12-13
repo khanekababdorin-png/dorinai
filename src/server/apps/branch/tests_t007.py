@@ -12,7 +12,7 @@ BRANCHES = ("shahin", "shahrara", "fatemi")
 
 
 def titles(loc):
-    return ["گزارش صندوق", "خرج‌کردها و موجودی کارت‌ها", "طرف‌حساب‌ها", f"حساب {loc.name} با مرکزی", "ارسال عکس و فایل"]
+    return ["گزارش صندوق", "خرج‌کردها و موجودی کارت‌ها", "طرف‌حساب‌ها", f"حساب {loc.name} با مرکزی", "ارسال عکس و فایل", "پرسنل"]
 
 
 class BranchTabsTests(TestCase):
@@ -37,7 +37,7 @@ class BranchTabsTests(TestCase):
             nav = self.bar(self.client.get(f"/branch/{code}/").content.decode(), "nav")
             pos = [nav.index(t) for t in titles(loc)]
             self.assertEqual(pos, sorted(pos), code)                   # right-to-left order = document order
-            self.assertEqual(nav.count("<a "), 5, code)
+            self.assertEqual(nav.count("<a "), 6, code)                # T-011: + «پرسنل» (6th tab)
             for other in BRANCHES:                                     # no link to another branch
                 if other != code:
                     self.assertNotIn(f"/branch/{other}/", nav, code)

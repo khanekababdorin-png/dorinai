@@ -34,12 +34,17 @@ class SuggestField:
     scope: str              # "branch" | "owner"
     sources: tuple
     shared: bool = True     # branch keys: True = texts of every branch (owner 1405/09/22); False = this branch only
+    extra: str | None = None   # "module.function"(location) -> texts generated from saved records of THIS branch
 
 
 _NOT_VOID = (("is_void", False),)
 REGISTRY = {
     # branch forms
-    "expense.description": SuggestField("branch", (Source("branch.Expense", "description", _NOT_VOID),)),
+    # T-011: employee-linked expenses («مساعده/تسویه حقوق {نام}») are left out of the SHARED texts (names are personal
+    # data); instead each branch gets its OWN active employees' texts from apps.personnel.
+    "expense.description": SuggestField("branch", (Source("branch.Expense", "description",
+                                                          _NOT_VOID + (("employee__isnull", True),)),),
+                                        extra="apps.personnel.services.expense_suggestions"),
     "expense.source_note": SuggestField("branch", (Source("branch.Expense", "source_note", _NOT_VOID),)),
     "closing.note": SuggestField("branch", (Source("branch.CashClosing", "note"),)),
     # customer names are personal data: never shown to another branch
@@ -113,5 +118,12 @@ def suggest(key: str, query: str, location=None) -> list[str]:
                     cur[0] = text
                 cur[1] += r["n"]
                 cur[2] = max(cur[2], r["last"])
+    if spec.extra:
+        import importlib
+        mod, fn = spec.extra.rsplit(".", 1)
+        for text in getattr(importlib.import_module(mod), fn)(location):
+            norm = normalize(text)
+            if norm and q in norm and norm != q and norm not in candidates:
+                candidates[norm] = [text, 0, 0]
     ranked = sorted(candidates.items(), key=lambda kv: (not kv[0].startswith(q), -kv[1][1], -kv[1][2]))
     return [v[0] for _, v in ranked[:MAX_SUGGESTIONS]]

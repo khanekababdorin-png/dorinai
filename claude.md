@@ -339,6 +339,7 @@ Branch dashboard UI (owner request 1405/09/20):
 * (1405/09/21) Date fields are read-only and picked only from a Jalali calendar (icon inside the field; `static/js/app.js`). The server still validates the date.
 * (1405/09/21) The top bar shows a live Jalali date and clock in Iran time (Asia/Tehran), driven by the server's time.
 * (1405/09/21) «مطالبات» has no separate menu item; it is a box on the «گزارش صندوق» page (all receivable pages and functions are unchanged).
+* (Update T-011, owner 1405/09/23: a 6th tab «پرسنل» follows «ارسال عکس و فایل»; see «Personnel».)
 * (T-007, owner request 1405/09/23, layout only) Every branch dashboard has 5 tabs, right to left: «گزارش صندوق» (closing + month daily sales) · «خرج‌کردها و موجودی کارت‌ها» (one panel per main source + expense form; `/branch/<b>/sources/`) · «طرف‌حساب‌ها» · «حساب {branch} با مرکزی» · «ارسال عکس و فایل». ONE list for all branches: `apps/core/context_processors.branch_tab_items`; the manager's menu = the tabs, the owner sees the same tab bar on branch pages. All URLs unchanged. Gaps not built: docs/tasks/T-007-branch-dashboard-tabs.md §9.
 * (T-008, owner 1405/09/23) Tab «گزارش صندوق»: Jalali date picker (default today) + daily sales from the 1st of that Jalali month to the picked day and the month-to-date total (`branch.services.month_sales`, read only; missing or one-shift days → «ناقص», never zero); the shift boxes stay for today. Tab 2: each active source card has its own expense form (source pre-set, same `ExpenseForm`/expense_create/owner review; the shared form was removed). Tab «طرف‌حساب‌ها»: inline «ثبت فاکتور» per active account (existing `save_entry`, account in the URL). Branch confirmation of central invoices: STANDBY until the central-manager dashboard exists.
 * (1405/09/21) Shahin expense payment sources: «سایر موارد» deactivated (kept for older expenses), «منبع نقدی» added (migration `0007_*`).
@@ -397,6 +398,21 @@ Files (owner request 1405/09/21; `apps/files`):
 * Each file records branch, uploader and time, and may be linked to an expense, cash closing, central invoice or central payment of the same branch. Owner sees all branches' files at `/owner/files/`. Files are voided, never deleted.
 * (T-009, owner 1405/09/23) Messages to the owner (`files.BranchMessage`): the branch's own manager sends a text (required, ≤ 2000) with an optional file of the same branch from the box «پیام به مالک» on tab «ارسال عکس و فایل», and sees only its own branch's messages and the owner's replies. Owner page `/owner/messages/` «پیام‌های شعب»: all branches, newest first, branch filter, mark read, reply (a later reply replaces it; before/after audited); unread count in the owner menu. Audit `message.create/read/reply`. Never deleted. Other branch → 404; central manager no access. Voice messages: later (after HTTPS), as a new nullable audio field + kind "audio".
 
+Personnel «پرسنل» (owner decision 1405/09/23, T-011, D-028; `apps/personnel`) — [DECIDED], implemented [DONE-REVIEW]:
+
+* 6th tab «پرسنل» on EVERY branch dashboard (shared `branch_tab_items`; one template, one service). Branch manager = own branch only (other branch 404); owner = every branch; central manager = no access.
+* `Employee` (branch-scoped): first/last name, national ID (10 digits + official checksum), address, relative's phone, own phone, bank card (16 digits), Sheba (IR + 24 digits), hire date (Jalali), monthly salary (integer rial). ALL required; the form refuses to save otherwise. Never deleted: «غیرفعال‌سازی» with date + reason. Create/edit/deactivate audited. Active employees of one branch have distinct full names.
+* Lists mask card / Sheba / national ID (last 4 only); full values only on the employee's detail/edit page.
+* Expenses: «مساعده {نام}» / «تسویه حقوق {نام}» are suggested in the expense description for each ACTIVE employee of THAT branch only; an expense saved with exactly such a description is linked to the employee (`Expense.employee`, `employee_kind`) and appears in the employee's month. Same source deduction and owner review as any expense. Employee-linked expenses are excluded from the SHARED expense-description suggestions (names never reach another branch) — owner-approved exception to «person names are not suggested».
+* Attendance per employee per Jalali month: off days used (required 2), optional leave used (allowance 2), unexcused absence days. Entered/edited by the manager within THE ONE edit-window rule (a month is editable while its last non-future day is in the window).
+* Monthly salary — DISPLAY ONLY, nothing posted (`personnel.services.month_salary`):
+
+      روزانه      = حقوق ماهانه ÷ ۳۰   (integer rial, rounded down)
+      قابل پرداخت = پایه + max(2 − مرخصی اختیاری, 0) × روزانه − غیبت × روزانه − Σ مساعده‌های ماه
+      پرداخت‌شده  = Σ تسویه حقوق ماه ;  مانده = قابل پرداخت − پرداخت‌شده
+
+  پایه = حقوق ماهانه; first month (hired after the 1st) = روزانه × days from hire date to month end (≤ salary). Advances/settlements by the Jalali month of the expense date, void excluded. No attendance → «ناقص», never zero. Off days ≠ 2 → warning only. Open questions: docs/tasks/T-011-personnel-tab.md §9.
+
 Owner oversight of expenses (owner request 1405/09/21; `apps/branch/review.py`, models ExpenseReview + StandingApproval, owner pages `/owner/expense-reviews/`): a CONTROL AND NOTIFICATION layer only. Recording an expense never waits for the owner and is never blocked, changed, voided or left out of any total by a decision; no calculation (expenses, sources, central account) reads it. A branch manager's expense is «در انتظار بررسی مالک» unless its description (normalised, PER BRANCH) has an active standing approval; the first one of a description in a branch is marked «اولین ثبت». Owner decisions per expense: تأیید / عدم تأیید / «فعلاً مورد تأیید هست» (the last creates a per-branch standing approval: pending ones of that description are covered, later ones are not sent). Revoking a standing approval (kept, with reason) sends later ones for review again. Changing an expense's description resets its review; changing only the amount keeps it. Owner-recorded expenses need no review. Every decision is in the AuditLog.
 
 Public website content (owner request 1405/09/21; `apps/website`, owner pages `/owner/website/`):
@@ -453,6 +469,7 @@ D:\dorinai
     apps/central/           «حساب با مرکزی»: CentralInvoice, CentralPayment; services.py = balance, sources, guards
     apps/files/             Attachment (uploads, access-checked download)
     apps/finance/           main sources: SourceOpening, SourceRealBalance, SourceExit; services.py = the ONE source calculation
+    apps/personnel/         (T-011) Employee, Attendance; services.py = validation, expense link, the ONE salary calculation (display only)
     apps/parties/           Counterparty (identity), PartyAccount (central / per-branch ledger), CounterpartyOpening, CounterpartyEntry, Barat; services.py = the ONE account + barat logic
     templates/, static/     Persian RTL UI, Vazirmatn font (self-hosted), app.js, sw.js
   data/dev/                 development SQLite database (test data only)

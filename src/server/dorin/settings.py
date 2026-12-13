@@ -73,6 +73,7 @@ INSTALLED_APPS = [
     "apps.files",
     "apps.finance",
     "apps.parties",
+    "apps.personnel",
     "apps.website",
 ]
 # Note: django.contrib.admin is intentionally NOT installed. All management is done

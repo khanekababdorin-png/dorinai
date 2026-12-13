@@ -70,6 +70,17 @@ class Expense(VoidableModel):
     updated_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     updated_at = models.DateTimeField(null=True, blank=True)
 
+    # T-011 (owner 1405/09/23): «مساعده {نام}» / «تسویه حقوق {نام}» link the expense to that employee of the same
+    # branch (set from the description by apps.personnel.services.link_expense). Everything else is unchanged:
+    # same source deduction, same owner review.
+    class EmployeeKind(models.TextChoices):
+        ADVANCE = "advance", "مساعده"
+        SETTLEMENT = "settlement", "تسویه حقوق"
+
+    employee = models.ForeignKey("personnel.Employee", null=True, blank=True, on_delete=models.PROTECT,
+                                 related_name="expenses", verbose_name="کارمند")
+    employee_kind = models.CharField("نوع پرداخت به کارمند", max_length=16, choices=EmployeeKind.choices, blank=True)
+
     class Meta:
         ordering = ["-expense_date", "-expense_time", "-id"]
         constraints = [models.CheckConstraint(name="expense_amount_positive", condition=Q(amount__gt=0))]
@@ -78,7 +89,8 @@ class Expense(VoidableModel):
         return {"date": self.expense_date.isoformat(), "time": self.expense_time.strftime("%H:%M"),
                 "amount": self.amount, "description": self.description,
                 "payment_source": self.payment_source.name, "source_note": self.source_note,
-                "is_void": self.is_void, "void_reason": self.void_reason}
+                "is_void": self.is_void, "void_reason": self.void_reason,
+                "employee": self.employee_id, "employee_kind": self.employee_kind}
 
 
 class CashFieldDef(models.Model):

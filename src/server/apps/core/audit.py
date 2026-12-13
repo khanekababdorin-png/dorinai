@@ -2,6 +2,11 @@
 from .models import AuditLog
 
 ACTION_LABELS = {
+    "employee.create": "ثبت کارمند",
+    "employee.update": "ویرایش کارمند",
+    "employee.deactivate": "غیرفعال‌سازی کارمند",
+    "attendance.create": "ثبت حضور و غیاب",
+    "attendance.update": "ویرایش حضور و غیاب",
     "auth.login": "ورود موفق",
     "auth.login_failed": "ورود ناموفق",
     "auth.login_locked": "ورود مسدود (تلاش زیاد)",

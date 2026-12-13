@@ -16,6 +16,7 @@ from apps.core.models import AuditLog
 from apps.core.money import format_amount, parse_amount
 from apps.central import services as central_services
 from apps.files.services import attachments_for
+from apps.personnel import services as personnel_services
 from . import review, services
 from .forms import ExpenseForm, LegacyReceivableForm, VoidForm
 from .models import CashClosing, CashFieldDef, Expense, Receivable, ReceivablePayment
@@ -90,10 +91,12 @@ def expense_create(request):
     if request.method == "POST" and form.is_valid() and _date_ok(request, form, "expense_date"):
         d = form.cleaned_data
         with transaction.atomic():
-            e = Expense.objects.create(location=loc, expense_date=d["expense_date"], expense_time=d["expense_time"],
-                                       amount=d["amount"], description=d["description"].strip(),
-                                       payment_source=d["payment_source"], source_note=d["source_note"].strip(),
-                                       created_by=request.user)
+            e = Expense(location=loc, expense_date=d["expense_date"], expense_time=d["expense_time"],
+                        amount=d["amount"], description=d["description"].strip(),
+                        payment_source=d["payment_source"], source_note=d["source_note"].strip(),
+                        created_by=request.user)
+            personnel_services.link_expense(e)      # T-011: «مساعده/تسویه حقوق {نام}» -> that employee
+            e.save()
             audit.log(request, "expense.create", obj=e, location=loc, after=e.snapshot(),
                       summary=f"هزینه {format_amount(e.amount)} ریال — {e.description}")
             review.on_expense_saved(request, e)    # owner oversight: marks only, never waits or blocks
@@ -129,6 +132,7 @@ def expense_edit(request, pk):
                 setattr(e, k, d[k])
             e.description, e.source_note = d["description"].strip(), d["source_note"].strip()
             e.updated_by, e.updated_at = request.user, timezone.now()
+            personnel_services.link_expense(e)      # T-011: the link follows the description
             e.save()
             audit.log(request, "expense.update", obj=e, location=loc, before=before, after=e.snapshot(),
                       summary=f"ویرایش هزینه — {e.description}")

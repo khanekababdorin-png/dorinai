@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="page-head"><h1>{{ title }}</h1>{% include "branch/_back.html" with url=back_url %}</div>
+<form method="post" class="card form narrow" novalidate{% if form.errors %} data-dirty{% endif %}>
+  {% csrf_token %}
+  {% for e in form.non_field_errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
+  {% if hint %}<p class="hint">{{ hint }}</p>{% else %}<p class="hint">همه‌ی خانه‌ها اجباری است. مشخصات کارمند فقط برای مالک و مدیر همین شعبه دیده می‌شود.</p>{% endif %}
+  {% for field in form %}
+    {% if field.name == "monthly_salary" %}<div class="field{% if field.errors %} has-error{% endif %}"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}
+      <div class="amount-preview" data-for="{{ field.id_for_label }}" aria-live="polite"></div>{% for e in field.errors %}<div class="field__error">{{ e }}</div>{% endfor %}</div>
+    {% else %}{% include "accounts/_field.html" %}{% endif %}
+  {% endfor %}
+  <div class="form__actions form__actions--bar"><button type="submit" class="btn btn--primary">ذخیره</button>
+    <a class="btn btn--ghost" href="{{ back_url }}">انصراف</a></div>
+</form>
+{% endblock %}

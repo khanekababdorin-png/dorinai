@@ -637,6 +637,7 @@ class EditWindowAndOwnerTests(TestCase):
         return {"expense_date": jalali.format_input(d), "expense_time": "10:00", "amount": amount,
                 "description": "آزمون", "payment_source": self.src.pk}
 
+    @override_settings(BRANCH_BACKFILL_UNTIL="")   # T-006: one-day rule, backfill period off
     def test_manager_today_and_yesterday_only(self):
         self.login(self.mgr)
         for n, ok in ((0, True), (1, True), (2, False), (-1, False)):
@@ -646,6 +647,7 @@ class EditWindowAndOwnerTests(TestCase):
             r = self.client.post("/branch/shahin/closings/new/?shift=1", closing_post(jalali.format_input(self.day(n)), 1))
             self.assertEqual(CashClosing.objects.filter(business_date=self.day(n)).exists(), ok, f"closing offset {n}")
 
+    @override_settings(BRANCH_BACKFILL_UNTIL="")   # T-006: one-day rule, backfill period off
     def test_manager_cannot_edit_or_void_older_records(self):
         old = Expense.objects.create(location=self.shahin, expense_date=self.day(2), expense_time=datetime.time(9),
                                      amount=5000, description="قدیمی", payment_source=self.src, created_by=self.mgr)

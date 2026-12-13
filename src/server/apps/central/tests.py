@@ -224,6 +224,7 @@ class CentralAccountTests(Base):
         self.assertEqual((b.balance, b.status, b.amount_abs), (-300000, "central_owes", 300000))
         self.assertContains(self.client.get("/branch/shahin/central/"), "مرکزی به شعبه بدهکار است")
 
+    @override_settings(BRANCH_BACKFILL_UNTIL="")   # T-006: one-day rule, backfill period off
     def test_invoice_edit_void_history_and_window(self):
         self.invoice("1,000,000")
         inv = CentralInvoice.objects.get()

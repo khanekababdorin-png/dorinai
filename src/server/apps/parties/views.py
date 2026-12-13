@@ -299,6 +299,23 @@ def party_account_toggle(request, pk):
 
 
 @owner_required
+def owner_balances(request):
+    """T-006: the balance of EVERY account (central + every branch) on one page, with a filter: all / central / one
+    branch. Read-only; balances come from services.account (no new formula). Correction = a new opening version."""
+    branches = list(_branches())
+    code = request.GET.get("branch", "")
+    qs = PartyAccount.objects.select_related("counterparty", "location")
+    if code == "central":
+        qs = qs.filter(location__isnull=True)
+    elif any(b.code == code for b in branches):
+        qs = qs.filter(location__code=code)
+    else:
+        code = ""
+    return render(request, "parties/balances.html", {
+        "accounts": [services.account(a) for a in qs], "branches": branches, "branch": code})
+
+
+@owner_required
 def owner_barats(request):
     branches = list(_branches())
     code = request.GET.get("branch", "")

@@ -4,7 +4,7 @@ central-account opening and «پوزهای X» management (owner decision 1405/0
 """
 import datetime
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -143,6 +143,7 @@ class ExitTests(Base):
         self.assertTrue(ex.is_void)
         self.assertEqual(self.status("pos_eo").computed, 10000000)
 
+    @override_settings(BRANCH_BACKFILL_UNTIL="")   # T-006: one-day rule, backfill period off
     def test_exit_on_inactive_source_and_window(self):
         self.closing(1)
         old = jalali.format_input(self.today - D(days=5))
@@ -193,6 +194,7 @@ class RealBalanceAndFeeTests(Base):
         st = self.status("deposit_omid")
         self.assertEqual((st.status, st.diff), ("surplus", 200000))
 
+    @override_settings(BRANCH_BACKFILL_UNTIL="")   # T-006: one-day rule, backfill period off
     def test_real_balance_versions_and_window(self):
         self.closing(1)
         self.real("cash", 3_000_000)

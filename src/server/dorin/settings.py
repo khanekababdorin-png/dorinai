@@ -160,6 +160,12 @@ LOGOUT_REDIRECT_URL = "accounts:login"
 # The owner has no date limit. Owner decision 1405/09/20: 1 day.
 BRANCH_EDIT_WINDOW_DAYS = int(env("DORIN_BRANCH_EDIT_WINDOW_DAYS", "1"))
 
+# Backfill period (owner decision 1405/09/22, T-006 / D-024): until BRANCH_BACKFILL_UNTIL (inclusive) a branch manager
+# may also create/edit records dated from BRANCH_BACKFILL_FROM up to today. After that date the rule above applies
+# again by itself. Jalali (1405/09/27) or ISO (2026-12-18); an empty value switches the backfill off.
+BRANCH_BACKFILL_FROM = env("DORIN_BRANCH_BACKFILL_FROM", "1405/09/01")
+BRANCH_BACKFILL_UNTIL = env("DORIN_BRANCH_BACKFILL_UNTIL", "1405/09/27")
+
 # Lock a username/IP pair after this many failed logins within the window.
 LOGIN_MAX_FAILURES = 5
 LOGIN_LOCK_MINUTES = 15

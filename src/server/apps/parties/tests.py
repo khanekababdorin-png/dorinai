@@ -8,7 +8,7 @@ Counterparty / supplier accounts and barats (owner requests 1405/09/22 and 1405/
 """
 import datetime
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -229,6 +229,7 @@ class BranchAccountTests(Base):
             self.assertIn(text, page)
         self.assertContains(self.client.get("/branch/shahin/suppliers/"), "سبزی فروشی آزمون")
 
+    @override_settings(BRANCH_BACKFILL_UNTIL="")   # T-006: one-day rule, backfill period off
     def test_edit_window_for_manager(self):
         acc = self.branch_acc(self.shahin)
         old = self.today - D(days=5)

@@ -5,6 +5,7 @@
 <div class="page-head"><h1>طرف‌حساب‌ها و تأمین‌کنندگان</h1>
   <div class="btn-row">
     <a class="btn btn--primary" href="{% url 'owner:party_new' %}">+ طرف‌حساب جدید</a>
+    <a class="btn btn--ghost btn--sm" href="{% url 'owner:party_balances' %}">مانده‌ی همه‌ی حساب‌ها</a>
     <a class="btn btn--ghost btn--sm" href="{% url 'owner:party_barats' %}">برات‌ها{% if pending %} ({{ pending|fa }} بدون برات){% endif %}</a>
   </div></div>
 <p class="muted">هر شخص یک هویت دارد، ولی <strong>حساب مرکزی</strong> (تأمین‌کننده‌ی آشپزخانه و انبار مرکزی) و <strong>حساب هر شعبه</strong> (تأمین‌کننده‌ی همان شعبه) کاملاً جدا محاسبه می‌شوند.

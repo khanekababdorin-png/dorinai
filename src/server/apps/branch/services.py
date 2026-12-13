@@ -42,11 +42,39 @@ class BusinessError(Exception):
 
 # ------------------------------------------------------------------ edit window
 
+def _setting_date(value):
+    """A date setting given as a date, a Jalali string (1405/09/27) or an ISO string (2026-12-18); '' -> None."""
+    if not value:
+        return None
+    if isinstance(value, date):
+        return value
+    value = jalali.to_ascii_digits(str(value).strip())
+    if value[:2] == "14" or value[:2] == "13":
+        return jalali.parse(value)
+    return date.fromisoformat(value)
+
+
+def backfill_period(today=None):
+    """(first day, last day) of the backfill period while it is open (T-006 / D-024), else None.
+    Open while today <= BRANCH_BACKFILL_UNTIL; closes by itself afterwards."""
+    today = today or timezone.localdate()
+    start, until = _setting_date(settings.BRANCH_BACKFILL_FROM), _setting_date(settings.BRANCH_BACKFILL_UNTIL)
+    if start is None or until is None or today > until:
+        return None
+    return start, until
+
+
 def edit_window_start(user, location):
-    """First date a user may create/edit for this branch, or None when there is no date limit (owner)."""
+    """First date a user may create/edit for this branch, or None when there is no date limit (owner).
+    THE ONE edit-window rule: branch managers = today and BRANCH_EDIT_WINDOW_DAYS earlier; during the backfill
+    period also every day from BRANCH_BACKFILL_FROM (T-006). Future dates stay forbidden (can_edit_day)."""
     if user.is_owner:
         return None
-    return timezone.localdate() - timedelta(days=settings.BRANCH_EDIT_WINDOW_DAYS)
+    start = timezone.localdate() - timedelta(days=settings.BRANCH_EDIT_WINDOW_DAYS)
+    bf = backfill_period()
+    if bf is not None and bf[0] < start:
+        start = bf[0]
+    return start
 
 
 def can_edit_day(user, location, day) -> bool:
@@ -59,6 +87,10 @@ def can_edit_day(user, location, day) -> bool:
 def edit_window_message():
     n = settings.BRANCH_EDIT_WINDOW_DAYS
     span = "امروز" if n == 0 else ("امروز و دیروز" if n == 1 else f"امروز و {jalali.to_fa_digits(n)} روز قبل")
+    bf = backfill_period()
+    if bf is not None:
+        return (f"تا {jalali.format_date(bf[1])} مدیر شعبه می‌تواند از {jalali.format_date(bf[0])} تا امروز ثبت یا "
+                f"ویرایش کند (دوره‌ی تکمیل سوابق)؛ بعد از آن فقط {span}. تاریخ آینده مجاز نیست.")
     return f"مدیر شعبه فقط برای {span} می‌تواند ثبت یا ویرایش کند. برای تاریخ‌های قبل‌تر با مالک هماهنگ کنید."
 
 

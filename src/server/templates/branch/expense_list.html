@@ -14,6 +14,7 @@
     <div class="total">جمع روز: {{ summary.expenses|rial }}{% if summary.expenses is not None %} <small>ریال</small>{% endif %}</div>
   </div>
   {% if summary.central_settlement %}<p class="muted">{{ summary.central_settlement|rial }} ریال پرداخت به مرکزی در این جمع حساب نشده است؛ این مبلغ در «حساب با مرکزی» آمده است.</p>{% endif %}
+  {% if summary.supplier_pos or summary.supplier_bank %}<p class="muted">این جمع شامل پرداخت به تأمین‌کنندگان است:{% if summary.supplier_pos %} {{ summary.supplier_pos|rial }} ریال روی پوز X در گزارش صندوق{% endif %}{% if summary.supplier_pos and summary.supplier_bank %} و{% endif %}{% if summary.supplier_bank %} {{ summary.supplier_bank|rial }} ریال پرداخت بانکی به حساب تأمین‌کنندگان شعبه{% endif %}.</p>{% endif %}
   {% include "branch/_expense_table.html" %}
   {% if totals_by_source %}
   <h3>جمع به تفکیک منبع پرداخت</h3>

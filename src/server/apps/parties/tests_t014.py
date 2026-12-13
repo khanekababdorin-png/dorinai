@@ -47,7 +47,7 @@ class AutoBaratTests(Base):
     def test_branch_account_pos_gets_no_barat_and_manual_void_refused(self):
         loc = self.locs["shahrara"]
         acc = parties.open_branch_account(req(self.owner), location=loc, name="تره‌بار آزمایشی")
-        tp = PersonAccount.objects.create(location=loc, name="تره‌بار آزمایشی", counterparty=acc.counterparty, account=acc)
+        tp = PersonAccount.objects.get(location=loc, account=acc)          # created with the account (T-014a)
         c = self.save_closing(loc, tp)
         self.assertFalse(Barat.objects.filter(closing=c).exists())            # not a central supplier: no barat
         pa = self.ghasemi_pos(loc)
@@ -96,7 +96,8 @@ class CentralPosTests(Base):
         self.assertFalse(PersonAccount.objects.get(pk=p.pk).is_active)
         # a branch-only counterparty never appears in other branches
         parties.create_counterparty(req(self.owner), name="فقط شهرآرا", scope="branch", location=self.locs["shahrara"])
-        self.assertFalse(PersonAccount.objects.filter(name="فقط شهرآرا").exists())
+        self.assertEqual(list(PersonAccount.objects.filter(name="فقط شهرآرا").values_list("location__code", flat=True)),
+                         ["shahrara"])                               # T-014a: only where it has an account
         # an identity created by mistake (no history) can still be deleted with its unused POS rows
         parties.delete_counterparty(req(self.owner), cp=cp, reason="اشتباه")
         self.assertFalse(Counterparty.objects.filter(name="لبنیات آزمایشی").exists())
@@ -123,7 +124,7 @@ class SupplierPaymentTests(Base):
             self.login(self.mgr[code])
             page = self.client.get(f"/branch/{code}/expenses/?date={jalali.format_input(D)}").content.decode()
             self.assertIn("تسویه مرکزی", page)
-            self.assertIn("پرداخت به تأمین‌کننده مرکزی", self.client.get(
+            self.assertIn("پرداخت به تأمین‌کننده", self.client.get(
                 f"/branch/{code}/sources/?date={jalali.format_input(D)}").content.decode())
             parties.void_barat(m, b, "اشتباه")                                  # one document: expense voided too
             self.assertTrue(Expense.objects.get(pk=b.expense_id).is_void)

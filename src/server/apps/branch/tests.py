@@ -53,6 +53,8 @@ def closing_post(date_str, shift, **over):
             "f_pos_eo": "10,000,000", "f_pos_pm": "۲۰۰۰۰۰۰۰", "f_deposit_omid": "1000000",
             "f_deposit_meysam": "2000000", "f_cash_received": "3000000",
             "pl_person": [str(p) for p in persons], "pl_amount": ["100000", "200000", "300000", "400000"],
+            # T-014a: all four rows «بابت حساب مرکزی» (as before T-014a; only «آقای ارش» also has a Shahin account)
+            "pl_target": ["central"] * 4,
             "f_returned_receipts": "500000", "f_total_receipts": "36000000", "note": ""}
     data.update(over)
     return data
@@ -98,7 +100,8 @@ class UnitTests(TestCase):
         for code in ("shahrara", "fatemi"):
             others = PersonAccount.objects.filter(location__code=code)
             self.assertEqual(sorted(others.values_list("name", flat=True)), sorted(persons))
-            self.assertTrue(all(p.account.is_central for p in others))
+            # T-014a (D-033): «آقای ارش» and «آقای توکلی» default to the branch's own account; the rest are central
+            self.assertEqual({p.name for p in others if not p.account.is_central}, {"آقای ارش", "آقای توکلی"})
         f = CashFieldDef.objects.get(location=shahin, code="person_accounts")
         self.assertEqual((f.kind, f.role), ("person_lines", "deposit"))
         # The old fixed fields are only deactivated (kept), never deleted.
@@ -348,7 +351,7 @@ class FlowTests(TestCase):
 
         self.login(self.owner)
         page = self.client.get("/owner/").content.decode()
-        self.assertIn("۱٬۲۰۰٬۰۰۰", page)                    # Shahin expenses
+        self.assertIn(format_amount(2_200_000), page)       # Shahin expenses 1,200,000 + «اشخاص» 1,000,000 (T-014a)
         self.assertIn(format_amount(37000000), page)         # Shahin sales (shift 1): 37M + 0.5M − 0.5M returns
         self.assertIn("فقط شیفت اول ثبت شده است", page)
         self.assertIn("فقط ۱ شعبه از ۳ شعبه", page)          # totals flagged incomplete
@@ -418,7 +421,8 @@ class FlowTests(TestCase):
         self.assertTrue({"auth.login", "closing.create"} <= actions)
         log = AuditLog.objects.filter(action="closing.create").get()
         self.assertEqual(log.actor, self.mgr)
-        self.assertIn({"person": "آقای قاسمی", "amount": 100000}, log.after["person_lines"])
+        self.assertIn({"person": "آقای قاسمی", "amount": 100000, "account": shahin_person("آقای قاسمی").account_id},
+                      log.after["person_lines"])
         with self.assertRaises(PermissionError):
             log.summary = "changed"
             log.save()
@@ -581,7 +585,8 @@ class BranchDashboardChangesTests(TestCase):
         self.assertEqual(services.closing_amounts(c)["total_register"], 36750000)
         log = AuditLog.objects.get(action="closing.update", object_id=str(c.pk))
         self.assertEqual(len(log.before["person_lines"]), 4)
-        self.assertEqual(log.after["person_lines"], [{"person": "آقای توکلی", "amount": 250000}])
+        self.assertEqual(log.after["person_lines"], [{"person": "آقای توکلی", "amount": 250000,
+                                                      "account": shahin_person("آقای توکلی").account_id}])
         # the edit form shows the current rows
         page = self.client.get(f"/branch/shahin/closings/{c.pk}/edit/").content.decode()
         self.assertEqual(page.count('name="pl_person"'), 1)

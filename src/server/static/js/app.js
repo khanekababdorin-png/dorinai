@@ -196,6 +196,7 @@
       clone.querySelectorAll(".amount-preview").forEach(function (p) { p.textContent = ""; });
       clone.querySelectorAll(".suggest").forEach(function (u) { u.remove(); });
       box.appendChild(clone);
+      clone.querySelectorAll("select[data-has-targets]").forEach(toggleTarget);
       var first = clone.querySelector("input,select");
       if (first) first.focus();
       return;
@@ -264,6 +265,22 @@
     if (e.target.name === "nationality") toggleNationality(e.target.form);
   });
   document.querySelectorAll('input[name="nationality"]').forEach(function (r) { toggleNationality(r.form); });
+
+  // ---- T-014a: «بابت حساب شعبه / مرکزی» is shown only when the chosen supplier has BOTH accounts (data-both)
+  function toggleTarget(sel) {
+    var opt = sel.options[sel.selectedIndex];
+    var both = !!(opt && opt.getAttribute("data-both") === "1");
+    var scope = sel.closest(".line") || sel.form;
+    var t = scope && scope.querySelector("[data-target-select]");
+    if (!t) return;
+    var box = t.closest(".field") || t;
+    box.hidden = !both;
+    if (!both) t.value = "branch";
+  }
+  document.addEventListener("change", function (e) {
+    if (e.target.matches && e.target.matches("select[data-has-targets]")) toggleTarget(e.target);
+  });
+  document.querySelectorAll("select[data-has-targets]").forEach(toggleTarget);
 
   // ---- prevent double submission of forms (slow mobile connections)
   document.addEventListener("submit", function (e) {

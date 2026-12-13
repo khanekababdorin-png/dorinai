@@ -216,6 +216,10 @@ class CashClosingPersonLine(models.Model):
     closing = models.ForeignKey(CashClosing, on_delete=models.PROTECT, related_name="person_lines")
     person = models.ForeignKey(PersonAccount, on_delete=models.PROTECT, related_name="+")
     amount = models.BigIntegerField("مبلغ (ریال)")
+    # T-014a (owner 1405/09/23, D-033): the supplier ACCOUNT this row pays: the branch's own account with the
+    # supplier («بابت حساب شعبه») or its central account («بابت حساب مرکزی»). Existing rows got their POS's account
+    # (migration branch/0019); the row keeps it even if the POS's default account changes later.
+    account = models.ForeignKey("parties.PartyAccount", null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     position = models.PositiveSmallIntegerField(default=0)
     created_by = models.ForeignKey(USER, on_delete=models.PROTECT, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)

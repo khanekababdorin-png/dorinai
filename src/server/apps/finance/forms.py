@@ -100,17 +100,39 @@ class PersonForm(forms.Form):
                                                 "دیگری نرود. برای حساب دیگر، پوز X جدید بسازید.")
 
 
-class CentralSupplierPaymentForm(forms.Form):
-    """T-014 (owner 1405/09/23, D-032): «پرداخت به تأمین‌کننده مرکزی» inside a source card (the source is in the URL).
-    One save = expense from the source + barat (parties.services.pay_central_supplier)."""
-    account = AccountChoiceField(label="تأمین‌کننده‌ی مرکزی", queryset=None, empty_label="انتخاب کنید")
+class _BothSelect(forms.Select):
+    """Marks suppliers with BOTH an own-branch and a central account (data-both) so app.js shows «بابت»."""
+    both = frozenset()
+
+    def create_option(self, name, value, label, selected, index, subindex=None, attrs=None):
+        opt = super().create_option(name, value, label, selected, index, subindex, attrs)
+        pk = getattr(value, "value", value)
+        if pk in self.both:
+            opt["attrs"]["data-both"] = "1"
+        return opt
+
+
+class SupplierPaymentForm(forms.Form):
+    """T-014 / T-014a (owner 1405/09/23, D-032, D-033): «پرداخت به تأمین‌کننده» inside a source card (the source is in
+    the URL). One save: «بابت حساب شعبه» = payment on the branch's own account; «بابت حساب مرکزی» = expense + barat
+    (parties.services.pay_supplier). The choice is used only when the supplier has both accounts."""
+    TARGETS = [("branch", "بابت حساب شعبه"), ("central", "بابت حساب مرکزی")]
+    counterparty = forms.ModelChoiceField(label="تأمین‌کننده", queryset=None, empty_label="انتخاب کنید",
+                                          widget=_BothSelect(attrs={"data-has-targets": ""}))
+    target = forms.ChoiceField(label="بابت کدام حساب", choices=TARGETS, initial="branch", required=False,
+                               widget=forms.Select(attrs={"data-target-select": ""}))
     amount = AmountField(label="مبلغ (ریال)", allow_zero=False)
     day = JalaliDateField(label="تاریخ")
     note = forms.CharField(label="توضیحات (اختیاری)", max_length=300, required=False,
                            widget=forms.TextInput(attrs={"autocomplete": "off"}))
     client_token = forms.CharField(widget=forms.HiddenInput, max_length=64)
 
-    def __init__(self, *args, **kwargs):
-        from apps.parties.services import central_supplier_accounts
+    def __init__(self, *args, location=None, **kwargs):
+        from apps.parties.services import supplier_choices, suppliers_with_both
         super().__init__(*args, **kwargs)
-        self.fields["account"].queryset = central_supplier_accounts()
+        qs = supplier_choices(location)
+        self.fields["counterparty"].queryset = qs
+        self.fields["counterparty"].widget.both = frozenset(suppliers_with_both(location, list(qs.values_list("pk", flat=True))))
+
+
+CentralSupplierPaymentForm = SupplierPaymentForm          # T-014 name

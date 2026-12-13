@@ -160,19 +160,20 @@ class FlowTests(Base):
         title = finance.exit_titles(loc, source=src)[0][0]
         finance.save_exit(m, location=loc, source=src, day=D, title=title, amount=EXIT, note="")
         self.assertEqual(finance.computed_balance(src, D), OPENING_SRC + POS_IN - EXPENSE - EXIT)
-        self.assertEqual(branch_services.day_summary(loc, D).expenses, EXPENSE)  # exit is not an expense
+        self.assertEqual(branch_services.day_summary(loc, D).expenses, EXPENSE + Z)  # exit is not an expense; the
+        # «پوز قاسمی» row is a supplier payment and counts once (T-014a, D-033)
 
         # G. bank payment W to central supplier «ظروف X»: ONE form in the source card (T-014)
         self.login(self.mgr[code])
         r = self.client.post(f"/branch/{code}/sources/{src.pk}/central-supplier/?date={jalali.format_input(D)}", {
-            "account": str(self.crockery.pk), "amount": "80,000,000", "day": jalali.format_input(D), "note": "ظروف",
+            "counterparty": str(self.crockery.counterparty_id), "amount": "80,000,000", "day": jalali.format_input(D), "note": "ظروف",
             "client_token": f"g-{code}"})
         self.assertEqual(r.status_code, 302)
         computed = OPENING_SRC + POS_IN - EXPENSE - EXIT - W
         self.assertEqual(finance.computed_balance(src, D), computed)                # (1) source −W, once
         self.assertEqual(self.branch_debt(loc), Y - Z - W)                          # (2) branch -> central −W
         self.assertEqual(parties.account(self.crockery).balance, CROCKERY_INVOICE - W)   # (3) central -> supplier −W
-        self.assertEqual(branch_services.day_summary(loc, D).expenses, EXPENSE + W)   # counted as expense (D-032)
+        self.assertEqual(branch_services.day_summary(loc, D).expenses, EXPENSE + Z + W)   # counted once (D-032/D-033)
         with self.assertRaises(BusinessError):          # a manual payment entry on a central account stays refused
             parties.save_entry(o, acc=self.crockery, kind=CounterpartyEntry.Kind.PAYMENT, entry_date=D, amount=1,
                                payment_source=src)

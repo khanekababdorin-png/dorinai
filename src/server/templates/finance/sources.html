@@ -62,13 +62,13 @@
   </details>{% endif %}
   {% if p.pay_form %}
   <details class="inline-form">
-    <summary>+ پرداخت به تأمین‌کننده مرکزی از {{ r.source.name }}</summary>
-    <form method="post" action="{% url 'finance:central_supplier_payment' request.location.code r.source.pk %}?date={{ data.day|jinput }}" class="form" novalidate>
+    <summary>+ پرداخت به تأمین‌کننده از {{ r.source.name }}</summary>
+    <form method="post" action="{% url 'finance:supplier_payment' request.location.code r.source.pk %}?date={{ data.day|jinput }}" class="form" novalidate>
       {% csrf_token %}
-      <p class="hint">یک ثبت: از موجودی «{{ r.source.name }}» کم می‌شود، از بدهی شعبه به مرکزی و از بدهی مرکزی به همین تأمین‌کننده کم می‌شود. در فهرست هزینه‌ها با برچسب «تسویه مرکزی» می‌آید.</p>
+      <p class="hint">یک ثبت از موجودی «{{ r.source.name }}». «بابت حساب شعبه»: فقط از حساب این شعبه با تأمین‌کننده کم می‌شود. «بابت حساب مرکزی»: از بدهی شعبه به مرکزی و از بدهی مرکزی به تأمین‌کننده هم کم می‌شود (برچسب «تسویه مرکزی»). در هر دو حالت جزو هزینه‌های شعبه است.</p>
       {% for field in p.pay_form %}{% if field.is_hidden %}{{ field }}{% elif field.name == "amount" %}<div class="field{% if field.errors %} has-error{% endif %}"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}
         <div class="amount-preview" data-for="{{ field.id_for_label }}" aria-live="polite"></div></div>{% else %}{% include "accounts/_field.html" %}{% endif %}{% endfor %}
-      <button type="submit" class="btn btn--primary btn--block">ثبت پرداخت به تأمین‌کننده مرکزی</button>
+      <button type="submit" class="btn btn--primary btn--block">ثبت پرداخت به تأمین‌کننده</button>
     </form>
   </details>{% endif %}
 </section>
@@ -94,6 +94,7 @@
     <div class="total">جمع: {{ summary.expenses|rial }}{% if summary.expenses is not None %} <small>ریال</small>{% endif %}</div>
   </div>
   {% if summary.central_settlement %}<p class="muted">{{ summary.central_settlement|rial }} ریال پرداخت به مرکزی در این جمع حساب نشده است؛ این مبلغ در «حساب با مرکزی» آمده است.</p>{% endif %}
+  {% if summary.supplier_pos or summary.supplier_bank %}<p class="muted">این جمع شامل پرداخت به تأمین‌کنندگان است:{% if summary.supplier_pos %} {{ summary.supplier_pos|rial }} ریال روی پوز X در گزارش صندوق{% endif %}{% if summary.supplier_pos and summary.supplier_bank %} و{% endif %}{% if summary.supplier_bank %} {{ summary.supplier_bank|rial }} ریال پرداخت بانکی به حساب تأمین‌کنندگان شعبه{% endif %}.</p>{% endif %}
   {% include "branch/_expense_table.html" %}
   <a class="btn btn--ghost btn--sm" href="{% url 'branch:expense_list' request.location.code %}?date={{ day|jinput }}">فهرست کامل هزینه‌ها و جمع هر منبع</a>
 </section>

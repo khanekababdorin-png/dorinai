@@ -66,9 +66,13 @@
             <div class="lines" data-lines="pl">
               {% for l in pl_lines %}
               <div class="line line--2">
-                <select name="pl_person" aria-label="شخص">
+                <select name="pl_person" aria-label="شخص" data-has-targets>
                   <option value="">— انتخاب شخص —</option>
-                  {% for p in persons %}<option value="{{ p.pk }}"{% if l.person == p.pk|stringformat:"d" %} selected{% endif %}>{{ p.pos_label }}</option>{% endfor %}
+                  {% for p in persons %}<option value="{{ p.pk }}"{% if p.both %} data-both="1"{% endif %}{% if l.person == p.pk|stringformat:"d" %} selected{% endif %}>{{ p.pos_label }}</option>{% endfor %}
+                </select>
+                <select name="pl_target" aria-label="بابت کدام حساب" class="line__target" data-target-select>
+                  <option value="branch"{% if l.target != "central" %} selected{% endif %}>بابت حساب شعبه</option>
+                  <option value="central"{% if l.target == "central" %} selected{% endif %}>بابت حساب مرکزی</option>
                 </select>
                 <div class="amount-wrap">
                   <input type="text" name="pl_amount" value="{{ l.amount }}" placeholder="مبلغ (ریال)" aria-label="مبلغ" class="amount" dir="ltr" inputmode="numeric" autocomplete="off">

@@ -93,8 +93,8 @@ class SourceCalculationTests(Base):
         self.assertEqual((cash.expenses, cash.computed), (500000, 2500000))
         self.assertEqual((omid.expenses, omid.computed), (200000, 800000))
         self.assertEqual(self.status("pos_pm_shahin").computed, 20000000)
-        # exits are never operating expenses
-        self.assertEqual(branch_services.day_summary(self.shahin, self.today).expenses, 700000)
+        # exits are never operating expenses; the closing's «اشخاص» rows (1,000,000) are supplier payments (T-014a)
+        self.assertEqual(branch_services.day_summary(self.shahin, self.today).expenses, 1_700_000)
 
     def test_no_double_count_with_central_payments(self):
         c = self.closing(1)

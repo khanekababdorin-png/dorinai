@@ -82,7 +82,8 @@ def current_opening(acc):
 
 
 def _payment_lines(acc):
-    return (CashClosingPersonLine.objects.filter(person__account=acc, superseded_at__isnull=True)
+    """T-014a: a row pays the account stored on the row (branch or central), not the POS's default account."""
+    return (CashClosingPersonLine.objects.filter(account=acc, superseded_at__isnull=True)
             .select_related("closing__location", "person", "created_by"))
 
 
@@ -281,7 +282,7 @@ def ledger(acc, *, location=None, date_from: date | None = None, date_to: date |
 
 
 def account_has_history(acc) -> bool:
-    return (CashClosingPersonLine.objects.filter(person__account=acc).exists()
+    return (CashClosingPersonLine.objects.filter(account=acc).exists()
             or CentralPayment.objects.filter(person__account=acc).exists()
             or CounterpartyEntry.objects.filter(account=acc).exists()
             or CounterpartyOpening.objects.filter(account=acc).exists()
@@ -320,8 +321,8 @@ def _new_account(request, cp, location):
     acc = PartyAccount.objects.create(counterparty=cp, location=location, created_by=request.user)
     audit.log(request, "party_account.create", obj=acc, location=location, after=acc.snapshot(),
               summary=f"افتتاح {acc.scope_label} برای «{cp.name}»")
-    if location is None and cp.is_active:
-        sync_central_pos(request, acc)          # T-014: a new central supplier appears in every branch's closing
+    if cp.is_active:
+        sync_supplier_pos(request, cp)          # T-014/T-014a: the supplier's POS appears where it has an account
     return acc
 
 
@@ -399,9 +400,8 @@ def set_active(request, *, cp, active, reason):
     cp.save(update_fields=["is_active"])
     audit.log(request, "counterparty.activate" if active else "counterparty.deactivate", obj=cp, before=before,
               after=cp.snapshot(), summary=f"طرف‌حساب «{cp.name}» {'فعال' if active else 'غیرفعال'} شد. دلیل: {reason}")
-    acc = central_account(cp)
-    if active and acc is not None:
-        sync_central_pos(request, acc)          # T-014
+    if active:
+        sync_supplier_pos(request, cp)          # T-014/T-014a
 
 
 @transaction.atomic
@@ -475,8 +475,8 @@ def set_account_active(request, *, acc, active, reason):
     audit.log(request, "party_account.activate" if active else "party_account.deactivate", obj=acc, location=acc.location,
               before=before, after=acc.snapshot(),
               summary=f"{acc} {'فعال' if active else 'غیرفعال'} شد. دلیل: {reason}")
-    if active and acc.is_central and acc.counterparty.is_active:
-        sync_central_pos(request, acc)          # T-014
+    if active and acc.counterparty.is_active:
+        sync_supplier_pos(request, acc.counterparty)          # T-014/T-014a
 
 
 @transaction.atomic
@@ -615,13 +615,14 @@ class BaratSource:
 def barat_sources(location, day, only_available=True) -> list[BaratSource]:
     """Real payments a barat can point to: the day's «پوز X» rows whose POS pays into a CENTRAL account, and the day's
     recorded expenses. The remaining amount is shared with ordinary central payments (one cap per source)."""
-    persons = {p.pk: p for p in PersonAccount.objects.filter(location=location).select_related("account__counterparty")}
+    persons = {p.pk: p for p in PersonAccount.objects.filter(location=location).select_related("counterparty")}
     out = []
     for s in central_services.sources_for_day(location, day, only_available=only_available):
         if s.kind == CentralPayment.SourceKind.PERSON_POS:
             p = persons.get(s.person_id)
-            if p and p.account and p.account.is_central:
-                out.append(BaratSource(s, p.account))
+            acc = p and p.counterparty_id and central_account(p.counterparty)
+            if acc:
+                out.append(BaratSource(s, acc))
         else:
             out.append(BaratSource(s, None))
     return out
@@ -713,12 +714,14 @@ def sync_closing_barats(request, closing):
     location = closing.location
     central_services._lock_branch(location)
     totals = {}
-    for l in closing.person_lines.filter(superseded_at__isnull=True).select_related("person__account__counterparty"):
-        if l.person.account_id and l.person.account.is_central:
+    accounts = {}
+    for l in closing.person_lines.filter(superseded_at__isnull=True).select_related("account__counterparty"):
+        if l.account_id and l.account.is_central:          # T-014a: only rows «بابت حساب مرکزی»
             totals[l.person_id] = totals.get(l.person_id, 0) + l.amount
+            accounts[l.person_id] = l.account
     autos = {b.person_id: b for b in Barat.objects.filter(closing=closing, origin=Barat.Origin.CLOSING, is_void=False)
              .select_related("central_payment", "account")}
-    persons = {p.pk: p for p in PersonAccount.objects.filter(pk__in=set(totals) | set(autos)).select_related("account")}
+    persons = {p.pk: p for p in PersonAccount.objects.filter(pk__in=set(totals) | set(autos))}
     for pid in sorted(set(totals) | set(autos)):
         auto = autos.get(pid)
         other = CentralPayment.objects.filter(closing=closing, person_id=pid, is_void=False)
@@ -735,33 +738,77 @@ def sync_closing_barats(request, closing):
                 key=f"p:{closing.pk}:{pid}", kind=CentralPayment.SourceKind.PERSON_POS,
                 label=f"{p.pos_label} — {closing.get_shift_display()}", amount=totals[pid], used=0,
                 closing_id=closing.pk, person_id=pid)
-            _make_barat(request, location=location, account=p.account, day=closing.business_date, amount=target,
+            _make_barat(request, location=location, account=accounts[pid], day=closing.business_date, amount=target,
                         src=src, client_token=f"auto-{closing.pk}-{pid}-{uuid.uuid4().hex[:12]}",
                         description="خودکار از گزارش صندوق", origin=Barat.Origin.CLOSING)
 
 
-def sync_central_pos(request, account=None):
-    """T-014 (owner 1405/09/23, D-032): the «پوز X» of every ACTIVE central supplier exists in EVERY branch with a
-    dashboard, so it is offered in every cash-closing form. Adds missing rows only (same rule as data migration
-    parties/0009): an existing «پوز X» of that account in the branch (active or not) is left as it is; a name already
-    used by another «پوز X» of the branch is skipped."""
-    accounts = PartyAccount.objects.filter(location__isnull=True, is_active=True, counterparty__is_active=True)
-    if account is not None:
-        accounts = accounts.filter(pk=account.pk)
-    created = []
+def supplier_accounts(counterparty, location):
+    """T-014a (D-033): (own account of `location` with the supplier, its central account) — each None when missing or
+    inactive. One supplier may have both; the manager then chooses «بابت حساب شعبه» (default) or «بابت حساب مرکزی»."""
+    if counterparty is None or not counterparty.is_active:
+        return None, None
+    accs = {a.location_id: a for a in PartyAccount.objects.filter(counterparty=counterparty, is_active=True)
+            .filter(Q(location=location) | Q(location__isnull=True))}
+    return accs.get(location.pk), accs.get(None)
+
+
+def resolve_account(counterparty, location, target=""):
+    """The account a payment goes to: «central» only when chosen AND the supplier has a central account; otherwise
+    the branch's own account; a supplier with one account needs no choice. None = no usable account."""
+    branch_acc, central_acc = supplier_accounts(counterparty, location)
+    if target == "central" and central_acc:
+        return central_acc
+    return branch_acc or central_acc
+
+
+def suppliers_with_both(location, counterparty_ids):
+    """Ids of the counterparties that have BOTH an own account with `location` and a central account (UI choice)."""
+    rows = PartyAccount.objects.filter(counterparty_id__in=counterparty_ids, is_active=True, counterparty__is_active=True)
+    branch = set(rows.filter(location=location).values_list("counterparty_id", flat=True))
+    central = set(rows.filter(location__isnull=True).values_list("counterparty_id", flat=True))
+    return branch & central
+
+
+def sync_supplier_pos(request, counterparty=None):
+    """T-014 / T-014a (D-032, D-033): ONE «پوز X» per supplier per branch, in every branch with a dashboard where the
+    supplier has an active own account with that branch or an active central account; its default account = the
+    branch's own account when it exists, else the central one (each row stores its own account, so changing the
+    default never moves history). Adds missing rows only; a POS a branch deactivated stays deactivated; a name
+    already used by another POS of the branch is skipped."""
+    cps = Counterparty.objects.filter(is_active=True)
+    if counterparty is not None:
+        cps = cps.filter(pk=counterparty.pk)
+    changed = []
     for loc in Location.objects.filter(branch_ops_enabled=True):
-        for acc in accounts.select_related("counterparty"):
-            name = acc.counterparty.name
-            if PersonAccount.objects.filter(location=loc, account=acc).exists() or \
-                    PersonAccount.objects.filter(location=loc, name=name).exists():
+        for cp in cps:
+            default = resolve_account(cp, loc)
+            if default is None:
                 continue
-            sort = (PersonAccount.objects.filter(location=loc).aggregate(m=Max("sort_order"))["m"] or 0) + 1
-            p = PersonAccount.objects.create(location=loc, name=name, sort_order=sort, counterparty=acc.counterparty,
-                                             account=acc)
-            audit.log(request, "person.create", obj=p, location=loc, after=p.snapshot(),
-                      summary=f"«{p.pos_label}» ({name}) — خودکار برای تأمین‌کننده‌ی مرکزی")
-            created.append(p)
-    return created
+            p = PersonAccount.objects.filter(location=loc, counterparty=cp).first()
+            if p is None:
+                if PersonAccount.objects.filter(location=loc, name=cp.name).exists():
+                    continue
+                sort = (PersonAccount.objects.filter(location=loc).aggregate(m=Max("sort_order"))["m"] or 0) + 1
+                p = PersonAccount.objects.create(location=loc, name=cp.name, sort_order=sort, counterparty=cp,
+                                                 account=default)
+                audit.log(request, "person.create", obj=p, location=loc, after=p.snapshot(),
+                          summary=f"«{p.pos_label}» ({cp.name}) — خودکار برای حساب تأمین‌کننده")
+                changed.append(p)
+            elif p.account_id != default.pk and (p.account is None or not p.account.is_active or
+                                                 (p.account.is_central and not default.is_central)):
+                before = p.snapshot()
+                p.account = default
+                p.save(update_fields=["account"])
+                audit.log(request, "person.update", obj=p, location=loc, before=before, after=p.snapshot(),
+                          summary=f"«{p.pos_label}»: حساب پیش‌فرض = حساب خود شعبه")
+                changed.append(p)
+    return changed
+
+
+def sync_central_pos(request, account=None):
+    """Kept for T-014 callers: same as sync_supplier_pos for the account's supplier."""
+    return sync_supplier_pos(request, account.counterparty if account is not None else None)
 
 
 # ------------------------------------------------------------------ T-014: one form «پرداخت به تأمین‌کننده مرکزی»
@@ -821,6 +868,34 @@ def update_barat(request, barat, *, description):
               summary=f"اصلاح شرح برات {barat.number}")
 
 
+def supplier_choices(location):
+    """Suppliers the bank form of `location` offers: an active own account with the branch or an active central one."""
+    return (Counterparty.objects.filter(is_active=True, accounts__is_active=True)
+            .filter(Q(accounts__location=location) | Q(accounts__location__isnull=True)).distinct().order_by("name"))
+
+
+@transaction.atomic
+def pay_supplier(request, *, location, source, counterparty, target="", day, amount, note="", client_token):
+    """T-014a (D-033): form «پرداخت به تأمین‌کننده» in a source card. «بابت حساب مرکزی» = pay_central_supplier
+    (expense + barat: source, branch -> central and central -> supplier); «بابت حساب شعبه» = a PAYMENT entry on the
+    branch's own account from the source (existing save_entry: source and that account only). Both count as a branch
+    expense once (branch.services.day_summary). Returns (kind, document)."""
+    acc = resolve_account(counterparty, location, target)
+    if acc is None:
+        raise BusinessError("این تأمین‌کننده با این شعبه یا با مرکزی حساب فعالی ندارد.")
+    if acc.is_central:
+        barat, _ = pay_central_supplier(request, location=location, source=source, account=acc, day=day,
+                                        amount=amount, note=note, client_token=client_token)
+        return "central", barat
+    if not (request.user.is_owner or (request.user.is_branch_manager and request.user.location_id == location.pk)):
+        raise BusinessError("ثبت پرداخت فقط برای شعبه‌ی خود مجاز است.")
+    if source is None or source.location_id != location.pk or not source.is_active:
+        raise BusinessError("منبع پرداخت باید یکی از منابع فعال همین شعبه باشد.")
+    entry = save_entry(request, acc=acc, kind=CounterpartyEntry.Kind.PAYMENT, entry_date=day, amount=amount,
+                       description=(note or "").strip() or "پرداخت بانکی", payment_source=source)
+    return "branch", entry
+
+
 def _void_barat_record(request, barat, reason):
     """Voids the barat AND its central payment together (both effects disappear, the source is free again)."""
     now, reason = timezone.now(), reason.strip()[:300]
@@ -864,8 +939,8 @@ def void_barat(request, barat, reason):
 def pending_barat_lines(location=None):
     """«پوز X» rows paid to a CENTRAL supplier whose amount is not (fully) covered by a barat / central payment:
     the supplier got the money but the branch's debt to central has not been reduced yet. Control list only."""
-    qs = (CashClosingPersonLine.objects.filter(superseded_at__isnull=True, person__account__location__isnull=True,
-                                               person__account__isnull=False)
+    qs = (CashClosingPersonLine.objects.filter(superseded_at__isnull=True, account__location__isnull=True,
+                                               account__isnull=False)
           .values("closing_id", "closing__business_date", "closing__shift", "closing__location_id",
                   "closing__location__name", "closing__location__code", "person_id", "person__name", "person__pos_name")
           .annotate(total=Sum("amount")).order_by("-closing__business_date", "closing__shift"))

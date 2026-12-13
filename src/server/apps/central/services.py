@@ -207,6 +207,7 @@ def sources_for_day(location, day: date, only_available=True, include_person_pos
     base = CashClosingPersonLine.objects.all() if include_person_pos else CashClosingPersonLine.objects.none()
     lines = (base
              .filter(closing__location=location, closing__business_date=day, superseded_at__isnull=True)
+             .filter(account__isnull=False, account__location__isnull=True)   # T-014a: rows «بابت حساب مرکزی» only
              .filter(person__is_active=True)          # a deactivated «پوز X» is not offered for a new payment
              .values("closing_id", "closing__shift", "person_id", "person__name", "person__pos_name", "person__sort_order")
              .annotate(total=Sum("amount"))
@@ -236,7 +237,7 @@ def day_warnings(location, day: date) -> list[str]:
         warnings.append("گزارش صندوق این روز هنوز ثبت نشده است؛ «پوزهای X» این روز قابل انتخاب نیستند.")
     elif not s.sales_complete:
         warnings.append(f"گزارش صندوق این روز کامل نیست: {' و '.join(s.missing_shift_labels)} هنوز ثبت نشده است.")
-    if s.expenses is None:
+    if not s.expense_count:
         warnings.append("هیچ هزینه‌ای برای این روز ثبت نشده است. اگر هزینه‌ای مانده، ابتدا آن را ثبت کنید.")
     return warnings
 

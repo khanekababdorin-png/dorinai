@@ -57,7 +57,8 @@ class Base(TestCase):
                                                     defaults={"counterparty": self.ghasemi, "account": account or self.gc})
         c, _ = CashClosing.objects.get_or_create(location=loc, business_date=day or self.today, shift=shift,
                                                  defaults={"created_by": self.owner})
-        return CashClosingPersonLine.objects.create(closing=c, person=pa, amount=amount, created_by=self.owner)
+        return CashClosingPersonLine.objects.create(closing=c, person=pa, account=pa.account, amount=amount,
+                                                    created_by=self.owner)
 
     def opening(self, acc=None, direction="we_owe", amount=5_000_000, start=None, note="مانده دفتر"):
         return services.set_opening(req(self.owner), acc=acc or self.gc, direction=direction, amount=amount,
@@ -80,8 +81,10 @@ class CentralAccountTests(Base):
     def test_migration_gave_each_counterparty_a_central_account(self):
         for p in PersonAccount.objects.filter(location=self.shahin):
             self.assertIsNotNone(p.account)
-            self.assertTrue(p.account.is_central)
+            # T-014a (D-033): ارش and توکلی default to Shahin's own account; every identity still has its central one
+            self.assertEqual(p.account.is_central, p.name not in ("آقای ارش", "آقای توکلی"))
             self.assertEqual(p.account.counterparty, p.counterparty)
+            self.assertIsNotNone(services.central_account(p.counterparty))
         self.assertEqual(PartyAccount.objects.filter(counterparty=self.ghasemi, location__isnull=True).count(), 1)
 
     def test_payments_of_three_branches_reduce_the_one_central_account(self):
@@ -241,9 +244,8 @@ class BranchAccountTests(Base):
 
     def test_branch_pos_x_pays_the_branch_account(self):
         sa = self.branch_acc(self.shahin, cp=Counterparty.objects.create(name="آقای میوه"))
-        r = self.client.post("/branch/shahin/pos-x/new/", {"account": sa.pk, "pos_name": ""})
-        self.assertEqual(r.status_code, 302)
-        p = PersonAccount.objects.get(location=self.shahin, account=sa)
+        p = PersonAccount.objects.get(location=self.shahin, account=sa)      # T-014a: created with the account
+        self.assertFalse(PersonAccount.objects.filter(counterparty=sa.counterparty).exclude(location=self.shahin).exists())
         post = closing_post(jalali.format_input(self.today), 1)
         post["pl_person"] = [str(p.pk)]
         post["pl_amount"] = ["90000"]
@@ -496,9 +498,9 @@ class SupplierPaymentSourceTests(Base):
         e = services.save_entry(req(self.mgr), acc=acc, kind="payment", entry_date=self.today, amount=300_000,
                                 payment_source=cash)
         st = finance.source_status(cash, self.today)
-        self.assertEqual((st.supplier, st.computed, st.expenses), (300_000, 700_000, 0))   # not an operating expense
+        self.assertEqual((st.supplier, st.computed, st.expenses), (300_000, 700_000, 0))   # source: supplier column
         from apps.branch.services import day_summary
-        self.assertIsNone(day_summary(self.shahin, self.today).expenses)
+        self.assertEqual(day_summary(self.shahin, self.today).expenses, 300_000)   # T-014a: a branch expense, once
         with self.assertRaises(services.BusinessError):                 # never more than the source holds
             services.save_entry(req(self.mgr), acc=acc, kind="payment", entry_date=self.today, amount=800_000,
                                 payment_source=cash)

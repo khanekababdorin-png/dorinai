@@ -260,6 +260,7 @@ form.inline { display: inline; margin: 0; }
 .lines { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
 .line { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 6px; align-items: start; }
 .line--2 { grid-template-columns: 2fr 1fr; }
+.line--2 .line__target { grid-column: 1 / -1; }   /* T-014a: «بابت حساب شعبه / مرکزی», only for suppliers with both */
 .lines-static { margin: 0 0 8px; padding-inline-start: 18px; }
 .amount-wrap { min-width: 0; }
 .amount-wrap .amount-preview { line-height: 1.5; }

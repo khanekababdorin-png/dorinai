@@ -222,9 +222,11 @@ class DaySummary:
     day: date
     sales: int | None = None               # None = no cash closing registered for that day
     shifts: list = field(default_factory=list)   # shifts that have a closing, e.g. [1, 2]
-    expenses: int | None = None            # None = no expense registered for that day
+    expenses: int | None = None            # None = no expense and no supplier payment registered for that day
     expense_count: int = 0
     central_settlement: int = 0            # part of the day's expenses paid to the central office (not counted)
+    supplier_pos: int = 0                  # T-014a: «اشخاص» rows (payments on a supplier's «پوز X»), counted
+    supplier_bank: int = 0                 # T-014a: payment entries on the branch's own supplier accounts, counted
 
     @property
     def sales_complete(self):
@@ -254,36 +256,51 @@ def day_summary(location, day: date) -> DaySummary:
         s.shifts = [c.shift for c in closings]
     agg = Expense.objects.filter(location=location, expense_date=day, is_void=False).aggregate(
         s=Sum("amount"), n=Count("id"))
-    if agg["n"]:
+    s.supplier_pos, s.supplier_bank = supplier_payments_total(location, day)
+    if agg["n"] or s.supplier_pos or s.supplier_bank:
         # Owner decision 1405/09/21: a payment to the central office is a settlement, not an operating expense.
         # The part of an expense used as a central-payment source is left out of the expense totals.
-        s.central_settlement = central_settlement_total(location, day)
-        s.expenses = agg["s"] - s.central_settlement
+        # T-014a (owner 1405/09/23, D-033): EVERY payment to a supplier (own-branch or central account; «پوز X» row,
+        # bank form, barat) IS a branch expense, counted once; only plain central payments (no barat) stay out.
+        s.central_settlement = central_settlement_total(location, day) if agg["n"] else 0
+        s.expenses = (agg["s"] or 0) - s.central_settlement + s.supplier_pos + s.supplier_bank
         s.expense_count = agg["n"]
     return s
 
 
-SUPPLIER_ORIGIN = "supplier_payment"      # parties.Barat.Origin.SUPPLIER (T-014)
+def supplier_payments_total(location, day) -> tuple[int, int]:
+    """T-014a (D-033): the day's supplier payments that are not Expense rows, counted ONCE as branch expenses:
+    (1) current «اشخاص» rows of the day's closings (the automatic barat of a central row adds no second amount);
+    (2) PAYMENT entries on the branch's own supplier accounts (paid from a main source). Read, never copied."""
+    from apps.parties.models import CounterpartyEntry      # local import: avoids a cycle
+    pos = (CashClosingPersonLine.objects.filter(closing__location=location, closing__business_date=day,
+                                                superseded_at__isnull=True, account__isnull=False)
+           .aggregate(s=Sum("amount"))["s"] or 0)
+    bank = (CounterpartyEntry.objects.filter(account__location=location, entry_date=day, is_void=False,
+                                             kind=CounterpartyEntry.Kind.PAYMENT)
+            .aggregate(s=Sum("amount"))["s"] or 0)
+    return pos, bank
 
 
 def with_central_used(expenses):
-    """Annotates each expense with `central_used`: the amount of it paid to the central office (non-void), left out of
-    the expense totals; and `supplier_settlement` (T-014): the amount paid to a central supplier with the form
-    «پرداخت به تأمین‌کننده مرکزی» — badge «تسویه مرکزی», COUNTED as an expense (owner decision D-032)."""
+    """Annotates each expense with `central_used`: the part paid to the central office as a PLAIN payment (non-void,
+    no barat), left out of the expense totals; and `supplier_settlement`: the part paid to a CENTRAL supplier
+    through a barat (form «پرداخت به تأمین‌کننده» or a manual barat) — badge «تسویه مرکزی», COUNTED as an expense
+    (owner decisions D-032, D-033)."""
     live = Q(central_payments__is_void=False)
-    supplier = Q(central_payments__barat__origin=SUPPLIER_ORIGIN)
     return expenses.annotate(
-        central_used=Coalesce(Sum("central_payments__amount", filter=live & (
-            Q(central_payments__barat__isnull=True) | ~supplier)), 0),
-        supplier_settlement=Coalesce(Sum("central_payments__amount", filter=live & supplier), 0))
+        central_used=Coalesce(Sum("central_payments__amount",
+                                  filter=live & Q(central_payments__barat__isnull=True)), 0),
+        supplier_settlement=Coalesce(Sum("central_payments__amount",
+                                         filter=live & Q(central_payments__barat__isnull=False)), 0))
 
 
 def central_settlement_total(location, day) -> int:
-    """Part of the day's expenses paid to central and left OUT of the expense totals. T-014: a payment made with the
-    form «پرداخت به تأمین‌کننده مرکزی» stays IN the expenses (owner decision D-032; central invoices are not costs)."""
+    """Part of the day's expenses paid to central and left OUT of the expense totals: plain central payments only.
+    T-014/T-014a (D-032, D-033): money that reaches a central SUPPLIER (barat) stays IN the expenses."""
     from apps.central.models import CentralPayment    # local import: avoids a cycle
     return (CentralPayment.objects.filter(location=location, is_void=False, expense__expense_date=day,
-                                          expense__is_void=False).exclude(barat__origin=SUPPLIER_ORIGIN)
+                                          expense__is_void=False, barat__isnull=True)
             .aggregate(s=Sum("amount"))["s"] or 0)
 
 
@@ -321,12 +338,16 @@ class PaymentLine:
 class PersonLine:
     person_id: int
     amount: int
+    target: str = ""        # T-014a: "branch" (default) / "central" — only used when the supplier has both accounts
 
 
 def active_persons(location):
-    """«پوز X» offered for NEW cash-closing rows: active, and linked to an active shared counterparty (apps/parties)."""
-    return list(PersonAccount.objects.filter(location=location, is_active=True, counterparty__is_active=True,
-                                             account__is_active=True))
+    """«پوز X» offered for NEW cash-closing rows: active, linked to an active counterparty (apps/parties) that has an
+    active own account with this branch or an active central account (T-014a; one POS per supplier per branch)."""
+    return list(PersonAccount.objects.filter(location=location, is_active=True, counterparty__is_active=True)
+                .filter(Q(counterparty__accounts__location=location, counterparty__accounts__is_active=True) |
+                        Q(counterparty__accounts__location__isnull=True, counterparty__accounts__is_active=True))
+                .distinct().order_by("sort_order", "id"))
 
 
 def current_person_lines(closing: CashClosing):
@@ -395,8 +416,12 @@ def save_closing(request, *, location, closing, business_date, shift, manual_val
     if has_person_field:
         # Earlier rows are kept (superseded), never deleted; the audit log stores before/after.
         closing.person_lines.filter(superseded_at__isnull=True).update(superseded_at=now, superseded_by=user)
+        from apps.parties.services import resolve_account       # local import: avoids a cycle
         for pos, line in enumerate(person_lines):
-            CashClosingPersonLine.objects.create(closing=closing, person=persons[line.person_id],
+            person = persons[line.person_id]
+            # T-014a: «بابت حساب شعبه» (default) or «بابت حساب مرکزی» when the supplier has both accounts
+            account = resolve_account(person.counterparty, location, line.target) or person.account
+            CashClosingPersonLine.objects.create(closing=closing, person=person, account=account,
                                                  amount=line.amount, position=pos, created_by=user)
         # T-014 (D-032): rows on a CENTRAL supplier's «پوز X» = payment to central -> automatic barat, kept in step.
         from apps.parties.services import sync_closing_barats      # local import: avoids a cycle
@@ -440,7 +465,8 @@ def closing_snapshot(closing: CashClosing) -> dict:
     sales = totals["sales"]
     return {"business_date": closing.business_date.isoformat(), "shift": closing.shift,
             "note": closing.note, "amounts": amounts, "sales": sales,
-            "person_lines": [{"person": l.person.name, "amount": l.amount} for l in current_person_lines(closing)]}
+            "person_lines": [{"person": l.person.name, "amount": l.amount, "account": l.account_id}
+                             for l in current_person_lines(closing)]}
 
 
 # ------------------------------------------------------------------ receivables

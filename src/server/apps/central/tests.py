@@ -440,8 +440,10 @@ class SettlementNotAnExpenseTests(Base):
         self.assertEqual(bs.day_summary(self.shahin, self.today).expenses, 800000)
 
     def test_person_pos_payment_never_touches_expenses(self):
+        """T-014a (D-033): the «اشخاص» rows (1,000,000) are supplier payments and count as expenses ONCE; the barat
+        on a row adds nothing more."""
         self.expense(500000)
         c = self.closing(1)
         from apps.branch import services as bs
         self.barat(c, shahin_person("آقای ارش"), 400_000)
-        self.assertEqual(bs.day_summary(self.shahin, self.today).expenses, 500000)
+        self.assertEqual(bs.day_summary(self.shahin, self.today).expenses, 1_500_000)

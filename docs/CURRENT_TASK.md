@@ -4,11 +4,11 @@ Pointer only. Details live in the task file.
 
 | Field | Value |
 |---|---|
-| Active task | [T-014 — Close the money-flow gaps C, E, G](tasks/T-014-close-money-flow-gaps.md) |
+| Active task | [T-014a — Separate supplier accounts and per-payment choice](tasks/T-014a-supplier-accounts.md) |
 | Status | review |
 | Next step owner | PM / owner |
 | Branch | feature/shahin-central-account-files |
-| Updated | 1405/09/22 (2026-12-13) by Claude Code (T-014 → review; T-013 back to the queue) |
+| Updated | 1405/09/22 (2026-12-13) by Claude Code (T-014a → review; T-014 back to the queue) |
 
 ## Queue (not approved unless marked)
 
@@ -26,6 +26,7 @@ Pointer only. Details live in the task file.
 | T-011 | Personnel tab «پرسنل» (+ T-011a salary rules, + T-011b اتباع) | review — waiting for owner acceptance |
 | T-012 | Central manager dashboard + central invoice confirmation | reviewed and approved by PM — waiting for owner acceptance |
 | T-013 | Money-flow audit (tests + docs only) | review — gaps closed in T-014 |
+| T-014 | Close the money-flow gaps C, E, G | review — refined by T-014a |
 | — | Next Phase 1 step: depends on owner decisions in CLAUDE.md §17 (deployment, website release path, legacy receivables, …) | waiting for owner |
 
 Rules: one active task at a time. PM changes the active task; Claude Code updates only Status, Next step owner and Updated.

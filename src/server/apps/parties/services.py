@@ -36,6 +36,7 @@ from apps.branch.services import BusinessError, check_edit_day
 from apps.central import services as central_services
 from apps.central.models import CentralPayment
 from apps.core import audit, jalali
+from apps.core.models import Location
 from apps.core.money import format_amount
 from .models import Barat, Counterparty, CounterpartyEntry, CounterpartyOpening, PartyAccount
 
@@ -322,15 +323,20 @@ def _new_account(request, cp, location):
 
 
 @transaction.atomic
-def create_counterparty(request, *, name, note="", central=True):
-    """Owner: a new identity, with its central account when `central` (a central supplier)."""
+def create_counterparty(request, *, name, note="", scope, location=None):
+    """Owner: a new identity with ONE account by the required choice (T-006a, owner 1405/09/23, D-025), the same
+    choice as the branch form: scope "central" = «طرف حساب مرکزی» (location NULL); scope "branch" = «طرف حساب خود
+    شعبه» (an account with `location`). Existing records are not touched."""
     _require_owner(request.user)
+    if scope not in ("central", "branch"):
+        raise BusinessError("نوع طرف حساب را انتخاب کنید: مرکزی یا خود شعبه.")
+    if scope == "branch" and (location is None or location.kind != Location.Kind.BRANCH):
+        raise BusinessError("برای «طرف حساب خود شعبه» شعبه را انتخاب کنید.")
     name = _clean_name(name)
     if Counterparty.objects.filter(name=name).exists():
         raise BusinessError("طرف‌حسابی با این نام وجود دارد.")
     cp = _new_counterparty(request, name, note)
-    if central:
-        _new_account(request, cp, None)
+    _new_account(request, cp, location if scope == "branch" else None)
     return cp
 
 

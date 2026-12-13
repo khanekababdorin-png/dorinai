@@ -385,7 +385,7 @@ class AccessTests(Base):
                                                start_date=self.today, note="x"),
                   lambda: services.save_entry(req(self.mgr), acc=fa, kind="invoice", entry_date=self.today, amount=1),
                   lambda: services.open_branch_account(req(self.mgr), location=self.fatemi, name="x"),
-                  lambda: services.create_counterparty(req(self.mgr), name="x")):
+                  lambda: services.create_counterparty(req(self.mgr), name="x", scope="central")):
             with self.assertRaises(services.BusinessError):
                 f()
         self.assertFalse(services.can_view_account(self.mgr, self.gc))
@@ -418,10 +418,11 @@ class AccessTests(Base):
 class OwnerManagementTests(Base):
     def test_owner_crud_delete_rules_and_audit(self):
         self.login(self.owner)
-        self.assertEqual(self.client.post("/owner/parties/new/", {"name": "آقای نوری", "note": "", "central": "on"}).status_code, 302)
+        self.assertEqual(self.client.post("/owner/parties/new/", {"name": "آقای نوری", "note": "", "scope": "central"}).status_code, 302)
         cp = Counterparty.objects.get(name="آقای نوری")
         self.assertIsNotNone(services.central_account(cp))
-        self.client.post("/owner/parties/new/", {"name": "تره‌بار فقط شعبه", "note": ""})
+        self.client.post("/owner/parties/new/", {"name": "تره‌بار فقط شعبه", "note": "", "scope": "branch",
+                                                 "branch": self.shahin.pk})
         self.assertIsNone(services.central_account(Counterparty.objects.get(name="تره‌بار فقط شعبه")))
         self.client.post(f"/owner/parties/{cp.pk}/edit/", {"name": "آقای نوری‌زاده", "note": "", "reason": "اصلاح نام"})
         cp.refresh_from_db()

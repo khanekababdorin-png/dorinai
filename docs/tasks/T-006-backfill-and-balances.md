@@ -8,7 +8,7 @@
 | Approved by | Owner, 1405/09/22 (2026-12-13) (owner-approved business change, as stated in the execution prompt) |
 | Implementer | Claude Code (VS Code) |
 | Branch | feature/shahin-central-account-files |
-| Related | D-024, W-014, D-023 / T-005, CLAUDE.md §14 (Access separation, Counterparties) |
+| Related | D-024, W-014, D-025, W-015 (T-006a), D-023 / T-005, CLAUDE.md §14 (Access separation, Counterparties) |
 
 ## 1. Goal (هدف)
 Let branch managers enter missing records from the start of Azar 1405 for a short, limited period, and show supplier balances to the right people, without changing any formula.
@@ -34,6 +34,8 @@ Given in chat on 1405/09/22 (2026-12-13); summary: the four items above, tests, 
 ## 6. Questions for PM / owner
 1. **Scope of the backfill.** The prompt asks for it inside the ONE edit-window check (no scattered date logic). So it also applies to every other record checked by the same rule, not only the four named: receivables and their payments, central invoices/payments/returns, real balances of sources. Making it narrower would need a second date rule. Is the wider scope acceptable? → owner.
 2. **Real dates of the period.** The default period (1405/09/01 → 1405/09/27) is in settings and can be changed on the server via `.env` without a code change. Confirm the dates.
+
+**Answers (owner, T-006a, D-025):** 1 → wider scope accepted, no change. 2 → dates 1405/09/01–1405/09/27 accepted, no change. (T-005 questions answered at the same time: closing-edit reason stays optional; a manager-edited exit returning to review is accepted.)
 
 ---
 <!-- Below: written by Claude Code. -->
@@ -70,4 +72,11 @@ PM reviews against §2 and takes the questions in §6 to the owner.
 | Result | |
 | Accepted by owner | |
 | Commit(s) | |
-| WORKLOG | W-014 |
+| WORKLOG | W-014, W-015 (T-006a) |
+
+## 12. T-006a — owner decisions and the owner-form change (1405/09/22 (2026-12-13); the task message dated them 1405/09/23 — see D-025)
+- Decisions D-025: (1) closing-edit reason optional — no change; (2) backfill scope accepted — no change; (3) edited exit back to review accepted — no change; (4) owner-page «طرف‌حساب جدید» form gets the same required choice as the branch form; (5) backfill dates accepted.
+- Change (item 4): `/owner/parties/new/` — the checkbox «تأمین‌کننده‌ی مرکزی است» is replaced by the required radio «طرف حساب مرکزی» / «طرف حساب خود شعبه» plus a branch list (required only for «خود شعبه»). «مرکزی» opens only the central account (`location NULL`); «خود شعبه» opens only an account with the chosen branch. Checked in the form and again in `parties.services.create_counterparty(scope, location)` (owner only; no choice / no branch / a non-branch location → error, nothing created). Existing identities and accounts are untouched; no migration.
+- Files modified: `src/server/apps/parties/forms.py`, `src/server/apps/parties/services.py`, `src/server/apps/parties/views.py`, `src/server/apps/parties/tests.py` (owner test posts the new choice), `claude.md`, `docs/WORKLOG.md`, this file. Created: `src/server/apps/parties/tests_t006a.py` (7 tests).
+- Tests: `manage.py test` 193 run, 193 passed, 0 failed; `check` no issues; `makemigrations --check --dry-run` no changes.
+- Manual/UI: **not run** (owner password not held by agents, D-018). The page uses the shared owner form template and the same radio widget as the branch form. Owner to check `/owner/parties/new/` on phone and desktop.

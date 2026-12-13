@@ -13,9 +13,26 @@ class CounterpartyForm(forms.Form):
     name = forms.CharField(label="نام طرف‌حساب / تأمین‌کننده", max_length=100,
                            widget=forms.TextInput(attrs={"autocomplete": "off"}))
     note = forms.CharField(label="توضیحات (اختیاری)", max_length=300, required=False)
-    central = forms.BooleanField(label="تأمین‌کننده‌ی مرکزی است (حساب مرکزی باز شود)", required=False, initial=True,
-                                 help_text="برای تأمین‌کننده‌ای که فقط به یک شعبه جنس می‌دهد، تیک را بردارید؛ "
-                                           "حساب شعبه‌ای را مالک از صفحه‌ی تأمین‌کنندگان همان شعبه باز می‌کند.")
+    # T-006a (owner decision 1405/09/23, D-025): the same REQUIRED choice as the branch form (BranchAccountForm),
+    # replacing the old «تأمین‌کننده‌ی مرکزی است» checkbox. "branch" also needs the branch the account is with.
+    scope = forms.ChoiceField(label="نوع طرف حساب", widget=forms.RadioSelect,
+                              choices=[("central", "طرف حساب مرکزی"), ("branch", "طرف حساب خود شعبه")],
+                              help_text="مرکزی = بدهی آشپزخانه / انبار مرکزی به این طرف حساب (مشترک همه‌ی شعب). "
+                                        "خود شعبه = حساب جدا فقط با شعبه‌ی انتخاب‌شده.")
+    branch = forms.ModelChoiceField(label="شعبه (برای «طرف حساب خود شعبه» الزامی)", queryset=None, required=False,
+                                    empty_label="— شعبه را انتخاب کنید —")
+
+    def __init__(self, *args, branches=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["branch"].queryset = branches
+
+    def clean(self):
+        d = super().clean()
+        if d.get("scope") == "branch" and not d.get("branch"):
+            self.add_error("branch", "برای «طرف حساب خود شعبه» شعبه را انتخاب کنید.")
+        if d.get("scope") == "central":
+            d["branch"] = None
+        return d
 
 
 class CounterpartyEditForm(forms.Form):

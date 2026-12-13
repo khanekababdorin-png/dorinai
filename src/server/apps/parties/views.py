@@ -182,11 +182,12 @@ def party_list(request):
 @owner_required
 def party_new(request):
     def act(d):
-        cp = services.create_counterparty(request, name=d["name"], note=d["note"], central=d["central"])
+        cp = services.create_counterparty(request, name=d["name"], note=d["note"], scope=d["scope"],
+                                          location=d["branch"])
         messages.success(request, f"طرف‌حساب «{cp.name}» ثبت شد.")
         return reverse("owner:party_detail", args=[cp.pk])
-    return _form(request, CounterpartyForm(request.POST or None), "طرف‌حساب / تأمین‌کننده‌ی جدید",
-                 "هویت شخص یک بار ثبت می‌شود. حساب مرکزی و حساب هر شعبه جدا از هم نگه داشته می‌شوند و هرگز ادغام نمی‌شوند.",
+    return _form(request, CounterpartyForm(request.POST or None, branches=_branches()), "طرف‌حساب / تأمین‌کننده‌ی جدید",
+                 "نوع طرف حساب را حتماً انتخاب کنید. هویت شخص یک بار ثبت می‌شود. حساب مرکزی و حساب هر شعبه جدا از هم نگه داشته می‌شوند و هرگز ادغام نمی‌شوند.",
                  act, reverse("owner:parties"))
 
 

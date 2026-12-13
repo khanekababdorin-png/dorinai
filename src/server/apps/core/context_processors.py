@@ -24,12 +24,17 @@ def nav(request):
                      ("طرف‌حساب‌ها", reverse("owner:parties"), "owner:part"),
                      ("پرسنل شعب", reverse("owner:personnel"), "owner:personnel"),
                      ("حساب با مرکزی", reverse("owner:central"), ("owner:central", "central:")),
+                     ("داشبورد مرکزی", reverse("office:home"), "office:"),
                      ("فایل‌ها", reverse("owner:files"), ("owner:files", "files:")),
                      (_messages_label(), reverse("owner:messages"), "owner:message"),
                      ("سوابق عملیات", reverse("owner:audit_log"), "owner:audit_log")]
         elif u.is_branch_manager and u.location and u.location.branch_ops_enabled:
             # T-007 (owner 1405/09/23): the manager's menu = the 5 branch tabs (same list as the owner's tab bar).
             items = branch_tab_items(u.location)
+        elif u.is_central_manager:
+            # T-012: the central manager's menu = one tab per branch of its dashboard (no other page).
+            from apps.central.office_views import office_tab_items
+            items = office_tab_items()
     current = ""
     rm = getattr(request, "resolver_match", None)
     if rm:
@@ -38,7 +43,11 @@ def nav(request):
     loc = getattr(request, "location", None)
     if u is not None and u.is_authenticated and u.is_owner and loc is not None and current.startswith(BRANCH_NAMESPACES):
         tabs = [{"label": l, "url": url, "active": current.startswith(p)} for l, url, p in branch_tab_items(loc)]
-    return {"nav_items": [{"label": l, "url": url, "active": current.startswith(p)} for l, url, p in items],
+    if u is not None and u.is_authenticated and u.is_central_manager:     # T-012: tabs share one URL name
+        nav_items = [{"label": l, "url": url, "active": request.path.startswith(url)} for l, url, _ in items]
+    else:
+        nav_items = [{"label": l, "url": url, "active": current.startswith(p)} for l, url, p in items]
+    return {"nav_items": nav_items,
             "branch_tabs": tabs}
 
 

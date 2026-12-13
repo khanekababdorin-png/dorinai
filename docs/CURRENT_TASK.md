@@ -4,11 +4,11 @@ Pointer only. Details live in the task file.
 
 | Field | Value |
 |---|---|
-| Active task | [T-011 (+ T-011a) — Personnel tab «پرسنل» and salary rules](tasks/T-011-personnel-tab.md) |
+| Active task | [T-012 — Central manager dashboard + central invoice confirmation](tasks/T-012-central-dashboard-invoice-confirmation.md) |
 | Status | review |
 | Next step owner | PM / owner |
 | Branch | feature/shahin-central-account-files |
-| Updated | 1405/09/22 (2026-12-13) by Claude Code (T-011a → review; T-010/T-010a back to the queue) |
+| Updated | 1405/09/22 (2026-12-13) by Claude Code (T-012 → review; T-011/T-011a back to the queue) |
 
 ## Queue (not approved unless marked)
 
@@ -19,10 +19,11 @@ Pointer only. Details live in the task file.
 | T-003 | Public website to VPS: decision and migration plan (docs only) | review — waiting for owner acceptance |
 | T-005 | Owner controls: closings any day, exit review, owner-only supplier accounts | review — waiting for owner acceptance (questions answered in D-025) |
 | T-006 | Backfill period and counterparty balances (+ T-006a owner form choice) | review — waiting for owner acceptance (questions answered in D-025) |
-| T-007 | Branch dashboard: 5 tabs (layout only) | review — waiting for owner acceptance; gaps 1, 2, 5 done in T-008; gap 3 standby until the central dashboard exists; gap 4 (text messages) done in T-009 |
+| T-007 | Branch dashboard: 5 tabs (layout only) | review — waiting for owner acceptance; gaps 1, 2, 5 done in T-008; gap 3 (branch confirms central invoices) done in T-012; gap 4 (text messages) done in T-009 |
 | T-008 | Month sales with date picker, per-source expense form, inline invoice | review — waiting for owner acceptance |
 | T-009 | Text messages from branch managers to the owner | review — waiting for owner acceptance |
 | T-010 | Owner edits counterparties; Fatemi «خروج مرکزی» (+ T-010a central expense) | review — waiting for owner acceptance |
+| T-011 | Personnel tab «پرسنل» (+ T-011a salary rules) | review — waiting for owner acceptance |
 | — | Next Phase 1 step: depends on owner decisions in CLAUDE.md §17 (deployment, website release path, legacy receivables, …) | waiting for owner |
 
 Rules: one active task at a time. PM changes the active task; Claude Code updates only Status, Next step owner and Updated.

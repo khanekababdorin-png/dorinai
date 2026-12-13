@@ -11,6 +11,7 @@ urlpatterns = [
     path("branch/", include("apps.personnel.urls")),
     path("owner/website/", include("apps.website.urls")),
     path("owner/", include("apps.owner.urls")),
+    path("central-office/", include("apps.central.office_urls")),   # T-012
 ]
 
 handler403 = "apps.core.views.error_403"

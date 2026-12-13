@@ -2,6 +2,8 @@
 from .models import AuditLog
 
 ACTION_LABELS = {
+    "central_invoice.confirm": "تأیید فاکتور مرکزی",
+    "central_invoice.reject": "درخواست اصلاح فاکتور مرکزی",
     "employee.create": "ثبت کارمند",
     "employee.update": "ویرایش کارمند",
     "employee.deactivate": "غیرفعال‌سازی کارمند",

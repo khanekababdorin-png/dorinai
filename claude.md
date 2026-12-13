@@ -158,7 +158,7 @@ A branch manager must not automatically access another branch’s restricted inf
 
 Sensitive financial approvals must remain under owner control unless explicitly authorized otherwise.
 
-Roles actually implemented (`apps/accounts/models.py` → `Role`): `owner`, `branch_manager`, `central_manager`. The `central_manager` role exists, but its dashboard has not been built. The other planned roles are not implemented yet. Access rules are in section 14.
+Roles actually implemented (`apps/accounts/models.py` → `Role`): `owner`, `branch_manager`, `central_manager`. The `central_manager` role exists, but its dashboard has not been built. (Superseded 1405/09/23: T-012 built its dashboard — central invoices only, no balances; §14 «حساب با مرکزی».) The other planned roles are not implemented yet. Access rules are in section 14.
 
 8. Production and Inventory Requirements
 
@@ -293,6 +293,7 @@ Access separation (enforced on the server, not only in the UI):
 * Branch manager: only their own branch. Another branch's URL returns 404. The manager can create and edit records dated today and one calendar day earlier, and nothing older or in the future. The limit is configurable via `BRANCH_EDIT_WINDOW_DAYS` (env `DORIN_BRANCH_EDIT_WINDOW_DAYS`, default 1). The manager cannot create users or change access.
   (T-006, owner 1405/09/22 (2026-12-13), D-024: BACKFILL PERIOD. Until `BRANCH_BACKFILL_UNTIL` (env `DORIN_BRANCH_BACKFILL_UNTIL`, default 1405/09/27 = 2026-12-18, inclusive) a branch manager may also create and edit records dated from `BRANCH_BACKFILL_FROM` (env `DORIN_BRANCH_BACKFILL_FROM`, default 1405/09/01 = 2026-11-22) up to today. Implemented only inside the ONE edit-window rule (`branch.services.edit_window_start` / `backfill_period`), so it covers every record that uses that rule: cash closings, expenses, supplier invoices/payments, barats, exits — and also the other records checked by the same rule (receivables and their payments, central invoices/payments/returns, real balances). Future dates stay forbidden. From the day after the end date the one-day rule applies again by itself; empty `BRANCH_BACKFILL_UNTIL` switches it off. Owner unchanged.)
 * Central manager: NO access to sales, cash, expenses or any financial data. The only planned feature is inventory-shortage alerts (not built). Do not expand this role without owner approval.
+  (Superseded 1405/09/23 by T-012 / D-030: the central manager records central invoices for each branch and confirms branch-recorded ones; still NO balance, sales, cash or expenses. See «حساب با مرکزی».)
 * No public sign-up. Passwords are stored only as PBKDF2 hashes.
 * Every edit (by anyone) keeps an immutable audit record: user, date/time, previous value and new value.
 
@@ -341,7 +342,7 @@ Branch dashboard UI (owner request 1405/09/20):
 * (1405/09/21) «مطالبات» has no separate menu item; it is a box on the «گزارش صندوق» page (all receivable pages and functions are unchanged).
 * (Update T-011, owner 1405/09/23: a 6th tab «پرسنل» follows «ارسال عکس و فایل»; see «Personnel».)
 * (T-007, owner request 1405/09/23, layout only) Every branch dashboard has 5 tabs, right to left: «گزارش صندوق» (closing + month daily sales) · «خرج‌کردها و موجودی کارت‌ها» (one panel per main source + expense form; `/branch/<b>/sources/`) · «طرف‌حساب‌ها» · «حساب {branch} با مرکزی» · «ارسال عکس و فایل». ONE list for all branches: `apps/core/context_processors.branch_tab_items`; the manager's menu = the tabs, the owner sees the same tab bar on branch pages. All URLs unchanged. Gaps not built: docs/tasks/T-007-branch-dashboard-tabs.md §9.
-* (T-008, owner 1405/09/23) Tab «گزارش صندوق»: Jalali date picker (default today) + daily sales from the 1st of that Jalali month to the picked day and the month-to-date total (`branch.services.month_sales`, read only; missing or one-shift days → «ناقص», never zero); the shift boxes stay for today. Tab 2: each active source card has its own expense form (source pre-set, same `ExpenseForm`/expense_create/owner review; the shared form was removed). Tab «طرف‌حساب‌ها»: inline «ثبت فاکتور» per active account (existing `save_entry`, account in the URL). Branch confirmation of central invoices: STANDBY until the central-manager dashboard exists.
+* (T-008, owner 1405/09/23) Tab «گزارش صندوق»: Jalali date picker (default today) + daily sales from the 1st of that Jalali month to the picked day and the month-to-date total (`branch.services.month_sales`, read only; missing or one-shift days → «ناقص», never zero); the shift boxes stay for today. Tab 2: each active source card has its own expense form (source pre-set, same `ExpenseForm`/expense_create/owner review; the shared form was removed). Tab «طرف‌حساب‌ها»: inline «ثبت فاکتور» per active account (existing `save_entry`, account in the URL). Branch confirmation of central invoices: STANDBY until the central-manager dashboard exists. (Done in T-012, D-030.)
 * (1405/09/21) Shahin expense payment sources: «سایر موارد» deactivated (kept for older expenses), «منبع نقدی» added (migration `0007_*`).
 
 «حساب با مرکزی» (owner request 1405/09/21; `apps/central`):
@@ -353,7 +354,13 @@ Branch dashboard UI (owner request 1405/09/20):
 * Missing cash closing / no expenses for the day show warnings; they do not block a payment.
 * Guards: a closing edit cannot lower a person's «پوز» below what was already paid from it; a used expense cannot be voided, moved to another day, or lowered below the used amount.
 * Formula: مانده بدهی شعبه = Σ فاکتورها − Σ پرداخت‌ها (incl. barats) − Σ برگشت کالا (void excluded). (T-010a, D-027: − Σ هزینه‌های مرکزی پرداخت‌شده از منابع شعبه = exits with a central-expense title, «خروج مرکزی».) «برگشت کالا به مرکزی» (`CentralReturn`, R-00001, owner 1405/09/23) reduces the debt WITHOUT a payment or source; same date rules as invoices, edit with audit, void with reason. Owner-only «ثبت حواله‌ی مرکزی» page `/owner/central/<b>/transfer/` (one transfer number per branch only once); no warehouse module. >0 «شعبه به مرکزی بدهکار»، 0 «تسویه»، <0 «مرکزی به شعبه بدهکار». Balance can be viewed as of any date; the history shows a running balance.
-* Owner: `/owner/central/` (all branches) + full access to each branch page. Central manager: NO access; the owner decides this when the central dashboard is designed (confirmed 1405/09/21).
+* Owner: `/owner/central/` (all branches) + full access to each branch page. Central manager: NO access; the owner decides this when the central dashboard is designed (confirmed 1405/09/21). (Superseded 1405/09/23 by T-012 below.)
+* [DECIDED] (T-012, owner 1405/09/23, D-030; implemented [DONE-REVIEW]) Central manager dashboard v1 + two-sided confirmation of central invoices. Supersedes «Central manager: NO access …» above:
+  - Central manager (`/central-office/`, `apps/central/office_views.py`): ONE dashboard, one tab per branch generated from the database (active branches with a dashboard; never a hard-coded list). Per branch: «ثبت فاکتور» (date, integer-rial amount, optional number and note; no categories yet), the invoices the central office recorded with status (در انتظار تأیید شعبه / تأییدشده / نیاز به اصلاح) and the branch's correction reason, and the branch-recorded invoices waiting for central confirmation. It shows NO balance or debt (owner correction): balances only for the branch (own) and the owner. Every other page (branch tabs, owner pages): 404. Layout ready for a future warehouse tab (itemised invoices); no warehouse code.
+  - Workflow (`CentralInvoice.status`, `created_side`, `review_note`): the side that records an invoice is NOT the side that confirms it. Central-recorded -> «در انتظار تأیید شعبه», the branch manager confirms («تأیید») or asks for correction with a required reason («نیاز به اصلاح», visible to central); branch-recorded -> the central manager confirms / asks for correction the same way. Only the recording side (or the owner) edits or cancels (with reason); an edit sends it back to pending (previous values in the audit log). Owner-recorded invoices are confirmed at once. Never deleted. Invoices recorded before T-012 were migrated as confirmed (`central/0006_*`): no historic balance change.
+  - Balance: ONLY confirmed invoices count; `central.services.balance` / `ledger` remain THE ONE calculation for the branch tab and the owner pages (pending / needs-correction invoices are listed but not counted).
+  - Edit window: both managers use THE ONE rule (today + `BRANCH_EDIT_WINDOW_DAYS` earlier, plus the backfill period) for creating/editing/cancelling by invoice date; owner unlimited. Confirming / asking for correction is not limited by the invoice date.
+  - Audit: `central_invoice.create/update/confirm/reject/void`.
 * A payment to central is a SETTLEMENT, not an operating expense (owner decision 1405/09/21): the part of an expense used as a payment source is left out of the branch's daily expenses and the owner's expense figures (`services.day_summary`), and shown only in «حساب با مرکزی». Voiding the payment puts it back.
 
 Main financial sources (owner decision 1405/09/21; `apps/finance`, sources = `apps.branch.PaymentSource`):
@@ -556,7 +563,7 @@ Run and test (from `D:\dorinai\src\server`):
 [DECIDED] تصمیم‌گیری‌شده ولی اجرانشده
 * Management app at app.khanekababdorin.ir on the VPS (DNS record not created; not deployed) (§14).
 * PostgreSQL in production (configuration ready, not installed) (§6).
-* Central-manager dashboard: inventory-shortage alerts only (§14).
+* Central-manager dashboard: inventory-shortage alerts only (§14). (Superseded 1405/09/23: v1 = central invoices with branch confirmation, built in T-012 [DONE-REVIEW]; inventory alerts still future.)
 * Current website and DNS unchanged until a new version is moved, tested and approved (deployment doc §6).
 * Public website moves to the VPS; subdomains root/app/api (D-022).
 

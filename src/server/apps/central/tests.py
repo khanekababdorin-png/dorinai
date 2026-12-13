@@ -29,6 +29,15 @@ def tearDownModule():
     shutil.rmtree(TMP_MEDIA, ignore_errors=True)
 
 
+def confirm_all_by_central(qs):
+    """T-012: the central manager confirms invoices recorded by a branch."""
+    cm = User.objects.filter(role=Role.CENTRAL_MANAGER).first() or User.objects.create_user(
+        "t_cm_confirm", password=PW, role=Role.CENTRAL_MANAGER)
+    req = type("R", (), {"user": cm, "META": {}})()
+    for inv in qs.filter(status=CentralInvoice.Status.PENDING):
+        services.confirm_invoice(req, inv)
+
+
 class Base(TestCase):
     def setUp(self):
         self.owner, self.mgr, self.other, self.shahin, self.fatemi = make_users()
@@ -52,11 +61,16 @@ class Base(TestCase):
         return Expense.objects.create(location=self.shahin, expense_date=day or self.today, expense_time=datetime.time(10),
                                       amount=amount, description=description, payment_source=src, created_by=self.mgr)
 
-    def invoice(self, amount="10,000,000", date_s=None, **extra):
+    def invoice(self, amount="10,000,000", date_s=None, confirm=True, **extra):
+        """Branch records an invoice; since T-012 it counts only after the central manager confirms it."""
         data = {"invoice_date": date_s or self.today_s, "category": "raw", "description": "گوشت و مرغ",
                 "amount": amount, "note": "", "external_ref": ""}
         data.update(extra)
-        return self.client.post("/branch/shahin/central/invoices/new/", data)
+        before = set(CentralInvoice.objects.values_list("pk", flat=True))
+        r = self.client.post("/branch/shahin/central/invoices/new/", data)
+        if confirm:
+            confirm_all_by_central(CentralInvoice.objects.exclude(pk__in=before))
+        return r
 
     def barat(self, closing, person, amount, date_s=None, token=None):
         """Since 1405/09/23 money in a «پوز X» reaches central ONLY through a barat (apps/parties)."""
@@ -250,11 +264,11 @@ class CentralAccountTests(Base):
             self.assertEqual(self.client.get(url).status_code, 404, url)
         self.assertEqual(self.invoice("5").status_code, 404)
         self.assertEqual(self.client.get("/owner/central/").status_code, 403)
-        # central manager: no financial access (no approval yet)
+        # central manager (T-012): its own dashboard only; branch and owner pages -> 404
         cm = User.objects.create_user("t_central", password=PW, role=Role.CENTRAL_MANAGER)
         self.login(cm)
         self.assertEqual(self.client.get("/branch/shahin/central/").status_code, 404)
-        self.assertEqual(self.client.get("/owner/central/").status_code, 403)
+        self.assertEqual(self.client.get("/owner/central/").status_code, 404)
         # owner: overview of all branches + full access
         self.login(self.owner)
         page = self.client.get("/owner/central/").content.decode()

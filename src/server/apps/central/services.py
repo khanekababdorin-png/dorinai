@@ -78,7 +78,8 @@ def central_expense_exits(location):
 
 
 def balance(location, as_of: date | None = None) -> Balance:
-    inv = CentralInvoice.objects.filter(location=location, is_void=False)
+    """THE ONE branch–central balance (branch tab, owner pages). Only CONFIRMED invoices count (T-012)."""
+    inv = CentralInvoice.objects.filter(location=location, is_void=False, status=CentralInvoice.Status.CONFIRMED)
     pay = CentralPayment.objects.filter(location=location, is_void=False)
     ret = CentralReturn.objects.filter(location=location, is_void=False)
     cex = central_expense_exits(location).filter(is_void=False)
@@ -130,7 +131,9 @@ def ledger(location, as_of: date | None = None):
     for r in rows:
         # Records before the opening's start date are inside the opening amount: listed, not counted again.
         r["before_opening"] = bool(op and r["kind"] != "opening" and r["date"] < op.start_date)
-        counted = not r["before_opening"] and not getattr(r["obj"], "is_void", False)
+        # T-012: an invoice not (yet) confirmed by the other side is listed but not counted.
+        r["unconfirmed"] = r["kind"] == "invoice" and r["obj"].status != CentralInvoice.Status.CONFIRMED
+        counted = not r["before_opening"] and not getattr(r["obj"], "is_void", False) and not r["unconfirmed"]
         if r["kind"] == "opening":
             running = op.signed_amount
         elif counted:
@@ -320,7 +323,8 @@ def record_transfer_invoice(request, *, location, invoice_date, amount, descript
         return existing, False
     inv = CentralInvoice.objects.create(location=location, invoice_date=invoice_date, category=category,
                                         description=description.strip()[:300], amount=amount, note=note[:500],
-                                        external_ref=ref, origin=CentralInvoice.Origin.TRANSFER, created_by=request.user)
+                                        external_ref=ref, origin=CentralInvoice.Origin.TRANSFER, created_by=request.user,
+                                        status=CentralInvoice.Status.CONFIRMED, created_side=CentralInvoice.Side.OWNER)
     audit.log(request, "central_invoice.create", obj=inv, location=location, after=inv.snapshot(),
               summary=f"حواله‌ی مرکزی {ref}: {format_amount(amount)} ریال — {inv.description}")
     return inv, True
@@ -366,41 +370,147 @@ def void_return(request, ret: CentralReturn, reason: str):
               summary=f"ابطال برگشت کالا {ret.number}. دلیل: {reason}")
 
 
-# ------------------------------------------------------------------ writing: invoices
+# ------------------------------------------------------------------ writing: invoices (T-012: two-sided confirmation)
 
 INVOICE_FIELDS = ("invoice_date", "category", "description", "amount", "note", "external_ref")
+CENTRAL_INVOICE_FIELDS = ("invoice_date", "amount", "external_ref", "note")
+S = CentralInvoice.Status
+
+
+def user_side(user):
+    if user.is_owner:
+        return CentralInvoice.Side.OWNER
+    if user.is_central_manager:
+        return CentralInvoice.Side.CENTRAL
+    if user.is_branch_manager:
+        return CentralInvoice.Side.BRANCH
+    return None
+
+
+def can_act_for(user, location) -> bool:
+    """Owner; the central manager for every branch; a branch manager for its own branch."""
+    return user.is_owner or user.is_central_manager or user.can_write_location(location)
+
+
+def can_edit_invoice_day(user, location, day) -> bool:
+    """THE ONE edit-window rule for both sides (T-012): the branch manager as always (can_edit_day); the central
+    manager by the same window (today + BRANCH_EDIT_WINDOW_DAYS earlier, plus the backfill period); owner unlimited."""
+    if user.is_central_manager:
+        start = branch_services.edit_window_start(user, location)
+        return start <= day <= timezone.localdate()
+    return branch_services.can_edit_day(user, location, day)
+
+
+def _check_day(user, location, day):
+    if not can_edit_invoice_day(user, location, day):
+        raise BusinessError(branch_services.edit_window_message())
+
+
+def can_modify(user, inv) -> bool:
+    """Edit / cancel: the side that recorded it (owner always), within the window, not void."""
+    if inv.is_void or not can_act_for(user, inv.location):
+        return False
+    if user.is_owner:
+        return True
+    return user_side(user) == inv.created_side and can_edit_invoice_day(user, inv.location, inv.invoice_date)
+
+
+def can_review(user, inv) -> bool:
+    """Confirm / ask for correction: the OTHER side (or the owner) while the invoice is pending."""
+    if inv.is_void or inv.status != S.PENDING or not can_act_for(user, inv.location):
+        return False
+    return user.is_owner or user_side(user) == inv.confirming_side
 
 
 @transaction.atomic
-def save_invoice(request, *, location, invoice: CentralInvoice | None, data: dict) -> CentralInvoice:
-    check_edit_day(request.user, location, data["invoice_date"])
+def save_invoice(request, *, location, invoice: CentralInvoice | None, data: dict, fields=INVOICE_FIELDS) -> CentralInvoice:
+    """Create / correct an invoice. Recorded by the central manager or a branch manager -> «در انتظار تأیید» of the
+    other side (an edit sends it back to pending, the previous values stay in the audit log); by the owner ->
+    confirmed at once. Never deleted."""
+    user = request.user
+    side = user_side(user)
+    if side is None or not can_act_for(user, location):
+        raise BusinessError("دسترسی ثبت فاکتور برای این شعبه را ندارید.")
+    _check_day(user, location, data["invoice_date"])
+    if data.get("amount") is None or data["amount"] <= 0:
+        raise BusinessError("مبلغ باید بیشتر از صفر باشد.")
     if invoice is None:
-        invoice = CentralInvoice(location=location, created_by=request.user)
+        invoice = CentralInvoice(location=location, created_by=user, created_side=side)
         before, action = None, "central_invoice.create"
     else:
-        if invoice.is_void:
-            raise BusinessError("این فاکتور باطل شده است.")
-        check_edit_day(request.user, location, invoice.invoice_date)
+        if not can_modify(user, invoice):
+            raise BusinessError("این فاکتور را فقط طرفی که آن را ثبت کرده (یا مالک) در بازه‌ی مجاز اصلاح می‌کند.")
         before, action = invoice.snapshot(), "central_invoice.update"
-        invoice.updated_by, invoice.updated_at = request.user, timezone.now()
-    for k in INVOICE_FIELDS:
+        invoice.updated_by, invoice.updated_at = user, timezone.now()
+    for k in fields:
         setattr(invoice, k, data[k].strip() if isinstance(data[k], str) else data[k])
+    if side == CentralInvoice.Side.OWNER:
+        invoice.status = S.CONFIRMED
+    else:
+        invoice.status, invoice.review_note = S.PENDING, ""
     invoice.save()
     audit.log(request, action, obj=invoice, location=location, before=before, after=invoice.snapshot(),
-              summary=f"فاکتور مرکزی {format_amount(invoice.amount)} ریال — {invoice.description}")
+              summary=f"فاکتور مرکزی {format_amount(invoice.amount)} ریال — {invoice.description} ({invoice.status_label})")
     return invoice
+
+
+def central_description(data):
+    ref = (data.get("external_ref") or "").strip()
+    return f"فاکتور مرکزی شماره‌ی {ref}" if ref else "فاکتور مرکزی"
+
+
+def save_central_invoice(request, *, location, invoice=None, data):
+    """The central manager's form (date, amount, optional number and note). No categories yet (T-012)."""
+    data = {**data, "description": central_description(data), "category": CentralInvoice.Category.OTHER}
+    return save_invoice(request, location=location, invoice=invoice, data=data,
+                        fields=CENTRAL_INVOICE_FIELDS + ("description", "category"))
+
+
+@transaction.atomic
+def confirm_invoice(request, invoice: CentralInvoice):
+    if not can_review(request.user, invoice):
+        raise BusinessError("این فاکتور در انتظار تأیید شما نیست.")
+    before = invoice.snapshot()
+    invoice.status, invoice.review_note = S.CONFIRMED, ""
+    invoice.reviewed_by, invoice.reviewed_at = request.user, timezone.now()
+    invoice.save()
+    audit.log(request, "central_invoice.confirm", obj=invoice, location=invoice.location, before=before,
+              after=invoice.snapshot(), summary=f"تأیید فاکتور مرکزی {format_amount(invoice.amount)} ریال")
+
+
+@transaction.atomic
+def reject_invoice(request, invoice: CentralInvoice, reason: str):
+    if not can_review(request.user, invoice):
+        raise BusinessError("این فاکتور در انتظار تأیید شما نیست.")
+    reason = (reason or "").strip()
+    if not reason:
+        raise BusinessError("دلیل درخواست اصلاح را بنویسید.")
+    before = invoice.snapshot()
+    invoice.status, invoice.review_note = S.NEEDS_CORRECTION, reason[:300]
+    invoice.reviewed_by, invoice.reviewed_at = request.user, timezone.now()
+    invoice.save()
+    audit.log(request, "central_invoice.reject", obj=invoice, location=invoice.location, before=before,
+              after=invoice.snapshot(), summary=f"درخواست اصلاح فاکتور مرکزی {format_amount(invoice.amount)} ریال. دلیل: {reason}")
 
 
 @transaction.atomic
 def void_invoice(request, invoice: CentralInvoice, reason: str):
+    """Cancel with a reason (never deleted): the recording side (or the owner) within the window."""
     if invoice.is_void:
         raise BusinessError("این فاکتور قبلاً باطل شده است.")
-    check_edit_day(request.user, invoice.location, invoice.invoice_date)
+    if not can_modify(request.user, invoice):
+        raise BusinessError("این فاکتور را فقط طرفی که آن را ثبت کرده (یا مالک) در بازه‌ی مجاز باطل می‌کند.")
     before = invoice.snapshot()
     invoice.is_void, invoice.voided_by, invoice.voided_at, invoice.void_reason = True, request.user, timezone.now(), reason
     invoice.save()
     audit.log(request, "central_invoice.void", obj=invoice, location=invoice.location, before=before,
               after=invoice.snapshot(), summary=f"ابطال فاکتور مرکزی {format_amount(invoice.amount)} ریال. دلیل: {reason}")
+
+
+def awaiting(user, location):
+    """Invoices of `location` waiting for THIS user's confirmation."""
+    qs = CentralInvoice.objects.filter(location=location, is_void=False, status=S.PENDING).select_related("created_by")
+    return [i for i in qs if can_review(user, i)]
 
 
 # ------------------------------------------------------------------ guards used by the branch app

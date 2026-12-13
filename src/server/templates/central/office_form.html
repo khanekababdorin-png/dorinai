@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="page-head"><h1>{{ title }}</h1>{% include "branch/_back.html" with url=back_url %}</div>
+{% if inv.review_note %}<div class="msg msg--warning">دلیل درخواست اصلاح شعبه: <bdi>{{ inv.review_note }}</bdi></div>{% endif %}
+<form method="post" class="card form narrow" novalidate{% if form.errors %} data-dirty{% endif %}>
+  {% csrf_token %}
+  {% for e in form.non_field_errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
+  <p class="hint">بعد از ذخیره، فاکتور دوباره «در انتظار تأیید شعبه» می‌شود. مقدار قبلی در سوابق می‌ماند.</p>
+  {% for field in form %}{% include "accounts/_field.html" %}{% endfor %}
+  <div class="form__actions form__actions--bar"><button type="submit" class="btn btn--primary">ذخیره</button>
+    <a class="btn btn--ghost" href="{{ back_url }}">انصراف</a></div>
+</form>
+{% include "branch/_history.html" %}
+{% endblock %}

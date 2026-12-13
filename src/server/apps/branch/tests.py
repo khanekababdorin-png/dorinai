@@ -161,12 +161,17 @@ class FlowTests(TestCase):
         self.assertEqual(Expense.objects.count(), 0)
 
     def test_02d_central_manager_has_no_financial_access(self):
+        """Since T-012 the central manager has ONE dashboard (central invoices); still no branch page, owner page,
+        sales, cash, expenses or balance."""
         cm = User.objects.create_user("t_central", password=PW, role=Role.CENTRAL_MANAGER)
         self.login(cm)
         for url in ("/branch/shahin/", "/branch/shahin/expenses/", "/branch/shahin/closings/",
                     "/branch/shahin/receivables/", "/owner/", "/owner/audit/", "/accounts/users/"):
             self.assertIn(self.client.get(url).status_code, (403, 404), url)
-        self.assertNotContains(self.client.get("/", follow=True), "ریال")
+        page = self.client.get("/", follow=True).content.decode()
+        self.assertIn("فاکتورهای مرکزی", page)
+        for word in ("مانده", "بدهی", "فروش", "صندوق"):
+            self.assertNotIn(word, page, word)
 
     # 3. expenses ----------------------------------------------------------
     def test_03_expense_create_list_total_and_history(self):

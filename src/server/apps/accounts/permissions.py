@@ -13,8 +13,21 @@ def owner_required(view):
     @login_required
     @wraps(view)
     def wrapper(request, *args, **kwargs):
+        if request.user.is_central_manager:     # T-012: the central manager sees only its own dashboard
+            raise Http404
         if not request.user.is_owner:
             raise PermissionDenied
+        return view(request, *args, **kwargs)
+    return wrapper
+
+
+def central_office_required(view):
+    """T-012: the central manager's dashboard (the owner may open it too). Everyone else: 404."""
+    @login_required
+    @wraps(view)
+    def wrapper(request, *args, **kwargs):
+        if not (request.user.is_central_manager or request.user.is_owner):
+            raise Http404
         return view(request, *args, **kwargs)
     return wrapper
 

@@ -119,9 +119,10 @@ class MessageTests(TestCase):
         m = services.create_message(req(self.mgrs["shahin"]), location=self.locs["shahin"], text="x")
         for user in (self.mgrs["shahin"], self.central):
             self.login(user)
-            self.assertEqual(self.client.get("/owner/messages/").status_code, 403)
-            self.assertEqual(self.client.post(f"/owner/messages/{m.pk}/read/").status_code, 403)
-            self.assertEqual(self.client.post(f"/owner/messages/{m.pk}/reply/", {"reply": "x"}).status_code, 403)
+            code = 404 if user is self.central else 403      # T-012: central manager -> 404 on owner pages
+            self.assertEqual(self.client.get("/owner/messages/").status_code, code)
+            self.assertEqual(self.client.post(f"/owner/messages/{m.pk}/read/").status_code, code)
+            self.assertEqual(self.client.post(f"/owner/messages/{m.pk}/reply/", {"reply": "x"}).status_code, code)
         for code in BRANCHES:                                        # central manager: no branch page either
             self.assertEqual(self.client.get(f"/branch/{code}/files/").status_code, 404)
         with self.assertRaises(BusinessError):

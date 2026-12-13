@@ -7,7 +7,7 @@ from django.db import models
 class Role(models.TextChoices):
     OWNER = "owner", "مالک"
     BRANCH_MANAGER = "branch_manager", "مدیر شعبه"
-    CENTRAL_MANAGER = "central_manager", "مدیر مرکزی"   # planned; dashboard not built yet
+    CENTRAL_MANAGER = "central_manager", "مدیر مرکزی"   # T-012: central dashboard (invoices to branches only)
 
 
 class User(AbstractUser):
@@ -41,6 +41,11 @@ class User(AbstractUser):
     @property
     def is_branch_manager(self):
         return self.is_active and self.role == Role.BRANCH_MANAGER
+
+    @property
+    def is_central_manager(self):
+        """T-012: the central manager's dashboard (central invoices of every branch; no balances)."""
+        return self.is_active and self.role == Role.CENTRAL_MANAGER
 
     @property
     def label(self):

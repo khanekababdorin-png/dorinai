@@ -49,6 +49,26 @@ class CentralInvoice(VoidableModel):
     updated_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     updated_at = models.DateTimeField(null=True, blank=True)
 
+    # T-012 (owner 1405/09/23): two-sided confirmation. The side that records an invoice is `created_side`; the
+    # OTHER side confirms it (central -> the branch manager; branch -> the central manager). Owner-recorded invoices
+    # are confirmed at once. ONLY confirmed invoices count in the balance (services.balance / ledger).
+    # Invoices recorded before T-012 were migrated as confirmed (no historic balance changes).
+    class Status(models.TextChoices):
+        PENDING = "pending", "در انتظار تأیید"
+        CONFIRMED = "confirmed", "تأییدشده"
+        NEEDS_CORRECTION = "needs_correction", "نیاز به اصلاح"
+
+    class Side(models.TextChoices):
+        BRANCH = "branch", "شعبه"
+        CENTRAL = "central", "مرکزی"
+        OWNER = "owner", "مالک"
+
+    status = models.CharField("وضعیت", max_length=20, choices=Status.choices, default=Status.CONFIRMED, db_index=True)
+    created_side = models.CharField("ثبت‌شده توسط", max_length=10, choices=Side.choices, default=Side.BRANCH)
+    review_note = models.CharField("دلیل درخواست اصلاح", max_length=300, blank=True)
+    reviewed_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+
     class Meta:
         ordering = ["-invoice_date", "-id"]
         constraints = [
@@ -60,7 +80,19 @@ class CentralInvoice(VoidableModel):
     def snapshot(self):
         return {"date": self.invoice_date.isoformat(), "category": self.category, "origin": self.origin, "description": self.description,
                 "amount": self.amount, "note": self.note, "external_ref": self.external_ref,
-                "is_void": self.is_void, "void_reason": self.void_reason}
+                "is_void": self.is_void, "void_reason": self.void_reason, "status": self.status,
+                "created_side": self.created_side, "review_note": self.review_note}
+
+    @property
+    def confirming_side(self):
+        """Who must confirm: the other side (None for owner-recorded invoices)."""
+        return {self.Side.CENTRAL: self.Side.BRANCH, self.Side.BRANCH: self.Side.CENTRAL}.get(self.created_side)
+
+    @property
+    def status_label(self):
+        if self.status == self.Status.PENDING and self.confirming_side:
+            return f"در انتظار تأیید {self.Side(self.confirming_side).label}"
+        return self.get_status_display()
 
 
 class CentralReturn(VoidableModel):

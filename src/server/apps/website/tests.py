@@ -80,10 +80,11 @@ class WebsiteTests(TestCase):
         cm = User.objects.create_user("t_cm", password=PW, role=Role.CENTRAL_MANAGER)
         for u in (self.mgr, self.other, cm):
             self.login(u)
+            code = 404 if u is cm else 403                   # T-012: central manager -> 404 on owner pages
             for url in urls:
-                self.assertEqual(self.client.get(url).status_code, 403, (u.username, url))
-            self.assertEqual(self.menu_post().status_code, 403)
-            self.assertEqual(self.client.post("/owner/website/discard/").status_code, 403)
+                self.assertEqual(self.client.get(url).status_code, code, (u.username, url))
+            self.assertEqual(self.menu_post().status_code, code)
+            self.assertEqual(self.client.post("/owner/website/discard/").status_code, code)
         self.client.logout()
         self.assertEqual(self.client.get("/owner/website/preview/").status_code, 302)
         req = self.client.get("/").wsgi_request

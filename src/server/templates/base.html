@@ -20,7 +20,7 @@
       <span class="brand__mark" aria-hidden="true">د</span>
       <span class="brand__text">
         <span class="brand__name">خانه کباب دُرین</span>
-        <span class="brand__sub">{% block context_label %}{% if user.is_owner %}داشبورد مالک{% elif user.location %}شعبه {{ user.location.name }}{% endif %}{% endblock %}</span>
+        <span class="brand__sub">{% block context_label %}{% if user.is_owner %}داشبورد مالک{% elif user.is_central_manager %}داشبورد مرکزی{% elif user.location %}شعبه {{ user.location.name }}{% endif %}{% endblock %}</span>
       </span>
     </a>
     <div class="topbar__clock" data-clock data-now="{{ clock_now_ms }}" aria-label="تاریخ و ساعت ایران">

@@ -3,7 +3,7 @@
 {% block title %}فاکتور مرکزی{% endblock %}
 {% block content %}
 <div class="page-head"><h1>فاکتور ورودی از مرکزی</h1>
-  {% if inv.is_void %}<span class="pill pill--bad">باطل‌شده</span>{% endif %}
+  {% if inv.is_void %}<span class="pill pill--bad">باطل‌شده</span>{% else %}<span class="pill {% if inv.status == 'confirmed' %}pill--good{% elif inv.status == 'needs_correction' %}pill--warn{% else %}pill--muted{% endif %}">{{ inv.status_label }}</span>{% endif %}
   {% url 'central:home' request.location.code as back_url %}{% include "branch/_back.html" with url=back_url label="حساب با مرکزی" %}
 </div>
 <section class="card">
@@ -13,11 +13,15 @@
     <div><dt>شرح</dt><dd><bdi>{{ inv.description }}</bdi></dd></div>
     <div><dt>مبلغ</dt><dd>{{ inv.amount|rial }} ریال</dd></div>
     {% if inv.external_ref %}<div><dt>شماره‌ی فاکتور مرکزی</dt><dd><bdi>{{ inv.external_ref }}</bdi></dd></div>{% endif %}
-    <div><dt>ثبت‌کننده</dt><dd>{{ inv.created_by.label }} — {{ inv.created_at|jdatetime }}</dd></div>
+    <div><dt>ثبت‌کننده</dt><dd>{{ inv.get_created_side_display }}: {{ inv.created_by.label }} — {{ inv.created_at|jdatetime }}</dd></div>
+    {% if inv.review_note %}<div><dt>دلیل درخواست اصلاح</dt><dd><bdi>{{ inv.review_note }}</bdi>{% if inv.reviewed_by %} ({{ inv.reviewed_by.label }}){% endif %}</dd></div>{% endif %}
+    {% if inv.status == "confirmed" and inv.reviewed_by %}<div><dt>تأیید</dt><dd>{{ inv.reviewed_by.label }} — {{ inv.reviewed_at|jdatetime }}</dd></div>{% endif %}
     {% if inv.updated_at %}<div><dt>آخرین ویرایش</dt><dd>{{ inv.updated_by.label }} — {{ inv.updated_at|jdatetime }}</dd></div>{% endif %}
     {% if inv.is_void %}<div><dt>دلیل ابطال</dt><dd><bdi>{{ inv.void_reason }}</bdi> ({{ inv.voided_by.label }})</dd></div>{% endif %}
   </dl>
   {% if inv.note %}<p><strong>توضیحات:</strong> <bdi>{{ inv.note }}</bdi></p>{% endif %}
+  {% if can_review %}<div class="btn-row"><form method="post" action="{% url 'central:invoice_confirm' request.location.code inv.pk %}">{% csrf_token %}<button class="btn btn--primary btn--sm" type="submit">تأیید</button></form>
+    <a class="btn btn--ghost btn--sm" href="{% url 'central:invoice_reject' request.location.code inv.pk %}">درخواست اصلاح</a></div>{% endif %}
   {% if can_edit %}<div class="btn-row">
     <a class="btn btn--ghost btn--sm" href="{% url 'central:invoice_edit' request.location.code inv.pk %}">ویرایش</a>
     <a class="btn btn--ghost btn--sm" href="{% url 'central:invoice_void' request.location.code inv.pk %}">ابطال</a>

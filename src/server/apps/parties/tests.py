@@ -378,7 +378,8 @@ class AccessTests(Base):
             for url in ("/owner/parties/", f"/owner/parties/{self.ghasemi.pk}/", f"/owner/parties/account/{self.gc.pk}/",
                         f"/owner/parties/{self.ghasemi.pk}/accounts/", "/owner/parties/barats/", "/owner/parties/new/",
                         f"/owner/parties/account/{sa.pk}/"):
-                self.assertEqual(self.client.get(url).status_code, 403, (user.username, url))
+                expected = 404 if user is cm else 403        # T-012: central manager sees only its dashboard
+                self.assertEqual(self.client.get(url).status_code, expected, (user.username, url))
         self.login(self.other)
         self.assertEqual(self.client.get("/branch/shahin/suppliers/").status_code, 404)
         for f in (lambda: services.set_opening(req(self.mgr), acc=self.gc, direction="settled", amount=0,
@@ -517,6 +518,9 @@ class CentralReturnTests(Base):
         d = jalali.format_input(self.today)
         self.client.post("/branch/shahin/central/invoices/new/", {"invoice_date": d, "category": "cold",
                                                                   "description": "کباب منجمد", "amount": "2000000"})
+        from apps.central.tests import confirm_all_by_central            # T-012: central confirms branch invoices
+        from apps.central.models import CentralInvoice
+        confirm_all_by_central(CentralInvoice.objects.all())
         r = self.client.post("/branch/shahin/central/returns/new/", {
             "return_date": d, "category": "cold", "description": "برگشت کباب منجمد", "amount": "500000",
             "external_ref": "R-1", "note": ""})

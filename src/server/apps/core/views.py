@@ -14,6 +14,8 @@ def home(request):
         return redirect("owner:dashboard")
     if u.is_branch_manager and u.location and u.location.branch_ops_enabled:
         return redirect("branch:dashboard", location_code=u.location.code)
+    if u.is_central_manager:                                    # T-012
+        return redirect("office:home")
     return render(request, "core/not_ready.html")
 
 

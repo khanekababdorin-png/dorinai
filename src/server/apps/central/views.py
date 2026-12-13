@@ -8,6 +8,7 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.views.decorators.http import require_POST
 
 from apps.accounts.permissions import branch_access, owner_required
 from apps.branch.forms import VoidForm
@@ -17,7 +18,7 @@ from apps.core.models import AuditLog, Location
 from apps.core.money import format_amount, parse_amount
 from apps.files import services as file_services
 from . import services
-from .forms import InvoiceForm, ReturnForm, TransferForm
+from .forms import InvoiceForm, RejectForm, ReturnForm, TransferForm
 from .models import CentralInvoice, CentralPayment, CentralReturn
 
 
@@ -50,6 +51,9 @@ def home(request):
         "prev_day": (as_of or today) - timedelta(days=1), "next_day": (as_of or today) + timedelta(days=1),
         "rows": list(reversed(rows)),
         "invoices": CentralInvoice.objects.filter(location=loc).select_related("created_by")[:20],
+        "awaiting": services.awaiting(request.user, loc),            # T-012: invoices waiting for MY confirmation
+        "needs_fix": CentralInvoice.objects.filter(location=loc, is_void=False, created_side="branch",
+                                                   status=CentralInvoice.Status.NEEDS_CORRECTION),
         "payments": CentralPayment.objects.filter(location=loc).select_related(
             "created_by", "person", "closing", "expense__payment_source")[:20],
         "returns": CentralReturn.objects.filter(location=loc).select_related("created_by")[:20],
@@ -62,8 +66,9 @@ def home(request):
 def invoice_form(request, pk=None):
     loc = request.location
     inv = get_object_or_404(CentralInvoice, pk=pk, location=loc) if pk else None
-    if inv and (inv.is_void or not can_edit_day(request.user, loc, inv.invoice_date)):
-        messages.error(request, edit_window_message() if not inv.is_void else "این فاکتور باطل شده است.")
+    if inv and not services.can_modify(request.user, inv):
+        messages.error(request, "این فاکتور باطل شده است." if inv.is_void else
+                       "این فاکتور را فقط طرفی که آن را ثبت کرده (یا مالک) در بازه‌ی مجاز اصلاح می‌کند.")
         return redirect("central:invoice_detail", location_code=loc.code, pk=inv.pk)
     initial = {"invoice_date": timezone.localdate()}
     if inv:
@@ -79,7 +84,8 @@ def invoice_form(request, pk=None):
         except BusinessError as e:
             form.add_error("file" if "فایل" in str(e) else None, str(e))
         else:
-            messages.success(request, "فاکتور ذخیره شد و به بدهی شعبه به مرکزی اضافه شد.")
+            messages.success(request, "فاکتور ذخیره شد و به بدهی شعبه به مرکزی اضافه شد." if inv.status == "confirmed"
+                             else "فاکتور ذخیره شد و بعد از تأیید مدیر مرکزی به بدهی شعبه اضافه می‌شود.")
             return redirect("central:invoice_detail", location_code=loc.code, pk=inv.pk)
     return render(request, "central/invoice_form.html", {
         "form": form, "invoice": inv, "title": "ویرایش فاکتور مرکزی" if inv else "ثبت فاکتور ورودی از مرکزی",
@@ -91,7 +97,7 @@ def invoice_detail(request, pk):
     loc = request.location
     inv = get_object_or_404(CentralInvoice.objects.select_related("created_by", "updated_by", "voided_by"), pk=pk, location=loc)
     return render(request, "central/invoice_detail.html", {
-        "inv": inv, "can_edit": not inv.is_void and can_edit_day(request.user, loc, inv.invoice_date),
+        "inv": inv, "can_edit": services.can_modify(request.user, inv), "can_review": services.can_review(request.user, inv),
         "files": file_services.attachments_for(inv), "link": file_services.link_key(inv), "history": _history(inv)})
 
 
@@ -111,6 +117,38 @@ def invoice_void(request, pk):
         return redirect(back)
     return render(request, "branch/void_confirm.html", {
         "form": form, "title": "ابطال فاکتور مرکزی", "what": f"{inv.description} — {format_amount(inv.amount)} ریال", "back_url": back})
+
+
+@branch_access(write=True)
+@require_POST
+def invoice_confirm(request, pk):
+    """T-012: the branch confirms an invoice recorded by the central office -> counted in the balance."""
+    inv = get_object_or_404(CentralInvoice, pk=pk, location=request.location)
+    try:
+        services.confirm_invoice(request, inv)
+    except BusinessError as e:
+        messages.error(request, str(e))
+    else:
+        messages.success(request, f"فاکتور {format_amount(inv.amount)} ریال تأیید شد و به بدهی شعبه به مرکزی اضافه شد.")
+    return redirect(_home(request.location))
+
+
+@branch_access(write=True)
+def invoice_reject(request, pk):
+    """T-012: «درخواست اصلاح» with a required reason -> status «نیاز به اصلاح», visible to the central office."""
+    inv = get_object_or_404(CentralInvoice, pk=pk, location=request.location)
+    form = RejectForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        try:
+            services.reject_invoice(request, inv, form.cleaned_data["reason"])
+        except BusinessError as e:
+            messages.error(request, str(e))
+        else:
+            messages.success(request, "درخواست اصلاح فاکتور ثبت شد؛ مدیر مرکزی دلیل را می‌بیند.")
+        return redirect(_home(request.location))
+    return render(request, "branch/void_confirm.html", {
+        "form": form, "title": "درخواست اصلاح فاکتور مرکزی", "back_url": _home(request.location),
+        "what": f"{inv.description} — {format_amount(inv.amount)} ریال — {jalali.format_date(inv.invoice_date)}"})
 
 
 # ------------------------------------------------------------------ goods returned to central (no payment)

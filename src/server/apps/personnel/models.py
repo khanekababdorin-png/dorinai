@@ -1,7 +1,8 @@
 """
 Branch personnel (T-011, owner decision 1405/09/23).
 
-- Employee: one person working in ONE branch. Every field is required (validated in services/forms). Never deleted:
+- Employee: one person working in ONE branch. «ایرانی»: every field is required; «اتباع» (T-011b): only name, hire
+  date and salary are required (validated in services/forms). Never deleted:
   «غیرفعال‌سازی» keeps the row with its date and reason. Create / edit / deactivate are audited.
 - Attendance: one row per employee per Jalali month (off days used, optional leave used, unexcused absence days).
 - Advances («مساعده {نام}») and salary settlements («تسویه حقوق {نام}») are ordinary branch expenses linked by
@@ -16,15 +17,31 @@ from apps.core.models import Location
 
 
 class Employee(models.Model):
+    class Nationality(models.TextChoices):
+        IRANIAN = "iranian", "ایرانی"
+        FOREIGN = "foreign", "اتباع"
+
+    class DocType(models.TextChoices):
+        AMAYESH = "amayesh", "کارت آمایش"
+        PASSPORT = "passport", "گذرنامه"
+        FARAGIR = "faragir", "کد فراگیر"
+        OTHER = "other", "سایر"
+
     location = models.ForeignKey(Location, on_delete=models.PROTECT, related_name="employees")
     first_name = models.CharField("نام", max_length=60)
     last_name = models.CharField("نام خانوادگی", max_length=80)
-    national_id = models.CharField("کد ملی", max_length=10)
-    address = models.CharField("نشانی", max_length=300)
-    relative_phone = models.CharField("تلفن یکی از بستگان", max_length=11)
-    phone = models.CharField("تلفن همراه", max_length=11)
-    card_number = models.CharField("شماره کارت بانکی", max_length=16)
-    sheba = models.CharField("شماره شبا", max_length=26)
+    # T-011b (owner 1405/09/23): «ایرانی» = every field required (checked in services); «اتباع» = only name, hire date
+    # and salary required, the rest optional (blank = not entered). Existing rows were migrated as «ایرانی».
+    nationality = models.CharField("تابعیت", max_length=10, choices=Nationality.choices, default=Nationality.IRANIAN)
+    national_id = models.CharField("کد ملی", max_length=10, blank=True)
+    doc_type = models.CharField("نوع مدرک", max_length=10, choices=DocType.choices, blank=True)
+    doc_number = models.CharField("شماره مدرک", max_length=30, blank=True)
+    country = models.CharField("کشور", max_length=60, blank=True)
+    address = models.CharField("نشانی", max_length=300, blank=True)
+    relative_phone = models.CharField("تلفن یکی از بستگان", max_length=11, blank=True)
+    phone = models.CharField("تلفن همراه", max_length=11, blank=True)
+    card_number = models.CharField("شماره کارت بانکی", max_length=16, blank=True)
+    sheba = models.CharField("شماره شبا", max_length=26, blank=True)
     hire_date = models.DateField("تاریخ شروع به کار")
     monthly_salary = models.BigIntegerField("حقوق ماهانه (ریال)")
     is_active = models.BooleanField("فعال", default=True, db_index=True)
@@ -47,8 +64,25 @@ class Employee(models.Model):
     def full_name(self):
         return f"{self.first_name} {self.last_name}"
 
+    @property
+    def is_foreign(self):
+        return self.nationality == self.Nationality.FOREIGN
+
+    FOREIGN_OPTIONAL = (("doc_type", "نوع مدرک"), ("doc_number", "شماره مدرک"), ("country", "کشور"),
+                        ("phone", "تلفن همراه"), ("relative_phone", "تلفن بستگان"), ("address", "نشانی"),
+                        ("card_number", "شماره کارت"), ("sheba", "شماره شبا"))
+
+    @property
+    def missing_info(self):
+        """T-011b: optional fields not yet entered for an «اتباع» employee (soft «اطلاعات ناقص» badge only)."""
+        if not self.is_foreign:
+            return []
+        return [label for k, label in self.FOREIGN_OPTIONAL if not getattr(self, k)]
+
     def snapshot(self):
-        return {"first_name": self.first_name, "last_name": self.last_name, "national_id": self.national_id,
+        return {"first_name": self.first_name, "last_name": self.last_name, "nationality": self.nationality,
+                "national_id": self.national_id, "doc_type": self.doc_type, "doc_number": self.doc_number,
+                "country": self.country,
                 "address": self.address, "relative_phone": self.relative_phone, "phone": self.phone,
                 "card_number": self.card_number, "sheba": self.sheba, "hire_date": self.hire_date.isoformat(),
                 "monthly_salary": self.monthly_salary, "is_active": self.is_active,

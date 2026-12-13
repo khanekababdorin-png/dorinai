@@ -59,34 +59,53 @@ def valid_national_id(code: str) -> bool:
 
 
 def mask(value: str) -> str:
-    """Lists show only the last 4 characters (card, Sheba, national ID)."""
+    """Lists show only the last 4 characters (card, Sheba, national ID, foreign document number)."""
     value = value or ""
     return f"•••• {value[-4:]}" if len(value) > 4 else value
 
 
 def clean_employee_data(data: dict) -> dict:
-    """Normalises and validates EVERY field (all required). Raises BusinessError listing what is wrong."""
+    """Normalises and validates the employee fields. Raises BusinessError listing what is wrong.
+    «ایرانی»: EVERY field is required (T-011). «اتباع» (T-011b): only name, hire date and salary are required; the
+    other fields are optional and their format is checked only when entered; no national ID is asked (stored empty)."""
     d = {k: (v.strip() if isinstance(v, str) else v) for k, v in data.items()}
     errors = {}
-    for k, label in (("first_name", "نام"), ("last_name", "نام خانوادگی"), ("address", "نشانی")):
+    nat = d.get("nationality") or Employee.Nationality.IRANIAN
+    if nat not in Employee.Nationality.values:
+        errors["nationality"] = "تابعیت را انتخاب کنید."
+        nat = Employee.Nationality.IRANIAN
+    d["nationality"] = nat
+    foreign = nat == Employee.Nationality.FOREIGN
+    for k, label, needed in (("first_name", "نام", True), ("last_name", "نام خانوادگی", True),
+                             ("address", "نشانی", not foreign), ("country", "کشور", False)):
         d[k] = " ".join((d.get(k) or "").split())
-        if not d[k]:
+        if needed and not d[k]:
             errors[k] = f"{label} را بنویسید."
-    d["national_id"] = digits(d.get("national_id"))
-    if not valid_national_id(d["national_id"]):
-        errors["national_id"] = "کد ملی باید ۱۰ رقم و معتبر باشد."
+    if foreign:
+        d["national_id"] = ""
+        d["doc_type"] = d.get("doc_type") or ""
+        if d["doc_type"] and d["doc_type"] not in Employee.DocType.values:
+            errors["doc_type"] = "نوع مدرک معتبر نیست."
+        d["doc_number"] = re.sub(r"\s+", "", jalali.to_ascii_digits(d.get("doc_number") or "")).upper()
+        if d["doc_number"] and not re.fullmatch(r"[0-9A-Z\-/]{3,30}", d["doc_number"]):
+            errors["doc_number"] = "شماره مدرک فقط عدد و حروف لاتین (۳ تا ۳۰ نویسه) باشد."
+    else:
+        d["doc_type"] = d["doc_number"] = d["country"] = ""
+        d["national_id"] = digits(d.get("national_id"))
+        if not valid_national_id(d["national_id"]):
+            errors["national_id"] = "کد ملی باید ۱۰ رقم و معتبر باشد."
     for k, label in (("phone", "تلفن همراه"), ("relative_phone", "تلفن یکی از بستگان")):
         d[k] = digits(d.get(k))
-        if not re.fullmatch(r"0\d{10}", d[k]):
+        if (d[k] or not foreign) and not re.fullmatch(r"0\d{10}", d[k]):
             errors[k] = f"{label} باید ۱۱ رقم و با ۰ شروع شود (مثل ۰۹۱۲۱۲۳۴۵۶۷ یا ۰۲۱۱۲۳۴۵۶۷۸)."
     d["card_number"] = digits(d.get("card_number"))
-    if not re.fullmatch(r"\d{16}", d["card_number"]):
+    if (d["card_number"] or not foreign) and not re.fullmatch(r"\d{16}", d["card_number"]):
         errors["card_number"] = "شماره کارت باید ۱۶ رقم باشد."
     sheba = digits(d.get("sheba")).upper()
     if re.fullmatch(r"\d{24}", sheba):
         sheba = "IR" + sheba
     d["sheba"] = sheba
-    if not re.fullmatch(r"IR\d{24}", sheba):
+    if (sheba or not foreign) and not re.fullmatch(r"IR\d{24}", sheba):
         errors["sheba"] = "شماره شبا باید IR و ۲۴ رقم باشد."
     hire = d.get("hire_date")
     if not hire:
@@ -103,8 +122,8 @@ def clean_employee_data(data: dict) -> dict:
     return d
 
 
-FIELDS = ("first_name", "last_name", "national_id", "address", "relative_phone", "phone", "card_number", "sheba",
-          "hire_date", "monthly_salary")
+FIELDS = ("first_name", "last_name", "nationality", "national_id", "doc_type", "doc_number", "country", "address",
+          "relative_phone", "phone", "card_number", "sheba", "hire_date", "monthly_salary")
 
 
 def _check_unique_name(location, first, last, exclude=None):

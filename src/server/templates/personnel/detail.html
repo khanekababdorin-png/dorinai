@@ -95,12 +95,17 @@
 <section class="card">
   <h2>مشخصات کامل</h2>
   <dl class="kv">
-    <div><dt>کد ملی</dt><dd dir="ltr">{{ e.national_id|fa }}</dd></div>
-    <div><dt>تلفن همراه</dt><dd dir="ltr">{{ e.phone|fa }}</dd></div>
-    <div><dt>تلفن یکی از بستگان</dt><dd dir="ltr">{{ e.relative_phone|fa }}</dd></div>
-    <div><dt>نشانی</dt><dd><bdi>{{ e.address }}</bdi></dd></div>
-    <div><dt>شماره کارت</dt><dd dir="ltr">{{ e.card_number|fa }}</dd></div>
-    <div><dt>شماره شبا</dt><dd dir="ltr">{{ e.sheba }}</dd></div>
+    <div><dt>تابعیت</dt><dd>{{ e.get_nationality_display }}{% if e.missing_info %} <span class="pill pill--warn">اطلاعات ناقص</span>{% endif %}</dd></div>
+    {% if e.is_foreign %}
+    <div><dt>نوع مدرک</dt><dd>{{ e.get_doc_type_display|default:"وارد نشده" }}</dd></div>
+    <div><dt>شماره مدرک</dt><dd dir="ltr">{{ e.doc_number|default:"وارد نشده" }}</dd></div>
+    <div><dt>کشور</dt><dd><bdi>{{ e.country|default:"وارد نشده" }}</bdi></dd></div>
+    {% else %}<div><dt>کد ملی</dt><dd dir="ltr">{{ e.national_id|fa }}</dd></div>{% endif %}
+    <div><dt>تلفن همراه</dt><dd dir="ltr">{{ e.phone|default:"وارد نشده"|fa }}</dd></div>
+    <div><dt>تلفن یکی از بستگان</dt><dd dir="ltr">{{ e.relative_phone|default:"وارد نشده"|fa }}</dd></div>
+    <div><dt>نشانی</dt><dd><bdi>{{ e.address|default:"وارد نشده" }}</bdi></dd></div>
+    <div><dt>شماره کارت</dt><dd dir="ltr">{{ e.card_number|default:"وارد نشده"|fa }}</dd></div>
+    <div><dt>شماره شبا</dt><dd dir="ltr">{{ e.sheba|default:"وارد نشده" }}</dd></div>
     <div><dt>شروع به کار</dt><dd>{{ e.hire_date|jdate }}</dd></div>
     <div><dt>حقوق ماهانه</dt><dd>{{ e.monthly_salary|rial }}</dd></div>
   </dl>

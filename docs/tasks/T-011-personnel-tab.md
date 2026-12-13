@@ -86,3 +86,21 @@ Interpretations to confirm (PM/owner):
 5. The manager has no edit-window limit for «ترک کار» / reactivation dates (only: not future, inside/after the periods), as for employee data.
 
 Tests: new `apps/personnel/tests_t011a.py` (9 tests: hire on 20th → 11 days 0/0 in every branch and in a 31-day month; 15 days → 1/1; full month + due date + overdue + Esfand; leave on 13th; settlement default month, chosen month, future refused; advance stays in payment month; ترک کار with advances (final 2,000,000 = 9,000,000 − 5,000,000 − 2,000,000); reactivation in all three branches; deactivate kept). One T-011 test updated (hire on 21st of a 31-day month = 10 pay days). Full suite 245 run, 245 passed, 0 failed; check: no issues; makemigrations --check: no changes. Browser (throwaway DB, invented data): detail page with final settlement on desktop and simulated 390px; «ماه حقوق» shown only for «تسویه حقوق», default previous month.
+
+## 13. T-011b — foreign-national employees «اتباع» (owner 1405/09/23, D-031)
+Prompt (owner-approved, PM): required field «تابعیت» ایرانی (default) / اتباع on all three branches, shared code. ایرانی unchanged. اتباع: only name, hire date, monthly salary and branch required; no national ID; optional document type (کارت آمایش / گذرنامه / کد فراگیر / سایر), document number, country, phone, relative's phone, address, card, Sheba, format checked only if entered; soft «اطلاعات ناقص» badge. Masking/audit as before; existing employees = ایرانی by migration.
+
+Acceptance: [x] «تابعیت» field, default ایرانی · [x] ایرانی rules unchanged · [x] اتباع minimum + optional fields · [x] «اطلاعات ناقص» badge in branch and owner lists · [x] masking/audit · [x] migration without data change · [x] tests for both types in all three branches.
+
+Implementation (Claude Code):
+- `Employee.nationality` (choices, default ایرانی), `doc_type`, `doc_number`, `country`; national ID, address, phones, card, Sheba now `blank=True` in the model (requirement for ایرانی is in services). Migration `personnel/0004_foreign_nationals` (adds/alters columns only; existing rows get ایرانی).
+- `services.clean_employee_data`: per nationality; for اتباع the national ID is cleared, document fields kept; for ایرانی the document fields are cleared. `FIELDS` + `snapshot()` include the new fields (audit before/after).
+- Form: radio «تابعیت»; Iranian-only/foreign-only fields carry `data-nat`; `static/js/app.js` hides the other nationality's fields (server ignores them anyway); `sw.js` cache v8 so phones get the new script.
+- Lists (`/branch/<b>/personnel/`, `/owner/personnel/`): column «کد ملی / مدرک» (document number masked for اتباع), pills «اتباع» and «اطلاعات ناقص» (tooltip lists what is missing); empty values «—». Detail: nationality, document fields, «وارد نشده» for empty fields.
+
+Interpretation to confirm (PM/owner):
+1. «Validate format only if entered; never block save»: a MISSING optional field never blocks saving; an entered value with a wrong format (e.g. a 12-digit card) is refused with a message, so wrong numbers are not stored. Clearing the field lets the record save.
+2. «اطلاعات ناقص» = any of the 8 optional fields empty (document type, document number, country, phone, relative's phone, address, card, Sheba).
+3. Switching an employee between ایرانی and اتباع is allowed in «ویرایش» (audited); switching to ایرانی requires all Iranian fields.
+
+Tests: new `apps/personnel/tests_t011b.py` (4 tests: Iranian rules + default; foreign minimum and optional formats; both types created/edited/masked/badged in all three branches with 404 for other branches and owner list masked; nationality change + salary). One T-011 test now loops over the Iranian required fields. Full suite 258 run, 258 passed, 0 failed; check: no issues; makemigrations --check: no changes. Browser check not done (needs a signed-in session; passwords are held by the owner).

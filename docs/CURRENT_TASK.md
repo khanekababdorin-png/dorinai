@@ -4,11 +4,11 @@ Pointer only. Details live in the task file.
 
 | Field | Value |
 |---|---|
-| Active task | [T-012 — Central manager dashboard + central invoice confirmation](tasks/T-012-central-dashboard-invoice-confirmation.md) |
+| Active task | [T-011b — Foreign-national employees «اتباع»](tasks/T-011-personnel-tab.md) (§13) |
 | Status | review |
 | Next step owner | PM / owner |
 | Branch | feature/shahin-central-account-files |
-| Updated | 1405/09/22 (2026-12-13) by Claude Code (T-012 → review; T-011/T-011a back to the queue) |
+| Updated | 1405/09/22 (2026-12-13) by Claude Code (T-011b → review; T-012 reviewed and approved by PM, back to the queue) |
 
 ## Queue (not approved unless marked)
 
@@ -23,7 +23,8 @@ Pointer only. Details live in the task file.
 | T-008 | Month sales with date picker, per-source expense form, inline invoice | review — waiting for owner acceptance |
 | T-009 | Text messages from branch managers to the owner | review — waiting for owner acceptance |
 | T-010 | Owner edits counterparties; Fatemi «خروج مرکزی» (+ T-010a central expense) | review — waiting for owner acceptance |
-| T-011 | Personnel tab «پرسنل» (+ T-011a salary rules) | review — waiting for owner acceptance |
+| T-011 | Personnel tab «پرسنل» (+ T-011a salary rules, + T-011b اتباع) | review — waiting for owner acceptance |
+| T-012 | Central manager dashboard + central invoice confirmation | reviewed and approved by PM — waiting for owner acceptance |
 | — | Next Phase 1 step: depends on owner decisions in CLAUDE.md §17 (deployment, website release path, legacy receivables, …) | waiting for owner |
 
 Rules: one active task at a time. PM changes the active task; Claude Code updates only Status, Next step owner and Updated.

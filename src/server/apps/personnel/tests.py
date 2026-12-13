@@ -37,6 +37,7 @@ def post_data(**over):
     d = data(**over)
     d["hire_date"] = jalali.format_input(d["hire_date"])
     d["monthly_salary"] = str(d["monthly_salary"])
+    d.setdefault("nationality", "iranian")
     return d
 
 
@@ -65,7 +66,8 @@ class ValidationTests(Base):
         self.assertFalse(ps.valid_national_id("12345"))
 
     def test_every_field_required_and_formats_checked(self):
-        for field in ps.FIELDS:
+        for field in ("first_name", "last_name", "national_id", "address", "relative_phone", "phone", "card_number",
+                      "sheba", "hire_date", "monthly_salary"):           # ایرانی: every field required (T-011b)
             with self.assertRaises(BusinessError, msg=field):
                 ps.clean_employee_data(data(**{field: None if field in ("hire_date", "monthly_salary") else ""}))
         for k, v in (("national_id", "1234567890"), ("card_number", "111122223333444"), ("sheba", "IR123"),

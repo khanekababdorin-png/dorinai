@@ -30,20 +30,24 @@ def _apply_errors(form, err):
         form.add_error(None, str(err))
 
 
+def _row(e):
+    """List row: identity number, card and Sheba masked (last 4 only). «اتباع» (T-011b): the document number (with
+    its type) instead of the national ID, and the missing optional fields for the soft «اطلاعات ناقص» badge."""
+    ident = services.mask(e.doc_number if e.is_foreign else e.national_id)
+    return {"e": e, "nid": ident, "card": services.mask(e.card_number), "sheba": services.mask(e.sheba),
+            "missing": e.missing_info}
+
+
 @owner_required
 def owner_list(request):
     """Owner: employees of every branch (masked), with status; details on each branch's tab «پرسنل»."""
-    rows = [{"e": e, "nid": services.mask(e.national_id), "card": services.mask(e.card_number),
-             "sheba": services.mask(e.sheba)}
-            for e in Employee.objects.select_related("location").order_by("location_id", "-is_active", "last_name")]
+    rows = [_row(e) for e in Employee.objects.select_related("location").order_by("location_id", "-is_active", "last_name")]
     return render(request, "personnel/owner_list.html", {"rows": rows})
 
 
 @branch_access()
 def employee_list(request):
-    rows = [{"e": e, "nid": services.mask(e.national_id), "card": services.mask(e.card_number),
-             "sheba": services.mask(e.sheba)}
-            for e in Employee.objects.filter(location=request.location)]
+    rows = [_row(e) for e in Employee.objects.filter(location=request.location)]
     return render(request, "personnel/list.html", {"rows": rows})
 
 

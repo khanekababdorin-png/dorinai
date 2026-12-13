@@ -246,6 +246,25 @@
     if (e.target.matches && e.target.matches('[data-suggest="expense.description"]')) toggleSalaryMonth(e.target.form);
   });
 
+  // ---- T-011b: employee form — fields used by only one nationality (data-nat) are hidden for the other one
+  function toggleNationality(form) {
+    if (!form) return;
+    var checked = form.querySelector('input[name="nationality"]:checked');
+    if (!checked) return;
+    form.querySelectorAll("[data-nat]").forEach(function (input) {
+      var box = input.closest(".field");
+      if (box) box.hidden = input.getAttribute("data-nat") !== checked.value && !box.querySelector(".field__error");
+    });
+    var hint = form.querySelector("[data-nat-hint]");
+    if (hint) hint.textContent = checked.value === "foreign"
+      ? "اتباع: فقط نام، نام خانوادگی، تاریخ شروع به کار و حقوق ماهانه اجباری است؛ بقیه اختیاری است و اگر وارد شود قالبش بررسی می‌شود."
+      : "ایرانی: همه‌ی خانه‌ها اجباری است.";
+  }
+  document.addEventListener("change", function (e) {
+    if (e.target.name === "nationality") toggleNationality(e.target.form);
+  });
+  document.querySelectorAll('input[name="nationality"]').forEach(function (r) { toggleNationality(r.form); });
+
   // ---- prevent double submission of forms (slow mobile connections)
   document.addEventListener("submit", function (e) {
     var f = e.target;

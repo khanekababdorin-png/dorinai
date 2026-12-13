@@ -76,3 +76,9 @@ Nothing here changes a business rule; every fix must keep the full test suite gr
 6. R4, R6, R7 (need PM/owner decisions first).
 7. D4, O1, O2 (refactors without behaviour change) — M.
 8. N1 rename and T1 browser tests — only with owner approval.
+
+## 8. Status (added in T-016)
+- Done in T-016: R1 (idempotent branch-account payment), R3 (control test of every payment kind, `apps/parties/tests_t016.py`), D1–D3 (shared `core.jalali.month_start`, `core/db.py`), X1–X3 (`add_entry`, `sync_central_pos`, `CentralSupplierPaymentForm`, URL `central-supplier/` removed; view renamed `supplier_payment`).
+- R6 decided by the owner (D-034): expenses above the balance = warning only.
+- Queued: R2 (expense logic into services, owner: deferred); the rest in the order of §7.
+- Note: the docstring of applied migration `parties/0009` still names `sync_central_pos`; applied migrations are not edited.

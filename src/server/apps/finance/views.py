@@ -82,7 +82,7 @@ def sources_home(request):
 
 @branch_access(write=True)
 @require_POST
-def central_supplier_payment(request, pk):
+def supplier_payment(request, pk):
     """T-014 / T-014a (D-032, D-033): «پرداخت به تأمین‌کننده». «بابت حساب مرکزی»: ONE save reduces the source, the
     branch's debt to central and central's debt to the supplier; «بابت حساب شعبه»: the source and the branch's own
     account with the supplier. Both count as a branch expense."""

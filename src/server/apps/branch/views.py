@@ -101,12 +101,21 @@ def expense_create(request):
                       summary=f"هزینه {format_amount(e.amount)} ریال — {e.description}")
             review.on_expense_saved(request, e)    # owner oversight: marks only, never waits or blocks
         messages.success(request, f"هزینه‌ی {format_amount(e.amount)} ریال ثبت شد.")
+        _warn_source_balance(request, e)
         if request.POST.get("next") == "dashboard":
             return redirect("branch:dashboard", location_code=loc.code)
         if request.POST.get("next") == "sources":       # tab 2 «خرج‌کردها و موجودی کارت‌ها» (T-007)
             return redirect(f"{_url('finance:sources', loc)}?date={jalali.format_input(e.expense_date)}")
         return redirect(f"{_url('branch:expense_list', loc)}?date={jalali.format_input(e.expense_date)}")
     return render(request, "branch/expense_form.html", {"form": form, "title": "ثبت هزینه"})
+
+
+def _warn_source_balance(request, expense):
+    """T-016 / D-034: warning only, never blocks (the expense is already saved)."""
+    from apps.finance.services import expense_balance_warning      # local import: finance imports branch
+    msg = expense_balance_warning(expense)
+    if msg:
+        messages.warning(request, msg)
 
 
 def _own_expense(request, pk):
@@ -139,6 +148,7 @@ def expense_edit(request, pk):
                       summary=f"ویرایش هزینه — {e.description}")
             review.on_expense_saved(request, e)
         messages.success(request, "تغییرات هزینه ذخیره شد.")
+        _warn_source_balance(request, e)
         return redirect(f"{_url('branch:expense_list', loc)}?date={jalali.format_input(e.expense_date)}")
     return render(request, "branch/expense_form.html", {"form": form, "title": "ویرایش هزینه", "expense": e,
                                                         "files": attachments_for(e), "link": f"expense:{e.pk}",

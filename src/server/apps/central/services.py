@@ -25,6 +25,7 @@ from django.utils import timezone
 from apps.branch import services as branch_services
 from apps.branch.models import CashClosingPersonLine, Expense
 from apps.branch.services import BusinessError, check_edit_day
+from apps.core.db import lock_location, sum_amount
 from apps.core import audit, jalali
 from apps.core.models import Location
 from apps.core.money import format_amount
@@ -251,17 +252,12 @@ class PaymentLine:
     note: str = ""
 
 
-def _lock_branch(location):
-    """Serialises central-account writes of one branch so two saves cannot use the same money twice."""
-    Location.objects.select_for_update().filter(pk=location.pk).first()
-
-
 @transaction.atomic
 def save_payments(request, *, location, day: date, lines: list[PaymentLine]) -> list[CentralPayment]:
     check_edit_day(request.user, location, day)
     if not lines:
         raise BusinessError("حداقل یک ردیف پرداخت با منبع و مبلغ وارد کنید.")
-    _lock_branch(location)
+    lock_location(location)
     # «پوز X» rows are not accepted here any more (barat only); a posted «p:...» key is refused as unknown.
     sources = {s.key: s for s in sources_for_day(location, day, only_available=False, include_person_pos=False)}
     wanted = {}

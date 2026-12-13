@@ -103,3 +103,9 @@ def parse(value: str) -> datetime.date:
     if gregorian_to_jalali(g.year, g.month, g.day) != (jy, jm, jd):  # e.g. 30 Esfand in a non-leap year
         raise ValueError("این روز در تقویم وجود ندارد.")
     return g
+
+
+def month_start(d: datetime.date) -> datetime.date:
+    """First day (Gregorian date) of the Jalali month that contains `d` (T-016: the one shared helper)."""
+    jy, jm, _ = gregorian_to_jalali(d.year, d.month, d.day)
+    return datetime.date(*jalali_to_gregorian(jy, jm, 1))

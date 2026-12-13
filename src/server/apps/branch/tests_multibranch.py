@@ -216,7 +216,7 @@ class PartnerExitTests(Base):
         super().setUp()
         from apps.finance import services as fs
         self.fs = fs
-        self.month_start = fs.jalali_month_start(self.today)
+        self.month_start = jalali.month_start(self.today)
         self.owner_req = type("R", (), {"user": self.owner, "META": {}})()
         for loc in (self.shahin, self.shahrara, self.fatemi):
             fs.set_opening(self.owner_req, source=self.src(loc, "cash"), amount=10_000_000,

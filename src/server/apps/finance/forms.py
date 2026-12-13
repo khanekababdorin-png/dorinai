@@ -134,5 +134,3 @@ class SupplierPaymentForm(forms.Form):
         self.fields["counterparty"].queryset = qs
         self.fields["counterparty"].widget.both = frozenset(suppliers_with_both(location, list(qs.values_list("pk", flat=True))))
 
-
-CentralSupplierPaymentForm = SupplierPaymentForm          # T-014 name

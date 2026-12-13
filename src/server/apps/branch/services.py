@@ -182,11 +182,6 @@ def sales_rows(closings):
     return rows
 
 
-def jalali_month_start(day: date) -> date:
-    jy, jm, _ = jalali.gregorian_to_jalali(day.year, day.month, day.day)
-    return date(*jalali.jalali_to_gregorian(jy, jm, 1))
-
-
 @dataclass
 class MonthSales:
     start: date
@@ -206,7 +201,7 @@ def month_sales(location, day: date) -> MonthSales:
     """T-008 (owner 1405/09/23), READ ONLY: daily sales from the 1st of `day`'s Jalali month up to `day`, and the
     month-to-date total = Σ of the day sales above (no new rule). Missing / partial days are counted so the page
     labels the total «ناقص» instead of treating them as zero."""
-    start = jalali_month_start(day)
+    start = jalali.month_start(day)
     closings = CashClosing.objects.filter(location=location, business_date__gte=start, business_date__lte=day)
     rows = sales_rows(closings.select_related("created_by"))
     day_count = (day - start).days + 1

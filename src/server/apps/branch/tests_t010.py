@@ -6,6 +6,7 @@ import datetime
 
 from apps.branch.services import BusinessError
 from apps.branch.tests_multibranch import Base, PartnerExitTests
+from apps.core import jalali
 from apps.core.models import AuditLog
 from apps.finance.models import ExitReview, SourceExit
 from apps.parties import services as ps
@@ -87,7 +88,7 @@ class ExitFixture(Base):
         self.fs, self.owner_req = fs, req(self.owner)
         for loc in (self.shahin, self.shahrara, self.fatemi):
             fs.set_opening(self.owner_req, source=self.src(loc, "cash"), amount=10_000_000,
-                           start_date=fs.jalali_month_start(self.today) - datetime.timedelta(days=40), note="شمارش")
+                           start_date=jalali.month_start(self.today) - datetime.timedelta(days=40), note="شمارش")
 
 class FatemiCentralExitTests(ExitFixture):
     def test_only_fatemi_has_central_exit(self):

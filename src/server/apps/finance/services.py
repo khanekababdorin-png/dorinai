@@ -27,6 +27,7 @@ from django.utils import timezone
 
 from apps.branch.models import CashClosingValue, CashFieldDef, Expense, PaymentSource
 from apps.branch.services import BusinessError, check_edit_day
+from apps.core.db import lock_location, sum_amount
 from apps.core import audit, jalali
 from apps.core.models import Location
 from apps.core.money import format_amount
@@ -45,10 +46,6 @@ def current_opening(source):
 
 def current_real(source, day):
     return source.real_balances.filter(day=day, superseded_at__isnull=True).first()
-
-
-def _sum(qs, field="amount"):
-    return qs.aggregate(s=Sum(field))["s"] or 0
 
 
 def source_totals(source, day: date, start: date | None, exclude_exit=None, exclude_supplier=None):
@@ -70,7 +67,7 @@ def source_totals(source, day: date, start: date | None, exclude_exit=None, excl
         exits = exits.exclude(pk=exclude_exit)
     if exclude_supplier:
         supplier = supplier.exclude(pk=exclude_supplier)
-    return _sum(inflow), _sum(expenses), _sum(exits), _sum(supplier)
+    return sum_amount(inflow), sum_amount(expenses), sum_amount(exits), sum_amount(supplier)
 
 
 def computed_balance(source, day: date, exclude_exit=None, exclude_supplier=None) -> int:
@@ -86,6 +83,19 @@ def available_balance(source, day: date, exclude_exit=None, exclude_supplier=Non
     """What may still leave the source on `day`: never more than its balance that day, nor than today's."""
     return min(computed_balance(source, day, exclude_exit, exclude_supplier),
                computed_balance(source, max(day, timezone.localdate()), exclude_exit, exclude_supplier))
+
+
+def expense_balance_warning(expense) -> str | None:
+    """T-016 (owner decision 1405/09/22, D-034): an ordinary expense larger than its source's balance is SAVED and never
+    blocked; the manager only sees this warning. Only for a source with an opening (otherwise its balance is unknown)."""
+    src = expense.payment_source
+    if expense.is_void or src is None or current_opening(src) is None:
+        return None
+    bal = available_balance(src, expense.expense_date)
+    if bal >= 0:
+        return None
+    return (f"هشدار: با این هزینه موجودی محاسباتی «{src.name}» منفی شد ({format_amount(bal)} ریال). "
+            f"هزینه ثبت شد؛ لطفاً موجودی واقعی این منبع را بررسی کنید.")
 
 
 @dataclass
@@ -232,10 +242,6 @@ def _check_exit_amount(source, day, amount, exclude_exit=None):
         raise BusinessError(f"مبلغ خروج از موجودی قابل استفاده‌ی «{source.name}» ({format_amount(max(available, 0))} ریال) بیشتر است.")
 
 
-def _lock(location):
-    Location.objects.select_for_update().filter(pk=location.pk).first()
-
-
 def exit_titles(location, keep=None, source=None):
     """[(code, label)] of the partners («خروج شرکا») who may withdraw: those of the branch (Location.exit_titles), and
     when `source` is given only those allowed for that source (PaymentSource.exit_titles), in the branch's order.
@@ -255,11 +261,6 @@ def shared_exit_titles(locations):
     sets = [set(l.exit_titles or "") for l in locations]
     common = set.intersection(*sets) if sets else set()
     return [c for c, _ in SourceExit.Title.choices if c in common]
-
-
-def jalali_month_start(day: date) -> date:
-    jy, jm, _ = jalali.gregorian_to_jalali(day.year, day.month, day.day)
-    return date(*jalali.jalali_to_gregorian(jy, jm, 1))
 
 
 @dataclass
@@ -289,7 +290,7 @@ def partner_exits(day: date, locations):
     """OWNER ONLY (owner dashboard). Partners' withdrawals from the first day of the Jalali month of `day` up to `day`,
     by the exits' own dates, non-void exits only. One box per branch with its own partners, and a combined box that
     counts only the partners shared by all branches (A + F + M; O and H are left out)."""
-    start = jalali_month_start(day)
+    start = jalali.month_start(day)
     rows = (SourceExit.objects.filter(is_void=False, exit_date__gte=start, exit_date__lte=day, location__in=locations)
             .values("location_id", "title").annotate(s=Sum("amount")))
     sums = {(r["location_id"], r["title"]): r["s"] for r in rows}
@@ -306,7 +307,7 @@ def partner_exits(day: date, locations):
 def central_expense_exits(day: date, locations):
     """T-010a, OWNER ONLY: exits whose title is a central expense («خروج مرکزی»), per branch that has such a title,
     same period as partner_exits (1st of the Jalali month of `day` to `day`, non-void). Never summed with partners."""
-    start = jalali_month_start(day)
+    start = jalali.month_start(day)
     rows = (SourceExit.objects.filter(is_void=False, exit_date__gte=start, exit_date__lte=day, location__in=locations,
                                       title__in=SourceExit.CENTRAL_EXPENSE_TITLES)
             .values("location_id", "title").annotate(s=Sum("amount")))
@@ -332,7 +333,7 @@ def save_exit(request, *, location, source, exit_obj=None, day, title, amount, n
     if amount <= 0:
         raise BusinessError("مبلغ خروج باید بیشتر از صفر باشد.")
     check_edit_day(request.user, location, day)
-    _lock(location)
+    lock_location(location)
     if exit_obj is not None:
         if exit_obj.is_void:
             raise BusinessError("این خروج باطل شده است.")
@@ -425,7 +426,7 @@ def add_source(request, *, location, name, kind, reason):
         raise BusinessError("نوع منبع را انتخاب کنید.")
     if PaymentSource.objects.filter(location=location, name=name).exists():
         raise BusinessError("منبعی با این نام در این شعبه وجود دارد.")
-    _lock(location)
+    lock_location(location)
     n = PaymentSource.objects.filter(location=location).count() + 1
     code = f"src{n}"
     while PaymentSource.objects.filter(location=location, code=code).exists():

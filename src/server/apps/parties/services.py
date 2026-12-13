@@ -37,6 +37,7 @@ from apps.branch.services import BusinessError, check_edit_day
 from apps.central import services as central_services
 from apps.central.models import CentralPayment
 from apps.core import audit, jalali
+from apps.core.db import lock_location, sum_amount
 from apps.core.models import Location
 from apps.core.money import format_amount
 from .models import Barat, Counterparty, CounterpartyEntry, CounterpartyOpening, PartyAccount
@@ -131,10 +132,6 @@ class Account:
         return balance_label(self.balance)
 
 
-def _sum(qs):
-    return qs.aggregate(s=Sum("amount"))["s"] or 0
-
-
 def account(acc, as_of: date | None = None) -> Account:
     """Totals straight from the database (aggregates)."""
     op = current_opening(acc)
@@ -145,11 +142,11 @@ def account(acc, as_of: date | None = None) -> Account:
     if as_of:
         lines, pays = lines.filter(closing__business_date__lte=as_of), pays.filter(entry_date__lte=as_of)
         invs, barats = invs.filter(entry_date__lte=as_of), barats.filter(barat_date__lte=as_of)
-    payments_all = _sum(lines) + _sum(pays) + _sum(barats)
+    payments_all = sum_amount(lines) + sum_amount(pays) + sum_amount(barats)
     if op:
         lines, pays = lines.filter(closing__business_date__gte=op.start_date), pays.filter(entry_date__gte=op.start_date)
         invs, barats = invs.filter(entry_date__gte=op.start_date), barats.filter(barat_date__gte=op.start_date)
-    return Account(acc, op, _sum(lines) + _sum(pays) + _sum(barats), _sum(invs), payments_all)
+    return Account(acc, op, sum_amount(lines) + sum_amount(pays) + sum_amount(barats), sum_amount(invs), payments_all)
 
 
 @dataclass
@@ -530,7 +527,7 @@ def _check_payment_source(acc, source, day, amount, exclude_entry=None):
 
 @transaction.atomic
 def save_entry(request, *, acc, entry=None, kind, entry_date, amount, description="", external_ref="",
-               payment_source=None):
+               payment_source=None, client_token=None):
     """Create or correct an invoice / manual payment of ONE account. A correction keeps the before/after values in the
     audit log; the date limits apply to both the old and the new date. A payment needs a main source of the branch."""
     if acc.is_central:
@@ -543,10 +540,9 @@ def save_entry(request, *, acc, entry=None, kind, entry_date, amount, descriptio
         raise BusinessError("این حساب غیرفعال است.")
     _check_account_write(request.user, acc, entry_date, entry.entry_date if entry else None)
     if kind == CounterpartyEntry.Kind.PAYMENT:
-        from apps.finance.services import _lock
         if acc.is_central:
             _check_payment_source(acc, payment_source, entry_date, amount)       # always refused, with the reason
-        _lock(acc.location)              # serialises every outflow of this branch's sources
+        lock_location(acc.location)      # serialises every outflow of this branch's sources
         _check_payment_source(acc, payment_source, entry_date, amount, exclude_entry=entry.pk if entry else None)
     else:
         payment_source = None
@@ -554,7 +550,7 @@ def save_entry(request, *, acc, entry=None, kind, entry_date, amount, descriptio
             "external_ref": external_ref.strip()[:60], "payment_source": payment_source}
     if entry is None:
         entry = CounterpartyEntry(counterparty=acc.counterparty, account=acc, location=acc.location,
-                                  created_by=request.user)
+                                  created_by=request.user, client_token=client_token or None)
         before, action = None, "counterparty_entry.create"
     else:
         if entry.is_void:
@@ -569,14 +565,6 @@ def save_entry(request, *, acc, entry=None, kind, entry_date, amount, descriptio
     audit.log(request, action, obj=entry, location=acc.location, before=before, after=entry.snapshot(),
               summary=f"{entry.get_kind_display()} {acc}: {format_amount(amount)} ریال — {jalali.format_date(entry_date)}")
     return entry
-
-
-def add_entry(request, *, cp, kind, entry_date, amount, description="", location=None, external_ref=""):
-    """Backward-compatible entry point (1405/09/22): an entry on the counterparty's central account (owner)."""
-    _require_owner(request.user)
-    acc = central_account(cp) or ensure_central_account(request, cp)
-    return save_entry(request, acc=acc, kind=kind, entry_date=entry_date, amount=amount, description=description,
-                      external_ref=external_ref)      # invoices; a central account takes no manual payment
 
 
 @transaction.atomic
@@ -681,7 +669,7 @@ def create_barat(request, *, location, day, source_key, amount, client_token, ac
     _check_barat_write(request.user, location, day)
     if not amount or amount <= 0:
         raise BusinessError("مبلغ باید بیشتر از صفر باشد.")
-    central_services._lock_branch(location)            # serialises every use of this branch's payment sources
+    lock_location(location)            # serialises every use of this branch's payment sources
     sources = {s.key: s for s in barat_sources(location, day, only_available=False)}
     bs = sources.get(source_key)
     if bs is None:
@@ -712,7 +700,7 @@ def sync_closing_barats(request, closing):
     if not closing.auto_barat:
         return
     location = closing.location
-    central_services._lock_branch(location)
+    lock_location(location)
     totals = {}
     accounts = {}
     for l in closing.person_lines.filter(superseded_at__isnull=True).select_related("account__counterparty"):
@@ -806,11 +794,6 @@ def sync_supplier_pos(request, counterparty=None):
     return changed
 
 
-def sync_central_pos(request, account=None):
-    """Kept for T-014 callers: same as sync_supplier_pos for the account's supplier."""
-    return sync_supplier_pos(request, account.counterparty if account is not None else None)
-
-
 # ------------------------------------------------------------------ T-014: one form «پرداخت به تأمین‌کننده مرکزی»
 
 @transaction.atomic
@@ -821,7 +804,7 @@ def pay_central_supplier(request, *, location, source, account, day, amount, not
     (branch -> central −amount, central -> supplier −amount). Capped at the source's balance. Returns (barat, created)."""
     from apps.branch import review
     from apps.branch.models import Expense
-    from apps.finance.services import _lock, available_balance
+    from apps.finance.services import available_balance
     if not client_token or len(client_token) > 64:
         raise BusinessError("فرم نامعتبر است؛ صفحه را دوباره باز کنید.")
     existing = Barat.objects.filter(client_token=client_token).first()
@@ -836,7 +819,7 @@ def pay_central_supplier(request, *, location, source, account, day, amount, not
         raise BusinessError("منبع پرداخت باید یکی از منابع فعال همین شعبه باشد.")
     if account is None or not account.is_central or not account.is_active or not account.counterparty.is_active:
         raise BusinessError("تأمین‌کننده‌ی مرکزی فعال را انتخاب کنید.")
-    _lock(location)
+    lock_location(location)
     available = available_balance(source, day)
     if amount > available:
         raise BusinessError(f"مبلغ پرداخت از موجودی قابل استفاده‌ی «{source.name}» "
@@ -889,10 +872,19 @@ def pay_supplier(request, *, location, source, counterparty, target="", day, amo
         return "central", barat
     if not (request.user.is_owner or (request.user.is_branch_manager and request.user.location_id == location.pk)):
         raise BusinessError("ثبت پرداخت فقط برای شعبه‌ی خود مجاز است.")
+    if not client_token or len(client_token) > 64:
+        raise BusinessError("فرم نامعتبر است؛ صفحه را دوباره باز کنید.")
+    lock_location(location)
+    existing = CounterpartyEntry.objects.filter(client_token=client_token).first()
+    if existing:                     # T-016: the same form submitted again -> the payment already recorded
+        if existing.account.location_id != location.pk:
+            raise BusinessError("فرم نامعتبر است؛ صفحه را دوباره باز کنید.")
+        return "branch", existing
     if source is None or source.location_id != location.pk or not source.is_active:
         raise BusinessError("منبع پرداخت باید یکی از منابع فعال همین شعبه باشد.")
     entry = save_entry(request, acc=acc, kind=CounterpartyEntry.Kind.PAYMENT, entry_date=day, amount=amount,
-                       description=(note or "").strip() or "پرداخت بانکی", payment_source=source)
+                       description=(note or "").strip() or "پرداخت بانکی", payment_source=source,
+                       client_token=client_token)
     return "branch", entry
 
 

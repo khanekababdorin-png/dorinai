@@ -55,7 +55,7 @@ class Base(TestCase):
 
 class MonthSalesTests(Base):
     def test_picker_month_rows_and_total_on_every_branch(self):
-        start = services.jalali_month_start(TODAY)
+        start = jalali.month_start(TODAY)
         days = [TODAY] + ([TODAY - D(days=1)] if TODAY - D(days=1) >= start else [])
         for code, loc in self.locs.items():
             self.login(self.mgrs[code])
@@ -76,7 +76,7 @@ class MonthSalesTests(Base):
             self.assertEqual(r.context["month"].rows, [], code)       # previous month: none of these closings
 
     def test_missing_days_make_the_total_partial_and_future_is_refused(self):
-        start = services.jalali_month_start(TODAY)
+        start = jalali.month_start(TODAY)
         self.login(self.mgrs["fatemi"])
         self.post_closing("fatemi", TODAY)
         m = services.month_sales(self.locs["fatemi"], TODAY)

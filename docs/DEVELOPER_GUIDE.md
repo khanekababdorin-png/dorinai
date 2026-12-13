@@ -1,6 +1,6 @@
 # DORIN AI — Developer Guide
 
-Status: current as of T-014a (1405/09/23, commit `fd4ec94`). Written in T-015.
+Status: current as of T-016 (1405/09/22). Written in T-015, updated in T-016.
 Audience: any engineer (human or AI) who must understand and change the system without the chat history.
 
 Binding sources: `CLAUDE.md` (rules and decision history, §14 is binding) and `docs/WORKLOG.md` (decisions D-NNN).
@@ -94,6 +94,7 @@ All amounts are integer rial. «→ fn» = the single function that implements t
 - `موجودی محاسباتی = افتتاحیه + Σ closing fields linked to the source − Σ expenses − Σ exits − Σ supplier payments`
   → `finance.services.computed_balance` / `source_totals`; status, real balance, Shaparak fee → `source_status`.
 - Outflows are capped at `available_balance` (min of that day and today) for exits and supplier payments.
+  An ordinary expense above the balance is saved with a WARNING only (D-034) → `finance.services.expense_balance_warning`.
 
 **Expenses / exits**
 - Expense = one outflow of its source. Owner review is control only → `branch/review.py`.
@@ -119,8 +120,9 @@ All amounts are integer rial. «→ fn» = the single function that implements t
   `CentralPayment`). Create → `parties.services._make_barat`; void both → `_void_barat_record`.
 - Closing rows «بابت حساب مرکزی» get ONE automatic barat per (closing, POS), kept in step on edit →
   `parties.services.sync_closing_barats` (only closings with `auto_barat=True`, i.e. created after T-014).
-- Source-card form «پرداخت به تأمین‌کننده» → `parties.services.pay_supplier` (central → `pay_central_supplier` =
-  expense + barat; branch → `save_entry` PAYMENT from the source).
+- Source-card form «پرداخت به تأمین‌کننده» (`finance.views.supplier_payment`) → `parties.services.pay_supplier`
+  (central → `pay_central_supplier` = expense + barat; branch → `save_entry` PAYMENT from the source). Both paths are
+  idempotent by the form's `client_token` (`Barat.client_token`, `CounterpartyEntry.client_token`).
 
 **Branch ↔ central** (D-030)
 - `مانده = افتتاحیه + Σ CONFIRMED invoices − Σ payments (incl. barats) − Σ returns − Σ «خروج مرکزی»`
@@ -151,6 +153,8 @@ settlements by chosen salary month. Advances/settlements are ordinary expenses l
 
 - Money: integer rial everywhere; display Toman words only as a helper (`core/money.py`). Empty amount input = 0.
 - Dates: stored ISO/Gregorian, shown and entered Jalali (`core/jalali.py`, read-only picker in `app.js`).
+- Shared helpers: `core/db.py` (`lock_location` = serialise money writes of one branch; `sum_amount`),
+  `core.jalali.month_start` (T-016).
 - Never delete business records: void with reason, supersede versions, deactivate config. Audit every write:
   `core.audit.log(request, action, obj=…, before=…, after=…)`; `AuditLog` is append-only.
 - Missing data is «داده ثبت نشده» / «ناقص», never zero.

@@ -119,7 +119,7 @@ class ExitReviewTests(Base):
         super().setUp()
         self.cash = self.src(self.shahin)
         fs.set_opening(req(self.owner), source=self.cash, amount=10_000_000,
-                       start_date=fs.jalali_month_start(self.today) - D(days=40), note="شمارش")
+                       start_date=jalali.month_start(self.today) - D(days=40), note="شمارش")
 
     def mgr_exit(self, amount=1_000_000, title="A"):
         self.login(self.mgr)

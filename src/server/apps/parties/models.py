@@ -139,6 +139,8 @@ class CounterpartyEntry(VoidableModel):
     # services.save_entry). apps/finance deducts it from that source's computed balance. NULL for invoices.
     payment_source = models.ForeignKey("branch.PaymentSource", null=True, blank=True, on_delete=models.PROTECT,
                                        related_name="supplier_payments", verbose_name="منبع پرداخت")
+    # T-016: one submitted form = at most one payment (double click / resubmit of «پرداخت به تأمین‌کننده»)
+    client_token = models.CharField(max_length=64, null=True, blank=True, unique=True, editable=False)
     updated_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     updated_at = models.DateTimeField(null=True, blank=True)
 

@@ -68,6 +68,7 @@ Given in chat (T-007, owner request 1405/09/23, LAYOUT ONLY); summarised in §1�
 5. Tab 3: invoices are recorded on each account page (existing); there is no invoice form directly on the list.
 
 Update (T-008, W-017): gaps 1, 2 and 5 are done in T-008; gap 3 is on standby; gap 4 is still open.
+Update (T-009, W-018): gap 4 — text messages to the owner done in T-009; voice messages still later (after the HTTPS server).
 
 ## 10. Next step
 PM/owner review the layout on a phone and decide which gaps (§9) become tasks.

@@ -24,6 +24,7 @@ def nav(request):
                      ("طرف‌حساب‌ها", reverse("owner:parties"), "owner:part"),
                      ("حساب با مرکزی", reverse("owner:central"), ("owner:central", "central:")),
                      ("فایل‌ها", reverse("owner:files"), ("owner:files", "files:")),
+                     (_messages_label(), reverse("owner:messages"), "owner:message"),
                      ("سوابق عملیات", reverse("owner:audit_log"), "owner:audit_log")]
         elif u.is_branch_manager and u.location and u.location.branch_ops_enabled:
             # T-007 (owner 1405/09/23): the manager's menu = the 5 branch tabs (same list as the owner's tab bar).
@@ -64,6 +65,13 @@ def _reviews_label():
     from apps.branch.review import pending_count
     n = pending_count()
     return f"بررسی خرج‌ها ({jalali.to_fa_digits(n)})" if n else "بررسی خرج‌ها"
+
+
+def _messages_label():
+    """«پیام‌های شعب» with the number of branch messages the owner has not read yet (T-009)."""
+    from apps.files.services import unread_message_count
+    n = unread_message_count()
+    return f"پیام‌های شعب ({jalali.to_fa_digits(n)})" if n else "پیام‌های شعب"
 
 
 def _exit_reviews_label():

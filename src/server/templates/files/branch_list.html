@@ -18,6 +18,19 @@
   </form>
 </section>
 {% endif %}
+<section class="card" id="messages">
+  <h2>پیام به مالک</h2>
+  {% if message_form %}
+  <form method="post" action="{% url 'files:message_send' request.location.code %}" class="form narrow" novalidate>
+    {% csrf_token %}
+    {% for field in message_form %}{% include "accounts/_field.html" %}{% endfor %}
+    <p class="hint">پیام فقط به مالک می‌رسد و پاک نمی‌شود. برای فرستادن عکس، اول آن را بالا بارگذاری کنید و بعد از فهرست «فایل پیوست» انتخاب کنید.</p>
+    <button type="submit" class="btn btn--primary btn--block">فرستادن پیام به مالک</button>
+  </form>
+  {% endif %}
+  {% include "files/_messages.html" with msgs=branch_messages %}
+</section>
+
 <section class="card">
   <h2>فایل‌های بارگذاری‌شده</h2>
   {% if page.object_list %}

@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}پیام‌های شعب{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>پیام‌های شعب</h1>
+  {% url 'owner:dashboard' as back_url %}{% include "branch/_back.html" with url=back_url label="داشبورد مالک" %}
+</div>
+<form method="get" class="filter-row btn-row">
+  <select name="branch" aria-label="شعبه">
+    <option value="">همه‌ی شعب</option>
+    {% for b in branches %}<option value="{{ b.code }}"{% if b.code == branch %} selected{% endif %}>{{ b.name }}</option>{% endfor %}
+  </select>
+  <select name="status" aria-label="وضعیت">
+    <option value="">همه‌ی پیام‌ها</option>
+    <option value="unread"{% if status == "unread" %} selected{% endif %}>فقط خوانده‌نشده</option>
+  </select>
+  <button type="submit" class="btn btn--ghost btn--sm">نمایش</button>
+  <span class="muted">{% if unread %}{{ unread|fa }} پیام خوانده‌نشده{% else %}همه‌ی پیام‌ها خوانده شده‌اند{% endif %}</span>
+</form>
+<section class="card">
+  {% if page.object_list %}
+  <ul class="msg-list">
+  {% for m in page %}
+    <li class="msg-item{% if not m.is_read %} msg-item--unread{% endif %}" id="m{{ m.pk }}">
+      <div class="msg-item__meta"><strong>شعبه {{ m.location.name }}</strong> <span class="muted small">— {{ m.created_by.label }} — {{ m.created_at|jdatetime }}</span>
+        {% if m.is_read %}<span class="pill pill--muted">خوانده شد</span>{% else %}<span class="pill pill--warn">خوانده نشده</span>{% endif %}</div>
+      <div class="msg-item__text">{{ m.text|linebreaksbr }}</div>
+      {% if m.attachment %}<div class="small"><a href="{% url 'files:download' m.location.code m.attachment.pk %}?inline=1">📎 <bdi>{{ m.attachment.title|default:m.attachment.original_name }}</bdi></a></div>{% endif %}
+      {% if m.owner_reply %}<div class="msg-item__reply"><strong>پاسخ شما</strong> <span class="muted small">— {{ m.owner_replied_at|jdatetime }}</span><div>{{ m.owner_reply|linebreaksbr }}</div></div>{% endif %}
+      <div class="btn-row msg-item__actions">
+        {% if not m.is_read %}<form method="post" action="{% url 'owner:message_read' m.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button type="submit" class="btn btn--ghost btn--sm">خوانده شد</button></form>{% endif %}
+      </div>
+      <details class="inline-form">
+        <summary>{% if m.owner_reply %}اصلاح پاسخ{% else %}پاسخ{% endif %}</summary>
+        <form method="post" action="{% url 'owner:message_reply' m.pk %}" class="form" novalidate>
+          {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+          <div class="field"><label for="id_reply_{{ m.pk }}">پاسخ مالک</label>
+            <textarea name="reply" id="id_reply_{{ m.pk }}" rows="3" maxlength="2000" dir="auto" required>{{ m.owner_reply }}</textarea></div>
+          <button type="submit" class="btn btn--primary btn--block">ثبت پاسخ</button>
+        </form>
+      </details>
+    </li>
+  {% endfor %}
+  </ul>
+  {% include "files/_pager.html" %}
+  {% else %}<p class="muted">پیامی نیست.</p>{% endif %}
+</section>
+{% endblock %}

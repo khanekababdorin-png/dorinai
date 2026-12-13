@@ -137,6 +137,11 @@ def _entry_page(request, acc, urls, entry=None):
                                 amount=d["amount"], description=d["description"], external_ref=d["external_ref"],
                                 payment_source=d.get("payment_source"))
         messages.success(request, f"{e.get_kind_display()} {format_amount(e.amount)} ریال در {acc} ثبت شد.")
+        if e.payment_source_id:            # D-034 (T-016a): never blocked; warning only
+            from apps.finance.services import source_balance_warning
+            msg = source_balance_warning(e.payment_source, e.entry_date, "پرداخت")
+            if msg:
+                messages.warning(request, msg)
         if not entry and request.POST.get("next") == "suppliers" and urls.loc is not None:   # T-008 inline form
             return reverse("parties:suppliers", args=[urls.loc.code])
     title = f"اصلاح {entry.get_kind_display()} — {acc}" if entry else f"ثبت فاکتور یا پرداخت — {acc}"

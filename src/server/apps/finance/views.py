@@ -40,6 +40,12 @@ def _day(request):
     return timezone.localdate()
 
 
+def _warn(request, msg):
+    """D-034 (T-016a): a money-out entry above the source balance is saved; the user only sees this warning."""
+    if msg:
+        messages.warning(request, msg)
+
+
 def _sources_url(loc, day=None):
     url = reverse("finance:sources", kwargs={"location_code": loc.code})
     return f"{url}?date={jalali.format_input(day)}" if day else url
@@ -104,6 +110,7 @@ def supplier_payment(request, pk):
         return redirect(_sources_url(loc, d["day"]))
     where = f"برات {doc.number}، بابت حساب مرکزی" if kind == "central" else "بابت حساب شعبه"
     messages.success(request, f"پرداخت {format_amount(doc.amount)} ریال به «{d['counterparty'].name}» ثبت شد ({where}).")
+    _warn(request, services.source_balance_warning(src, d["day"], "پرداخت"))
     return redirect(_sources_url(loc, d["day"]))
 
 
@@ -153,6 +160,7 @@ def exit_form(request, pk):
             form.add_error(None, str(e))
         else:
             messages.success(request, "خروج ثبت شد و فقط از موجودی همین منبع کم شد.")
+            _warn(request, services.source_balance_warning(src, ex.exit_date, "خروج"))
             return redirect(_sources_url(loc, ex.exit_date))
     day = form.cleaned_data.get("exit_date") if form.is_bound and form.is_valid() else initial["exit_date"]
     return render(request, "finance/exit_form.html", {

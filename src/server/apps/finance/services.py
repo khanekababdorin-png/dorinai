@@ -85,17 +85,24 @@ def available_balance(source, day: date, exclude_exit=None, exclude_supplier=Non
                computed_balance(source, max(day, timezone.localdate()), exclude_exit, exclude_supplier))
 
 
-def expense_balance_warning(expense) -> str | None:
-    """T-016 (owner decision 1405/09/22, D-034): an ordinary expense larger than its source's balance is SAVED and never
-    blocked; the manager only sees this warning. Only for a source with an opening (otherwise its balance is unknown)."""
-    src = expense.payment_source
-    if expense.is_void or src is None or current_opening(src) is None:
+def source_balance_warning(source, day, what="هزینه") -> str | None:
+    """D-034 (owner 1405/09/22, extended in T-016a): NO money-out entry is ever blocked by the source's balance
+    (expense, partner exit, «خروج مرکزی», supplier payment). After saving, if the source's computed balance on that
+    day or today is negative, the user sees this warning. Only for a source with an opening (else unknown)."""
+    if source is None or current_opening(source) is None:
         return None
-    bal = available_balance(src, expense.expense_date)
+    bal = available_balance(source, day)
     if bal >= 0:
         return None
-    return (f"هشدار: با این هزینه موجودی محاسباتی «{src.name}» منفی شد ({format_amount(bal)} ریال). "
-            f"هزینه ثبت شد؛ لطفاً موجودی واقعی این منبع را بررسی کنید.")
+    return (f"هشدار: با این {what} موجودی محاسباتی «{source.name}» منفی شد ({format_amount(bal)} ریال). "
+            f"{what} ثبت شد؛ لطفاً موجودی واقعی این منبع را بررسی کنید.")
+
+
+def expense_balance_warning(expense) -> str | None:
+    """T-016 / D-034: warning only for an expense above its source's balance."""
+    if expense.is_void:
+        return None
+    return source_balance_warning(expense.payment_source, expense.expense_date, "هزینه")
 
 
 @dataclass
@@ -235,13 +242,6 @@ def branch_sources(location, day: date | None = None) -> BranchSources:
 
 # ------------------------------------------------------------------ exits
 
-def _check_exit_amount(source, day, amount, exclude_exit=None):
-    """An exit may not exceed the computed balance on its day, nor make today's balance negative."""
-    available = available_balance(source, day, exclude_exit)
-    if amount > available:
-        raise BusinessError(f"مبلغ خروج از موجودی قابل استفاده‌ی «{source.name}» ({format_amount(max(available, 0))} ریال) بیشتر است.")
-
-
 def exit_titles(location, keep=None, source=None):
     """[(code, label)] of the partners («خروج شرکا») who may withdraw: those of the branch (Location.exit_titles), and
     when `source` is given only those allowed for that source (PaymentSource.exit_titles), in the branch's order.
@@ -338,7 +338,7 @@ def save_exit(request, *, location, source, exit_obj=None, day, title, amount, n
         if exit_obj.is_void:
             raise BusinessError("این خروج باطل شده است.")
         check_edit_day(request.user, location, exit_obj.exit_date)
-    _check_exit_amount(source, day, amount, exclude_exit=exit_obj.pk if exit_obj else None)
+    # D-034 (T-016a): an exit above the source balance is saved; the view shows source_balance_warning
     if exit_obj is None:
         exit_obj = SourceExit(location=location, source=source, created_by=request.user)
         before, action = None, "source_exit.create"

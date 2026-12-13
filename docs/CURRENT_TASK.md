@@ -4,11 +4,11 @@ Pointer only. Details live in the task file.
 
 | Field | Value |
 |---|---|
-| Active task | [T-016 — Cleanup items 1, 2, 4, 5 + expense warning](tasks/T-016-cleanup-1-2-4-5.md) |
+| Active task | [T-016a — No balance block for any money-out entry (D-034 extended)](tasks/T-016a-no-balance-block.md) |
 | Status | review |
 | Next step owner | PM / owner |
 | Branch | feature/shahin-central-account-files |
-| Updated | 1405/09/22 (2026-12-13) by Claude Code (T-016 → review; T-015 back to the queue) |
+| Updated | 1405/09/22 (2026-12-13) by Claude Code (T-016a → review; T-016 back to the queue) |
 
 ## Queue (not approved unless marked)
 
@@ -29,6 +29,7 @@ Pointer only. Details live in the task file.
 | T-014 | Close the money-flow gaps C, E, G | review — refined by T-014a |
 | T-014a | Separate supplier accounts and per-payment choice | review — waiting for owner acceptance (3 interpretations) |
 | T-015 | Developer guide and code-cleanup review (docs only) | review |
+| T-016 | Cleanup items 1, 2, 4, 5 + expense warning (D-034) | review — extended by T-016a |
 | (queued) | Cleanup item 3 of the T-015 report: expense create/void logic into branch services (R2) | queued — deferred by the owner, not approved |
 | — | Next Phase 1 step: depends on owner decisions in CLAUDE.md §17 (deployment, website release path, legacy receivables, …) | waiting for owner |
 

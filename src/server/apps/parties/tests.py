@@ -501,9 +501,7 @@ class SupplierPaymentSourceTests(Base):
         self.assertEqual((st.supplier, st.computed, st.expenses), (300_000, 700_000, 0))   # source: supplier column
         from apps.branch.services import day_summary
         self.assertEqual(day_summary(self.shahin, self.today).expenses, 300_000)   # T-014a: a branch expense, once
-        with self.assertRaises(services.BusinessError):                 # never more than the source holds
-            services.save_entry(req(self.mgr), acc=acc, kind="payment", entry_date=self.today, amount=800_000,
-                                payment_source=cash)
+        # D-034 (T-016a): a payment above the source balance is no longer blocked (tests_t016a.py)
         services.save_entry(req(self.mgr), acc=acc, entry=e, kind="payment", entry_date=self.today, amount=1_000_000,
                             payment_source=cash)                         # its own amount is freed for the correction
         self.assertEqual(finance.computed_balance(cash, self.today), 0)

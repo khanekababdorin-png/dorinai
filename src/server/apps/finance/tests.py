@@ -128,11 +128,10 @@ class SourceCalculationTests(Base):
 class ExitTests(Base):
     def test_exit_limit_edit_void_history(self):
         self.closing(1)                                                   # EO = 10M
-        self.assertContains(self.exit("pos_eo", 10_000_001), "از موجودی قابل استفاده")
+        # D-034 (T-016a): an exit above the balance is no longer blocked (tests_t016a.py); here only normal amounts
         self.assertEqual(self.exit("pos_eo", 6_000_000, "M").status_code, 302)
         ex = SourceExit.objects.get()
         self.assertEqual((ex.location, ex.source, ex.title, ex.created_by), (self.shahin, self.src("pos_eo"), "M", self.mgr))
-        self.assertContains(self.exit("pos_eo", 4_000_001), "از موجودی قابل استفاده")
         # edit (the exit's own amount is available again), with before/after audit
         r = self.client.post(f"/branch/shahin/exits/{ex.pk}/edit/", {"exit_date": self.today_s, "title": "O",
                                                                        "amount": "9,000,000", "note": "اصلاح"})

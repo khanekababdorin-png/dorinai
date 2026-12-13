@@ -163,11 +163,12 @@ class ExitReviewTests(Base):
         self.assertEqual(AuditLog.objects.filter(action="exit_review.decide").count(), 2)
         log = AuditLog.objects.filter(action="exit_review.decide").latest("pk")
         self.assertEqual((log.actor, log.before["status"], log.after["status"]), (self.owner, "rejected", "approved"))
-        # the source cap ignores the review: a rejected exit still counts against the balance
+        # a rejected exit still counts against the balance (the review never changes a figure)
         self.client.post(f"/owner/exit-reviews/{ex.review.pk}/decide/", {"decision": "rejected"})
-        with self.assertRaises(BusinessError):
-            fs.save_exit(req(self.mgr), location=self.shahin, source=self.cash, day=self.today, title="A",
-                         amount=9_500_000)
+        before = fs.computed_balance(self.cash, self.today)
+        fs.save_exit(req(self.mgr), location=self.shahin, source=self.cash, day=self.today, title="A",
+                     amount=9_500_000)                       # D-034 (T-016a): never blocked
+        self.assertEqual(fs.computed_balance(self.cash, self.today), before - 9_500_000)
 
     def test_manager_edit_resets_decision_owner_only_decides(self):
         ex = self.mgr_exit()

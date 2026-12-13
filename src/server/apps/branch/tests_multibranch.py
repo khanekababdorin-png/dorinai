@@ -187,7 +187,9 @@ class BranchExitTitleTests(Base):
         self.assertEqual(finance.source_status(pm_r, self.today).computed, 6_000_000)
         r = self.client.post(f"/branch/shahrara/exits/{ex.pk}/edit/", {
             "exit_date": self.d, "title": "F", "amount": "9000000", "note": ""})
-        self.assertContains(r, "بیشتر است")
+        self.assertEqual(r.status_code, 302)          # D-034 (T-016a): above the balance = saved, warning only
+        ex.refresh_from_db()
+        self.assertEqual(ex.amount, 9_000_000)
         page = self.client.get(f"/branch/shahrara/sources/?date={self.d}").content.decode()
         self.assertIn("خروج F", page)
         # another branch's manager cannot use or see Shahrara's sources

@@ -93,8 +93,10 @@ All amounts are integer rial. «→ fn» = the single function that implements t
 **Main sources** (CLAUDE.md §14 «Main financial sources»)
 - `موجودی محاسباتی = افتتاحیه + Σ closing fields linked to the source − Σ expenses − Σ exits − Σ supplier payments`
   → `finance.services.computed_balance` / `source_totals`; status, real balance, Shaparak fee → `source_status`.
-- Outflows are capped at `available_balance` (min of that day and today) for exits and supplier payments.
-  An ordinary expense above the balance is saved with a WARNING only (D-034) → `finance.services.expense_balance_warning`.
+- NO money-out entry is blocked by the source balance (expense, partner exit, «خروج مرکزی», supplier payment):
+  it is saved and the view shows a warning when `available_balance` (min of that day and today) is negative
+  (D-034, T-016a) → `finance.services.source_balance_warning`. A barat/central payment can still never use more than
+  its POS row or expense (double-use guard).
 
 **Expenses / exits**
 - Expense = one outflow of its source. Owner review is control only → `branch/review.py`.

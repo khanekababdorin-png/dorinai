@@ -105,15 +105,13 @@ class CentralPosTests(Base):
 
 
 class SupplierPaymentTests(Base):
-    def test_one_save_three_effects_badge_void_and_cap(self):
+    def test_one_save_three_effects_badge_and_void(self):
         for code in BRANCHES:
             loc = self.locs[code]
             src, _ = self.bank_source(loc)
             finance.set_opening(req(self.owner), source=src, amount=100_000_000, start_date=D, note="شمارش")
             m = req(self.mgr[code])
-            with self.assertRaises(BusinessError):                             # above the source's balance
-                parties.pay_central_supplier(m, location=loc, source=src, account=self.crockery, day=D,
-                                             amount=100_000_001, client_token=f"cap-{code}")
+            # D-034 (T-016a): no cap at the source's balance any more (tests_t016a.py)
             b, created = parties.pay_central_supplier(m, location=loc, source=src, account=self.crockery, day=D,
                                                       amount=30_000_000, note="ظروف", client_token=f"ok-{code}")
             self.assertEqual(parties.pay_central_supplier(m, location=loc, source=src, account=self.crockery, day=D,

@@ -508,10 +508,9 @@ ENTRY_FIELDS = ("kind", "entry_date", "amount", "description", "external_ref", "
 
 
 def _check_payment_source(acc, source, day, amount, exclude_entry=None):
-    """A manual payment (owner decision 1405/09/23) always leaves ONE main source of the account's branch, and never
-    more than that source holds on its day and today. Central accounts have no branch source: their payments are
-    the «پوز X» rows and barats only."""
-    from apps.finance.services import available_balance
+    """A manual payment (owner decision 1405/09/23) always leaves ONE main source of the account's branch. Central
+    accounts have no branch source: their payments are the «پوز X» rows and barats only. D-034 (T-016a): the
+    source's balance never blocks the payment; the view shows finance.services.source_balance_warning."""
     if acc.is_central:
         raise BusinessError("پرداخت به تأمین‌کننده‌ی مرکزی فقط از راه پوز X (گزارش صندوق) یا برات ثبت می‌شود؛ "
                             "مرکزی هنوز منبع مالی ثبت‌شده‌ای ندارد.")
@@ -519,10 +518,6 @@ def _check_payment_source(acc, source, day, amount, exclude_entry=None):
         raise BusinessError("منبع پرداخت را انتخاب کنید؛ پرداخت بدون منبع ثبت نمی‌شود.")
     if source.location_id != acc.location_id or not source.is_active:
         raise BusinessError("منبع پرداخت باید یکی از منابع فعال همین شعبه باشد.")
-    available = available_balance(source, day, exclude_supplier=exclude_entry)
-    if amount > available:
-        raise BusinessError(f"مبلغ پرداخت از موجودی قابل استفاده‌ی «{source.name}» "
-                            f"({format_amount(max(available, 0))} ریال) بیشتر است.")
 
 
 @transaction.atomic
@@ -801,10 +796,10 @@ def pay_central_supplier(request, *, location, source, account, day, amount, not
     """T-014 (owner 1405/09/23, D-032): a branch pays a CENTRAL supplier by bank from one of its main sources.
     ONE save = an expense from the source (source −amount; listed with the badge «تسویه مرکزی» and COUNTED in the
     branch's expenses, owner decision: central invoices are not in any cost total) + a barat from that expense
-    (branch -> central −amount, central -> supplier −amount). Capped at the source's balance. Returns (barat, created)."""
+    (branch -> central −amount, central -> supplier −amount). Never blocked by the source's balance (D-034, T-016a): the
+    view shows a warning. Returns (barat, created)."""
     from apps.branch import review
     from apps.branch.models import Expense
-    from apps.finance.services import available_balance
     if not client_token or len(client_token) > 64:
         raise BusinessError("فرم نامعتبر است؛ صفحه را دوباره باز کنید.")
     existing = Barat.objects.filter(client_token=client_token).first()
@@ -819,11 +814,7 @@ def pay_central_supplier(request, *, location, source, account, day, amount, not
         raise BusinessError("منبع پرداخت باید یکی از منابع فعال همین شعبه باشد.")
     if account is None or not account.is_central or not account.is_active or not account.counterparty.is_active:
         raise BusinessError("تأمین‌کننده‌ی مرکزی فعال را انتخاب کنید.")
-    lock_location(location)
-    available = available_balance(source, day)
-    if amount > available:
-        raise BusinessError(f"مبلغ پرداخت از موجودی قابل استفاده‌ی «{source.name}» "
-                            f"({format_amount(max(available, 0))} ریال) بیشتر است.")
+    lock_location(location)        # D-034 (T-016a): no balance block; the view shows source_balance_warning
     note = (note or "").strip()[:300]
     e = Expense.objects.create(location=location, expense_date=day,
                                expense_time=timezone.localtime().time().replace(second=0, microsecond=0),

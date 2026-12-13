@@ -80,6 +80,9 @@ class Expense(VoidableModel):
     employee = models.ForeignKey("personnel.Employee", null=True, blank=True, on_delete=models.PROTECT,
                                  related_name="expenses", verbose_name="کارمند")
     employee_kind = models.CharField("نوع پرداخت به کارمند", max_length=16, choices=EmployeeKind.choices, blank=True)
+    # T-011a: the salary month a «تسویه حقوق» belongs to (Jalali; chosen by the manager, default previous month).
+    salary_jyear = models.PositiveSmallIntegerField("سال ماه حقوق", null=True, blank=True)
+    salary_jmonth = models.PositiveSmallIntegerField("ماه حقوق", null=True, blank=True)
 
     class Meta:
         ordering = ["-expense_date", "-expense_time", "-id"]
@@ -90,7 +93,8 @@ class Expense(VoidableModel):
                 "amount": self.amount, "description": self.description,
                 "payment_source": self.payment_source.name, "source_note": self.source_note,
                 "is_void": self.is_void, "void_reason": self.void_reason,
-                "employee": self.employee_id, "employee_kind": self.employee_kind}
+                "employee": self.employee_id, "employee_kind": self.employee_kind,
+                "salary_month": f"{self.salary_jyear}/{self.salary_jmonth:02d}" if self.salary_jyear else None}
 
 
 class CashFieldDef(models.Model):

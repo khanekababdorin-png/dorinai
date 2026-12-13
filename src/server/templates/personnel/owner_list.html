@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}پرسنل شعب{% endblock %}
+{% block content %}
+<div class="page-head"><h1>پرسنل شعب</h1></div>
+<p class="muted">کارمندان هر سه شعبه. جزئیات، حقوق، ترک کار و حضور و غیاب در تب «پرسنل» همان شعبه است. کارت، شبا و کد ملی در این فهرست فقط با ۴ رقم آخر نشان داده می‌شوند.</p>
+<section class="card">
+  <div class="table-wrap"><table class="table table--cards">
+    <thead><tr><th>شعبه</th><th>نام</th><th>وضعیت</th><th>کد ملی</th><th>کارت</th><th>شبا</th><th class="num-col">حقوق ماهانه</th></tr></thead>
+    <tbody>
+    {% for r in rows %}<tr{% if not r.e.is_active %} class="is-void"{% endif %}>
+      <td data-label="شعبه">{{ r.e.location.name }}</td>
+      <td data-label="نام">{% if r.e.location.branch_ops_enabled %}<a href="{% url 'personnel:detail' r.e.location.code r.e.pk %}"><bdi>{{ r.e.full_name }}</bdi></a>{% else %}<bdi>{{ r.e.full_name }}</bdi>{% endif %}</td>
+      <td data-label="وضعیت">{% if r.e.is_active %}<span class="pill pill--good">فعال</span>{% else %}<span class="pill pill--muted">غیرفعال از {{ r.e.deactivated_on|jdate }}</span>{% endif %}</td>
+      <td data-label="کد ملی" dir="ltr">{{ r.nid|fa }}</td>
+      <td data-label="کارت" dir="ltr">{{ r.card|fa }}</td>
+      <td data-label="شبا" dir="ltr">{{ r.sheba|fa }}</td>
+      <td data-label="حقوق ماهانه" class="num-col">{{ r.e.monthly_salary|rial }}</td>
+    </tr>{% empty %}<tr><td colspan="7" class="empty-row muted">کارمندی ثبت نشده است.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

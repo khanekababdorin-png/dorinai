@@ -11,4 +11,9 @@
   <div class="amount-preview" data-for="{{ form.amount.id_for_label }}" aria-live="polite"></div>
 </div>
 {% with field=form.description %}{% include "accounts/_field.html" %}{% endwith %}
+<div class="field{% if form.salary_month.errors %} has-error{% endif %}" data-salary-month>
+  <label for="{{ form.salary_month.id_for_label }}">{{ form.salary_month.label }}</label>{{ form.salary_month }}
+  <div class="field__help">فقط برای «تسویه حقوق»: حقوق کدام ماه پرداخت می‌شود (پیش‌فرض: ماه قبل).</div>
+  {% for e in form.salary_month.errors %}<div class="field__error">{{ e }}</div>{% endfor %}
+</div>
 {% if src.requires_note %}{% with field=form.source_note %}{% include "accounts/_field.html" %}{% endwith %}{% endif %}

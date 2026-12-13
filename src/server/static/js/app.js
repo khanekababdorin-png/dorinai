@@ -230,6 +230,20 @@
   document.addEventListener("change", function (e) {
     markDirty(e.target);
     if (e.target.id === "id_payment_source") toggleSourceNote();
+    if (e.target.matches && e.target.matches('[data-suggest="expense.description"]')) toggleSalaryMonth(e.target.form);
+  });
+
+  // ---- T-011a: «ماه حقوق» is shown only when the expense description starts with «تسویه حقوق»
+  function toggleSalaryMonth(form) {
+    if (!form) return;
+    var box = form.querySelector("[data-salary-month]");
+    var desc = form.querySelector('[data-suggest="expense.description"]');
+    if (!box || !desc) return;
+    var text = (desc.value || "").replace(/‌/g, " ").replace(/ي/g, "ی").trim();
+    box.hidden = !(text.indexOf("تسویه حقوق") === 0 || box.querySelector(".field__error"));
+  }
+  document.addEventListener("input", function (e) {
+    if (e.target.matches && e.target.matches('[data-suggest="expense.description"]')) toggleSalaryMonth(e.target.form);
   });
 
   // ---- prevent double submission of forms (slow mobile connections)
@@ -560,6 +574,7 @@
     document.querySelectorAll("input.amount").forEach(function (i) { formatInput(i); updatePreview(i); });
     updateSums();
     toggleSourceNote();
+    document.querySelectorAll("form").forEach(toggleSalaryMonth);
   });
 
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {

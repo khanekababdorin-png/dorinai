@@ -4,6 +4,7 @@ from apps.central.views import owner_overview, owner_transfer
 from apps.files.views import owner_files, owner_message_read, owner_message_reply, owner_messages
 from apps.finance import views as finance_views
 from apps.parties import views as party_views
+from apps.personnel import views as personnel_views
 from . import views
 
 app_name = "owner"
@@ -25,6 +26,7 @@ urlpatterns = [
     path("central/<slug:location_code>/opening/", finance_views.owner_central_opening, name="central_opening"),
     path("central/<slug:location_code>/transfer/", owner_transfer, name="central_transfer"),
     path("pos-x/", finance_views.owner_persons, name="persons"),
+    path("personnel/", personnel_views.owner_list, name="personnel"),   # T-011a
     path("parties/", party_views.party_list, name="parties"),
     path("parties/new/", party_views.party_new, name="party_new"),
     path("parties/<int:pk>/", party_views.party_ledger, name="party_ledger"),

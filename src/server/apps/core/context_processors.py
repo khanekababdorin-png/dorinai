@@ -22,6 +22,7 @@ def nav(request):
                      ("سایت", reverse("website:home"), "website:"),
                      ("منابع شعب", reverse("owner:sources"), ("owner:source", "owner:persons", "finance:")),
                      ("طرف‌حساب‌ها", reverse("owner:parties"), "owner:part"),
+                     ("پرسنل شعب", reverse("owner:personnel"), "owner:personnel"),
                      ("حساب با مرکزی", reverse("owner:central"), ("owner:central", "central:")),
                      ("فایل‌ها", reverse("owner:files"), ("owner:files", "files:")),
                      (_messages_label(), reverse("owner:messages"), "owner:message"),

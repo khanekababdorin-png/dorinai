@@ -6,13 +6,13 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 
-from apps.accounts.permissions import branch_access
+from apps.accounts.permissions import branch_access, owner_required
 from apps.branch.services import BusinessError
 from apps.core import jalali
 from apps.core.models import AuditLog
 from . import services
-from .forms import AttendanceForm, DeactivateForm, EmployeeForm
-from .models import Employee
+from .forms import AttendanceForm, DeactivateForm, EmployeeForm, ReactivateForm, ResignForm
+from .models import Employee, EmploymentPeriod
 
 
 def _emp(request, pk):
@@ -28,6 +28,15 @@ def _apply_errors(form, err):
         form.add_error(k if k in form.fields else None, msg)
     if not getattr(err, "fields", None):
         form.add_error(None, str(err))
+
+
+@owner_required
+def owner_list(request):
+    """Owner: employees of every branch (masked), with status; details on each branch's tab «پرسنل»."""
+    rows = [{"e": e, "nid": services.mask(e.national_id), "card": services.mask(e.card_number),
+             "sheba": services.mask(e.sheba)}
+            for e in Employee.objects.select_related("location").order_by("location_id", "-is_active", "last_name")]
+    return render(request, "personnel/owner_list.html", {"rows": rows})
 
 
 @branch_access()
@@ -87,7 +96,52 @@ def employee_deactivate(request, pk):
             return redirect(_url("list", request))
     return render(request, "personnel/form.html", {
         "form": form, "title": f"غیرفعال‌سازی کارمند «{e.full_name}»", "back_url": _url("detail", request, e.pk),
-        "hint": "کارمند حذف نمی‌شود؛ سوابق، خرج‌ها و حقوق ماه‌های قبل او باقی می‌ماند و دیگر در پیشنهاد خرج‌ها نمی‌آید."})
+        "hint": "فقط برای اصلاح اشتباه (مثلاً کارمندی که اشتباه ثبت شده). برای استعفا یا پایان همکاری «ترک کار» را بزنید. "
+                "کارمند حذف نمی‌شود؛ سوابق، خرج‌ها و حقوق ماه‌های قبل او باقی می‌ماند و دیگر در پیشنهاد خرج‌ها نمی‌آید."})
+
+
+@branch_access(write=True)
+def employee_resign(request, pk):
+    """«ترک کار» (T-011a): last working day (+ optional reason); the final settlement is shown on the detail page."""
+    e = _emp(request, pk)
+    if not e.is_active:
+        raise Http404
+    form = ResignForm(request.POST or None, initial={"last_day": timezone.localdate()})
+    if request.method == "POST" and form.is_valid():
+        try:
+            fs = services.resign_employee(request, employee=e, last_day=form.cleaned_data["last_day"],
+                                          reason=form.cleaned_data["reason"])
+        except BusinessError as err:
+            form.add_error(None, str(err))
+        else:
+            messages.success(request, f"ترک کار «{e.full_name}» ثبت شد؛ تسویه‌ی نهایی در همین صفحه است.")
+            y, m = services.month_of(fs.period.end_date)
+            return redirect(f"{_url('detail', request, e.pk)}?month={y}/{m:02d}")
+    return render(request, "personnel/form.html", {
+        "form": form, "title": f"ترک کار «{e.full_name}»", "back_url": _url("detail", request, e.pk),
+        "hint": "آخرین روزی که کارمند کار کرده را انتخاب کنید. از روز بعد غیرفعال می‌شود. حقوق ماه آخر به نسبت روزهای "
+                "کارکرد حساب می‌شود و همه‌ی مساعده‌های تسویه‌نشده از آن کم می‌شود. هیچ سندی خودکار ثبت نمی‌شود."})
+
+
+@branch_access(write=True)
+def employee_reactivate(request, pk):
+    """New employment period (T-011a): earlier periods and history stay unchanged."""
+    e = _emp(request, pk)
+    if e.is_active:
+        raise Http404
+    form = ReactivateForm(request.POST or None, initial={"start_date": timezone.localdate()})
+    if request.method == "POST" and form.is_valid():
+        try:
+            services.reactivate_employee(request, employee=e, start_date=form.cleaned_data["start_date"],
+                                         reason=form.cleaned_data["reason"])
+        except BusinessError as err:
+            form.add_error(None, str(err))
+        else:
+            messages.success(request, f"کارمند «{e.full_name}» دوباره فعال شد (دوره‌ی کار جدید).")
+            return redirect(_url("detail", request, e.pk))
+    return render(request, "personnel/form.html", {
+        "form": form, "title": f"فعال‌سازی دوباره‌ی «{e.full_name}»", "back_url": _url("detail", request, e.pk),
+        "hint": "یک دوره‌ی کار جدید از این تاریخ شروع می‌شود. دوره‌های قبلی و سوابق آن‌ها دست نمی‌خورد."})
 
 
 def _month_from_query(request):
@@ -106,6 +160,9 @@ def employee_detail(request, pk):
     e = _emp(request, pk)
     jy, jm = _month_from_query(request)
     sal = services.month_salary(e, jy, jm)
+    periods = list(e.periods.all())
+    last_resign = next((p for p in reversed(periods) if p.end_kind == EmploymentPeriod.EndKind.RESIGN), None)
+    final = services.final_settlement(e, last_resign) if last_resign and not e.is_active else None
     can_att = request.can_write and services.can_edit_month(request.user, request.location, jy, jm) and not sal.before_hire
     att_form = None
     if can_att:
@@ -116,7 +173,8 @@ def employee_detail(request, pk):
     ny, nm = services.shift_month(jy, jm, 1)
     cur = services.month_of(timezone.localdate())
     return render(request, "personnel/detail.html", {
-        "e": e, "sal": sal, "att_form": att_form, "describe": services.describe(sal),
+        "e": e, "sal": sal, "att_form": att_form, "periods": periods, "final": final,
+        "final_month": "%d/%02d" % services.month_of(final.period.end_date) if final else "", "describe": services.describe(sal),
         "att_url": _url("attendance", request, e.pk, jy, jm),
         "prev_month": f"{py}/{pm:02d}", "next_month": f"{ny}/{nm:02d}" if (ny, nm) <= cur else "",
         "history": AuditLog.objects.filter(object_type="Employee", object_id=str(e.pk)).select_related("actor")})

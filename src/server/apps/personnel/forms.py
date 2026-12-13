@@ -28,6 +28,16 @@ class DeactivateForm(forms.Form):
     reason = forms.CharField(label="دلیل", max_length=300, min_length=3, widget=forms.TextInput(attrs=_TXT))
 
 
+class ResignForm(forms.Form):
+    last_day = JalaliDateField(label="آخرین روز کار")
+    reason = forms.CharField(label="دلیل (اختیاری)", max_length=300, required=False, widget=forms.TextInput(attrs=_TXT))
+
+
+class ReactivateForm(forms.Form):
+    start_date = JalaliDateField(label="تاریخ شروع دوباره‌ی کار")
+    reason = forms.CharField(label="توضیحات (اختیاری)", max_length=300, required=False, widget=forms.TextInput(attrs=_TXT))
+
+
 class DaysField(forms.IntegerField):
     """Day counts: Persian or Latin digits, styled text input with a numeric keypad (large tap target on phones)."""
 

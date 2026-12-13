@@ -28,9 +28,20 @@ class ExpenseForm(forms.Form):
                                             empty_label="— انتخاب منبع —", widget=SourceSelect)
     source_note = forms.CharField(label="توضیح منبع", max_length=150, required=False,
                                   widget=forms.TextInput(attrs={"autocomplete": "off", "data-suggest": "expense.source_note"}))
+    # T-011a: only used for «تسویه حقوق {نام}» (shown by app.js when the description starts with it).
+    salary_month = forms.ChoiceField(label="ماه حقوق (برای تسویه حقوق)", required=False)
 
     def __init__(self, *args, location=None, current_source=None, **kwargs):
         super().__init__(*args, **kwargs)
+        from django.utils import timezone
+        from apps.personnel import services as personnel
+        today = timezone.localdate()
+        choices = personnel.salary_month_choices(today)
+        cur = self.initial.get("salary_month")
+        if cur and cur not in dict(choices):
+            choices.append((cur, cur))
+        self.fields["salary_month"].choices = choices
+        self.fields["salary_month"].initial = "%d/%02d" % personnel.default_salary_month(today)
         # Only this branch's active sources: a manager can never pick another branch's source.
         # When editing an older expense, its (possibly deactivated) source stays selectable.
         q = Q(is_active=True)

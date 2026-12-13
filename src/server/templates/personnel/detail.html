@@ -4,7 +4,23 @@
 {% block content %}
 <div class="page-head"><h1><bdi>{{ e.full_name }}</bdi>{% if not e.is_active %} <span class="pill pill--muted">غیرفعال</span>{% endif %}</h1>
   {% url 'personnel:list' request.location.code as back_url %}{% include "branch/_back.html" with url=back_url label="پرسنل" %}</div>
-{% if not e.is_active %}<div class="msg msg--warning">غیرفعال از {{ e.deactivated_on|jdate }} — دلیل: <bdi>{{ e.deactivation_reason }}</bdi>. سوابق او باقی است.</div>{% endif %}
+{% if not e.is_active %}<div class="msg msg--warning">غیرفعال از {{ e.deactivated_on|jdate }}{% if e.deactivation_reason %} — دلیل: <bdi>{{ e.deactivation_reason }}</bdi>{% endif %}. سوابق او باقی است.</div>{% endif %}
+
+{% if final %}
+<section class="card">
+  <h2>تسویه‌ی نهایی (ترک کار — آخرین روز {{ final.period.end_date|jdate }})</h2>
+  <dl class="kv">
+    <div><dt>قابل پرداخت ماه آخر ({{ final.final.label }}، {{ final.final.worked_days|fa }} روز)</dt><dd>{% if final.final.payable is not None %}{{ final.final.payable|rial }}{% else %}<span class="missing">ناقص — حضور و غیاب ماه آخر ثبت نشده</span>{% endif %}</dd></div>
+    <div><dt>مساعده / پرداخت اضافه‌ی تسویه‌نشده‌ی ماه‌های قبل</dt><dd>− {{ final.earlier_negative|rial }}</dd></div>
+    <div><dt>مساعده‌های پرداخت‌شده بعد از ماه آخر</dt><dd>− {{ final.late_advances|rial }}</dd></div>
+    <div><dt>قابل پرداخت نهایی</dt><dd>{% if final.total is not None %}<strong>{{ final.total|rial }}</strong>{% else %}<span class="missing">ناقص</span>{% endif %}</dd></div>
+    <div><dt>پرداخت‌شده (تسویه حقوق {{ final.final.label }})</dt><dd>{{ final.final.settlements|rial }}</dd></div>
+    <div><dt>مانده</dt><dd>{% if final.remaining is not None %}<strong>{{ final.remaining|rial }}</strong>{% else %}<span class="missing">ناقص</span>{% endif %}</dd></div>
+  </dl>
+  {% if final.incomplete_months %}<div class="msg msg--warning">حضور و غیاب این ماه‌ها که مساعده یا تسویه دارند ثبت نشده است: {{ final.incomplete_months|join:"، " }}</div>{% endif %}
+  <p class="muted">برای پرداخت، خرج «تسویه حقوق {{ e.full_name }}» را با ماه حقوق {{ final.final.label }} ثبت کنید. این محاسبه فقط نمایش است و سندی ثبت نمی‌کند.</p>
+</section>
+{% endif %}
 
 <section class="card">
   <div class="card__head"><h2>حقوق ماه {{ sal.label }}</h2></div>
@@ -13,13 +29,16 @@
     <span class="pill">{{ sal.label }}</span>
     {% if next_month %}<a class="btn btn--ghost btn--sm" href="?month={{ next_month }}">ماه بعد ←</a>{% endif %}
   </form>
-  {% if sal.before_hire %}<p class="missing">این ماه پیش از تاریخ شروع به کار ({{ e.hire_date|jdate }}) است.</p>
+  {% if sal.out_of_period %}<p class="missing">کارمند در این ماه در دوره‌ی کار نبوده است.</p>
   {% else %}
+  {% if sal.overdue %}<div class="msg msg--error">سررسید گذشته — سررسید {{ sal.due|jdate }}؛ حقوق این ماه کامل پرداخت نشده است.</div>{% endif %}
   {% for w in sal.warnings %}<div class="msg msg--warning">{{ w }}</div>{% endfor %}
   <dl class="kv">
     <div><dt>حقوق ماهانه</dt><dd>{{ e.monthly_salary|rial }}</dd></div>
     <div><dt>حقوق روزانه (÷ ۳۰)</dt><dd>{{ sal.daily|rial }}</dd></div>
-    <div><dt>پایه‌ی این ماه{% if sal.partial %} (از {{ e.hire_date|jdate }}، {{ sal.worked_days|fa }} روز){% endif %}</dt><dd>{{ sal.base|rial }}</dd></div>
+    <div><dt>روزهای کارکرد (از ۳۰)</dt><dd>{{ sal.worked_days|fa }} روز{% if sal.partial %} <span class="pill pill--muted">ماه ناقص</span>{% endif %}</dd></div>
+    <div><dt>پایه‌ی این ماه</dt><dd>{{ sal.base|rial }}</dd></div>
+    <div><dt>سهم off / مرخصی اختیاری این ماه</dt><dd>{{ sal.off_allowed|fa }} / {{ sal.leave_allowed|fa }} روز</dd></div>
     {% if sal.attendance %}
     <div><dt>روز off استفاده‌شده</dt><dd>{{ sal.attendance.off_days|fa }} روز</dd></div>
     <div><dt>مرخصی استفاده‌نشده (+ {{ sal.leave_bonus_days|fa }} روز)</dt><dd>+ {{ sal.leave_bonus|rial }}</dd></div>
@@ -29,12 +48,13 @@
     <div><dt>قابل پرداخت</dt><dd>{% if sal.payable is not None %}<strong>{{ sal.payable|rial }}</strong>{% else %}<span class="missing">ناقص — حضور و غیاب ثبت نشده</span>{% endif %}</dd></div>
     <div><dt>پرداخت‌شده (تسویه حقوق)</dt><dd>{{ sal.settlements|rial }}</dd></div>
     <div><dt>مانده</dt><dd>{% if sal.remaining is not None %}<strong>{{ sal.remaining|rial }}</strong>{% else %}<span class="missing">ناقص</span>{% endif %}</dd></div>
+    <div><dt>سررسید پرداخت</dt><dd>{{ sal.due|jdate }}</dd></div>
   </dl>
-  <p class="formula">قابل پرداخت = پایه + (۲ − مرخصی استفاده‌شده، حداقل صفر) × روزانه − غیبت × روزانه − مساعده‌ها. {{ describe }} این محاسبه فقط نمایش است و هیچ سندی ثبت نمی‌کند.</p>
+  <p class="formula">قابل پرداخت = پایه + (سهم مرخصی − مرخصی استفاده‌شده، حداقل صفر) × روزانه − غیبت × روزانه − مساعده‌های همین ماه. «پرداخت‌شده» = تسویه‌هایی که برای همین ماه حقوق ثبت شده‌اند. سررسید = ۱۰ ماه بعد. {{ describe }} این محاسبه فقط نمایش است و هیچ سندی ثبت نمی‌کند.</p>
   {% endif %}
 </section>
 
-{% if not sal.before_hire %}
+{% if not sal.out_of_period %}
 <section class="card">
   <h2>حضور و غیاب {{ sal.label }}</h2>
   {% if att_form %}
@@ -50,13 +70,13 @@
 </section>
 
 <section class="card">
-  <h2>مساعده و تسویه حقوق {{ sal.label }}</h2>
+  <h2>مساعده‌های پرداخت‌شده در {{ sal.label }} و تسویه‌های حقوق این ماه</h2>
   <div class="table-wrap"><table class="table table--cards">
     <thead><tr><th>تاریخ</th><th>نوع</th><th>شرح</th><th>منبع</th><th class="num-col">مبلغ</th></tr></thead>
     <tbody>
     {% for x in sal.expenses %}<tr{% if x.is_void %} class="is-void"{% endif %}>
       <td data-label="تاریخ">{{ x.expense_date|jdate }}</td>
-      <td data-label="نوع">{{ x.get_employee_kind_display }}{% if x.is_void %} <span class="pill pill--bad">باطل‌شده</span>{% endif %}</td>
+      <td data-label="نوع">{{ x.get_employee_kind_display }}{% if x.salary_jyear %} <span class="muted">(ماه حقوق {{ x.salary_jyear|fa }}/{{ x.salary_jmonth|fa }})</span>{% endif %}{% if x.is_void %} <span class="pill pill--bad">باطل‌شده</span>{% endif %}</td>
       <td data-label="شرح"><bdi>{{ x.description }}</bdi></td>
       <td data-label="منبع">{{ x.payment_source.name }}</td>
       <td data-label="مبلغ" class="num-col">{{ x.amount|rial }}</td>
@@ -65,6 +85,12 @@
   </table></div>
 </section>
 {% endif %}
+
+<section class="card">
+  <h2>دوره‌های کار</h2>
+  <ul class="file-list">{% for p in periods %}<li class="file-item"><span class="file-item__name">از {{ p.start_date|jdate }} تا {% if p.end_date %}{{ p.end_date|jdate }}{% else %}اکنون{% endif %}</span>
+    <span class="file-item__meta muted">{% if p.end_kind %}{{ p.get_end_kind_display }}{% if p.end_reason %} — <bdi>{{ p.end_reason }}</bdi>{% endif %}{% else %}<span class="pill pill--good">دوره‌ی فعلی</span>{% endif %}</span></li>{% empty %}<li class="muted">—</li>{% endfor %}</ul>
+</section>
 
 <section class="card">
   <h2>مشخصات کامل</h2>
@@ -79,7 +105,9 @@
     <div><dt>حقوق ماهانه</dt><dd>{{ e.monthly_salary|rial }}</dd></div>
   </dl>
   {% if request.can_write %}<div class="btn-row"><a class="btn btn--ghost btn--sm" href="{% url 'personnel:edit' request.location.code e.pk %}">ویرایش مشخصات</a>
-    {% if e.is_active %}<a class="btn btn--ghost btn--sm link--danger" href="{% url 'personnel:deactivate' request.location.code e.pk %}">غیرفعال‌سازی</a>{% endif %}</div>{% endif %}
+    {% if e.is_active %}<a class="btn btn--ghost btn--sm" href="{% url 'personnel:resign' request.location.code e.pk %}">ترک کار</a>
+      <a class="btn btn--ghost btn--sm link--danger" href="{% url 'personnel:deactivate' request.location.code e.pk %}">غیرفعال‌سازی (اصلاح اشتباه)</a>
+    {% else %}<a class="btn btn--primary btn--sm" href="{% url 'personnel:reactivate' request.location.code e.pk %}">فعال‌سازی دوباره (دوره‌ی جدید)</a>{% endif %}</div>{% endif %}
 </section>
 {% include "branch/_history.html" %}
 {% endblock %}

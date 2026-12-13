@@ -4,11 +4,11 @@ Pointer only. Details live in the task file.
 
 | Field | Value |
 |---|---|
-| Active task | [T-011 — Personnel tab «پرسنل»](tasks/T-011-personnel-tab.md) |
+| Active task | [T-011 (+ T-011a) — Personnel tab «پرسنل» and salary rules](tasks/T-011-personnel-tab.md) |
 | Status | review |
 | Next step owner | PM / owner |
 | Branch | feature/shahin-central-account-files |
-| Updated | 1405/09/22 (2026-12-13) by Claude Code (T-011 → review; T-010/T-010a back to the queue) |
+| Updated | 1405/09/22 (2026-12-13) by Claude Code (T-011a → review; T-010/T-010a back to the queue) |
 
 ## Queue (not approved unless marked)
 

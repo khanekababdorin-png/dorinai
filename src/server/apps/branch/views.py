@@ -88,14 +88,14 @@ def expense_list(request):
 def expense_create(request):
     loc = request.location
     form = ExpenseForm(request.POST or None, location=loc, initial=_expense_initial())
-    if request.method == "POST" and form.is_valid() and _date_ok(request, form, "expense_date"):
+    if request.method == "POST" and form.is_valid() and _date_ok(request, form, "expense_date")             and _salary_ok(request, form):
         d = form.cleaned_data
         with transaction.atomic():
             e = Expense(location=loc, expense_date=d["expense_date"], expense_time=d["expense_time"],
                         amount=d["amount"], description=d["description"].strip(),
                         payment_source=d["payment_source"], source_note=d["source_note"].strip(),
                         created_by=request.user)
-            personnel_services.link_expense(e)      # T-011: «مساعده/تسویه حقوق {نام}» -> that employee
+            personnel_services.link_expense(e, personnel_services.parse_month(d.get("salary_month")))   # T-011/T-011a
             e.save()
             audit.log(request, "expense.create", obj=e, location=loc, after=e.snapshot(),
                       summary=f"هزینه {format_amount(e.amount)} ریال — {e.description}")
@@ -123,8 +123,9 @@ def expense_edit(request, pk):
         return _window_denied(request, f"{_url('branch:expense_list', loc)}?date={jalali.format_input(e.expense_date)}")
     form = ExpenseForm(request.POST or None, location=loc, current_source=e.payment_source, initial={
         "expense_date": e.expense_date, "expense_time": e.expense_time.strftime("%H:%M"), "amount": e.amount,
-        "description": e.description, "payment_source": e.payment_source, "source_note": e.source_note})
-    if request.method == "POST" and form.is_valid() and _date_ok(request, form, "expense_date")             and _central_ok(form, e):
+        "description": e.description, "payment_source": e.payment_source, "source_note": e.source_note,
+        "salary_month": f"{e.salary_jyear}/{e.salary_jmonth:02d}" if e.salary_jyear else ""})
+    if request.method == "POST" and form.is_valid() and _date_ok(request, form, "expense_date")             and _central_ok(form, e) and _salary_ok(request, form, e):
         d = form.cleaned_data
         before = e.snapshot()
         with transaction.atomic():
@@ -132,7 +133,7 @@ def expense_edit(request, pk):
                 setattr(e, k, d[k])
             e.description, e.source_note = d["description"].strip(), d["source_note"].strip()
             e.updated_by, e.updated_at = request.user, timezone.now()
-            personnel_services.link_expense(e)      # T-011: the link follows the description
+            personnel_services.link_expense(e, personnel_services.parse_month(d.get("salary_month")))   # T-011/T-011a
             e.save()
             audit.log(request, "expense.update", obj=e, location=loc, before=before, after=e.snapshot(),
                       summary=f"ویرایش هزینه — {e.description}")
@@ -481,6 +482,19 @@ def _date_ok(request, form, field):
         return True
     form.add_error(field, services.edit_window_message())
     return False
+
+
+def _salary_ok(request, form, expense=None):
+    """T-011a: the salary month of a «تسویه حقوق» is not after the payment's month."""
+    d = form.cleaned_data
+    try:
+        personnel_services.check_salary_month(request.location, d["description"], d["expense_date"],
+                                              personnel_services.parse_month(d.get("salary_month")),
+                                              current=expense.employee if expense else None)
+    except services.BusinessError as e:
+        form.add_error("salary_month", str(e))
+        return False
+    return True
 
 
 def _central_ok(form, expense):

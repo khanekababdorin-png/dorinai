@@ -56,6 +56,33 @@ class Employee(models.Model):
                 "deactivation_reason": self.deactivation_reason}
 
 
+class EmploymentPeriod(models.Model):
+    """T-011a (owner 1405/09/23): one period of employment. Reactivation = a NEW period; earlier periods are never
+    overwritten. Pay is computed only for days inside a period. end_date = last working day (inclusive)."""
+
+    class EndKind(models.TextChoices):
+        RESIGN = "resign", "ترک کار"
+        DEACTIVATE = "deactivate", "غیرفعال‌سازی (اصلاح اشتباه)"
+
+    employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name="periods")
+    start_date = models.DateField("تاریخ شروع")
+    end_date = models.DateField("آخرین روز کار", null=True, blank=True)
+    end_kind = models.CharField("نوع پایان", max_length=16, choices=EndKind.choices, blank=True)
+    end_reason = models.CharField("دلیل", max_length=300, blank=True)
+    created_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")  # null = migration
+    created_at = models.DateTimeField(auto_now_add=True)
+    ended_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    ended_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["start_date", "id"]
+
+    def snapshot(self):
+        return {"employee": self.employee_id, "start_date": self.start_date.isoformat(),
+                "end_date": self.end_date.isoformat() if self.end_date else None, "end_kind": self.end_kind,
+                "end_reason": self.end_reason}
+
+
 class Attendance(models.Model):
     employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name="attendance")
     jyear = models.PositiveSmallIntegerField("سال شمسی")

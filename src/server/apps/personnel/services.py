@@ -1,24 +1,30 @@
 """
-Personnel: THE ONE place for employee validation, expense linking, attendance rules and the monthly salary
-calculation (T-011, owner decision 1405/09/23). Shared by all three branches; nothing branch-specific in code.
+Personnel: THE ONE place for employee validation, employment periods, expense linking, attendance rules and the
+monthly salary calculation (T-011 / T-011a, owner decisions 1405/09/23). Shared by all three branches.
 
 MONTHLY SALARY (display only — nothing is posted, nothing is stored):
-    روزانه        = حقوق ماهانه ÷ ۳۰            (integer rial, rounded DOWN: salary // 30)
-    پایه‌ی ماه     = حقوق ماهانه                  (full month)
-                  = روزانه × روزهای کارکرد       (first month when hired after the 1st: days from the hire date to the
-                                                 end of that Jalali month, inclusive; never above the monthly salary)
-    قابل پرداخت    = پایه + max(2 − مرخصی اختیاری, 0) × روزانه − غیبت × روزانه − Σ مساعده‌های ماه
-    پرداخت‌شده     = Σ «تسویه حقوق» of the month;   مانده = قابل پرداخت − پرداخت‌شده
-  - Advances / settlements count in the Jalali month of the EXPENSE DATE; void expenses are excluded.
-  - No attendance row for the month -> «ناقص — حضور و غیاب ثبت نشده» (never treated as zero).
-  - Off days used ≠ 2 -> warning only (never blocks).
+    روزانه          = حقوق ماهانه ÷ ۳۰                (integer rial, rounded DOWN)
+    روزهای کارکرد   = from max(start of period, 1st) to min(last working day, month end), inclusive, with every
+                      month counted as 30 pay days (day 31 counts as day 30; the month end counts as day 30);
+                      summed over the employment periods in the month, at most 30
+    پایه            = روزهای کارکرد × روزانه           (a full month of 30 days = the monthly salary itself, so the
+                                                        rounding remainder of ÷30 is never lost)
+    سهم off = سهم مرخصی = ⌊روزهای کارکرد ÷ ۱۵⌋        (30 -> 2, 15–29 -> 1, <15 -> 0)
+    پاداش مرخصی     = max(0, سهم مرخصی − مرخصی استفاده‌شده) × روزانه
+    قابل پرداخت     = پایه + پاداش مرخصی − غیبت × روزانه − Σ مساعده‌های ماه (by payment date)
+    پرداخت‌شده      = Σ «تسویه حقوق» whose SALARY MONTH is this month (chosen when saving; older ones without a
+                      salary month count in the month of their date);  مانده = قابل پرداخت − پرداخت‌شده
+    سررسید          = 10th of the next Jalali month; «سررسید گذشته» when unpaid after it
+  - No attendance row -> «ناقص», never zero.  Off used ≠ off allowed -> warning only.
+  - «ترک کار» (final_settlement): final month by the rules above − all unsettled advances (negative balances of
+    earlier months of the period + advances paid in months after the final month).
 """
 import re
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import Q, Sum
 from django.utils import timezone
 
 from apps.branch.models import Expense
@@ -26,11 +32,11 @@ from apps.branch.services import BusinessError, can_edit_day, edit_window_messag
 from apps.core import audit, jalali
 from apps.core.money import format_amount
 from apps.core.suggest import normalize
-from .models import Attendance, Employee
+from .models import Attendance, Employee, EmploymentPeriod
 
-REQUIRED_OFF_DAYS = 2
-LEAVE_ALLOWANCE = 2
-DAYS_FOR_DAILY = 30
+DAYS_FOR_DAILY = 30           # pay days of every month (T-011a)
+ALLOWANCE_STEP = 15           # one off day and one optional leave day per 15 worked days
+DUE_DAY = 10                  # salary due on the 10th of the next Jalali month
 ADVANCE_PREFIX = "مساعده"
 SETTLEMENT_PREFIX = "تسویه حقوق"
 
@@ -124,6 +130,7 @@ def create_employee(request, *, location, data):
     d = clean_employee_data(data)
     _check_unique_name(location, d["first_name"], d["last_name"])
     e = Employee.objects.create(location=location, created_by=request.user, **{k: d[k] for k in FIELDS})
+    EmploymentPeriod.objects.create(employee=e, start_date=e.hire_date, created_by=request.user)
     audit.log(request, "employee.create", obj=e, location=location, after=e.snapshot(),
               summary=f"ثبت کارمند «{e.full_name}»")
     return e
@@ -135,11 +142,19 @@ def update_employee(request, *, employee, data):
     d = clean_employee_data(data)
     if employee.is_active:
         _check_unique_name(employee.location, d["first_name"], d["last_name"], exclude=employee)
+    first = employee.periods.order_by("start_date").first()
+    if first is not None and first.end_date and d["hire_date"] > first.end_date:
+        err = BusinessError("تاریخ شروع به کار نمی‌تواند بعد از آخرین روز اولین دوره‌ی کار باشد.")
+        err.fields = {"hire_date": str(err)}
+        raise err
     before = employee.snapshot()
     for k in FIELDS:
         setattr(employee, k, d[k])
     employee.updated_by, employee.updated_at = request.user, timezone.now()
     employee.save()
+    if first is not None and first.start_date != employee.hire_date:   # correction of the first hire date
+        first.start_date = employee.hire_date
+        first.save(update_fields=["start_date"])
     audit.log(request, "employee.update", obj=employee, location=employee.location, before=before,
               after=employee.snapshot(), summary=f"ویرایش کارمند «{employee.full_name}»")
     return employee
@@ -157,10 +172,11 @@ def deactivate_employee(request, *, employee, day, reason):
         raise BusinessError("تاریخ غیرفعال‌سازی نمی‌تواند در آینده باشد.")
     if day < employee.hire_date:
         raise BusinessError("تاریخ غیرفعال‌سازی نمی‌تواند پیش از تاریخ شروع به کار باشد.")
+    period = current_period(employee)
+    if period and day < period.start_date:
+        raise BusinessError("تاریخ غیرفعال‌سازی نمی‌تواند پیش از شروع دوره‌ی فعلی کار باشد.")
     before = employee.snapshot()
-    employee.is_active, employee.deactivated_on, employee.deactivation_reason = False, day, reason[:300]
-    employee.deactivated_by = request.user
-    employee.save(update_fields=["is_active", "deactivated_on", "deactivation_reason", "deactivated_by"])
+    _close(request, employee, period, day, EmploymentPeriod.EndKind.DEACTIVATE, reason, inactive_from=day)
     audit.log(request, "employee.deactivate", obj=employee, location=employee.location, before=before,
               after=employee.snapshot(), summary=f"غیرفعال‌سازی کارمند «{employee.full_name}». دلیل: {reason}")
 
@@ -196,11 +212,48 @@ def match_expense(location, description, current=None):
     return None, ""
 
 
-def link_expense(expense):
-    """Sets expense.employee / employee_kind from its description (called before save on create and edit)."""
+def default_salary_month(day):
+    """«تسویه حقوق» belongs by default to the PREVIOUS Jalali month of its date (T-011a)."""
+    return shift_month(*month_of(day), -1)
+
+
+def link_expense(expense, salary_month=None):
+    """Sets expense.employee / employee_kind from its description (called before save on create and edit) and, for a
+    «تسویه حقوق», its salary month (the chosen one, default = previous month; never after the payment's month)."""
     expense.employee, expense.employee_kind = match_expense(expense.location, expense.description,
                                                             current=expense.employee)
+    if expense.employee_kind == Expense.EmployeeKind.SETTLEMENT:
+        jy, jm = salary_month or default_salary_month(expense.expense_date)
+        if (jy, jm) > month_of(expense.expense_date):
+            raise BusinessError("ماه حقوق نمی‌تواند بعد از ماه پرداخت باشد.")
+        expense.salary_jyear, expense.salary_jmonth = jy, jm
+    else:
+        expense.salary_jyear = expense.salary_jmonth = None
     return expense
+
+
+def check_salary_month(location, description, day, salary_month, current=None):
+    """Form check before saving: a «تسویه حقوق» salary month may not be after the payment's month."""
+    _, kind = match_expense(location, description, current=current)
+    if kind == Expense.EmployeeKind.SETTLEMENT and salary_month and salary_month > month_of(day):
+        raise BusinessError("ماه حقوق نمی‌تواند بعد از ماه پرداخت باشد.")
+
+
+def salary_month_choices(day, n=13):
+    """[(value "YYYY/MM", label)] from the month of `day` back n−1 months, newest first."""
+    out, (jy, jm) = [], month_of(day)
+    for k in range(n):
+        y, m = shift_month(jy, jm, -k)
+        out.append((f"{y}/{m:02d}", month_label(y, m)))
+    return out
+
+
+def parse_month(value):
+    try:
+        y, m = (int(x) for x in jalali.to_ascii_digits(value or "").split("/")[:2])
+    except ValueError:
+        return None
+    return (y, m) if 1 <= m <= 12 else None
 
 
 # ------------------------------------------------------------------ Jalali months
@@ -243,8 +296,8 @@ def save_attendance(request, *, employee, jy, jm, off_days, leave_days, absence_
     if not can_edit_month(request.user, employee.location, jy, jm):
         raise BusinessError(edit_window_message())
     start, end = month_bounds(jy, jm)
-    if end < employee.hire_date:
-        raise BusinessError("این ماه پیش از تاریخ شروع به کار کارمند است.")
+    if worked_days(employee, jy, jm) == 0:
+        raise BusinessError("کارمند در این ماه در دوره‌ی کار نبوده است.")
     vals = (off_days, leave_days, absence_days)
     if any(v is None or v < 0 for v in vals):
         raise BusinessError("تعداد روزها را وارد کنید (صفر یا بیشتر).")
@@ -264,7 +317,97 @@ def save_attendance(request, *, employee, jy, jm, off_days, leave_days, absence_
     return att
 
 
+# ------------------------------------------------------------------ employment periods: ترک کار / reactivation
+
+def current_period(employee):
+    return employee.periods.filter(end_date__isnull=True).order_by("-start_date").first()
+
+
+def _close(request, employee, period, last_day, kind, reason, inactive_from):
+    if period is not None:
+        period.end_date, period.end_kind, period.end_reason = last_day, kind, (reason or "").strip()[:300]
+        period.ended_by, period.ended_at = request.user, timezone.now()
+        period.save()
+    employee.is_active, employee.deactivated_on = False, inactive_from
+    employee.deactivation_reason, employee.deactivated_by = (reason or "").strip()[:300], request.user
+    employee.save(update_fields=["is_active", "deactivated_on", "deactivation_reason", "deactivated_by"])
+
+
+@transaction.atomic
+def resign_employee(request, *, employee, last_day, reason=""):
+    """«ترک کار»: the last working day ends the current period; the employee is inactive from the NEXT day.
+    The final settlement is computed (final_settlement), never posted."""
+    _check_write(request.user, employee.location)
+    period = current_period(employee)
+    if not employee.is_active or period is None:
+        raise BusinessError("این کارمند فعال نیست.")
+    if not last_day:
+        raise BusinessError("آخرین روز کار را انتخاب کنید.")
+    if last_day > timezone.localdate():
+        raise BusinessError("آخرین روز کار نمی‌تواند در آینده باشد.")
+    if last_day < period.start_date:
+        raise BusinessError("آخرین روز کار نمی‌تواند پیش از شروع دوره‌ی فعلی کار باشد.")
+    before = employee.snapshot()
+    _close(request, employee, period, last_day, EmploymentPeriod.EndKind.RESIGN, reason,
+           inactive_from=last_day + timedelta(days=1))
+    fs = final_settlement(employee, period)
+    audit.log(request, "employee.resign", obj=employee, location=employee.location, before=before,
+              after={**employee.snapshot(), "period": period.snapshot(), "final_payable": fs.total},
+              summary=f"ترک کار «{employee.full_name}» — آخرین روز {jalali.format_date(last_day)}"
+                      + (f"؛ قابل پرداخت نهایی {format_amount(fs.total)} ریال" if fs.total is not None else "؛ تسویه نهایی ناقص")
+                      + (f". دلیل: {reason}" if reason else ""))
+    return fs
+
+
+@transaction.atomic
+def reactivate_employee(request, *, employee, start_date, reason=""):
+    """A NEW employment period from `start_date`; earlier periods and their history stay unchanged."""
+    _check_write(request.user, employee.location)
+    if employee.is_active:
+        raise BusinessError("این کارمند فعال است.")
+    if not start_date:
+        raise BusinessError("تاریخ شروع دوباره را انتخاب کنید.")
+    if start_date > timezone.localdate():
+        raise BusinessError("تاریخ شروع نمی‌تواند در آینده باشد.")
+    last = employee.periods.order_by("-start_date").first()
+    if last is not None and (last.end_date is None or start_date <= last.end_date):
+        raise BusinessError("تاریخ شروع دوباره باید بعد از آخرین روز دوره‌ی قبلی باشد.")
+    _check_unique_name(employee.location, employee.first_name, employee.last_name, exclude=employee)
+    before = employee.snapshot()
+    p = EmploymentPeriod.objects.create(employee=employee, start_date=start_date, created_by=request.user)
+    employee.is_active, employee.deactivated_on, employee.deactivation_reason, employee.deactivated_by = True, None, "", None
+    employee.save(update_fields=["is_active", "deactivated_on", "deactivation_reason", "deactivated_by"])
+    audit.log(request, "employee.reactivate", obj=employee, location=employee.location, before=before,
+              after={**employee.snapshot(), "period": p.snapshot()},
+              summary=f"شروع دوباره‌ی کار «{employee.full_name}» از {jalali.format_date(start_date)}"
+                      + (f". {reason}" if reason else ""))
+    return p
+
+
 # ------------------------------------------------------------------ monthly salary (display only)
+
+def _pay_day(day, start, end):
+    """Pay-day index 1..30 of a date inside its month (month end and day 31 -> 30)."""
+    return DAYS_FOR_DAILY if day >= end else min(jalali.to_jalali(day)[2], DAYS_FOR_DAILY)
+
+
+def worked_days(employee, jy, jm) -> int:
+    start, end = month_bounds(jy, jm)
+    total = 0
+    for p in employee.periods.all():
+        a, b = max(p.start_date, start), min(p.end_date or end, end)
+        if a > b:
+            continue
+        first = 1 if a == start else _pay_day(a, start, end)
+        last = _pay_day(b, start, end)
+        total += max(0, last - first + 1)
+    return min(total, DAYS_FOR_DAILY)
+
+
+def due_date(jy, jm):
+    ny, nm = shift_month(jy, jm, 1)
+    return date(*jalali.jalali_to_gregorian(ny, nm, DUE_DAY))
+
 
 @dataclass
 class MonthSalary:
@@ -273,18 +416,22 @@ class MonthSalary:
     jm: int
     start: date
     end: date
-    before_hire: bool = False
+    out_of_period: bool = False       # no working day in this month
     attendance: Attendance | None = None
     daily: int = 0
-    worked_days: int = 0              # days counted in the base (full month = all days)
+    worked_days: int = 0
     partial: bool = False
     base: int = 0
+    off_allowed: int = 0
+    leave_allowed: int = 0
     leave_bonus_days: int = 0
     leave_bonus: int = 0
     absence_deduction: int = 0
     advances: int = 0
     settlements: int = 0
     payable: int | None = None        # None = incomplete (no attendance)
+    due: date | None = None
+    overdue: bool = False
     warnings: list = field(default_factory=list)
     expenses: list = field(default_factory=list)
 
@@ -296,42 +443,102 @@ class MonthSalary:
     def label(self):
         return month_label(self.jy, self.jm)
 
+    @property
+    def has_movement(self):
+        return bool(self.advances or self.settlements)
 
-def month_salary(employee, jy, jm) -> MonthSalary:
+    # kept name of T-011 templates/tests
+    @property
+    def before_hire(self):
+        return self.out_of_period
+
+
+def _settlement_q(jy, jm, start, end):
+    return Q(salary_jyear=jy, salary_jmonth=jm) | Q(salary_jyear__isnull=True, expense_date__gte=start,
+                                                    expense_date__lte=end)
+
+
+def month_salary(employee, jy, jm, today=None) -> MonthSalary:
     start, end = month_bounds(jy, jm)
     r = MonthSalary(employee, jy, jm, start, end)
-    if end < employee.hire_date:
-        r.before_hire = True
-        return r
     r.daily = employee.monthly_salary // DAYS_FOR_DAILY
-    if employee.hire_date > start:                               # first month: pro-rated by days
-        r.partial = True
-        r.worked_days = (end - employee.hire_date).days + 1
-        r.base = min(employee.monthly_salary, r.daily * r.worked_days)
-    else:
-        r.worked_days = (end - start).days + 1
-        r.base = employee.monthly_salary
-    qs = (Expense.objects.filter(employee=employee, expense_date__gte=start, expense_date__lte=end)
-          .select_related("payment_source").order_by("expense_date", "expense_time", "id"))
-    r.expenses = list(qs)
-    live = qs.filter(is_void=False)
-    r.advances = live.filter(employee_kind=Expense.EmployeeKind.ADVANCE).aggregate(s=Sum("amount"))["s"] or 0
-    r.settlements = live.filter(employee_kind=Expense.EmployeeKind.SETTLEMENT).aggregate(s=Sum("amount"))["s"] or 0
+    adv = Expense.objects.filter(employee=employee, employee_kind=Expense.EmployeeKind.ADVANCE,
+                                 expense_date__gte=start, expense_date__lte=end)
+    sett = Expense.objects.filter(_settlement_q(jy, jm, start, end), employee=employee,
+                                  employee_kind=Expense.EmployeeKind.SETTLEMENT)
+    r.expenses = sorted(list(adv.select_related("payment_source")) + list(sett.select_related("payment_source")),
+                        key=lambda x: (x.expense_date, x.expense_time, x.pk))
+    r.advances = adv.filter(is_void=False).aggregate(s=Sum("amount"))["s"] or 0
+    r.settlements = sett.filter(is_void=False).aggregate(s=Sum("amount"))["s"] or 0
+    r.worked_days = worked_days(employee, jy, jm)
+    if r.worked_days == 0:
+        r.out_of_period = True
+        return r
+    r.partial = r.worked_days < DAYS_FOR_DAILY
+    r.base = employee.monthly_salary if not r.partial else r.worked_days * r.daily
+    r.off_allowed = r.leave_allowed = r.worked_days // ALLOWANCE_STEP
+    r.due = due_date(jy, jm)
     r.attendance = Attendance.objects.filter(employee=employee, jyear=jy, jmonth=jm).first()
     if r.attendance is None:
         r.warnings.append("حضور و غیاب این ماه ثبت نشده است؛ مبلغ قابل پرداخت ناقص است.")
-        return r
-    a = r.attendance
-    r.leave_bonus_days = max(LEAVE_ALLOWANCE - a.leave_days, 0)
-    r.leave_bonus = r.leave_bonus_days * r.daily
-    r.absence_deduction = a.absence_days * r.daily
-    r.payable = r.base + r.leave_bonus - r.absence_deduction - r.advances
-    if a.off_days != REQUIRED_OFF_DAYS:
-        r.warnings.append(f"روز off استفاده‌شده {jalali.to_fa_digits(a.off_days)} روز است؛ باید "
-                          f"{jalali.to_fa_digits(REQUIRED_OFF_DAYS)} روز باشد.")
+    else:
+        a = r.attendance
+        r.leave_bonus_days = max(r.leave_allowed - a.leave_days, 0)
+        r.leave_bonus = r.leave_bonus_days * r.daily
+        r.absence_deduction = a.absence_days * r.daily
+        r.payable = r.base + r.leave_bonus - r.absence_deduction - r.advances
+        if a.off_days != r.off_allowed:
+            r.warnings.append(f"روز off استفاده‌شده {jalali.to_fa_digits(a.off_days)} روز است؛ سهم این ماه "
+                              f"{jalali.to_fa_digits(r.off_allowed)} روز است.")
+    today = today or timezone.localdate()
+    r.overdue = today > r.due and (r.remaining is None or r.remaining > 0)
     return r
+
+
+@dataclass
+class FinalSettlement:
+    period: EmploymentPeriod
+    final: MonthSalary
+    earlier_negative: int = 0         # Σ negative balances of earlier months of the period (unsettled advances)
+    late_advances: int = 0            # advances paid in months after the final month
+    incomplete_months: list = field(default_factory=list)
+
+    @property
+    def total(self):
+        """Final payable, or None when the final month or an earlier month with payments lacks attendance."""
+        if self.final.payable is None or self.incomplete_months:
+            return None
+        return self.final.payable - self.earlier_negative - self.late_advances
+
+    @property
+    def remaining(self):
+        return None if self.total is None else self.total - self.final.settlements
+
+
+def final_settlement(employee, period) -> FinalSettlement:
+    """«ترک کار»: final month by the pay rules − every unsettled advance (see module docstring)."""
+    fy, fm = month_of(period.end_date)
+    fs = FinalSettlement(period, month_salary(employee, fy, fm))
+    y, m = month_of(period.start_date)
+    while (y, m) < (fy, fm):
+        r = month_salary(employee, y, m)
+        if r.has_movement:
+            if r.remaining is None:
+                fs.incomplete_months.append(r.label)
+            elif r.remaining < 0:
+                fs.earlier_negative += -r.remaining
+        y, m = shift_month(y, m, 1)
+    after = month_bounds(fy, fm)[1]
+    late = Expense.objects.filter(employee=employee, employee_kind=Expense.EmployeeKind.ADVANCE, is_void=False,
+                                  expense_date__gt=after)
+    nxt = employee.periods.filter(start_date__gt=period.end_date).order_by("start_date").first()
+    if nxt is not None:
+        late = late.filter(expense_date__lt=nxt.start_date)
+    fs.late_advances = late.aggregate(s=Sum("amount"))["s"] or 0
+    return fs
 
 
 def describe(r: MonthSalary) -> str:
     """One-line explanation of the calculation (shown under the figures)."""
-    return (f"روزانه = {format_amount(r.employee.monthly_salary)} ÷ ۳۰ = {format_amount(r.daily)} ریال (گرد به پایین).")
+    return (f"روزانه = {format_amount(r.employee.monthly_salary)} ÷ ۳۰ = {format_amount(r.daily)} ریال (گرد به پایین). "
+            f"هر ماه ۳۰ روز کاری حساب می‌شود؛ سهم off و مرخصی = روزهای کارکرد ÷ ۱۵.")

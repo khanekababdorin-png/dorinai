@@ -154,6 +154,7 @@ input:disabled { background: var(--cream-100); color: var(--ink-2); }
 .amount-preview { font-size: .82rem; color: var(--gold-600); min-height: 1.2em; margin-top: 2px; }
 .form__actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
 .source-note[hidden] { display: none; }
+[data-salary-month][hidden] { display: none; }   /* T-011a */
 
 /* ---- buttons ---- */
 .btn {

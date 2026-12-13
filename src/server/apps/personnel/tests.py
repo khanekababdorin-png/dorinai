@@ -263,11 +263,11 @@ class SalaryTests(Base):
         self.assertEqual(ps.month_salary(e, self.JY, self.JM).daily, 3_333_333)
 
     def test_partial_first_month_pro_rated(self):
-        hire = self.start + datetime.timedelta(days=20)                    # 21 Shahrivar -> 11 days to 31
+        hire = self.start + datetime.timedelta(days=20)                    # 21 Shahrivar -> pay days 21..30 = 10 (T-011a)
         e = self.emp(hire_date=hire)
         self.att(e, off=0, leave=2, absence=0)
         r = ps.month_salary(e, self.JY, self.JM)
-        self.assertEqual((r.partial, r.worked_days, r.base, r.payable), (True, 11, 11_000_000, 11_000_000))
+        self.assertEqual((r.partial, r.worked_days, r.base, r.payable), (True, 10, 10_000_000, 10_000_000))
         prev = ps.shift_month(self.JY, self.JM, -1)
         self.assertTrue(ps.month_salary(e, *prev).before_hire)
         with self.assertRaises(BusinessError):

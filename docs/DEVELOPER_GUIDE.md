@@ -1,0 +1,189 @@
+# DORIN AI — Developer Guide
+
+Status: current as of T-014a (1405/09/23, commit `fd4ec94`). Written in T-015.
+Audience: any engineer (human or AI) who must understand and change the system without the chat history.
+
+Binding sources: `CLAUDE.md` (rules and decision history, §14 is binding) and `docs/WORKLOG.md` (decisions D-NNN).
+This guide states the rules **as they apply now** and points to the code. If this guide and CLAUDE.md §14 / a
+D-entry disagree, CLAUDE.md and the D-entry win; fix this guide. How agents work: `AGENTS.md`. Active task:
+`docs/CURRENT_TASK.md`.
+
+---
+
+## 1. System map
+
+Django 6 monolith, server-rendered HTML, no Node. Code: `src/server/`. Settings: `dorin/settings.py` (all secrets
+from env / `.env`). Persian RTL UI, self-hosted font, one JS file `static/js/app.js`, one CSS `static/css/app.css`.
+
+| App | Owns | Key models | The ONE logic module |
+|---|---|---|---|
+| `core` | locations, audit log, Jalali, money formatting, autocomplete, PWA, tab list | `Location`, `AuditLog` | `core/audit.py`, `core/jalali.py`, `core/money.py`, `core/suggest.py`, `core/context_processors.py` |
+| `accounts` | users, roles, login lockout, passwords | `User` (`Role`), `LoginAttempt` | `accounts/permissions.py` |
+| `branch` | cash closing, expenses, receivables, «پوز X», sources config, expense review | `PaymentSource`, `CashFieldDef`, `CashClosing`(+`Value`, `PersonLine`), `PersonAccount`, `Expense`, `Receivable`(+`Payment`), `ExpenseReview`, `StandingApproval` | `branch/services.py`, `branch/review.py` |
+| `finance` | main-source balances, openings, real balances, partner exits, exit review | `SourceOpening`, `SourceRealBalance`, `SourceExit`, `ExitReview` | `finance/services.py` |
+| `parties` | suppliers/counterparties, their accounts, entries, barats | `Counterparty`, `PartyAccount`, `CounterpartyOpening`, `CounterpartyEntry`, `Barat` | `parties/services.py` |
+| `central` | branch ↔ central account; central manager dashboard | `CentralInvoice`, `CentralPayment`, `CentralReturn`, `CentralOpening` | `central/services.py` |
+| `personnel` | employees, employment periods, attendance, salary (display only) | `Employee`, `EmploymentPeriod`, `Attendance` | `personnel/services.py` |
+| `files` | uploads, branch → owner messages | `Attachment`, `BranchMessage` | `files/services.py` |
+| `owner` | owner dashboard, audit page, review pages | — (views only) | uses the services above |
+| `website` | public-site content, releases (owner only) | `SiteDraft`, `SiteRelease`, `SiteImage` | `website/services.py` |
+
+Rule: business calculations live in the app's `services.py`; views and templates never compute totals.
+
+---
+
+## 2. Roles and access
+
+Enforced on the server (`accounts/permissions.py`: `owner_required`, `branch_access(write=)`,
+`central_office_required`) AND re-checked in services for writes.
+
+| Area | Owner | Branch manager | Central manager |
+|---|---|---|---|
+| Users, passwords of others, activation | yes | no | no |
+| Own password `/accounts/password/` | yes | yes | yes |
+| Branch pages `/branch/<b>/…` | every branch (read + write, any date) | own branch only (other branch → 404); writes within the edit window | 404 |
+| Owner pages `/owner/…` | yes | 403 | 404 |
+| Central office `/central-office/` | — | 404 | yes (central invoices only, NO balances) |
+| Supplier accounts: open, activate, opening balance | yes (all) | no (403) | no |
+| Supplier invoices/payments | every account | own-branch accounts only; central accounts never | no |
+| Central purchases from suppliers (invoice on a central account) | yes | no | no |
+| Branch → central balance | yes | own branch | never |
+
+Edit window (THE ONE rule, `branch.services.edit_window_start` / `can_edit_day` / `check_edit_day`):
+manager = today and `BRANCH_EDIT_WINDOW_DAYS` (default 1) earlier; during the backfill period
+(`BRANCH_BACKFILL_FROM`..`BRANCH_BACKFILL_UNTIL`, default 1405/09/01..1405/09/27, `backfill_period`) also every day
+from the start. Future dates: never, for anyone. Owner: any past date. Personnel months: `personnel.services.can_edit_month`.
+Details: CLAUDE.md §14 «Access separation», D-023, D-024.
+
+---
+
+## 3. Dashboards, URLs, templates
+
+Branch dashboard: 6 tabs, ONE list for all branches in `core/context_processors.branch_tab_items`.
+
+| Tab | URL | View → template |
+|---|---|---|
+| گزارش صندوق | `/branch/<b>/` (+ `closings/…`, `receivables/…`) | `branch.views.dashboard` → `branch/dashboard.html`; closing form `closing_form.html` |
+| خرج‌کردها و موجودی کارت‌ها | `/branch/<b>/sources/` (+ `expenses/…`, `exits/…`) | `finance.views.sources_home` → `finance/sources.html` (per-source card: expense form, exit, real balance, «پرداخت به تأمین‌کننده») |
+| طرف‌حساب‌ها | `/branch/<b>/suppliers/`, `barats/`, `pos-x/` | `parties.views.*` → `parties/*.html`; `finance.views.persons` |
+| حساب {branch} با مرکزی | `/branch/<b>/central/` | `central.views.home` → `central/home.html` |
+| ارسال عکس و فایل | `/branch/<b>/files/` | `files.views.branch_files` → `files/branch_list.html` |
+| پرسنل | `/branch/<b>/personnel/` | `personnel.views.employee_list` → `personnel/list.html` |
+
+Owner: `/owner/` dashboard (`owner/dashboard.html`: sales + expenses per branch, partner exits, central expenses),
+`/owner/central/`, `/owner/sources/`, `/owner/parties/` (+ `balances/`, `barats/`), `/owner/pos-x/`,
+`/owner/personnel/`, `/owner/files/`, `/owner/messages/`, `/owner/expense-reviews/`, `/owner/exit-reviews/`,
+`/owner/audit/`, `/owner/website/`, `/accounts/users/`.
+Central manager: `/central-office/` and `/central-office/<b>/` (`central/office_views.py`, `central/office_branch.html`).
+
+---
+
+## 4. Money-flow rules (one page)
+
+All amounts are integer rial. «→ fn» = the single function that implements the rule.
+
+**Cash closing** (CLAUDE.md §14 «Cash-closing calculations»; D-numbers of 1405/09/20–21)
+- `کل صندوق = Σ پوز + Σ واریزی + نقدی + وجه مانده − پرداختی وجه مانده + فیش مرجوعی`;
+  `صندوق بعد از مرجوعی = کل صندوق − فیش مرجوعی`; `کسر و اضافه = بعد از مرجوعی − کل فیش`. Formulas work on field
+  ROLES (`CashFieldDef.role`). → `branch.services.compute_totals` / `closing_figures`.
+- Day sales = Σ shifts («کل شیفت» alone, or shift 1 + 2; never both → `shift_conflict`). Missing shift = «ناقص».
+  → `day_summary`, `month_sales`.
+- Saving → `branch.services.save_closing` (rows superseded, never deleted; audit).
+
+**Main sources** (CLAUDE.md §14 «Main financial sources»)
+- `موجودی محاسباتی = افتتاحیه + Σ closing fields linked to the source − Σ expenses − Σ exits − Σ supplier payments`
+  → `finance.services.computed_balance` / `source_totals`; status, real balance, Shaparak fee → `source_status`.
+- Outflows are capped at `available_balance` (min of that day and today) for exits and supplier payments.
+
+**Expenses / exits**
+- Expense = one outflow of its source. Owner review is control only → `branch/review.py`.
+- Partner exit (`SourceExit`) = outflow of the source, NEVER an expense; owner totals → `finance.services.partner_exits`.
+- «خروج مرکزی» (title C, Fatemi) = central expense paid by the branch: out of partner totals, counted as a payment in
+  branch → central (D-027) → `central.services.central_expense_exits`, `finance.services.central_expense_exits`.
+- **Day expense total** (owner + branch) → `branch.services.day_summary`:
+  `Σ expenses − plain central payments (no barat) + Σ «اشخاص» rows + Σ own-branch supplier payments`.
+  Every payment that reaches a supplier is a branch expense, ONCE (D-032, D-033).
+
+**Suppliers** (CLAUDE.md §14 «Counterparties…», D-025, D-026, D-033)
+- One identity (`Counterparty`) can have SEPARATE accounts (`PartyAccount`): one per branch and/or one central
+  (`location NULL`). Never merged. Owner decides which exist.
+- `مانده = افتتاحیه + Σ invoices − Σ payments` (no opening → «ناقص») → `parties.services.account` / `ledger`.
+- Payments of an account = current «اشخاص» rows whose `CashClosingPersonLine.account` is that account + its PAYMENT
+  entries + barats paid from an expense (central).
+- One «پوز X» (`PersonAccount`) per supplier per branch where it has an own or central account →
+  `parties.services.sync_supplier_pos`. Its `account` is only the DEFAULT; each row stores its own account.
+- Choice «بابت حساب شعبه» (default) / «بابت حساب مرکزی» when both exist → `parties.services.resolve_account`.
+
+**Barat = payment to a CENTRAL supplier by a branch** (D-032)
+- One real payment, two effects: supplier −X (the POS row or the expense barat row) and branch → central −X (its
+  `CentralPayment`). Create → `parties.services._make_barat`; void both → `_void_barat_record`.
+- Closing rows «بابت حساب مرکزی» get ONE automatic barat per (closing, POS), kept in step on edit →
+  `parties.services.sync_closing_barats` (only closings with `auto_barat=True`, i.e. created after T-014).
+- Source-card form «پرداخت به تأمین‌کننده» → `parties.services.pay_supplier` (central → `pay_central_supplier` =
+  expense + barat; branch → `save_entry` PAYMENT from the source).
+
+**Branch ↔ central** (D-030)
+- `مانده = افتتاحیه + Σ CONFIRMED invoices − Σ payments (incl. barats) − Σ returns − Σ «خروج مرکزی»`
+  → `central.services.balance` / `ledger`. Invoice workflow (recording side ≠ confirming side) →
+  `save_invoice`, `confirm_invoice`, `reject_invoice`, `void_invoice`. Plain payments from same-day expenses →
+  `save_payments`. Guards on closing/expense edits → `check_closing_person_amounts`, `check_expense_change`.
+
+**Central ↔ supplier**: the supplier's central account (above). Invoices: owner only (`save_entry` on a central account).
+
+**Personnel salary** (display only, D-028, D-029) → `personnel.services.month_salary` / `worked_days` /
+`final_settlement`: 30 pay days per month, `روزانه = حقوق ÷ ۳۰`, allowance ⌊days/15⌋, advances by payment month,
+settlements by chosen salary month. Advances/settlements are ordinary expenses linked by description.
+
+---
+
+## 5. Per-branch configuration (data, never per-branch code)
+
+- `Location.branch_ops_enabled` switches a branch dashboard on; `Location.exit_titles` = partners of the branch.
+- `PaymentSource` (kind pos/deposit/cash/other) + `exit_titles`; `CashFieldDef` (order, kind, role, `source`).
+  Owner adds sources on `/owner/sources/` (also adds the closing row).
+- Initial data: migrations `core/0002`, `core/0004`, `branch/0002`, `0004`, `0006`, `0008`, `0012`, `0014`, `0015`,
+  `parties/0004`, `0009`, `0010`.
+- New branch = a data migration with its sources/fields + `branch_ops_enabled=True`.
+
+---
+
+## 6. Conventions
+
+- Money: integer rial everywhere; display Toman words only as a helper (`core/money.py`). Empty amount input = 0.
+- Dates: stored ISO/Gregorian, shown and entered Jalali (`core/jalali.py`, read-only picker in `app.js`).
+- Never delete business records: void with reason, supersede versions, deactivate config. Audit every write:
+  `core.audit.log(request, action, obj=…, before=…, after=…)`; `AuditLog` is append-only.
+- Missing data is «داده ثبت نشده» / «ناقص», never zero.
+- One shared template/engine for all branches; never hard-code a branch in shared code (D-023).
+- Persian UI: `lang="fa" dir="rtl"`, numbers in LTR spans, `<bdi>` for user text; responsive (phone ≈390px).
+- Autocomplete: one REGISTRY in `core/suggest.py` + `data-suggest` attribute.
+- Schema changes only by new migrations; never edit applied ones. Data migrations must be reversible where possible.
+
+---
+
+## 7. Run, test, migrate
+
+From `D:\dorinai\src\server`:
+- Tests: `..\..\.venv\Scripts\python.exe manage.py test` (temporary DB; must stay green).
+- Checks: `manage.py check`, `manage.py makemigrations --check --dry-run`.
+- Local run (dev DB `data/dev/`, test data only): `D:\dorinai\scripts\run_dev.ps1` (runs `migrate` first).
+- Try a migration on a copy: set `DORIN_SQLITE_PATH` to a copied `.sqlite3` in a scratch folder.
+- Production: `DORIN_ENV=production` + `.env` (see `.env.example`); `manage.py check --deploy`. Not deployed yet.
+- Tests per task: `apps/<app>/tests_tNNN*.py`; shared helpers in `apps/branch/tests.py` (`make_users`,
+  `closing_post`, `legacy_closings` = historic closings without automatic barat) and `apps/parties/tests_t013_flow.py`
+  (money-flow scenario base).
+
+---
+
+## 8. Where to start for common changes
+
+| Change | Start in |
+|---|---|
+| New source or closing field for a branch | owner page `/owner/sources/` or a data migration (`branch/`) |
+| New money rule | the app's `services.py` + a `tests_tNNN.py`; record D-entry and CLAUDE.md §14 |
+| New branch tab | `core/context_processors.branch_tab_items` |
+| New form field with suggestions | `core/suggest.py` REGISTRY + `data-suggest` |
+| Supplier/account behaviour | `parties/services.py` (accounts, barat, POS sync) |
+| What counts as expense | `branch.services.day_summary` (and `central_settlement_total`, `supplier_payments_total`) |
+
+Known cleanup items: `docs/reviews/T-015-code-cleanup-report.md`.

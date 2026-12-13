@@ -283,7 +283,7 @@ class PartnerExitTests(Base):
         self.assertEqual((boxes["shahrara"].total, boxes["shahin"].total, boxes["fatemi"].total), (210, 150, 305))
         self.assertEqual(boxes["shahrara"].titles, ["A", "F", "M"])
         self.assertEqual(boxes["shahin"].titles, ["A", "F", "M", "O"])
-        self.assertEqual(boxes["fatemi"].titles, ["A", "F", "M", "H", "C"])   # T-010
+        self.assertEqual(boxes["fatemi"].titles, ["A", "F", "M", "H"])   # «خروج مرکزی» is not a partner (T-010a)
         total = r.context["pe_total"]
         self.assertEqual((total.titles, total.total), (["A", "F", "M"], 100 + 200 + 10 + 5))   # O and H left out
         self.assertEqual(r.context["pe_start"], self.month_start)

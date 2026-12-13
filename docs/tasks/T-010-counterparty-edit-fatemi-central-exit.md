@@ -8,7 +8,7 @@
 | Approved by | Owner, 1405/09/23 (as stated in the prompt: "owner-approved, source: owner") |
 | Implementer | Claude Code (VS Code) |
 | Branch | feature/shahin-central-account-files |
-| Related | W-019, D-026, CLAUDE.md §14 (Counterparties, «خروج شرکا») |
+| Related | W-019, W-020, D-026, D-027 (T-010a), CLAUDE.md §14 (Counterparties, «خروج شرکا») |
 
 ## 1. Goal (هدف)
 1. The owner edits any counterparty (central or branch): name, and opening balance through the existing versioned opening (reason required, audited). The old name/value stays in history. Branch managers: rights unchanged.
@@ -47,7 +47,7 @@ No change to permissions, edit window, formulas or existing records.
 - Browser check at phone/desktop width: not done (only a list section and buttons using existing styles were added).
 
 ## 9. Open issues / questions for PM/owner
-- The owner dashboard's combined box («مجموع ۳ شعبه») counts only partners shared by ALL branches (existing rule). «خروج مرکزی» exists only in Fatemi, so it is in Fatemi's box and total, but NOT in the combined box. If the owner wants it there too, that is a rule change needing approval.
+- (Answered by T-010a, §12: «خروج مرکزی» is not a partner withdrawal at all.) The owner dashboard's combined box («مجموع ۳ شعبه») counts only partners shared by ALL branches (existing rule). «خروج مرکزی» exists only in Fatemi, so it is in Fatemi's box and total, but NOT in the combined box. If the owner wants it there too, that is a rule change needing approval.
 - The dev database needs `migrate` (done automatically by `scripts/run_dev.ps1`): restart the dev server.
 
 ## 10. Next step
@@ -55,3 +55,19 @@ PM review and owner acceptance.
 
 ## 11. Final status (وضعیت نهایی)
 (PM, after owner acceptance)
+
+## 12. T-010a — «خروج مرکزی» is a central expense (owner decision 1405/09/23, D-027)
+Prompt (owner-approved): «خروج مرکزی» (Fatemi only) is a CENTRAL expense paid from a Fatemi source, NOT a partner withdrawal. Keep the source deduction; exclude it from all partner-exit totals and show it separately as «هزینه‌های مرکزی (پرداخت از فاطمی)»; count it automatically in «حساب فاطمی با مرکزی» as a payment on behalf of central; owner review unchanged; no hardcoded branch.
+
+Acceptance: [x] still deducted from the source · [x] not in Fatemi's partner box nor in the 3-branch box · [x] separate box on the owner dashboard · [x] lowers Fatemi's debt to central (or raises central's debt), follows exit edit/void and the as-of date · [x] review unchanged · [x] no branch name in code, no migration.
+
+Implementation (Claude Code):
+- `apps/finance/models.py`: `SourceExit.CENTRAL_EXPENSE_TITLES = {"C"}` + `is_central_expense` (flag of the title; the branch is still chosen only by `exit_titles` config).
+- `apps/finance/services.py`: `partner_exits` leaves central-expense titles out of every box; new `central_expense_exits(day, locations)` (same month-to-date period) for the separate box.
+- `apps/central/services.py`: `central_expense_exits(location)`; `balance()` subtracts them (`Balance.central_expenses`, same opening/as-of rules as payments); `ledger()` lists them as credit rows (kind `central_expense`, void listed but not counted). Read from apps/finance, never copied — no sync or double counting; an exit edit/void changes the central balance at once.
+- Templates: owner dashboard box; `central/_balance.html` line + formula; `central/home.html` ledger row; `central/owner_overview.html` per-branch and total lines (shown only when non-zero).
+- Design choice: no `CentralPayment` row is created (would need a schema change and a second record to keep in sync); the exit itself is the one record.
+
+Tests: `apps/branch/tests_t010.py` (dashboard test replaced; +2 central-account tests; fixture shared), `tests_multibranch.py` Fatemi partner box back to A F M H. Full suite 220 run, 220 passed, 0 failed; check: no issues; makemigrations --check: no changes. Browser check not done.
+
+Note: the owner's central overview «جمع بدهی شعب به مرکزی» now includes Fatemi's central expenses (it sums each branch's balance).

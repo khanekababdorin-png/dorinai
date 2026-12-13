@@ -10,8 +10,9 @@
     <div><dt>جمع فاکتورهای ورودی از مرکزی</dt><dd>{{ balance.invoices|rial }}</dd></div>
     <div><dt>جمع پرداخت‌های شعبه به مرکزی (شامل برات)</dt><dd>{{ balance.payments|rial }}</dd></div>
     <div><dt>جمع برگشت کالا به مرکزی</dt><dd>{{ balance.returns|rial }}</dd></div>
+    {% if balance.central_expenses %}<div><dt>هزینه‌های مرکزی پرداخت‌شده از منابع شعبه («خروج مرکزی»)</dt><dd>{{ balance.central_expenses|rial }}</dd></div>{% endif %}
   </dl>
-  <p class="formula">مانده بدهی شعبه = مانده افتتاحیه + مجموع فاکتورهای ورودی از مرکزی − مجموع پرداخت‌های شعبه به مرکزی − مجموع برگشت کالا (موارد باطل‌شده و سوابق پیش از تاریخ مانده افتتاحیه دوباره حساب نمی‌شوند).</p>
+  <p class="formula">مانده بدهی شعبه = مانده افتتاحیه + مجموع فاکتورهای ورودی از مرکزی − مجموع پرداخت‌های شعبه به مرکزی − مجموع برگشت کالا − هزینه‌های مرکزی پرداخت‌شده از منابع شعبه (موارد باطل‌شده و سوابق پیش از تاریخ مانده افتتاحیه دوباره حساب نمی‌شوند).</p>
   {% if user.is_owner %}<p><a class="btn btn--ghost btn--sm" href="{% url 'owner:central_transfer' request.location.code %}">ثبت حواله‌ی مرکزی (فقط مالک)</a>
     <a class="btn btn--ghost btn--sm" href="{% url 'owner:central_opening' request.location.code %}">{% if balance.opening_obj %}اصلاح{% else %}ثبت{% endif %} مانده افتتاحیه (فقط مالک)</a></p>{% endif %}
 </section>

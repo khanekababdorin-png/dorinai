@@ -43,10 +43,11 @@ class Balance:
     opening: int = 0                    # + branch owes central, − central owes branch
     opening_obj: object = None
     returns: int = 0                    # goods sent back to central (reduce the debt without a payment)
+    central_expenses: int = 0           # T-010a: central expenses paid from the branch's sources («خروج مرکزی»)
 
     @property
     def balance(self):
-        return self.opening + self.invoices - self.payments - self.returns
+        return self.opening + self.invoices - self.payments - self.returns - self.central_expenses
 
     @property
     def status(self):
@@ -68,20 +69,30 @@ def current_opening(location):
     return CentralOpening.objects.filter(location=location, superseded_at__isnull=True).first()
 
 
+def central_expense_exits(location):
+    """T-010a: exits of the branch whose title is a central expense («خروج مرکزی»): money the branch paid on behalf of
+    central from one of its sources. Read from apps/finance, never copied, so an exit edit/void is reflected at once.
+    Same sign as a payment: it lowers the branch's debt to central (or raises central's debt to the branch)."""
+    from apps.finance.models import SourceExit          # local import: finance.views imports this module
+    return SourceExit.objects.filter(location=location, title__in=SourceExit.CENTRAL_EXPENSE_TITLES)
+
+
 def balance(location, as_of: date | None = None) -> Balance:
     inv = CentralInvoice.objects.filter(location=location, is_void=False)
     pay = CentralPayment.objects.filter(location=location, is_void=False)
     ret = CentralReturn.objects.filter(location=location, is_void=False)
+    cex = central_expense_exits(location).filter(is_void=False)
     op = current_opening(location)
     opening = 0
     if op:
         inv, pay = inv.filter(invoice_date__gte=op.start_date), pay.filter(paid_on__gte=op.start_date)
-        ret = ret.filter(return_date__gte=op.start_date)
+        ret, cex = ret.filter(return_date__gte=op.start_date), cex.filter(exit_date__gte=op.start_date)
         opening = op.signed_amount if not (as_of and as_of < op.start_date) else 0
     if as_of:
         inv, pay, ret = inv.filter(invoice_date__lte=as_of), pay.filter(paid_on__lte=as_of), ret.filter(return_date__lte=as_of)
+        cex = cex.filter(exit_date__lte=as_of)
     return Balance(inv.aggregate(s=Sum("amount"))["s"] or 0, pay.aggregate(s=Sum("amount"))["s"] or 0, as_of,
-                   opening, op, ret.aggregate(s=Sum("amount"))["s"] or 0)
+                   opening, op, ret.aggregate(s=Sum("amount"))["s"] or 0, cex.aggregate(s=Sum("amount"))["s"] or 0)
 
 
 def ledger(location, as_of: date | None = None):
@@ -104,6 +115,12 @@ def ledger(location, as_of: date | None = None):
     for r in ret:
         rows.append({"kind": "return", "date": r.return_date, "obj": r, "debit": 0, "credit": r.amount,
                      "order": (r.return_date, r.created_at, 2, r.pk)})
+    cex = central_expense_exits(location).select_related("source", "created_by")
+    if as_of:
+        cex = cex.filter(exit_date__lte=as_of)
+    for x in cex:
+        rows.append({"kind": "central_expense", "date": x.exit_date, "obj": x, "debit": 0, "credit": x.amount,
+                     "order": (x.exit_date, x.created_at, 3, x.pk)})
     op = current_opening(location)
     if op and not (as_of and as_of < op.start_date):
         rows.append({"kind": "opening", "date": op.start_date, "obj": op, "debit": max(op.signed_amount, 0),

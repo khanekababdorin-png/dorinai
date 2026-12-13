@@ -83,5 +83,17 @@
       <dl class="kv">{% for label, v in pe_total.rows %}<div><dt>{{ label }}</dt><dd>{% if v %}{{ v|rial }}{% else %}<span class="muted">—</span>{% endif %}</dd></div>{% endfor %}</dl>
     </article>
   </div>
+  {% if ce_boxes %}
+  <p class="muted">هزینه‌های مرکزی که از منابع شعبه پرداخت شده‌اند برداشت شرکا نیستند و در جمع‌های بالا نیامده‌اند؛ از موجودی همان منبع کم شده‌اند و در «حساب شعبه با مرکزی» به‌عنوان پرداخت از طرف مرکزی حساب می‌شوند.</p>
+  <div class="branch-cards">
+    {% for box in ce_boxes %}
+    <article class="bcard">
+      <h3 class="bcard__title">{{ box.title }}</h3>
+      <div class="bcard__value">{% if box.total %}{{ box.total|rial }} <small>ریال</small>{% else %}<span class="missing">هزینه‌ای ثبت نشده</span>{% endif %}</div>
+      <dl class="kv">{% for label, v in box.rows %}<div><dt>{{ label }}</dt><dd>{% if v %}{{ v|rial }}{% else %}<span class="muted">—</span>{% endif %}</dd></div>{% endfor %}</dl>
+    </article>
+    {% endfor %}
+  </div>
+  {% endif %}
 </section>
 {% endblock %}

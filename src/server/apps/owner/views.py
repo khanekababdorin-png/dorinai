@@ -34,11 +34,12 @@ def dashboard(request):
         return {"value": sum(vals) if vals else None, "count": len(vals), "of": len(branches)}
 
     from apps.branch.review import pending_count
-    from apps.finance.services import partner_exits, pending_exit_count
+    from apps.finance.services import central_expense_exits, partner_exits, pending_exit_count
     live = [b["location"] for b in branches if b["summary"] is not None]
     pe_start, pe_boxes, pe_total = partner_exits(day, live)
     return render(request, "owner/dashboard.html", {
         "pe_start": pe_start, "pe_boxes": pe_boxes, "pe_total": pe_total,
+        "ce_boxes": central_expense_exits(day, live),     # T-010a: separate, never summed with partners
         "pending_reviews": pending_count(), "pending_exits": pending_exit_count(),
         "day": day, "is_today": day == today, "prev_day": day - timedelta(days=1),
         "next_day": day + timedelta(days=1), "branches": branches,

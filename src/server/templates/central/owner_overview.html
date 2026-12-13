@@ -19,6 +19,7 @@
         <div><dt>فاکتورها</dt><dd>{{ b.balance.invoices|rial }}</dd></div>
         <div><dt>پرداخت‌ها (با برات)</dt><dd>{{ b.balance.payments|rial }}</dd></div>
         <div><dt>برگشت کالا</dt><dd>{{ b.balance.returns|rial }}</dd></div>
+        {% if b.balance.central_expenses %}<div><dt>هزینه‌های مرکزی (خروج مرکزی)</dt><dd>{{ b.balance.central_expenses|rial }}</dd></div>{% endif %}
       </dl>
       <p class="btn-row"><a class="btn btn--ghost btn--sm" href="{% url 'central:home' b.location.code %}{% if as_of %}?date={{ as_of|jinput }}{% endif %}">جزئیات و سوابق</a>
         <a class="btn btn--ghost btn--sm" href="{% url 'owner:central_transfer' b.location.code %}">ثبت حواله</a>
@@ -34,6 +35,7 @@
       <div><dt>فاکتورها</dt><dd>{{ total.invoices|rial }}</dd></div>
       <div><dt>پرداخت‌ها</dt><dd>{{ total.payments|rial }}</dd></div>
       <div><dt>برگشت کالا</dt><dd>{{ total.returns|rial }}</dd></div>
+      {% if total.central_expenses %}<div><dt>هزینه‌های مرکزی (خروج مرکزی)</dt><dd>{{ total.central_expenses|rial }}</dd></div>{% endif %}
     </dl>
     <p class="muted">مثبت = شعب به مرکزی بدهکارند. حساب هر شعبه مستقل است؛ این جمع فقط دید تجمیعی است.</p>
   </article>

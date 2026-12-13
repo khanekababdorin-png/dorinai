@@ -78,7 +78,7 @@ class OwnerEditsCounterpartyTests(Base):
                            amount=5, start_date=self.today, note="x")
 
 
-class FatemiCentralExitTests(Base):
+class ExitFixture(Base):
     add = PartnerExitTests.add                # same helper, without re-running PartnerExitTests' own tests
 
     def setUp(self):
@@ -89,6 +89,7 @@ class FatemiCentralExitTests(Base):
             fs.set_opening(self.owner_req, source=self.src(loc, "cash"), amount=10_000_000,
                            start_date=fs.jalali_month_start(self.today) - datetime.timedelta(days=40), note="شمارش")
 
+class FatemiCentralExitTests(ExitFixture):
     def test_only_fatemi_has_central_exit(self):
         titles = lambda loc: [c for c, _ in self.fs.exit_titles(loc)]
         self.assertIn("C", titles(self.fatemi))
@@ -111,13 +112,57 @@ class FatemiCentralExitTests(Base):
         self.assertEqual(self.fs.source_status(cash, self.today).computed, 10_000_000 - 250_000)
         self.assertEqual(ex.review.status, ExitReview.Status.PENDING)
 
-    def test_owner_dashboard_shows_central_exit_label_and_total(self):
+    def test_owner_dashboard_central_expense_separate_from_partners(self):
+        """T-010a: «خروج مرکزی» is a central expense, not a partner withdrawal."""
         self.add(self.fatemi, "C", 700)
         self.add(self.fatemi, "A", 5)
+        self.add(self.shahin, "A", 10)
         self.login(self.owner)
         r = self.client.get("/owner/")
         box = {b.location.code: b for b in r.context["pe_boxes"]}["fatemi"]
-        self.assertEqual((box.by_title["C"], box.total), (700, 705))
-        self.assertIn(("خروج مرکزی", 700), box.rows)
-        self.assertContains(r, "خروج مرکزی")
-        self.assertNotIn("C", r.context["pe_total"].titles)        # combined box: shared partners only (rule unchanged)
+        self.assertNotIn("C", box.by_title)
+        self.assertEqual(box.total, 5)                                   # Fatemi partners only
+        self.assertEqual(r.context["pe_total"].total, 15)                # 3-branch total: partners only
+        ce = r.context["ce_boxes"]
+        self.assertEqual([(b.location.code, b.total) for b in ce], [("fatemi", 700)])   # only Fatemi has the title
+        self.assertContains(r, "هزینه‌های مرکزی (پرداخت از فاطمی)")
+        # still deducted from the Fatemi source
+        self.assertEqual(self.fs.source_status(self.src(self.fatemi, "cash"), self.today).computed, 10_000_000 - 705)
+
+
+class CentralExpenseInCentralAccountTests(ExitFixture):
+    """T-010a: «خروج مرکزی» counts in «حساب فاطمی با مرکزی» as a payment on behalf of central (read, not copied)."""
+
+    def test_reduces_fatemi_debt_and_follows_edit_and_void(self):
+        from apps.central import services as cs
+        from apps.central.models import CentralInvoice
+        CentralInvoice.objects.create(location=self.fatemi, invoice_date=self.today, description="آزمون",
+                                      amount=1_000_000, created_by=self.owner)
+        self.assertEqual(cs.balance(self.fatemi).balance, 1_000_000)
+        ex = self.add(self.fatemi, "C", 300_000)
+        b = cs.balance(self.fatemi)
+        self.assertEqual((b.central_expenses, b.balance, b.payments), (300_000, 700_000, 0))
+        self.fs.save_exit(self.owner_req, location=self.fatemi, source=self.src(self.fatemi, "cash"), exit_obj=ex,
+                          day=self.today, title="C", amount=1_200_000, note="اصلاح")
+        b = cs.balance(self.fatemi)
+        self.assertEqual((b.balance, b.status), (-200_000, "central_owes"))   # same sign logic: central owes branch
+        self.assertEqual(cs.balance(self.fatemi, self.today - datetime.timedelta(days=1)).central_expenses, 0)
+        rows = [r for r in cs.ledger(self.fatemi) if r["kind"] == "central_expense"]
+        self.assertEqual((len(rows), rows[0]["credit"], rows[-1]["running"]), (1, 1_200_000, -200_000))
+        self.fs.void_exit(self.owner_req, ex, "اشتباه")
+        self.assertEqual(cs.balance(self.fatemi).balance, 1_000_000)
+        self.assertEqual(cs.ledger(self.fatemi)[-1]["running"], 1_000_000)  # void listed, not counted
+        # partner exits never touch the central account; other branches unaffected
+        self.add(self.fatemi, "A", 50)
+        self.add(self.shahin, "A", 50)
+        self.assertEqual(cs.balance(self.fatemi).balance, 1_000_000)
+        self.assertEqual(cs.balance(self.shahin).central_expenses, 0)
+
+    def test_central_page_shows_the_row(self):
+        self.add(self.fatemi, "C", 400_000)
+        self.login(self.fatemi_mgr)
+        r = self.client.get("/branch/fatemi/central/")
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, "هزینه‌ی مرکزی پرداخت‌شده از منبع")
+        self.login(self.owner)
+        self.assertContains(self.client.get("/owner/central/"), "هزینه‌های مرکزی (خروج مرکزی)")

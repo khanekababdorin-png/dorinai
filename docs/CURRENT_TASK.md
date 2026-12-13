@@ -4,11 +4,11 @@ Pointer only. Details live in the task file.
 
 | Field | Value |
 |---|---|
-| Active task | [T-010 — Owner edits counterparties; Fatemi exit «خروج مرکزی»](tasks/T-010-counterparty-edit-fatemi-central-exit.md) |
+| Active task | [T-010 (+ T-010a) — Owner edits counterparties; Fatemi «خروج مرکزی» as a central expense](tasks/T-010-counterparty-edit-fatemi-central-exit.md) |
 | Status | review |
 | Next step owner | PM / owner |
 | Branch | feature/shahin-central-account-files |
-| Updated | 1405/09/22 (2026-12-13) by Claude Code (T-010 → review; T-009 back to the queue) |
+| Updated | 1405/09/22 (2026-12-13) by Claude Code (T-010a → review; T-009 back to the queue) |
 
 ## Queue (not approved unless marked)
 

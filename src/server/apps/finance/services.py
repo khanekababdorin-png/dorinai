@@ -295,12 +295,29 @@ def partner_exits(day: date, locations):
     sums = {(r["location_id"], r["title"]): r["s"] for r in rows}
     boxes = []
     for loc in locations:
-        titles = [c for c, _ in exit_titles(loc)]
+        titles = [c for c, _ in exit_titles(loc) if c not in SourceExit.CENTRAL_EXPENSE_TITLES]   # T-010a
         boxes.append(PartnerExitBox(f"شعبه {loc.name}", titles, {c: sums.get((loc.pk, c), 0) for c in titles}, loc))
-    shared = shared_exit_titles(locations)
+    shared = [c for c in shared_exit_titles(locations) if c not in SourceExit.CENTRAL_EXPENSE_TITLES]
     combined = PartnerExitBox(f"مجموع {jalali.to_fa_digits(len(locations))} شعبه", shared,
                               {c: sum(sums.get((l.pk, c), 0) for l in locations) for c in shared})
     return start, boxes, combined
+
+
+def central_expense_exits(day: date, locations):
+    """T-010a, OWNER ONLY: exits whose title is a central expense («خروج مرکزی»), per branch that has such a title,
+    same period as partner_exits (1st of the Jalali month of `day` to `day`, non-void). Never summed with partners."""
+    start = jalali_month_start(day)
+    rows = (SourceExit.objects.filter(is_void=False, exit_date__gte=start, exit_date__lte=day, location__in=locations,
+                                      title__in=SourceExit.CENTRAL_EXPENSE_TITLES)
+            .values("location_id", "title").annotate(s=Sum("amount")))
+    sums = {(r["location_id"], r["title"]): r["s"] for r in rows}
+    boxes = []
+    for loc in locations:
+        titles = [c for c, _ in exit_titles(loc) if c in SourceExit.CENTRAL_EXPENSE_TITLES]
+        if titles:
+            boxes.append(PartnerExitBox(f"هزینه‌های مرکزی (پرداخت از {loc.name})", titles,
+                                        {c: sums.get((loc.pk, c), 0) for c in titles}, loc))
+    return boxes
 
 
 @transaction.atomic

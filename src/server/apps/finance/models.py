@@ -66,6 +66,12 @@ class SourceExit(VoidableModel):
         H = "H", "خروج H"
         C = "C", "خروج مرکزی"   # T-010 (owner 1405/09/23): enabled for Fatemi only, by config (core/0005)
 
+    # T-010a (owner 1405/09/23): titles that are a CENTRAL EXPENSE paid from the branch's source, NOT a partner
+    # withdrawal. Still deducted from the source like every exit; left out of every «خروج شرکا» total; counted in
+    # «حساب {branch} با مرکزی» as a payment on behalf of central (read by apps.central.services, never copied).
+    # A flag of the TITLE; which branch may use it stays config (Location/PaymentSource.exit_titles).
+    CENTRAL_EXPENSE_TITLES = frozenset({"C"})
+
     location = models.ForeignKey(Location, on_delete=models.PROTECT, related_name="source_exits")
     source = models.ForeignKey(PaymentSource, on_delete=models.PROTECT, related_name="exits")
     exit_date = models.DateField("تاریخ", db_index=True)
@@ -78,6 +84,10 @@ class SourceExit(VoidableModel):
     class Meta:
         ordering = ["-exit_date", "-id"]
         constraints = [models.CheckConstraint(name="source_exit_amount_positive", condition=Q(amount__gt=0))]
+
+    @property
+    def is_central_expense(self):
+        return self.title in self.CENTRAL_EXPENSE_TITLES
 
     def snapshot(self):
         return {"source": self.source.name, "date": self.exit_date.isoformat(), "title": self.title,

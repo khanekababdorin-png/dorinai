@@ -285,7 +285,8 @@ def owner_overview(request):
         branches.append({"location": loc, "balance": services.balance(loc, as_of) if loc.branch_ops_enabled else None})
     live = [b["balance"] for b in branches if b["balance"]]
     total = {"invoices": sum(b.invoices for b in live), "payments": sum(b.payments for b in live),
-             "returns": sum(b.returns for b in live), "balance": sum(b.balance for b in live),
+             "returns": sum(b.returns for b in live), "central_expenses": sum(b.central_expenses for b in live),
+             "balance": sum(b.balance for b in live),
              "count": len(live), "of": len(branches)}
     return render(request, "central/owner_overview.html", {
         "branches": branches, "total": total, "as_of": as_of, "day": as_of or today, "is_today": not as_of or as_of >= today,

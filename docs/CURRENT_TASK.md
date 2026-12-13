@@ -4,11 +4,11 @@ Pointer only. Details live in the task file.
 
 | Field | Value |
 |---|---|
-| Active task | [T-011b — Foreign-national employees «اتباع»](tasks/T-011-personnel-tab.md) (§13) |
+| Active task | [T-013 — Money-flow audit: central ↔ suppliers ↔ all branches (audit only)](tasks/T-013-money-flow-audit.md) |
 | Status | review |
-| Next step owner | PM / owner |
+| Next step owner | PM / owner (3 questions in §9) |
 | Branch | feature/shahin-central-account-files |
-| Updated | 1405/09/22 (2026-12-13) by Claude Code (T-011b → review; T-012 reviewed and approved by PM, back to the queue) |
+| Updated | 1405/09/22 (2026-12-13) by Claude Code (T-013 → review; T-011b back to the queue) |
 
 ## Queue (not approved unless marked)
 

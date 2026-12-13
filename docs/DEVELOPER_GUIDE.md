@@ -203,7 +203,26 @@ Known cleanup items: `docs/reviews/T-015-code-cleanup-report.md`.
 | Hook: file guard | `.claude/settings.json` PreToolUse → `.claude/hooks/guard_files.py` | Refuses Claude's Write/Edit of `.env*` (except `.env.example`), anything under `data/`, and an EXISTING `apps/*/migrations/0*.py`. Creating a NEW migration is allowed. |
 | Hook: model check | PostToolUse → `.claude/hooks/check_models.py` | After any `models.py` edit runs `manage.py check` and `makemigrations --check --dry-run` (venv Python) and reports failures back to Claude. |
 | Skill `/task-close` | `.claude/skills/task-close/SKILL.md` (manual only) | Full tests + checks → finance-reviewer → WORKLOG / task file / CURRENT_TASK → secrets/IP scan of the staged diff → commit + push on the current feature branch (never `main`) → short Persian report. |
+| Skill `/migration-dry-run` | `.claude/skills/migration-dry-run/` (manual only; T-018) | Migrates a COPY of the dev DB, snapshots key figures (`snapshot.py`: counts, branch→central, sources, supplier accounts) before / after / after rollback and compares. Refuses to run on a DB under `data/`. |
 | Subagent `finance-reviewer` | `.claude/agents/finance-reviewer.md` | Read-only review of the diff against CLAUDE.md §14 and this guide: double counting, delete instead of void, missing audit, branch-specific code, cross-branch access leaks. Verdict PASS / BLOCKER. |
 
 Limits: the hooks guard Claude's file tools only (not shell commands, not people); review them with `/hooks`.
 Personal settings stay in `.claude/settings.local.json` (git-ignored). The hooks need the project venv at `.venv/`.
+
+---
+
+## 10. Local backups of the development data (T-018)
+
+All in `scripts/`, standard-library Python (`backup_tools.py`) called by PowerShell; output in `backups/` (git-ignored).
+
+| Command (PowerShell, from `D:\dorinai`) | What it does |
+|---|---|
+| `.\scripts\backup.ps1` | SQLite ONLINE backup of `data\dev\dorin-dev.sqlite3` (safe while the app runs) + `data\dev\uploads` as `uploads.zip` into `backups\daily\<ISO>_<Jalali>_dorin-dev\` with `manifest.json` (integrity_check, key-table counts, SHA-256). Keeps 30 daily; the FIRST backup of each Jalali month is also copied to `backups\monthly\` (12 kept). One line per run in `backups\backup.log`. A failed check deletes the partial folder and logs FAILED. |
+| `.\scripts\restore.ps1` | Verifies the latest (or `-Backup <folder>`) backup and restores it into a SEPARATE test DB `backups\restore-test\dorin-restore-test.sqlite3` (+ uploads next to it). Never touches the live DB. |
+| `.\scripts\restore.ps1 -Backup <folder> -OverwriteLive` | Only with the owner's approval and the app stopped: safety copy of the live DB first, then restore over it. |
+| `python scripts\backup_tools.py verify --backup <folder>` | Re-checks checksums, integrity and counts of one backup. |
+
+Daily run: a Windows scheduled task registered by the owner (not by an agent), daily 23:30:
+`schtasks /Create /SC DAILY /ST 23:30 /TN "DORIN AI dev backup" /TR "powershell.exe -NoProfile -ExecutionPolicy Bypass -File D:\dorinai\scripts\backup.ps1" /F`.
+Check: `schtasks /Query /TN "DORIN AI dev backup" /V /FO LIST` (Last Result 0) and the last line of `backups\backup.log`.
+Production backups (server, off-site, D-021) are a separate, not yet built plan: `docs/tasks/T-002-approved-plan.md`.

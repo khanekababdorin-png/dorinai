@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}شروع از صفر — {{ t.label }}{% endblock %}
+{% block content %}
+<div class="page-head"><h1><bdi>{{ t.label }}</bdi></h1>{% url 'owner:restart_list' as back_url %}{% include "branch/_back.html" with url=back_url %}</div>
+<section class="card">
+  <dl class="kv">
+    <div><dt>شروع فعلی</dt><dd>{% if op %}{{ op.start_date|jdate }}{% else %}از ابتدا (افتتاحیه ثبت نشده){% endif %}</dd></div>
+    <div><dt>مانده‌ی فعلی</dt><dd>{{ balance|rial }}{% if balance is not None %} <small>ریال</small>{% endif %}</dd></div>
+    {% if op %}<div><dt>توضیح افتتاحیه</dt><dd><bdi>{{ op.note }}</bdi></dd></div>{% endif %}
+  </dl>
+</section>
+
+<form method="post" class="card form narrow" novalidate>
+  {% csrf_token %}<input type="hidden" name="action" value="restart">
+  <h2>شروع از صفر</h2>
+  <p class="hint">از تاریخ انتخاب‌شده، مانده‌ی این حساب از صفر (یا مانده‌ی اولی که وارد می‌کنید) حساب می‌شود. سوابق قبلی حذف نمی‌شوند و پایین همین صفحه دیده می‌شوند. فقط همین یک حساب تغییر می‌کند.</p>
+  {% for e in form.non_field_errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
+  {% for field in form %}{% if field.name == "direction" and not t.has_direction %}{% else %}{% include "accounts/_field.html" %}{% endif %}{% endfor %}
+  <div class="form__actions form__actions--bar"><button type="submit" class="btn btn--primary">شروع از صفر</button></div>
+</form>
+
+{% if can_undo %}
+<form method="post" class="card form narrow" novalidate>
+  {% csrf_token %}<input type="hidden" name="action" value="undo">
+  <h2>برگشت شروع از صفر</h2>
+  <p class="hint">افتتاحیه‌ی قبل از آخرین «شروع از صفر» دوباره فعال می‌شود و سوابق قبلی دوباره در مانده حساب می‌شوند.</p>
+  {% for e in undo.non_field_errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
+  {% for field in undo %}{% include "accounts/_field.html" %}{% endfor %}
+  <div class="form__actions"><button type="submit" class="btn btn--ghost">برگشت</button></div>
+</form>
+{% endif %}
+
+<section class="card">
+  <h2>سوابق قبلی</h2>
+  <p class="muted">ثبت‌های قبل از تاریخ شروع فعلی: نگه داشته شده‌اند، فقط خواندنی، و در مانده‌ی فعلی حساب نمی‌شوند.</p>
+  <div class="table-wrap"><table class="table table--cards">
+    <thead><tr><th>تاریخ</th><th>نوع</th><th>شرح</th><th class="num-col">مبلغ</th></tr></thead>
+    <tbody>
+    {% for r in archived %}<tr{% if r.void %} class="is-void"{% endif %}>
+      <td data-label="تاریخ">{{ r.date|jdate }}</td>
+      <td data-label="نوع">{{ r.kind }}{% if r.void %} <span class="pill pill--bad">باطل</span>{% endif %}</td>
+      <td data-label="شرح"><bdi>{{ r.description }}</bdi></td>
+      <td data-label="مبلغ" class="num-col">{{ r.amount|rial }}</td>
+    </tr>{% empty %}<tr><td colspan="4" class="empty-row muted">سابقه‌ی قبلی‌ای نیست.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

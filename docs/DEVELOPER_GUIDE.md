@@ -134,6 +134,10 @@ All amounts are integer rial. «→ fn» = the single function that implements t
 
 **Central ↔ supplier**: the supplier's central account (above). Invoices: owner only (`save_entry` on a central account).
 
+**«شروع از صفر» (owner only, D-037)** → `apps/owner/restart.py`: `restart` / `undo_restart` / `archived_records` /
+`can_undo` over the three opening kinds (source, supplier account, branch↔central); pages `/owner/restart/…`.
+A restart is just a new opening version with a start date; nothing is deleted.
+
 **Personnel salary** (display only, D-028, D-029) → `personnel.services.month_salary` / `worked_days` /
 `final_settlement`: 30 pay days per month, `روزانه = حقوق ÷ ۳۰`, allowance ⌊days/15⌋, advances by payment month,
 settlements by chosen salary month. Advances/settlements are ordinary expenses linked by description.
@@ -200,7 +204,7 @@ Known cleanup items: `docs/reviews/T-015-code-cleanup-report.md`.
 
 | Item | File | What it does |
 |---|---|---|
-| Hook: file guard | `.claude/settings.json` PreToolUse → `.claude/hooks/guard_files.py` | Refuses Claude's Write/Edit of `.env*` (except `.env.example`), anything under `data/`, and an EXISTING `apps/*/migrations/0*.py`. Creating a NEW migration is allowed. |
+| Hook: file guard | `.claude/settings.json` PreToolUse → `.claude/hooks/guard_files.py` | Refuses Claude's Write/Edit of `.env*` (except `.env.example`), anything under `data/`, and an existing `apps/*/migrations/0*.py` that Git TRACKS. A new migration (untracked, current task) may be created and corrected (T-020). |
 | Hook: model check | PostToolUse → `.claude/hooks/check_models.py` | After any `models.py` edit runs `manage.py check` and `makemigrations --check --dry-run` (venv Python) and reports failures back to Claude. |
 | Skill `/task-close` | `.claude/skills/task-close/SKILL.md` (manual only) | Full tests + checks → finance-reviewer → WORKLOG / task file / CURRENT_TASK → secrets/IP scan of the staged diff → commit + push on the current feature branch (never `main`) → short Persian report. |
 | Skill `/migration-dry-run` | `.claude/skills/migration-dry-run/` (manual only; T-018) | Migrates a COPY of the dev DB, snapshots key figures (`snapshot.py`: counts, branch→central, sources, supplier accounts) before / after / after rollback and compares. Refuses to run on a DB under `data/`. |
@@ -226,3 +230,6 @@ Daily run: a Windows scheduled task registered by the owner (not by an agent), d
 `schtasks /Create /SC DAILY /ST 23:30 /TN "DORIN AI dev backup" /TR "powershell.exe -NoProfile -ExecutionPolicy Bypass -File D:\dorinai\scripts\backup.ps1" /F`.
 Check: `schtasks /Query /TN "DORIN AI dev backup" /V /FO LIST` (Last Result 0) and the last line of `backups\backup.log`.
 Production backups (server, off-site, D-021) are a separate, not yet built plan: `docs/tasks/T-002-approved-plan.md`.
+One-time dev reset (T-020): `python manage.py reset_test_data` prints what would be removed; `--confirm` removes every
+test transaction and keeps the setup (users, branches, sources, «پوز X», counterparties/accounts, personnel), then zero
+openings. Refused in production and for any DB outside `data/dev/`. Take a backup first.

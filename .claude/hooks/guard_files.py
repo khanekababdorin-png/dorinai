@@ -3,12 +3,25 @@
 Blocked for Write / Edit / MultiEdit / NotebookEdit:
   - any file whose name starts with ".env" (except the committed template ".env.example")
   - anything under <project>/data/            (databases, uploads, exports)
-  - an EXISTING file apps/<app>/migrations/0*.py  (applied migrations are never edited; a NEW one may be created)
+  - an EXISTING file apps/<app>/migrations/0*.py that Git already tracks (applied migrations are never edited; a NEW,
+    still untracked migration of the current task may be created and corrected — T-020)
 Reads the hook JSON from stdin; prints a deny decision as JSON, or nothing to allow."""
 import json
 import os
 import re
+import subprocess
 import sys
+
+
+def _tracked(root, rel):
+    """T-020: a migration is protected once Git tracks it (committed / staged). A NEW migration of the current task
+    (untracked) may still be corrected. If Git cannot answer, protect it."""
+    try:
+        r = subprocess.run(["git", "ls-files", "--error-unmatch", "--", rel], cwd=root, capture_output=True, timeout=10)
+        return r.returncode == 0
+    except Exception:
+        return True
+
 
 try:
     data = json.load(sys.stdin)
@@ -30,8 +43,8 @@ if name.startswith(".env") and name != ".env.example":
     reason = f"«{rel}» یک فایل اسرار (.env) است؛ فقط مالک آن را تغییر می‌دهد (CLAUDE.md §3، D-018)."
 elif rel == "data" or rel.startswith("data/"):
     reason = f"«{rel}» داخل data/ است (پایگاه داده و فایل‌های واقعی)؛ Claude آن را ویرایش نمی‌کند."
-elif re.search(r"(^|/)apps/[^/]+/migrations/0[^/]*\.py$", rel) and os.path.exists(full):
-    reason = (f"«{rel}» یک مهاجرت موجود است؛ مهاجرت اعمال‌شده هرگز ویرایش نمی‌شود (CLAUDE.md §16). "
+elif re.search(r"(^|/)apps/[^/]+/migrations/0[^/]*\.py$", rel) and os.path.exists(full) and _tracked(root, rel):
+    reason = (f"«{rel}» یک مهاجرت ثبت‌شده در Git است؛ مهاجرت اعمال‌شده هرگز ویرایش نمی‌شود (CLAUDE.md §16). "
               f"برای تغییر، یک مهاجرت جدید بسازید.")
 if reason:
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",

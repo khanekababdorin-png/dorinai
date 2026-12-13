@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}شروع از صفر حساب‌ها{% endblock %}
+{% block content %}
+<div class="page-head"><h1>شروع از صفر حساب‌ها</h1></div>
+<p class="muted">برای هر حساب می‌توانید یک تاریخ شروع انتخاب کنید تا مانده از آن تاریخ از صفر (یا مانده‌ای که خودتان وارد می‌کنید) شروع شود. سوابق قبل از آن تاریخ حذف نمی‌شوند؛ در «سوابق قبلی» همان حساب دیده می‌شوند و در مانده‌ی فعلی حساب نمی‌شوند. هر شروع از صفر قابل برگشت است.</p>
+{% for title, rows in groups %}
+<section class="card">
+  <h2>{{ title }}</h2>
+  <div class="table-wrap"><table class="table table--cards">
+    <thead><tr><th>حساب</th><th>شروع فعلی</th><th class="num-col">مانده‌ی فعلی</th><th></th></tr></thead>
+    <tbody>
+    {% for r in rows %}<tr>
+      <td data-label="حساب"><bdi>{{ r.t.label }}</bdi>{% if r.can_undo %} <span class="pill pill--warn">شروع از صفر شده</span>{% endif %}</td>
+      <td data-label="شروع فعلی">{% if r.op %}{{ r.op.start_date|jdate }}{% else %}<span class="muted">از ابتدا</span>{% endif %}</td>
+      <td data-label="مانده‌ی فعلی" class="num-col">{{ r.balance|rial }}</td>
+      <td class="actions"><a class="btn btn--ghost btn--sm" href="{% url 'owner:restart_detail' r.t.kind r.t.obj.pk %}">شروع از صفر / سوابق قبلی</a></td>
+    </tr>{% empty %}<tr><td colspan="4" class="empty-row muted">حسابی نیست.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endfor %}
+{% endblock %}

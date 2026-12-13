@@ -27,6 +27,7 @@ def nav(request):
                      ("داشبورد مرکزی", reverse("office:home"), "office:"),
                      ("فایل‌ها", reverse("owner:files"), ("owner:files", "files:")),
                      (_messages_label(), reverse("owner:messages"), "owner:message"),
+                     ("شروع از صفر حساب‌ها", reverse("owner:restart_list"), "owner:restart"),   # T-020
                      ("سوابق عملیات", reverse("owner:audit_log"), "owner:audit_log")]
         elif u.is_branch_manager and u.location and u.location.branch_ops_enabled:
             # T-007 (owner 1405/09/23): the manager's menu = the 5 branch tabs (same list as the owner's tab bar).

@@ -4,11 +4,11 @@ Pointer only. Details live in the task file.
 
 | Field | Value |
 |---|---|
-| Active task | [T-019 — Merge duplicate supplier identities](tasks/T-019-merge-duplicate-suppliers.md) |
+| Active task | [T-020 — Dev clean start + owner «شروع از صفر»](tasks/T-020-clean-start-and-restart.md) |
 | Status | review |
 | Next step owner | PM / owner |
 | Branch | feature/shahin-central-account-files |
-| Updated | 1405/09/22 (2026-12-13) by Claude Code (T-019 → review; T-018 back to the queue) |
+| Updated | 1405/09/22 (2026-12-13) by Claude Code (T-020 → review; T-019 back to the queue) |
 
 ## Queue (not approved unless marked)
 
@@ -33,6 +33,7 @@ Pointer only. Details live in the task file.
 | T-016a | No balance block for any money-out entry (D-034 extended) | review |
 | T-017 | Claude Code automation: hooks, /task-close, finance-reviewer | review |
 | T-018 | Local backup of the dev data + /migration-dry-run | review — owner registers the scheduled task |
+| T-019 | Merge duplicate supplier identities | review |
 | (queued) | Cleanup item 3 of the T-015 report: expense create/void logic into branch services (R2) | queued — deferred by the owner, not approved |
 | — | Next Phase 1 step: depends on owner decisions in CLAUDE.md §17 (deployment, website release path, legacy receivables, …) | waiting for owner |
 

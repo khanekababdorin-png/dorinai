@@ -5,12 +5,14 @@ from apps.files.views import owner_files, owner_message_read, owner_message_repl
 from apps.finance import views as finance_views
 from apps.parties import views as party_views
 from apps.personnel import views as personnel_views
-from . import views
+from . import restart_views, views
 
 app_name = "owner"
 urlpatterns = [
     path("", views.dashboard, name="dashboard"),
     path("audit/", views.audit_log, name="audit_log"),
+    path("restart/", restart_views.restart_list, name="restart_list"),                          # T-020
+    path("restart/<slug:kind>/<int:pk>/", restart_views.restart_detail, name="restart_detail"),
     path("central/", owner_overview, name="central"),
     path("files/", owner_files, name="files"),
     path("messages/", owner_messages, name="messages"),

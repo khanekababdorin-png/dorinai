@@ -103,7 +103,7 @@ class SourceCalculationTests(Base):
             "date": self.today_s, "pay_source": [f"e:{e.pk}"], "pay_amount": ["300000"], "pay_note": [""]})
         from apps.parties import services as party_services        # «پوز X» -> central: barat only (1405/09/23)
         party_services.create_barat(type("R", (), {"user": self.mgr, "META": {}})(), location=self.shahin, day=self.today,
-                                    source_key=f"p:{c.pk}:{shahin_person('آقای ارش').pk}", amount=400000, client_token="t")
+                                    source_key=f"p:{c.pk}:{shahin_person('آقای آرش').pk}", amount=400000, client_token="t")
         self.assertEqual(CentralPayment.objects.count(), 2)
         self.assertEqual(self.status("cash").computed, 3000000 - 500000)    # the expense once, not again for central
         self.assertEqual(services.branch_sources(self.shahin).computed, 36000000 - 500000)   # X POS payment: no effect
@@ -324,7 +324,7 @@ class PosXManagementTests(Base):
 
     def test_inactive_pos_x_not_offered_for_central_payment_history_kept(self):
         c = self.closing(1)
-        arash = shahin_person("آقای ارش")
+        arash = shahin_person("آقای آرش")
         key = f"p:{c.pk}:{arash.pk}"
         from apps.parties import services as party_services
         party_services.create_barat(type("R", (), {"user": self.mgr, "META": {}})(), location=self.shahin, day=self.today,
@@ -335,7 +335,7 @@ class PosXManagementTests(Base):
                              {"date": self.today_s, "pay_source": [key], "pay_amount": ["100000"], "pay_note": [""]})
         self.assertContains(r, "برای این روز ثبت نشده")
         self.assertEqual(CentralPayment.objects.count(), 1)
-        self.assertContains(self.client.get(f"/branch/shahin/central/payments/{CentralPayment.objects.get().pk}/"), "پوز آقای ارش")
+        self.assertContains(self.client.get(f"/branch/shahin/central/payments/{CentralPayment.objects.get().pk}/"), "پوز آقای آرش")
         # the earlier report can still be edited with the now-inactive person on it
         r = self.client.post(f"/branch/shahin/closings/{c.pk}/edit/", closing_post(self.today_s, 1))
         self.assertEqual(r.status_code, 302)

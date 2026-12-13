@@ -15,7 +15,7 @@ class T014aBase(Base):
     def setUp(self):
         super().setUp()
         o = req(self.owner)
-        self.arsh = Counterparty.objects.get(name="آقای ارش")
+        self.arsh = Counterparty.objects.get(name="آقای آرش")
         self.tavakoli = Counterparty.objects.get(name="آقای توکلی")
         for cp in (self.arsh, self.tavakoli):
             for acc in PartyAccount.objects.filter(counterparty=cp, is_active=True):
@@ -91,7 +91,7 @@ class ClosingChoiceTests(T014aBase):
             self.assertEqual(parties.account(self.gc).balance, ghasemi - 5_000_000)
             self.assertEqual(sorted((b.account.counterparty.name, b.amount)
                                     for b in Barat.objects.filter(closing=c, is_void=False)),
-                             [("آقای ارش", 10_000_000), ("آقای قاسمی", 5_000_000)])
+                             [("آقای آرش", 10_000_000), ("آقای قاسمی", 5_000_000)])
             self.assertEqual(self.branch_debt(loc), -15_000_000)
             # Tavakoli: branch account only (the choice is ignored)
             self.assertEqual(parties.account(self.acc(self.tavakoli, code)).balance, -3_000_000)

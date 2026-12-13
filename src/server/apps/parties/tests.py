@@ -82,7 +82,7 @@ class CentralAccountTests(Base):
         for p in PersonAccount.objects.filter(location=self.shahin):
             self.assertIsNotNone(p.account)
             # T-014a (D-033): ارش and توکلی default to Shahin's own account; every identity still has its central one
-            self.assertEqual(p.account.is_central, p.name not in ("آقای ارش", "آقای توکلی"))
+            self.assertEqual(p.account.is_central, p.name not in ("آقای آرش", "آقای توکلی"))
             self.assertEqual(p.account.counterparty, p.counterparty)
             self.assertIsNotNone(services.central_account(p.counterparty))
         self.assertEqual(PartyAccount.objects.filter(counterparty=self.ghasemi, location__isnull=True).count(), 1)

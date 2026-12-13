@@ -146,7 +146,7 @@ settlements by chosen salary month. Advances/settlements are ordinary expenses l
 - `PaymentSource` (kind pos/deposit/cash/other) + `exit_titles`; `CashFieldDef` (order, kind, role, `source`).
   Owner adds sources on `/owner/sources/` (also adds the closing row).
 - Initial data: migrations `core/0002`, `core/0004`, `branch/0002`, `0004`, `0006`, `0008`, `0012`, `0014`, `0015`,
-  `parties/0004`, `0009`, `0010`.
+  `parties/0004`, `0009`, `0010`, `0012` (merge of duplicate supplier identities, T-019).
 - New branch = a data migration with its sources/fields + `branch_ops_enabled=True`.
 
 ---

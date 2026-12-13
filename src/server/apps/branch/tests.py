@@ -48,12 +48,12 @@ def closing_post(date_str, shift, **over):
     """The entered fields of Shahin's form (the 3 totals are calculated by the software).
     POS 30,000,000 + deposits 4,000,000 (incl. 1,000,000 in four «اشخاص» rows) + cash 3,000,000 = 37,000,000;
     returns 500,000 -> کل صندوق 37,500,000, صندوق بعد از مرجوعی (= sales) 37,000,000, کسر و اضافه +1,000,000."""
-    persons = [shahin_person(n).pk for n in ("آقای قاسمی", "آقای حامدی", "آقای حیرانی", "آقای ارش")]
+    persons = [shahin_person(n).pk for n in ("آقای قاسمی", "آقای حامدی", "آقای حیرانی", "آقای آرش")]
     data = {"business_date": date_str, "shift": str(shift),
             "f_pos_eo": "10,000,000", "f_pos_pm": "۲۰۰۰۰۰۰۰", "f_deposit_omid": "1000000",
             "f_deposit_meysam": "2000000", "f_cash_received": "3000000",
             "pl_person": [str(p) for p in persons], "pl_amount": ["100000", "200000", "300000", "400000"],
-            # T-014a: all four rows «بابت حساب مرکزی» (as before T-014a; only «آقای ارش» also has a Shahin account)
+            # T-014a: all four rows «بابت حساب مرکزی» (as before T-014a; only «آقای آرش» also has a Shahin account)
             "pl_target": ["central"] * 4,
             "f_returned_receipts": "500000", "f_total_receipts": "36000000", "note": ""}
     data.update(over)
@@ -96,12 +96,12 @@ class UnitTests(TestCase):
         # «اشخاص» of Shahin (owner decision 1405/09/20). T-014 (D-032): every central supplier's «پوز X» also exists
         # in the other branches (data migration parties/0009), linked to the same central account.
         persons = list(PersonAccount.objects.filter(location=shahin, is_active=True).values_list("name", flat=True))
-        self.assertEqual(persons, ["آقای قاسمی", "آقای حامدی", "آقای حیرانی", "آقای ارش", "آقای توکلی"])
+        self.assertEqual(persons, ["آقای قاسمی", "آقای حامدی", "آقای حیرانی", "آقای آرش", "آقای توکلی"])
         for code in ("shahrara", "fatemi"):
             others = PersonAccount.objects.filter(location__code=code)
             self.assertEqual(sorted(others.values_list("name", flat=True)), sorted(persons))
-            # T-014a (D-033): «آقای ارش» and «آقای توکلی» default to the branch's own account; the rest are central
-            self.assertEqual({p.name for p in others if not p.account.is_central}, {"آقای ارش", "آقای توکلی"})
+            # T-014a (D-033): «آقای آرش» and «آقای توکلی» default to the branch's own account; the rest are central
+            self.assertEqual({p.name for p in others if not p.account.is_central}, {"آقای آرش", "آقای توکلی"})
         f = CashFieldDef.objects.get(location=shahin, code="person_accounts")
         self.assertEqual((f.kind, f.role), ("person_lines", "deposit"))
         # The old fixed fields are only deactivated (kept), never deleted.
@@ -540,7 +540,7 @@ class BranchDashboardChangesTests(TestCase):
         page = self.client.get("/branch/shahin/closings/new/?shift=1").content.decode()
         self.assertEqual(page.count('name="pl_person"'), 1)
         self.assertIn('data-add-line="pl"', page)
-        for name in ("آقای قاسمی", "آقای حامدی", "آقای حیرانی", "آقای ارش", "آقای توکلی"):
+        for name in ("آقای قاسمی", "آقای حامدی", "آقای حیرانی", "آقای آرش", "آقای توکلی"):
             self.assertIn(name, page)
         for code in ("acct_ghasemi", "acct_hamedi", "acct_heyrani", "acct_arash"):
             self.assertNotIn(f'name="f_{code}"', page)
@@ -569,7 +569,7 @@ class BranchDashboardChangesTests(TestCase):
         self.assertContains(r, "شخص را از فهرست انتخاب کنید")
         self.assertEqual(CashClosing.objects.count(), 0)
         # a chosen person with an empty or zero amount is a zero row: saved without that row
-        r = self.post(1, pl_person=[str(shahin_person("آقای ارش").pk), str(shahin_person("آقای توکلی").pk)],
+        r = self.post(1, pl_person=[str(shahin_person("آقای آرش").pk), str(shahin_person("آقای توکلی").pk)],
                       pl_amount=["0", ""])
         self.assertEqual(r.status_code, 302)
         self.assertEqual(services.current_person_lines(CashClosing.objects.get()), [])

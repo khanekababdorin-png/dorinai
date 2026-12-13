@@ -175,7 +175,7 @@ class CentralAccountTests(Base):
         c = self.closing(1)
         page = self.client.get(f"/branch/shahin/central/payments/new/?date={self.today_s}").content.decode()
         self.assertIn("شیفت دوم هنوز ثبت نشده", page)
-        self.barat(c, shahin_person("آقای ارش"), 400_000)                 # warned, still allowed
+        self.barat(c, shahin_person("آقای آرش"), 400_000)                 # warned, still allowed
 
     def test_void_payment_frees_source_and_restores_debt(self):
         self.invoice("1,000,000")
@@ -195,7 +195,7 @@ class CentralAccountTests(Base):
 
     def test_used_sources_are_protected_in_closing_and_expenses(self):
         c = self.closing(1)
-        arash = shahin_person("آقای ارش")
+        arash = shahin_person("آقای آرش")
         e = self.expense(500000)
         self.barat(c, arash, 300_000)
         self.pay([(f"e:{e.pk}", "200000")])
@@ -222,7 +222,7 @@ class CentralAccountTests(Base):
         self.invoice("3,000,000", date_s=y)
         self.invoice("2,000,000")
         c = self.closing(1, date_s=y)
-        self.barat(c, shahin_person("آقای ارش"), 400_000, date_s=y)
+        self.barat(c, shahin_person("آقای آرش"), 400_000, date_s=y)
         self.assertEqual(services.balance(self.shahin, self.today - datetime.timedelta(days=1)).balance, 2600000)
         self.assertEqual(services.balance(self.shahin).balance, 4600000)
         rows = services.ledger(self.shahin)
@@ -234,7 +234,7 @@ class CentralAccountTests(Base):
     def test_central_owes_branch_status(self):
         self.invoice("100,000")
         c = self.closing(1)
-        self.barat(c, shahin_person("آقای ارش"), 400_000)
+        self.barat(c, shahin_person("آقای آرش"), 400_000)
         b = services.balance(self.shahin)
         self.assertEqual((b.balance, b.status, b.amount_abs), (-300000, "central_owes", 300000))
         self.assertContains(self.client.get("/branch/shahin/central/"), "مرکزی به شعبه بدهکار است")
@@ -445,5 +445,5 @@ class SettlementNotAnExpenseTests(Base):
         self.expense(500000)
         c = self.closing(1)
         from apps.branch import services as bs
-        self.barat(c, shahin_person("آقای ارش"), 400_000)
+        self.barat(c, shahin_person("آقای آرش"), 400_000)
         self.assertEqual(bs.day_summary(self.shahin, self.today).expenses, 1_500_000)

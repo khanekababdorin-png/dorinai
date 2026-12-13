@@ -193,3 +193,17 @@ From `D:\dorinai\src\server`:
 | What counts as expense | `branch.services.day_summary` (and `central_settlement_total`, `supplier_payments_total`) |
 
 Known cleanup items: `docs/reviews/T-015-code-cleanup-report.md`.
+
+---
+
+## 9. Claude Code automation (T-017, committed in `.claude/`)
+
+| Item | File | What it does |
+|---|---|---|
+| Hook: file guard | `.claude/settings.json` PreToolUse → `.claude/hooks/guard_files.py` | Refuses Claude's Write/Edit of `.env*` (except `.env.example`), anything under `data/`, and an EXISTING `apps/*/migrations/0*.py`. Creating a NEW migration is allowed. |
+| Hook: model check | PostToolUse → `.claude/hooks/check_models.py` | After any `models.py` edit runs `manage.py check` and `makemigrations --check --dry-run` (venv Python) and reports failures back to Claude. |
+| Skill `/task-close` | `.claude/skills/task-close/SKILL.md` (manual only) | Full tests + checks → finance-reviewer → WORKLOG / task file / CURRENT_TASK → secrets/IP scan of the staged diff → commit + push on the current feature branch (never `main`) → short Persian report. |
+| Subagent `finance-reviewer` | `.claude/agents/finance-reviewer.md` | Read-only review of the diff against CLAUDE.md §14 and this guide: double counting, delete instead of void, missing audit, branch-specific code, cross-branch access leaks. Verdict PASS / BLOCKER. |
+
+Limits: the hooks guard Claude's file tools only (not shell commands, not people); review them with `/hooks`.
+Personal settings stay in `.claude/settings.local.json` (git-ignored). The hooks need the project venv at `.venv/`.

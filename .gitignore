@@ -41,3 +41,6 @@ node_modules/
 # Website work (1405/09/21): the original release ZIP and its extracted reference copy stay out of Git.
 website-source/
 website-work/
+
+# Claude Code: personal (non-shared) settings stay local (T-017); .claude/settings.json, hooks, skills, agents are shared
+.claude/settings.local.json

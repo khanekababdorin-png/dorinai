@@ -374,6 +374,18 @@ def update_counterparty(request, *, cp, name, note, reason):
     return cp
 
 
+def name_history(cp):
+    """T-010: earlier names of an identity, read from its immutable audit records (`counterparty.update` with a
+    changed name), newest first. Nothing is copied; the audit log stays the only record."""
+    from apps.core.models import AuditLog
+    out = []
+    for a in AuditLog.objects.filter(action="counterparty.update", object_type="Counterparty", object_id=str(cp.pk)):
+        old, new = (a.before or {}).get("name"), (a.after or {}).get("name")
+        if old and new and old != new:
+            out.append({"old": old, "new": new, "at": a.created_at, "by": a.actor_username, "summary": a.summary})
+    return out
+
+
 @transaction.atomic
 def set_active(request, *, cp, active, reason):
     _require_owner(request.user)

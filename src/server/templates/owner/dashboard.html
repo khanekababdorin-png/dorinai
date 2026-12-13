@@ -72,15 +72,15 @@
     <article class="bcard">
       <h3 class="bcard__title">{{ box.title }}</h3>
       <div class="bcard__value">{% if box.total %}{{ box.total|rial }} <small>ریال</small>{% else %}<span class="missing">خروجی ثبت نشده</span>{% endif %}</div>
-      <div class="bcard__note muted">{% for c in box.titles %}{{ c }}{% if not forloop.last %} + {% endif %}{% endfor %}</div>
-      <dl class="kv">{% for c, v in box.by_title.items %}<div><dt>خروج {{ c }}</dt><dd>{% if v %}{{ v|rial }}{% else %}<span class="muted">—</span>{% endif %}</dd></div>{% endfor %}</dl>
+      <div class="bcard__note muted">{{ box.title_names }}</div>
+      <dl class="kv">{% for label, v in box.rows %}<div><dt>{{ label }}</dt><dd>{% if v %}{{ v|rial }}{% else %}<span class="muted">—</span>{% endif %}</dd></div>{% endfor %}</dl>
     </article>
     {% endfor %}
     <article class="bcard bcard--total">
       <h3 class="bcard__title">{{ pe_total.title }}</h3>
       <div class="bcard__value">{% if pe_total.total %}{{ pe_total.total|rial }} <small>ریال</small>{% else %}<span class="missing">خروجی ثبت نشده</span>{% endif %}</div>
-      <div class="bcard__note muted">فقط {% for c in pe_total.titles %}{{ c }}{% if not forloop.last %} + {% endif %}{% endfor %} (خروج اختصاصی هر شعبه در این جمع نیست)</div>
-      <dl class="kv">{% for c, v in pe_total.by_title.items %}<div><dt>خروج {{ c }}</dt><dd>{% if v %}{{ v|rial }}{% else %}<span class="muted">—</span>{% endif %}</dd></div>{% endfor %}</dl>
+      <div class="bcard__note muted">فقط {{ pe_total.title_names }} (خروج اختصاصی هر شعبه در این جمع نیست)</div>
+      <dl class="kv">{% for label, v in pe_total.rows %}<div><dt>{{ label }}</dt><dd>{% if v %}{{ v|rial }}{% else %}<span class="muted">—</span>{% endif %}</dd></div>{% endfor %}</dl>
     </article>
   </div>
 </section>

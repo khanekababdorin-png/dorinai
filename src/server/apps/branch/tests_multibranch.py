@@ -143,7 +143,7 @@ class BranchExitTitleTests(Base):
         titles = lambda loc: [c for c, _ in finance.exit_titles(loc)]
         self.assertEqual(titles(self.shahin), ["A", "F", "M", "O"])
         self.assertEqual(titles(self.shahrara), ["A", "F", "M"])
-        self.assertEqual(titles(self.fatemi), ["A", "F", "M", "H"])
+        self.assertEqual(titles(self.fatemi), ["A", "F", "M", "H", "C"])   # C = «خروج مرکزی» (T-010)
         self.login(self.shahrara_mgr)
         page = self.client.get(f"/branch/shahrara/sources/{self.src(self.shahrara, 'cash').pk}/exit/").content.decode()
         self.assertIn("خروج M", page)
@@ -283,7 +283,7 @@ class PartnerExitTests(Base):
         self.assertEqual((boxes["shahrara"].total, boxes["shahin"].total, boxes["fatemi"].total), (210, 150, 305))
         self.assertEqual(boxes["shahrara"].titles, ["A", "F", "M"])
         self.assertEqual(boxes["shahin"].titles, ["A", "F", "M", "O"])
-        self.assertEqual(boxes["fatemi"].titles, ["A", "F", "M", "H"])
+        self.assertEqual(boxes["fatemi"].titles, ["A", "F", "M", "H", "C"])   # T-010
         total = r.context["pe_total"]
         self.assertEqual((total.titles, total.total), (["A", "F", "M"], 100 + 200 + 10 + 5))   # O and H left out
         self.assertEqual(r.context["pe_start"], self.month_start)

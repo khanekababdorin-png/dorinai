@@ -273,6 +273,17 @@ class PartnerExitBox:
     def total(self):
         return sum(self.by_title.values())
 
+    @property
+    def rows(self):
+        """[(label, amount)] with each title's own label (e.g. «خروج A», «خروج مرکزی»; T-010)."""
+        labels = dict(SourceExit.Title.choices)
+        return [(labels.get(c, c), v) for c, v in self.by_title.items()]
+
+    @property
+    def title_names(self):
+        labels = dict(SourceExit.Title.choices)
+        return " + ".join(labels.get(c, c).removeprefix("خروج ") for c in self.titles)
+
 
 def partner_exits(day: date, locations):
     """OWNER ONLY (owner dashboard). Partners' withdrawals from the first day of the Jalali month of `day` up to `day`,

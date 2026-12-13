@@ -14,7 +14,8 @@
       <a class="btn btn--primary btn--sm" href="{{ entry_url }}?kind=invoice">+ فاکتور</a>
       {% if not acc.is_central %}<a class="btn btn--primary btn--sm" href="{{ entry_url }}?kind=payment">+ پرداخت</a>{% endif %}
       {% if can_manage %}<a class="btn btn--ghost btn--sm" href="{{ opening_url }}">مبلغ افتتاحیه</a>{% endif %}
-    </div>{% endif %}</div>
+    </div>{% endif %}
+    {% if edit_name_url %}<div class="btn-row">{% if not can_write %}<a class="btn btn--ghost btn--sm" href="{{ opening_url }}">مبلغ افتتاحیه</a>{% endif %}<a class="btn btn--ghost btn--sm" href="{{ edit_name_url }}">ویرایش نام</a></div>{% endif %}</div>
   <dl class="kv">
     <div><dt>مبلغ افتتاحیه</dt><dd>{% if led.account.opening %}{{ led.account.opening.signed_amount|rial }} — {{ led.account.opening.get_direction_display }} (از {{ led.account.opening.start_date|jdate }}){% else %}<span class="missing">ثبت نشده</span>{% endif %}</dd></div>
     <div><dt>جمع فاکتورها</dt><dd>{{ led.account.invoices|rial }}</dd></div>
@@ -70,4 +71,13 @@
   </ul>
   {% if can_manage %}<p><a class="{% if acc.is_active %}link--danger{% endif %}" href="{{ toggle_url }}">{% if acc.is_active %}غیرفعال‌کردن این حساب{% else %}فعال‌کردن این حساب{% endif %}</a></p>{% endif %}
 </section>
+{% if edit_name_url %}<section class="card">
+  <h2>سابقه‌ی نام</h2>
+  <ul class="file-list">
+  {% for n in names %}<li class="file-item"><span class="file-item__name"><bdi>{{ n.old }}</bdi> ← <bdi>{{ n.new }}</bdi></span>
+    <span class="file-item__meta muted">{{ n.at|jdatetime }} — <bdi>{{ n.by }}</bdi> — <bdi>{{ n.summary }}</bdi></span></li>
+  {% empty %}<li class="muted">نام این طرف‌حساب تغییر نکرده است.</li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
 {% endblock %}

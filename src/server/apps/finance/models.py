@@ -64,6 +64,7 @@ class SourceExit(VoidableModel):
         M = "M", "خروج M"
         O = "O", "خروج O"
         H = "H", "خروج H"
+        C = "C", "خروج مرکزی"   # T-010 (owner 1405/09/23): enabled for Fatemi only, by config (core/0005)
 
     location = models.ForeignKey(Location, on_delete=models.PROTECT, related_name="source_exits")
     source = models.ForeignKey(PaymentSource, on_delete=models.PROTECT, related_name="exits")

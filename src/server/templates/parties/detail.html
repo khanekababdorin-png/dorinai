@@ -22,6 +22,14 @@
   <ul class="file-list">{% for p in pos %}<li class="file-item{% if not p.is_active %} is-void{% endif %}"><span class="file-item__name">شعبه {{ p.location.name }}: <bdi>{{ p.pos_label }}</bdi></span>
     <span class="file-item__meta muted">پرداخت‌ها به: {% if p.account %}{{ p.account.scope_label }}{% else %}—{% endif %}</span></li>{% empty %}<li class="muted">پوز X ندارد.</li>{% endfor %}</ul>
 </section>
+<section class="card">
+  <h2>سابقه‌ی نام</h2>
+  <ul class="file-list">
+  {% for n in names %}<li class="file-item"><span class="file-item__name"><bdi>{{ n.old }}</bdi> ← <bdi>{{ n.new }}</bdi></span>
+    <span class="file-item__meta muted">{{ n.at|jdatetime }} — <bdi>{{ n.by }}</bdi> — <bdi>{{ n.summary }}</bdi></span></li>
+  {% empty %}<li class="muted">نام این طرف‌حساب تغییر نکرده است.</li>{% endfor %}
+  </ul>
+</section>
 <div class="btn-row">
   <a class="btn btn--ghost btn--sm" href="{% url 'owner:party_edit' cp.pk %}">ویرایش نام</a>
   <a class="btn btn--ghost btn--sm" href="{% url 'owner:party_toggle' cp.pk %}">{% if cp.is_active %}غیرفعال‌کردن{% else %}فعال‌کردن{% endif %}</a>

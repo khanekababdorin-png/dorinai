@@ -102,6 +102,8 @@ def _ledger_page(request, acc, urls):
         "can_manage": request.user.is_owner,          # opening / activate / deactivate: owner only (T-005)
         "filtered": bool(loc or date_from or date_to), "openings": acc.openings.select_related("created_by"),
         "before_label": services.balance_label(led.balance_before), "end_label": services.balance_label(led.balance_end),
+        "names": services.name_history(acc.counterparty) if request.user.is_owner else (),
+        "edit_name_url": reverse("owner:party_edit", args=[acc.counterparty_id]) if request.user.is_owner else "",
         "opening_url": urls.opening(acc), "entry_url": urls.entry_new(acc), "toggle_url": urls.toggle(acc),
         "back_url": urls.list() if not request.user.is_owner or urls.loc else reverse("owner:party_detail", args=[acc.counterparty_id])})
 
@@ -197,7 +199,7 @@ def party_new(request):
 def party_detail(request, pk):
     cp = get_object_or_404(Counterparty, pk=pk)
     return render(request, "parties/detail.html", {
-        "cp": cp, "ov": services.overview(cp),
+        "cp": cp, "ov": services.overview(cp), "names": services.name_history(cp),
         "pos": PersonAccount.objects.filter(counterparty=cp).select_related("location", "account__location")})
 
 

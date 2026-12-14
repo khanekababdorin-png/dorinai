@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from django.apps import apps
 from django.db.models import Count, Max
 
-MAX_SUGGESTIONS = 8
+MAX_SUGGESTIONS = 5          # T-024 (owner): up to 5 suggestions after 1–2 letters
 SCAN_LIMIT = 3000          # distinct values scanned per lookup (most recent first)
 
 

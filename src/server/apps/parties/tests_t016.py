@@ -55,7 +55,7 @@ class EveryPaymentCountedOnceTests(T014aBase):
             e2 = expense(2 * M, "واریز به مرکزی")                                          # b. plain central payment
             central.save_payments(m, location=loc, day=D, lines=[central.PaymentLine(f"e:{e2.pk}", 2 * M)])  # NOT
             self.post_closing(code, [(self.pos(self.arsh, code), 3 * M, "branch"),         # c. COUNTED
-                                     (self.pos(self.ghasemi, code), 4 * M, "central")])     # d. COUNTED (+auto barat)
+                                     (self.pos(self.ghasemi, code), 4 * M, "central")])     # d. NOT (T-024: auto barat only)
             parties.pay_supplier(m, location=loc, source=src, counterparty=self.tavakoli, target="branch",
                                  day=D, amount=5 * M, client_token=f"e-{code}")             # e. COUNTED
             parties.pay_supplier(m, location=loc, source=src, counterparty=self.crockery.counterparty,
@@ -73,12 +73,12 @@ class EveryPaymentCountedOnceTests(T014aBase):
                 finance.save_exit(m, location=loc, source=csrc, day=D, title="C", amount=10 * M)
             s = branch_services.day_summary(loc, D)
             self.assertEqual(s.central_settlement, 2 * M, code)
-            self.assertEqual(s.supplier_pos, 7 * M, code)
+            self.assertEqual(s.supplier_pos, 3 * M, code)
             self.assertEqual(s.supplier_bank, 14 * M, code)
-            self.assertEqual(s.expenses, (1 + 3 + 4 + 5 + 6 + 7 + 9) * M, code)
+            self.assertEqual(s.expenses, (1 + 3 + 5 + 6 + 7 + 9) * M, code)
             self.login(self.owner)
             from apps.core.money import format_amount
-            self.assertContains(self.client.get(f"/owner/?date={jalali.format_input(D)}"), format_amount(35 * M))
+            self.assertContains(self.client.get(f"/owner/?date={jalali.format_input(D)}"), format_amount(31 * M))
 
 
 class ExpenseWarningTests(T014aBase):

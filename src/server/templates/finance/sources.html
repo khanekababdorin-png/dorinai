@@ -94,7 +94,7 @@
     <div class="total">جمع: {{ summary.expenses|rial }}{% if summary.expenses is not None %} <small>ریال</small>{% endif %}</div>
   </div>
   {% if summary.central_settlement %}<p class="muted">{{ summary.central_settlement|rial }} ریال پرداخت به مرکزی در این جمع حساب نشده است؛ این مبلغ در «حساب با مرکزی» آمده است.</p>{% endif %}
-  {% if summary.supplier_pos or summary.supplier_bank %}<p class="muted">این جمع شامل پرداخت به تأمین‌کنندگان است:{% if summary.supplier_pos %} {{ summary.supplier_pos|rial }} ریال روی پوز X در گزارش صندوق{% endif %}{% if summary.supplier_pos and summary.supplier_bank %} و{% endif %}{% if summary.supplier_bank %} {{ summary.supplier_bank|rial }} ریال پرداخت بانکی به حساب تأمین‌کنندگان شعبه{% endif %}.</p>{% endif %}
+  {% if summary.supplier_pos or summary.supplier_bank %}<p class="muted">این جمع شامل پرداخت به تأمین‌کنندگان است:{% if summary.supplier_pos %} {{ summary.supplier_pos|rial }} ریال روی پوز X حساب شعبه در گزارش صندوق (پوز X حساب مرکزی فقط از بدهی به مرکزی کم می‌کند و خرج نیست){% endif %}{% if summary.supplier_pos and summary.supplier_bank %} و{% endif %}{% if summary.supplier_bank %} {{ summary.supplier_bank|rial }} ریال پرداخت بانکی به حساب تأمین‌کنندگان شعبه{% endif %}.</p>{% endif %}
   {% include "branch/_expense_table.html" %}
   <a class="btn btn--ghost btn--sm" href="{% url 'branch:expense_list' request.location.code %}?date={{ day|jinput }}">فهرست کامل هزینه‌ها و جمع هر منبع</a>
 </section>
@@ -108,7 +108,7 @@
       <tr{% if x.is_void %} class="is-void"{% endif %}>
         <td data-label="منبع">{{ x.source.name }}</td>
         <td data-label="عنوان">{{ x.get_title_display }}{% if x.note %} — <bdi>{{ x.note }}</bdi>{% endif %}{% if x.is_void %} <span class="pill pill--bad">باطل‌شده</span>{% elif x.updated_at %} <span class="pill pill--muted">اصلاح‌شده</span>{% endif %}</td>
-        <td data-label="مبلغ" class="num-col">{{ x.amount|rial }}</td>
+        <td data-label="مبلغ" class="num-col">{{ x.amount|rial }}{% owner_pencil x %}</td>
         <td data-label="ثبت‌کننده">{{ x.created_by.label }} — {{ x.created_at|jdatetime }}</td>
         {% if request.can_write %}<td class="actions">{% if not x.is_void and can_edit_day %}<a href="{% url 'finance:exit_edit' request.location.code x.pk %}">اصلاح</a> <a class="link--danger" href="{% url 'finance:exit_void' request.location.code x.pk %}">ابطال</a>{% endif %}</td>{% endif %}
       </tr>

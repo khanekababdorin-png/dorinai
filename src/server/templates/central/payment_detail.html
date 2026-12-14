@@ -9,7 +9,7 @@
 <section class="card">
   <dl class="kv">
     <div><dt>تاریخ پرداخت</dt><dd>{{ p.paid_on|jdate:"weekday" }}</dd></div>
-    <div><dt>مبلغ</dt><dd>{{ p.amount|rial }} ریال</dd></div>
+    <div><dt>مبلغ</dt><dd>{{ p.amount|rial }} ریال{% owner_pencil p %}</dd></div>
     <div><dt>نوع منبع</dt><dd>{{ p.get_source_kind_display }}</dd></div>
     <div><dt>منبع</dt><dd>
       {% if p.closing_id %}<a href="{% url 'branch:closing_detail' request.location.code p.closing_id %}"><bdi>{{ p.source_label }}</bdi></a> ({{ p.closing.business_date|jdate }})

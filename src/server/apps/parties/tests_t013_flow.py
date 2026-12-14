@@ -160,8 +160,8 @@ class FlowTests(Base):
         title = finance.exit_titles(loc, source=src)[0][0]
         finance.save_exit(m, location=loc, source=src, day=D, title=title, amount=EXIT, note="")
         self.assertEqual(finance.computed_balance(src, D), OPENING_SRC + POS_IN - EXPENSE - EXIT)
-        self.assertEqual(branch_services.day_summary(loc, D).expenses, EXPENSE + Z)  # exit is not an expense; the
-        # «پوز قاسمی» row is a supplier payment and counts once (T-014a, D-033)
+        self.assertEqual(branch_services.day_summary(loc, D).expenses, EXPENSE)  # exit is not an expense; T-024 (D-039): the
+        # central «پوز قاسمی» row only reduces the debt to central, not an expense
 
         # G. bank payment W to central supplier «ظروف X»: ONE form in the source card (T-014)
         self.login(self.mgr[code])
@@ -173,7 +173,7 @@ class FlowTests(Base):
         self.assertEqual(finance.computed_balance(src, D), computed)                # (1) source −W, once
         self.assertEqual(self.branch_debt(loc), Y - Z - W)                          # (2) branch -> central −W
         self.assertEqual(parties.account(self.crockery).balance, CROCKERY_INVOICE - W)   # (3) central -> supplier −W
-        self.assertEqual(branch_services.day_summary(loc, D).expenses, EXPENSE + Z + W)   # counted once (D-032/D-033)
+        self.assertEqual(branch_services.day_summary(loc, D).expenses, EXPENSE + W)   # W counted once; Z not (D-039)
         with self.assertRaises(BusinessError):          # a manual payment entry on a central account stays refused
             parties.save_entry(o, acc=self.crockery, kind=CounterpartyEntry.Kind.PAYMENT, entry_date=D, amount=1,
                                payment_source=src)

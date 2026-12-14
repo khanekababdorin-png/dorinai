@@ -60,6 +60,9 @@ def closing_post(date_str, shift, **over):
     return data
 
 
+NO_PL = {"pl_person": [], "pl_amount": [], "pl_target": []}     # T-024: a report without «اشخاص» rows
+
+
 class UnitTests(TestCase):
     def test_jalali_roundtrip(self):
         self.assertEqual(jalali.gregorian_to_jalali(2026, 12, 9), (1405, 9, 18))
@@ -351,7 +354,7 @@ class FlowTests(TestCase):
 
         self.login(self.owner)
         page = self.client.get("/owner/").content.decode()
-        self.assertIn(format_amount(2_200_000), page)       # Shahin expenses 1,200,000 + «اشخاص» 1,000,000 (T-014a)
+        self.assertIn(format_amount(1_200_000), page)       # T-024: central «اشخاص» rows are not expenses (D-039)
         self.assertIn(format_amount(37000000), page)         # Shahin sales (shift 1): 37M + 0.5M − 0.5M returns
         self.assertIn("فقط شیفت اول ثبت شده است", page)
         self.assertIn("فقط ۱ شعبه از ۳ شعبه", page)          # totals flagged incomplete
@@ -763,37 +766,52 @@ class ShahinRequest1405_09_21Tests(TestCase):
         self.assertEqual(s.sales, 37000000)
         page = self.client.get("/branch/shahin/").content.decode()
         self.assertIn("کامل", page)
-        self.assertNotIn("?shift=1", page)          # split shifts disabled in the UI
-        self.assertNotIn("?shift=2", page)
-        self.assertIn("غیرفعال", page)
+        # T-024: after «کل شیفت» alone, one shift may still be entered (the other is then calculated)
+        self.assertIn("?shift=1", page)
+        self.assertIn("?shift=2", page)
         self.assertContains(self.client.get("/branch/shahin/closings/"), "کل شیفت")
 
-    def test_full_shift_blocked_after_split_shift_on_server(self):
-        self.assertEqual(self.post(1).status_code, 302)
+    def test_full_shift_allowed_after_split_shift_and_other_shift_is_derived(self):
+        """T-024 (owner): «کل شیفت» is always available; the other shift = کل شیفت − entered shift."""
+        # shift 1 without «اشخاص» rows and cash 1,000,000: sales 34,000,000
+        self.assertEqual(self.post(1, f_cash_received="1000000", **NO_PL).status_code, 302)
         page = self.client.get("/branch/shahin/").content.decode()
-        self.assertNotIn("?shift=3", page)
-        # GET of the form redirects with a message; POST is rejected by the server
-        r = self.client.get("/branch/shahin/closings/new/?shift=3")
-        self.assertEqual(r.status_code, 302)
-        r = self.post(3)
-        self.assertContains(r, "ثبت «کل شیفت» ممکن نیست")
-        self.assertEqual(CashClosing.objects.count(), 1)
-        # also directly at the service level (no UI involved)
-        req = self.client.get("/branch/shahin/").wsgi_request
-        zeros = {f.code: 0 for f in services.closing_fields(self.shahin) if f.kind == "manual"}
-        with self.assertRaisesMessage(services.BusinessError, "ثبت «کل شیفت» ممکن نیست"):
-            services.save_closing(req, location=self.shahin, closing=None, business_date=self.today, shift=3,
-                                  manual_values=zeros, new_receivables=[], payments=[], note="")
+        self.assertIn("?shift=3", page)
+        self.assertEqual(self.post(3).status_code, 302)                                # full day 37,000,000
+        self.assertEqual(CashClosing.objects.count(), 2)
+        d = services.derived_shift(self.shahin, self.today)
+        self.assertEqual((d["shift"], d["totals"]["sales"], d["amounts"]["cash_received"]), (2, 3000000, 2000000))
+        s = services.day_summary(self.shahin, self.today)
+        self.assertEqual((s.sales, s.sales_complete), (37000000, True))      # the full report only, never 72,000,000
+        row = services.sales_rows(CashClosing.objects.filter(location=self.shahin))[0]
+        self.assertEqual((row["total"], row["d2"]), (37000000, 3000000))
+        page = self.client.get("/branch/shahin/").content.decode()
+        self.assertIn("محاسبه‌ی خودکار", page)
+        self.assertNotIn("?shift=2", page)
+        # the calculated shift cannot be entered; both shifts + full is impossible
+        r = self.post(2)
+        self.assertContains(r, "خودکار محاسبه می‌شود")
+        self.assertEqual(CashClosing.objects.count(), 2)
 
-    def test_split_shifts_blocked_after_full_shift_on_server(self):
+    def test_symmetric_split_after_full_and_full_refused_when_both_shifts_exist(self):
         self.assertEqual(self.post(3).status_code, 302)
-        for shift in (1, 2):
-            r = self.post(shift)
-            self.assertContains(r, "ثبت شیفت اول یا دوم ممکن نیست")
-        self.assertEqual(CashClosing.objects.count(), 1)
-        # another day is independent
+        self.assertEqual(self.post(2, f_cash_received="1000000", **NO_PL).status_code, 302)
+        d = services.derived_shift(self.shahin, self.today)
+        self.assertEqual((d["shift"], d["totals"]["sales"]), (1, 3000000))
         y = jalali.format_input(self.today - datetime.timedelta(days=1))
         self.assertEqual(self.post(1, date_s=y).status_code, 302)
+        self.assertEqual(self.post(2, date_s=y).status_code, 302)
+        self.assertContains(self.post(3, date_s=y), "هر دو شیفت ثبت شده است")
+
+    def test_lines_only_on_full_report_when_both_exist(self):
+        """T-024: receivable / «اشخاص» rows of a day with «کل شیفت» + a shift live only on «کل شیفت» (no double count)."""
+        self.assertEqual(self.post(3).status_code, 302)
+        req = self.client.get("/branch/shahin/").wsgi_request
+        zeros = {f.code: 0 for f in services.closing_fields(self.shahin) if f.kind == "manual"}
+        with self.assertRaisesMessage(services.BusinessError, "فقط در گزارش «کل شیفت»"):
+            services.save_closing(req, location=self.shahin, closing=None, business_date=self.today, shift=1,
+                                  manual_values=zeros, payments=[], note="",
+                                  new_receivables=[services.NewReceivableLine("علی", "", 1000)])
 
     def test_full_shift_edit_and_invalid_shift(self):
         self.post(3)

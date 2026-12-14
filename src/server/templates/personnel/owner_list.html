@@ -3,10 +3,10 @@
 {% block title %}پرسنل شعب{% endblock %}
 {% block content %}
 <div class="page-head"><h1>پرسنل شعب</h1></div>
-<p class="muted">کارمندان هر سه شعبه. جزئیات، حقوق، ترک کار و حضور و غیاب در تب «پرسنل» همان شعبه است. کارت، شبا و کد ملی در این فهرست فقط با ۴ رقم آخر نشان داده می‌شوند.</p>
+<p class="muted">کارمندان هر سه شعبه. جزئیات، حقوق، ترک کار و حضور و غیاب در تب «پرسنل» همان شعبه است. همه‌ی اطلاعات (بدون پوشاندن) فقط برای مالک نمایش داده می‌شود.</p>
 <section class="card">
   <div class="table-wrap"><table class="table table--cards">
-    <thead><tr><th>شعبه</th><th>نام</th><th>وضعیت</th><th>کد ملی / مدرک</th><th>کارت</th><th>شبا</th><th class="num-col">حقوق ماهانه</th></tr></thead>
+    <thead><tr><th>شعبه</th><th>نام</th><th>وضعیت</th><th>کد ملی / مدرک</th><th>کارت</th><th>شبا</th><th>تلفن</th><th>تلفن بستگان</th><th>نشانی</th><th>شروع کار</th><th class="num-col">حقوق ماهانه</th></tr></thead>
     <tbody>
     {% for r in rows %}<tr{% if not r.e.is_active %} class="is-void"{% endif %}>
       <td data-label="شعبه">{{ r.e.location.name }}</td>
@@ -15,8 +15,12 @@
       <td data-label="کد ملی / مدرک" dir="ltr">{{ r.nid|default:"—"|fa }}</td>
       <td data-label="کارت" dir="ltr">{{ r.card|default:"—"|fa }}</td>
       <td data-label="شبا" dir="ltr">{{ r.sheba|default:"—"|fa }}</td>
+      <td data-label="تلفن" dir="ltr">{{ r.e.phone|default:"—"|fa }}</td>
+      <td data-label="تلفن بستگان" dir="ltr">{{ r.e.relative_phone|default:"—"|fa }}</td>
+      <td data-label="نشانی"><bdi>{{ r.e.address|default:"—" }}</bdi>{% if r.e.is_foreign and r.e.country %} — {{ r.e.country }}{% endif %}</td>
+      <td data-label="شروع کار">{{ r.e.hire_date|jdate }}</td>
       <td data-label="حقوق ماهانه" class="num-col">{{ r.e.monthly_salary|rial }}</td>
-    </tr>{% empty %}<tr><td colspan="7" class="empty-row muted">کارمندی ثبت نشده است.</td></tr>{% endfor %}
+    </tr>{% empty %}<tr><td colspan="11" class="empty-row muted">کارمندی ثبت نشده است.</td></tr>{% endfor %}
     </tbody>
   </table></div>
 </section>

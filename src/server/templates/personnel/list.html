@@ -5,7 +5,7 @@
 <div class="page-head"><h1>پرسنل — شعبه {{ request.location.name }}</h1>
   <div class="btn-row">{% if request.can_write %}<a class="btn btn--primary" href="{% url 'personnel:new' request.location.code %}">+ کارمند جدید</a>{% endif %}
   {% url 'branch:dashboard' request.location.code as back_url %}{% include "branch/_back.html" with url=back_url %}</div></div>
-<p class="muted">برای ثبت مساعده یا تسویه حقوق، در فرم خرج شرح «مساعده نام کارمند» یا «تسویه حقوق نام کارمند» را از پیشنهادها انتخاب کنید؛ خرج به همان کارمند وصل می‌شود. کارت، شبا و کد ملی در این فهرست فقط با ۴ رقم آخر نشان داده می‌شوند.</p>
+<p class="muted">برای ثبت مساعده یا تسویه حقوق، در فرم خرج شرح «مساعده نام کارمند» یا «تسویه حقوق نام کارمند» را از پیشنهادها انتخاب کنید؛ خرج به همان کارمند وصل می‌شود.{% if user.is_owner %} مالک همه‌ی اطلاعات را کامل می‌بیند.{% else %} کارت، شبا و کد ملی در این فهرست فقط با ۴ رقم آخر نشان داده می‌شوند.{% endif %}</p>
 <section class="card">
   <div class="table-wrap"><table class="table table--cards">
     <thead><tr><th>نام</th><th>کد ملی / مدرک</th><th>تلفن همراه</th><th>کارت</th><th>شبا</th><th>شروع به کار</th><th class="num-col">حقوق ماهانه</th><th></th></tr></thead>

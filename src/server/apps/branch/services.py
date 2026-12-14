@@ -21,7 +21,7 @@ from datetime import date, timedelta
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Count, Q, Sum
+from django.db.models import Count, Exists, OuterRef, Q, Sum
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
@@ -176,8 +176,17 @@ def sales_rows(closings):
     for day, by_shift in sorted(days.items(), reverse=True):
         full = by_shift.get(FULL)
         complete = (full is not None and full["sales"] is not None) or             all(by_shift.get(s) and by_shift[s]["sales"] is not None for s in SPLIT)
+        derived = {}
+        if full is not None and len(set(SPLIT) & set(by_shift)) == 1:
+            # T-024: the other shift = کل شیفت − the entered shift (calculated, never stored)
+            entered = (set(SPLIT) & set(by_shift)).pop()
+            other = (set(SPLIT) - {entered}).pop()
+            if full["sales"] is not None and by_shift[entered]["sales"] is not None:
+                derived = {other: full["sales"] - by_shift[entered]["sales"]}
         rows.append({"day": day, "s1": by_shift.get(1), "s2": by_shift.get(2), "s3": full,
-                     "total": sum(v["sales"] for v in by_shift.values() if v["sales"] is not None),
+                     "d1": derived.get(1), "d2": derived.get(2),
+                     "total": (full["sales"] if full is not None and full["sales"] is not None else
+                               sum(v["sales"] for v in by_shift.values() if v["sales"] is not None)),
                      "complete": complete})
     return rows
 
@@ -241,7 +250,8 @@ def day_summary(location, day: date) -> DaySummary:
     closings = list(CashClosing.objects.filter(location=location, business_date=day).order_by("shift"))
     if closings:
         total = 0
-        for c in closings:
+        full = [c for c in closings if c.shift == FULL]
+        for c in (full or closings):     # T-024: «کل شیفت» is the whole day; a shift beside it is inside it
             v = closing_sales(c)
             if v is None:          # misconfigured form: never show a partial number as if complete
                 total = None
@@ -265,11 +275,15 @@ def day_summary(location, day: date) -> DaySummary:
 
 def supplier_payments_total(location, day) -> tuple[int, int]:
     """T-014a (D-033): the day's supplier payments that are not Expense rows, counted ONCE as branch expenses:
-    (1) current «اشخاص» rows of the day's closings (the automatic barat of a central row adds no second amount);
+    (1) current «اشخاص» rows of the day's closings on the branch's OWN supplier accounts (T-024: central rows are
+        not expenses);
     (2) PAYMENT entries on the branch's own supplier accounts (paid from a main source). Read, never copied."""
     from apps.parties.models import CounterpartyEntry      # local import: avoids a cycle
+    # T-024 (owner, supersedes D-033 for these rows): a row on a CENTRAL account only reduces the branch's debt to
+    # central (its automatic barat) — NOT a branch expense. Only rows on the branch's own supplier accounts count.
     pos = (CashClosingPersonLine.objects.filter(closing__location=location, closing__business_date=day,
-                                                superseded_at__isnull=True, account__isnull=False)
+                                                superseded_at__isnull=True, account__isnull=False,
+                                                account__location__isnull=False)
            .aggregate(s=Sum("amount"))["s"] or 0)
     bank = (CounterpartyEntry.objects.filter(account__location=location, entry_date=day, is_void=False,
                                              kind=CounterpartyEntry.Kind.PAYMENT)
@@ -302,16 +316,53 @@ def central_settlement_total(location, day) -> int:
 # ------------------------------------------------------------------ shift modes
 
 def shift_conflict(location, day, shift):
-    """A day is closed EITHER as two shifts (1 and 2) OR as one «کل شیفت» (3), never both.
+    """T-024 (owner, supersedes «never both»): «کل شیفت» (3) is ALWAYS available, also after a shift was entered.
+    When «کل شیفت» and ONE shift exist, the other shift = کل شیفت − that shift (calculated, never entered).
+    Refused: a shift already recorded; «کل شیفت» when both shifts exist; a shift that is already calculated.
     Returns a Persian message when `shift` cannot be registered for that day, else None."""
     taken = set(CashClosing.objects.filter(location=location, business_date=day).values_list("shift", flat=True))
     if shift in taken:
         return "گزارش این شیفت برای این تاریخ قبلاً ثبت شده است. آن را ویرایش کنید."
-    if shift == FULL and taken & set(SPLIT):
-        return "برای این تاریخ گزارش شیفت اول یا دوم ثبت شده است؛ ثبت «کل شیفت» ممکن نیست."
-    if shift in SPLIT and FULL in taken:
-        return "برای این تاریخ گزارش «کل شیفت» ثبت شده است؛ ثبت شیفت اول یا دوم ممکن نیست."
+    if shift == FULL and taken >= set(SPLIT):
+        return "برای این تاریخ هر دو شیفت ثبت شده است؛ ثبت «کل شیفت» لازم نیست."
+    if shift in SPLIT and FULL in taken and (set(SPLIT) - {shift}) & taken:
+        return "این شیفت از «کل شیفت» منهای شیفت دیگر خودکار محاسبه می‌شود و ثبت جداگانه ندارد."
     return None
+
+
+def covered_split_q(prefix="closing__"):
+    """T-024: Q for a shift-1/shift-2 closing on a day that ALSO has a «کل شیفت» closing. Its money is already
+    inside the full report, so every money flow (source inflows, day sales) counts only the full report."""
+    full = CashClosing.objects.filter(location=OuterRef(f"{prefix}location"),
+                                      business_date=OuterRef(f"{prefix}business_date"), shift=FULL)
+    return Q(**{f"{prefix}shift__in": SPLIT}) & Exists(full)
+
+
+LINES_ON_FULL_MSG = ("در روزی که «کل شیفت» و یک شیفت هر دو ثبت شده‌اند، ردیف‌های وجه مانده، پرداختی وجه مانده "
+                     "و اشخاص فقط در گزارش «کل شیفت» ثبت می‌شوند تا دو بار حساب نشوند.")
+
+
+def _closing_has_lines(c) -> bool:
+    return (c.person_lines.filter(superseded_at__isnull=True).exists()
+            or c.receivables_created.filter(is_void=False).exists()
+            or c.receivable_payments.filter(is_void=False).exists())
+
+
+def derived_shift(location, day):
+    """T-024: when a day has «کل شیفت» and exactly one of shift 1 / shift 2, the other shift is calculated:
+    each amount = کل شیفت − the entered shift. Returns {"shift", "label", "amounts", "totals"} or None.
+    Display only: nothing is stored."""
+    by = {c.shift: c for c in CashClosing.objects.filter(location=location, business_date=day)}
+    if FULL not in by or len(set(SPLIT) & set(by)) != 1:
+        return None
+    entered = by[(set(SPLIT) & set(by)).pop()]
+    other = (set(SPLIT) - {entered.shift}).pop()
+    fa, ft = closing_figures(by[FULL])
+    ea, et = closing_figures(entered)
+    amounts = {k: (v - ea[k]) if v is not None and ea.get(k) is not None else None for k, v in fa.items()}
+    totals = {k: (v - et[k]) if v is not None and et.get(k) is not None else None for k, v in ft.items()}
+    return {"shift": other, "label": CashClosing.Shift(other).label, "amounts": amounts, "totals": totals,
+            "full": by[FULL], "entered": entered}
 
 
 # ------------------------------------------------------------------ cash closing: writing
@@ -392,11 +443,15 @@ def save_closing(request, *, location, closing, business_date, shift, manual_val
         conflict = shift_conflict(location, business_date, shift)
         if conflict:
             raise BusinessError(conflict)
+        _check_lines_with_full(location, business_date, shift, None,
+                                bool(person_lines or new_receivables or payments))
         closing = CashClosing.objects.create(location=location, business_date=business_date, shift=shift,
                                              note=note, created_by=user)
         before = None
         action = "closing.create"
     else:
+        _check_lines_with_full(location, closing.business_date, closing.shift, closing,
+                               bool(person_lines or new_receivables or payments))
         before = closing_snapshot(closing)
         closing.note = note
         closing.updated_by = user
@@ -453,6 +508,18 @@ def save_closing(request, *, location, closing, business_date, shift, manual_val
     audit.log(request, action, obj=closing, location=location, before=before, after=after,
               summary=f"گزارش صندوق {closing.get_shift_display()} — {jalali.format_date(closing.business_date)}")
     return closing
+
+
+def _check_lines_with_full(location, day, shift, closing, new_lines: bool):
+    """T-024: on a day with «کل شیفت» + one shift, line records (receivables, receivable payments, «اشخاص») live
+    only on the «کل شیفت» report, so they are never counted twice."""
+    others = CashClosing.objects.filter(location=location, business_date=day).exclude(pk=getattr(closing, "pk", None))
+    if shift in SPLIT and others.filter(shift=FULL).exists():
+        if new_lines or (closing is not None and _closing_has_lines(closing)):
+            raise BusinessError(LINES_ON_FULL_MSG)
+    elif shift == FULL:
+        if any(_closing_has_lines(c) for c in others.filter(shift__in=SPLIT)):
+            raise BusinessError(LINES_ON_FULL_MSG)
 
 
 def closing_snapshot(closing: CashClosing) -> dict:

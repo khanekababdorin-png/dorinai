@@ -11,7 +11,7 @@
     <div><dt>تاریخ</dt><dd>{{ inv.invoice_date|jdate:"weekday" }}</dd></div>
     <div><dt>نوع اقلام</dt><dd>{{ inv.get_category_display }}</dd></div>
     <div><dt>شرح</dt><dd><bdi>{{ inv.description }}</bdi></dd></div>
-    <div><dt>مبلغ</dt><dd>{{ inv.amount|rial }} ریال</dd></div>
+    <div><dt>مبلغ</dt><dd>{{ inv.amount|rial }} ریال{% owner_pencil inv %}</dd></div>
     {% if inv.external_ref %}<div><dt>شماره‌ی فاکتور مرکزی</dt><dd><bdi>{{ inv.external_ref }}</bdi></dd></div>{% endif %}
     <div><dt>ثبت‌کننده</dt><dd>{{ inv.get_created_side_display }}: {{ inv.created_by.label }} — {{ inv.created_at|jdatetime }}</dd></div>
     {% if inv.review_note %}<div><dt>دلیل درخواست اصلاح</dt><dd><bdi>{{ inv.review_note }}</bdi>{% if inv.reviewed_by %} ({{ inv.reviewed_by.label }}){% endif %}</dd></div>{% endif %}

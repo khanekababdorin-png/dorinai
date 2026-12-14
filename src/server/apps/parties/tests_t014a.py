@@ -95,9 +95,9 @@ class ClosingChoiceTests(T014aBase):
             self.assertEqual(self.branch_debt(loc), -15_000_000)
             # Tavakoli: branch account only (the choice is ignored)
             self.assertEqual(parties.account(self.acc(self.tavakoli, code)).balance, -3_000_000)
-            # every row is a branch expense, once
+            # T-024 (D-039): rows on own-branch accounts are expenses; central rows (10M + 5M) are not
             s = branch_services.day_summary(loc, D)
-            self.assertEqual((s.expenses, s.supplier_pos), (58_000_000, 58_000_000))
+            self.assertEqual((s.expenses, s.supplier_pos), (43_000_000, 43_000_000))
             # the edit form keeps each row's choice
             page = self.client.get(f"/branch/{code}/closings/{c.pk}/edit/").content.decode()
             self.assertIn('<option value="central" selected>', page)

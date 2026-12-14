@@ -11,7 +11,7 @@
     <div><dt>شماره تماس</dt><dd>{% if r.customer_phone %}<bdi dir="ltr">{{ r.customer_phone|fa }}</bdi>{% else %}—{% endif %}</dd></div>
     <div><dt>تاریخ ایجاد</dt><dd>{{ r.created_on|jdate }}</dd></div>
     <div><dt>منشأ</dt><dd>{{ r.get_origin_display }}{% if r.closing %} — <a href="{% url 'branch:closing_detail' request.location.code r.closing_id %}">{{ r.closing.get_shift_display }} {{ r.closing.business_date|jdate }}</a>{% endif %}</dd></div>
-    <div><dt>مبلغ طلب</dt><dd>{{ r.amount|rial }} ریال</dd></div>
+    <div><dt>مبلغ طلب</dt><dd>{{ r.amount|rial }} ریال{% owner_pencil r %}</dd></div>
     <div><dt>پرداخت‌شده</dt><dd>{{ r.paid_total|rial }} ریال</dd></div>
     <div><dt>مانده‌ی بدهی</dt><dd><strong>{{ r.remaining|rial }} ریال</strong></dd></div>
     {% if r.note %}<div><dt>توضیحات</dt><dd><bdi>{{ r.note }}</bdi></dd></div>{% endif %}
@@ -28,7 +28,7 @@
     {% for p in payments %}
       <tr{% if p.is_void %} class="is-void"{% endif %}>
         <td data-label="تاریخ">{{ p.paid_on|jdate }}</td>
-        <td data-label="مبلغ" class="num-col">{{ p.amount|rial }}{% if p.is_void %} <span class="pill pill--bad">باطل‌شده</span>{% endif %}</td>
+        <td data-label="مبلغ" class="num-col">{{ p.amount|rial }}{% owner_pencil p %}{% if p.is_void %} <span class="pill pill--bad">باطل‌شده</span>{% endif %}</td>
         <td data-label="گزارش">{% if p.closing %}<a href="{% url 'branch:closing_detail' request.location.code p.closing_id %}">{{ p.closing.get_shift_display }}</a>{% else %}—{% endif %}</td>
         <td data-label="ثبت‌کننده">{{ p.created_by.label }}</td>
         {% if request.can_write %}<td class="actions">{% if not p.is_void %}<a class="link--danger" href="{% url 'branch:payment_void' request.location.code p.pk %}">ابطال</a>{% endif %}</td>{% endif %}

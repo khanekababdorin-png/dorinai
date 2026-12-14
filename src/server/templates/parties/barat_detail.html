@@ -8,7 +8,7 @@
   <dl class="kv">
     <div><dt>شماره‌ی سند</dt><dd><bdi>{{ b.number }}</bdi></dd></div>
     <div><dt>تاریخ</dt><dd>{{ b.barat_date|jdate }}</dd></div>
-    <div><dt>مبلغ</dt><dd>{{ b.amount|rial }}</dd></div>
+    <div><dt>مبلغ</dt><dd>{{ b.amount|rial }}{% owner_pencil b %}</dd></div>
     <div><dt>شعبه‌ی پرداخت‌کننده</dt><dd>شعبه {{ b.location.name }}</dd></div>
     <div><dt>تأمین‌کننده‌ی مرکزی</dt><dd><bdi>{{ b.account.counterparty.name }}</bdi></dd></div>
     <div><dt>پرداخت واقعی</dt><dd>{% if b.source_kind == 'person_pos' %}<bdi>{{ b.person.pos_label }}</bdi> — گزارش صندوق {{ b.closing.get_shift_display }} {{ b.closing.business_date|jdate }}{% else %}هزینه: <bdi>{{ b.expense.description }}</bdi> ({{ b.expense.payment_source.name }}){% endif %}</dd></div>

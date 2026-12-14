@@ -25,11 +25,25 @@ Check the diff for:
 5. **Cross-branch access leaks** — views without `branch_access()` / `owner_required` / `central_office_required`;
    querysets not filtered by `request.location`; services writing without a branch/owner check; the central manager
    seeing balances; a branch manager seeing central or other-branch accounts.
-6. Also: money as float (must be integer rial), calculations in views/templates, missing data shown as 0 instead of
+6. **T-024 rules (owner, 1405/09/24)** — check every change against these:
+   - **Shift rule** — «کل شیفت» is always available. With «کل شیفت» + ONE shift, the other shift = کل شیفت − that shift
+     (`branch.services.derived_shift`, display only, never stored). Day sales and every money flow count ONLY the full
+     report on such a day (`day_summary`, `sales_rows`, `finance.source_totals` via `covered_split_q`). Receivable /
+     receivable-payment / «اشخاص» lines on such a day live only on the full report (`_check_lines_with_full`).
+     Any total summing all closings of a day without this rule = BLOCKER (double count).
+   - **Central POS rows** — a cash-closing «اشخاص» row on a CENTRAL account only reduces the branch's debt to central
+     (its automatic barat); it is NOT a branch expense (`supplier_payments_total` counts only rows on the branch's own
+     accounts). The same payment entered as an Expense (form «پرداخت به تأمین‌کننده مرکزی») IS an expense AND reduces
+     the debt, once. Counting a central POS row as an expense, or an expense-based barat twice = BLOCKER.
+   - **Owner pencil** — owner-only generic editor `apps/owner/record_edit.py` (`/owner/record/<key>/<pk>/`): edits
+     stored fields, deletes only SOFTLY (void with reason / deactivate / supersede, never `.delete()`), audits
+     `owner.record_edit` / `owner.record_delete` with before/after. A pencil or editor reachable by a non-owner,
+     a hard delete, or an edit without audit = BLOCKER. Computed figures are never stored or typed in.
+7. Also: money as float (must be integer rial), calculations in views/templates, missing data shown as 0 instead of
    «داده ثبت نشده» / «ناقص», business rules changed without a D-entry, new tests missing for changed behaviour.
 
 Output (English, concise), then stop:
 - `VERDICT: PASS` or `VERDICT: BLOCKER` (any finding of class 1, 2, 5 or a missing audit on money data is a BLOCKER).
 - Findings: one line each — `[BLOCKER|WARN] file:line — problem — smallest fix`.
-- "Checked, no issue" list of the six areas with one word each.
+- "Checked, no issue" list of the seven areas with one word each.
 Do not speculate: cite the exact diff line. If the diff has no money/access code, say so and PASS.

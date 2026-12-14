@@ -72,8 +72,8 @@ class OwnerClosingTests(Base):
         log = AuditLog.objects.filter(action="closing.update", object_id=str(c.pk)).get()
         self.assertEqual((log.actor, log.before["amounts"]["cash_received"], log.after["amounts"]["cash_received"]),
                          (self.shahrara_mgr, 500000, 700000))
-        # the same day cannot get a second report in the other mode (the manager is told to edit instead)
-        r = self.client.post("/branch/shahrara/closings/new/?shift=1", shahrara_post(y, shift=1))
+        # T-024: beside «کل شیفت» one shift may be entered (the other is calculated), but not a second report of it
+        r = self.client.post("/branch/shahrara/closings/new/?shift=3", shahrara_post(y))
         self.assertEqual(CashClosing.objects.filter(location=self.shahrara, business_date=y).count(), 1)
 
     def test_owner_creates_any_old_date_any_branch_manager_cannot(self):

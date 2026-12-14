@@ -30,24 +30,26 @@ def _apply_errors(form, err):
         form.add_error(None, str(err))
 
 
-def _row(e):
+def _row(e, full=False):
     """List row: identity number, card and Sheba masked (last 4 only). «اتباع» (T-011b): the document number (with
-    its type) instead of the national ID, and the missing optional fields for the soft «اطلاعات ناقص» badge."""
-    ident = services.mask(e.doc_number if e.is_foreign else e.national_id)
-    return {"e": e, "nid": ident, "card": services.mask(e.card_number), "sheba": services.mask(e.sheba),
-            "missing": e.missing_info}
+    its type) instead of the national ID, and the missing optional fields for the soft «اطلاعات ناقص» badge.
+    T-024 (owner): full=True (owner only) shows every value unmasked."""
+    m = (lambda v: v) if full else services.mask
+    ident = m(e.doc_number if e.is_foreign else e.national_id)
+    return {"e": e, "nid": ident, "card": m(e.card_number), "sheba": m(e.sheba),
+            "missing": e.missing_info, "full": full}
 
 
 @owner_required
 def owner_list(request):
-    """Owner: employees of every branch (masked), with status; details on each branch's tab «پرسنل»."""
-    rows = [_row(e) for e in Employee.objects.select_related("location").order_by("location_id", "-is_active", "last_name")]
+    """Owner: employees of every branch with ALL their information unmasked (T-024); details on each branch's tab."""
+    rows = [_row(e, full=True) for e in Employee.objects.select_related("location").order_by("location_id", "-is_active", "last_name")]
     return render(request, "personnel/owner_list.html", {"rows": rows})
 
 
 @branch_access()
 def employee_list(request):
-    rows = [_row(e) for e in Employee.objects.filter(location=request.location)]
+    rows = [_row(e, full=request.user.is_owner) for e in Employee.objects.filter(location=request.location)]
     return render(request, "personnel/list.html", {"rows": rows})
 
 

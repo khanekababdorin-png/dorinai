@@ -2,7 +2,7 @@
 {% load fa %}
 {% block title %}{{ e.full_name }}{% endblock %}
 {% block content %}
-<div class="page-head"><h1><bdi>{{ e.full_name }}</bdi>{% if not e.is_active %} <span class="pill pill--muted">غیرفعال</span>{% endif %}</h1>
+<div class="page-head"><h1><bdi>{{ e.full_name }}</bdi>{% owner_pencil e %}{% if not e.is_active %} <span class="pill pill--muted">غیرفعال</span>{% endif %}</h1>
   {% url 'personnel:list' request.location.code as back_url %}{% include "branch/_back.html" with url=back_url label="پرسنل" %}</div>
 {% if not e.is_active %}<div class="msg msg--warning">غیرفعال از {{ e.deactivated_on|jdate }}{% if e.deactivation_reason %} — دلیل: <bdi>{{ e.deactivation_reason }}</bdi>{% endif %}. سوابق او باقی است.</div>{% endif %}
 
@@ -79,7 +79,7 @@
       <td data-label="نوع">{{ x.get_employee_kind_display }}{% if x.salary_jyear %} <span class="muted">(ماه حقوق {{ x.salary_jyear|fa }}/{{ x.salary_jmonth|fa }})</span>{% endif %}{% if x.is_void %} <span class="pill pill--bad">باطل‌شده</span>{% endif %}</td>
       <td data-label="شرح"><bdi>{{ x.description }}</bdi></td>
       <td data-label="منبع">{{ x.payment_source.name }}</td>
-      <td data-label="مبلغ" class="num-col">{{ x.amount|rial }}</td>
+      <td data-label="مبلغ" class="num-col">{{ x.amount|rial }}{% owner_pencil x %}</td>
     </tr>{% empty %}<tr><td colspan="5" class="empty-row muted">در این ماه مساعده یا تسویه‌ای ثبت نشده است.</td></tr>{% endfor %}
     </tbody>
   </table></div>

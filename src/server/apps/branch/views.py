@@ -199,19 +199,21 @@ def closing_list(request):
 
 
 def _shift_cards(loc, day, closings):
-    """The three shift boxes of the dashboard. A day is closed either as shift 1 + shift 2 or as «کل شیفت»;
-    the boxes of the other mode are shown disabled (the server enforces the same rule in save_closing)."""
-    split_used = any(s in closings for s in services.SPLIT)
-    full_used = services.FULL in closings
+    """The three shift boxes of the dashboard. T-024: «کل شیفت» is always available; when «کل شیفت» and one shift
+    exist, the other shift is calculated (کل شیفت − that shift) and cannot be entered (server: shift_conflict)."""
+    derived = services.derived_shift(loc, day)
     cards = []
     for value, label in CashClosing.Shift.choices:
         c = closings.get(value)
         disabled = None
-        if c is None and value == services.FULL and split_used:
-            disabled = "چون گزارش شیفت اول یا دوم امروز ثبت شده است."
-        elif c is None and value in services.SPLIT and full_used:
-            disabled = "چون گزارش «کل شیفت» امروز ثبت شده است."
-        cards.append({"value": value, "label": label, "closing": c, "disabled": disabled,
+        calc = None
+        if c is None and derived and derived["shift"] == value:
+            calc = derived["totals"].get("sales")
+            disabled = "خودکار محاسبه می‌شود: «کل شیفت» منهای شیفت ثبت‌شده."
+        elif c is None:
+            disabled = services.shift_conflict(loc, day, value)
+        cards.append({"value": value, "label": label, "closing": c, "disabled": disabled, "calc": calc,
+                      "derived": bool(calc is not None or (c is None and derived and derived["shift"] == value)),
                       "sales": services.closing_sales(c) if c else None})
     return cards
 

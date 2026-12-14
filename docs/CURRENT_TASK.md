@@ -8,7 +8,7 @@ Pointer only. Details live in the task file.
 | Status | review |
 | Next step owner | PM / owner |
 | Branch | feature/shahin-central-account-files |
-| Updated | 1405/09/23 (2026-12-14) by Claude Code (T-023 one-command update scripts → review; T-020 still active) |
+| Updated | 1405/09/24 (2026-12-15) by Claude Code (T-024 → review) |
 
 ## Queue (not approved unless marked)
 
@@ -37,6 +37,7 @@ Pointer only. Details live in the task file.
 | T-021 | HTTPS preparation for app.khanekababdorin.ir (docs only) | review — owner runs the steps after DNS `app` exists |
 | T-022 | Public website redesign v4 applied to `src/website` | review — owner uploads the files to Plesk `httpdocs` |
 | T-023 | One-command app update / rollback on the VPS (scripts + setup doc) | review — owner runs docs/deploy/update-setup.md on the server once |
+| T-024 | Pilot fixes: Part A rules/access, Part B usability | review — Part A done; B8/B11 done, B10 partly, B9 open, B12 proposal waits for owner |
 | (queued) | Cleanup item 3 of the T-015 report: expense create/void logic into branch services (R2) | queued — deferred by the owner, not approved |
 | — | Next Phase 1 step: depends on owner decisions in CLAUDE.md §17 (deployment, website release path, legacy receivables, …) | waiting for owner |
 

@@ -1,6 +1,7 @@
 """Owner dashboard: sales and expenses of the three branches on one page. Nothing else (by decision)."""
 from datetime import timedelta
 
+from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
@@ -181,3 +182,40 @@ def exit_review_decide(request, pk):
         messages.success(request, f"تصمیم ثبت شد: {rv.get_status_display()}")
     q = request.POST.get("back", "")
     return redirect(reverse("owner:exit_reviews") + (q if q.startswith("?") else ""))
+
+
+# ------------------------------------------------------------------ T-024: owner edits / soft-deletes any record
+
+@owner_required
+def record_edit(request, key, pk):
+    """The page behind the small pencil «✎» (owner only). Edit every stored field, or soft-delete with a reason."""
+    from django.http import Http404
+    from django.shortcuts import get_object_or_404
+    from apps.branch.services import BusinessError
+    from . import record_edit as re_
+    try:
+        model = re_.model_for(key)
+    except LookupError:
+        raise Http404
+    obj = get_object_or_404(model, pk=pk)
+    back = request.GET.get("next") or request.POST.get("next") or ""
+    from django.utils.http import url_has_allowed_host_and_scheme
+    if not url_has_allowed_host_and_scheme(back, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+        back = "/owner/"
+    form_cls = re_.form_class(model)
+    form = form_cls(request.POST if request.method == "POST" and "save" in request.POST else None, instance=obj)
+    if request.method == "POST":
+        try:
+            if "delete" in request.POST:
+                re_.soft_delete(request, obj, request.POST.get("reason", ""))
+                messages.success(request, "رکورد حذف (نرم) شد؛ در سوابق باقی می‌ماند و مقدار قبلی در سوابق عملیات ثبت شد.")
+                return redirect(back)
+            if form.is_valid():
+                re_.save_edit(request, obj, form)
+                messages.success(request, "تغییرات مالک ذخیره شد؛ مقدار قبلی در سوابق عملیات ثبت شد.")
+                return redirect(back)
+        except BusinessError as e:
+            messages.error(request, str(e))
+    return render(request, "owner/record_edit.html", {
+        "form": form, "obj": obj, "label": model._meta.verbose_name, "back": back,
+        "can_delete": hasattr(obj, "is_void") or hasattr(obj, "is_active") or hasattr(obj, "superseded_at")})

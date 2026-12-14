@@ -78,7 +78,9 @@ def logout_view(request):
 @owner_required
 def user_list(request):
     users = User.objects.select_related("location").order_by("-is_active", "role", "location__sort_order", "username")
-    return render(request, "accounts/user_list.html", {"users": users})
+    return render(request, "accounts/user_list.html", {
+        "users": users, "online_minutes": User.ONLINE_MINUTES,
+        "online_count": sum(1 for u in users if u.is_active and u.is_online)})
 
 
 @owner_required
@@ -109,13 +111,14 @@ def _managed_user(pk):
 @owner_required
 def user_edit(request, pk):
     user = _managed_user(pk)
-    form = UserEditForm(request.POST or None,
+    form = UserEditForm(request.POST or None, user=user,
                         initial={"display_name": user.display_name, "location": user.location})
     if request.method == "POST" and form.is_valid():
         before = _user_snapshot(user)
         with transaction.atomic():
             user.display_name = form.cleaned_data["display_name"]
-            user.location = form.cleaned_data["location"]
+            if "location" in form.cleaned_data:
+                user.location = form.cleaned_data["location"]
             user.full_clean()
             user.save()
             audit.log(request, "user.update", obj=user, location=user.location,

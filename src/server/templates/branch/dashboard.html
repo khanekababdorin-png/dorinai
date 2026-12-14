@@ -10,7 +10,7 @@
 
 <section class="card">
   <h2>گزارش بستن صندوق امروز</h2>
-  <p class="muted shift-hint">یا «شیفت اول» و «شیفت دوم» را جداگانه ثبت کنید، یا اگر یک صندوقدار کل روز را عهده‌دار بوده، فقط «کل شیفت» را.</p>
+  <p class="muted shift-hint">«شیفت اول» و «شیفت دوم» را جداگانه ثبت کنید، یا «کل شیفت» را. «کل شیفت» همیشه قابل ثبت است؛ اگر «کل شیفت» و یک شیفت ثبت شود، شیفت دیگر خودکار (کل شیفت منهای شیفت ثبت‌شده) حساب می‌شود.</p>
   <div class="shift-grid shift-grid--3">
     {% for s in shifts %}
     <div class="shift{% if s.closing %} shift--done{% elif s.disabled %} shift--disabled{% endif %}{% if s.value == 3 %} shift--full{% endif %}">
@@ -23,6 +23,10 @@
           <a class="btn btn--ghost btn--sm" href="{% url 'branch:closing_detail' request.location.code s.closing.pk %}">مشاهده</a>
           {% if s.closing.business_date|editable:request %}<a class="btn btn--ghost btn--sm" href="{% url 'branch:closing_edit' request.location.code s.closing.pk %}">ویرایش</a>{% endif %}
         </div>
+      {% elif s.derived %}
+        <div class="shift__status"><span class="pill pill--good">محاسبه‌ی خودکار</span></div>
+        <div class="shift__meta">فروش: {% if s.calc is not None %}{{ s.calc|rial }} <small>ریال</small>{% else %}<span class="missing">ناقص</span>{% endif %}</div>
+        <div class="shift__meta muted">{{ s.disabled }}</div>
       {% elif s.disabled %}
         <div class="shift__status"><span class="pill">غیرفعال</span></div>
         <div class="shift__meta muted">{{ s.disabled }}</div>

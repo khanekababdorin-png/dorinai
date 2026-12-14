@@ -13,7 +13,7 @@
     <div><dt>تاریخ</dt><dd>{{ ret.return_date|jdate:"weekday" }}</dd></div>
     <div><dt>نوع اقلام</dt><dd>{{ ret.get_category_display }}</dd></div>
     <div><dt>شرح</dt><dd><bdi>{{ ret.description }}</bdi></dd></div>
-    <div><dt>مبلغ</dt><dd>{{ ret.amount|rial }} ریال</dd></div>
+    <div><dt>مبلغ</dt><dd>{{ ret.amount|rial }} ریال{% owner_pencil ret %}</dd></div>
     {% if ret.external_ref %}<div><dt>شماره‌ی سند برگشت / مرجع</dt><dd><bdi>{{ ret.external_ref }}</bdi></dd></div>{% endif %}
     <div><dt>ثبت‌کننده</dt><dd>{{ ret.created_by.label }} — {{ ret.created_at|jdatetime }}</dd></div>
     {% if ret.updated_at %}<div><dt>آخرین ویرایش</dt><dd>{{ ret.updated_by.label }} — {{ ret.updated_at|jdatetime }}</dd></div>{% endif %}

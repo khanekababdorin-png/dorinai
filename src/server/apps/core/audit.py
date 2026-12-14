@@ -2,6 +2,8 @@
 from .models import AuditLog
 
 ACTION_LABELS = {
+    "owner.record_edit": "ویرایش مالک (✎)",
+    "owner.record_delete": "حذف نرم توسط مالک",
     "central_invoice.confirm": "تأیید فاکتور مرکزی",
     "central_invoice.reject": "درخواست اصلاح فاکتور مرکزی",
     "employee.create": "ثبت کارمند",

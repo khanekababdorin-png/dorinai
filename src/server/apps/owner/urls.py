@@ -11,6 +11,7 @@ app_name = "owner"
 urlpatterns = [
     path("", views.dashboard, name="dashboard"),
     path("audit/", views.audit_log, name="audit_log"),
+    path("record/<slug:key>/<int:pk>/", views.record_edit, name="record_edit"),     # T-024 pencil «✎»
     path("restart/", restart_views.restart_list, name="restart_list"),                          # T-020
     path("restart/<slug:kind>/<int:pk>/", restart_views.restart_detail, name="restart_detail"),
     path("central/", owner_overview, name="central"),

@@ -54,6 +54,8 @@ def source_totals(source, day: date, start: date | None, exclude_exit=None, excl
     from apps.parties.models import CounterpartyEntry      # local import: apps.parties depends on this app's neighbours
     inflow = CashClosingValue.objects.filter(field__source=source, closing__location=source.location_id,
                                              closing__business_date__lte=day)
+    from apps.branch.services import covered_split_q      # local import: avoids a cycle
+    inflow = inflow.exclude(covered_split_q())             # T-024: a shift beside «کل شیفت» is inside it
     expenses = Expense.objects.filter(payment_source=source, is_void=False, expense_date__lte=day)
     exits = SourceExit.objects.filter(source=source, is_void=False, exit_date__lte=day)
     supplier = CounterpartyEntry.objects.filter(payment_source=source, is_void=False, entry_date__lte=day,

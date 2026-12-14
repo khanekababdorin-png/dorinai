@@ -62,3 +62,21 @@ def hm(value):
 def action_label(code):
     from apps.core.audit import ACTION_LABELS
     return ACTION_LABELS.get(code, code)
+
+
+@register.simple_tag(takes_context=True)
+def owner_pencil(context, obj, title="ویرایش مالک"):
+    """T-024: a small «✎» link to the owner's generic editor, rendered ONLY for the owner and registered models."""
+    from django.urls import reverse
+    from django.utils.html import format_html
+    request = context.get("request")
+    user = getattr(request, "user", None)
+    if obj is None or user is None or not getattr(user, "is_owner", False):
+        return ""
+    from apps.owner.record_edit import key_for
+    key = key_for(obj)
+    if not key:
+        return ""
+    url = reverse("owner:record_edit", args=[key, obj.pk])
+    return format_html('<a class="pencil" href="{}?next={}" title="{}" aria-label="{}">✎</a>',
+                       url, request.get_full_path(), title, title)

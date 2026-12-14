@@ -593,6 +593,48 @@
     });
   }
 
+  // ---- T-024: going back returns to the previous page at the SAME scroll position, everywhere
+  // (browser/phone Back and every «بازگشت» button). Positions live in sessionStorage of this tab only.
+  var SCROLL_KEY = "dorin.scroll";
+  function scrollStore() {
+    try { return JSON.parse(sessionStorage.getItem(SCROLL_KEY) || "{}"); } catch (e) { return {}; }
+  }
+  function saveScroll() {
+    try {
+      var s = scrollStore();
+      s[location.pathname + location.search] = window.scrollY;
+      s[location.pathname] = window.scrollY;
+      var keys = Object.keys(s);
+      while (keys.length > 80) { delete s[keys.shift()]; }
+      sessionStorage.setItem(SCROLL_KEY, JSON.stringify(s));
+    } catch (e) {}
+  }
+  window.addEventListener("pagehide", saveScroll);
+  document.addEventListener("click", function (e) {
+    var a = e.target.closest && e.target.closest("a[href]");
+    if (!a) return;
+    saveScroll();
+    if (a.classList.contains("btn-back") || a.hasAttribute("data-back")) {
+      try { sessionStorage.setItem("dorin.back", "1"); } catch (x) {}
+    }
+  }, true);
+  function restoreScroll() {
+    var entry = window.performance && performance.getEntriesByType ? performance.getEntriesByType("navigation")[0] : null;
+    var viaBack = !!(entry && entry.type === "back_forward");
+    try {
+      if (sessionStorage.getItem("dorin.back") === "1") { viaBack = true; }
+      sessionStorage.removeItem("dorin.back");
+    } catch (e) {}
+    if (!viaBack) return;
+    var s = scrollStore();
+    var y = s[location.pathname + location.search];
+    if (typeof y !== "number") y = s[location.pathname];
+    if (typeof y === "number" && y > 0) {
+      window.scrollTo(0, y);
+      window.addEventListener("load", function () { window.scrollTo(0, y); }, { once: true });
+    }
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
     // Phones: the menu scrolls sideways; keep the current page's item in view.
     // (T-007: also the owner's branch tab bar, so every bar is handled.)
@@ -611,6 +653,7 @@
     updateSums();
     toggleSourceNote();
     document.querySelectorAll("form").forEach(toggleSalaryMonth);
+    restoreScroll();
   });
 
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {

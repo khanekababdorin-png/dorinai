@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}ویرایش مالک — {{ label }}{% endblock %}
+{% block content %}
+<div class="page-head"><h1>✎ ویرایش مالک — {{ label }} #{{ obj.pk }}</h1>
+  {% include "branch/_back.html" with url=back %}
+</div>
+<p class="muted">فقط مالک این صفحه را می‌بیند. هر تغییر یا حذف با مقدار قبلی و جدید در «سوابق عملیات» ثبت می‌شود. حذف، نرم است: رکورد باطل یا غیرفعال می‌شود و پاک نمی‌شود. عددهای محاسبه‌ای (کل صندوق، فروش، مانده‌ها) ذخیره نمی‌شوند؛ با ویرایش ورودی‌هایشان خودکار عوض می‌شوند.</p>
+<form method="post" class="card form narrow" novalidate data-dirty-watch>
+  {% csrf_token %}
+  <input type="hidden" name="next" value="{{ back }}">
+  {% for e in form.non_field_errors %}<div class="msg msg--error">{{ e }}</div>{% endfor %}
+  {% for field in form %}{% include "accounts/_field.html" %}{% empty %}<p class="muted">این رکورد فیلد قابل ویرایش ندارد.</p>{% endfor %}
+  <div class="form__actions form__actions--sticky">
+    <button type="submit" name="save" value="1" class="btn btn--primary">ذخیره‌ی تغییرات</button>
+    <a class="btn btn--ghost" href="{{ back }}">انصراف</a>
+  </div>
+</form>
+{% if can_delete %}
+<form method="post" class="card form narrow">
+  {% csrf_token %}
+  <input type="hidden" name="next" value="{{ back }}">
+  <h2>حذف (نرم)</h2>
+  <div class="field"><label for="id_reason">دلیل حذف (الزامی)</label>
+    <input id="id_reason" name="reason" required maxlength="300" autocomplete="off"></div>
+  <div class="form__actions"><button type="submit" name="delete" value="1" class="btn btn--danger">حذف نرم</button></div>
+</form>
+{% endif %}
+{% endblock %}

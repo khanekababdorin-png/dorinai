@@ -17,6 +17,7 @@ def nav(request):
                      *[(f"شعبه {loc.name}", reverse("branch:dashboard", args=[loc.code]), ("branch:",))
                        for loc in Location.objects.filter(kind=Location.Kind.BRANCH, is_active=True,
                                                           branch_ops_enabled=True)],
+                     ("داشبورد مرکزی", reverse("office:home"), "office:"),     # T-024: beside the 3 branches
                      (_reviews_label(), reverse("owner:expense_reviews"), ("owner:expense_review", "owner:standing")),
                      (_exit_reviews_label(), reverse("owner:exit_reviews"), "owner:exit_review"),
                      ("سایت", reverse("website:home"), "website:"),
@@ -24,7 +25,6 @@ def nav(request):
                      ("طرف‌حساب‌ها", reverse("owner:parties"), "owner:part"),
                      ("پرسنل شعب", reverse("owner:personnel"), "owner:personnel"),
                      ("حساب با مرکزی", reverse("owner:central"), ("owner:central", "central:")),
-                     ("داشبورد مرکزی", reverse("office:home"), "office:"),
                      ("فایل‌ها", reverse("owner:files"), ("owner:files", "files:")),
                      (_messages_label(), reverse("owner:messages"), "owner:message"),
                      ("شروع از صفر حساب‌ها", reverse("owner:restart_list"), "owner:restart"),   # T-020

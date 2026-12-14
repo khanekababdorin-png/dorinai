@@ -15,6 +15,8 @@ class User(AbstractUser):
     location = models.ForeignKey("core.Location", verbose_name="شعبه", null=True, blank=True,
                                  on_delete=models.PROTECT, related_name="users")
     display_name = models.CharField("نام نمایشی", max_length=100, blank=True)
+    # T-024: last request time (updated at most once a minute by LastSeenMiddleware); owner sees who is online
+    last_seen = models.DateTimeField("آخرین فعالیت", null=True, blank=True)
 
     objects = UserManager()
 
@@ -46,6 +48,15 @@ class User(AbstractUser):
     def is_central_manager(self):
         """T-012: the central manager's dashboard (central invoices of every branch; no balances)."""
         return self.is_active and self.role == Role.CENTRAL_MANAGER
+
+    ONLINE_MINUTES = 5
+
+    @property
+    def is_online(self):
+        """T-024: active in the last ONLINE_MINUTES minutes (and signed in at least once)."""
+        from datetime import timedelta
+        from django.utils import timezone
+        return bool(self.last_seen and self.last_seen >= timezone.now() - timedelta(minutes=self.ONLINE_MINUTES))
 
     @property
     def label(self):

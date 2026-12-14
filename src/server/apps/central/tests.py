@@ -446,4 +446,4 @@ class SettlementNotAnExpenseTests(Base):
         c = self.closing(1)
         from apps.branch import services as bs
         self.barat(c, shahin_person("آقای آرش"), 400_000)
-        self.assertEqual(bs.day_summary(self.shahin, self.today).expenses, 1_500_000)
+        self.assertEqual(bs.day_summary(self.shahin, self.today).expenses, 500_000)   # T-024: central rows are not expenses

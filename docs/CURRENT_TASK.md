@@ -8,7 +8,7 @@ Pointer only. Details live in the task file.
 | Status | review |
 | Next step owner | PM / owner |
 | Branch | feature/shahin-central-account-files |
-| Updated | 1405/09/22 (2026-12-13) by Claude Code (T-020 → review; T-019 back to the queue) |
+| Updated | 1405/09/23 (2026-12-14) by Claude Code (T-021 docs-only HTTPS prep → review; T-020 still active) |
 
 ## Queue (not approved unless marked)
 
@@ -34,6 +34,7 @@ Pointer only. Details live in the task file.
 | T-017 | Claude Code automation: hooks, /task-close, finance-reviewer | review |
 | T-018 | Local backup of the dev data + /migration-dry-run | review — owner registers the scheduled task |
 | T-019 | Merge duplicate supplier identities | review |
+| T-021 | HTTPS preparation for app.khanekababdorin.ir (docs only) | review — owner runs the steps after DNS `app` exists |
 | (queued) | Cleanup item 3 of the T-015 report: expense create/void logic into branch services (R2) | queued — deferred by the owner, not approved |
 | — | Next Phase 1 step: depends on owner decisions in CLAUDE.md §17 (deployment, website release path, legacy receivables, …) | waiting for owner |
 

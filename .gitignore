@@ -44,3 +44,6 @@ website-work/
 
 # Claude Code: personal (non-shared) settings stay local (T-017); .claude/settings.json, hooks, skills, agents are shared
 .claude/settings.local.json
+
+# Brand photo originals (T-022, owner 1405/09/23): kept ONLY locally, never deleted, never pushed; included in scripts/backup.ps1
+docs/brand/originals/

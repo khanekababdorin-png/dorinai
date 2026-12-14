@@ -63,10 +63,19 @@
   function renderPopular(menu) {
     var byId = {};
     menu.items.forEach(function (i) { byId[i.id] = i; });
-    fill('popular', (menu.popular || []).map(function (p, n) {
-      var it = byId[p.item]; if (!it) return '';
-      return '<article class="pcard' + (n < 3 ? ' pbig' : '') + '">' + media({ image: it.image, name: p.name }, 'pmedia', 'arch') + '<h3>' + esc(p.name) + '</h3></article>';
-    }).join(''));
+    var list = menu.popular || [];
+    all('[data-render="popular"]').forEach(function (el) {
+      /* T-022 home page: framed dishes in a 3D carousel (assets/js/home.js adds the motion) */
+      el.innerHTML = el.getAttribute('data-layout') === 'carousel' ? list.map(function (p) {
+        var it = byId[p.item]; if (!it) return '';
+        var pic = it.image ? '<img src="' + esc(imgSrc(it.image)) + '" alt="' + esc(p.name) + '" loading="lazy" decoding="async">' : '<i class="lat-tile" aria-hidden="true"></i>';
+        return '<a class="hm-dish" href="menu.html"><div class="hm-frame"><div class="rf-rim"></div><div class="rf-in">' + pic + '</div></div><h3>' + esc(p.name) + '</h3><span class="hm-dglow"></span></a>';
+      }).join('') : list.map(function (p, n) {
+        var it = byId[p.item]; if (!it) return '';
+        return '<article class="pcard' + (n < 3 ? ' pbig' : '') + '">' + media({ image: it.image, name: p.name }, 'pmedia', 'arch') + '<h3>' + esc(p.name) + '</h3></article>';
+      }).join('');
+    });
+    try { document.dispatchEvent(new CustomEvent('dorin:popular')); } catch (e) {}
   }
 
   /* اسلایدشو صفحه اول: هر ۳ ثانیه یک عکس. با تنظیم «کاهش حرکت» دستگاه، ثابت می‌ماند. */
@@ -227,17 +236,19 @@
   }
 
   var PHONE_BR = {};
+  /* T-022: international tel: format (021… -> +9821…), the form phones and browsers handle best */
+  function telNo(p) { p = String(p || '').replace(/[\s-]/g, ''); return /^0\d+$/.test(p) ? '+98' + p.slice(1) : p; }
   function renderBranches(data) {
-    data.branches.forEach(function (b) { PHONE_BR[b.phone] = b.id; });
+    data.branches.forEach(function (b) { PHONE_BR[b.phone] = b.id; PHONE_BR[telNo(b.phone)] = b.id; });
     fill('branches', data.branches.map(function (b) {
       return '<article class="br"><h3>' + esc(b.name) + '</h3>' +
         '<div class="br-row">' + ICON_PIN + '<span>' + esc(b.address) + '</span></div>' +
         '<div class="br-row">' + ICON_CLOCK + '<span>همه‌روزه از ساعت ' + esc(b.hours) + '</span></div>' +
-        '<div class="br-row">' + ICON_PHONE + '<a class="tel" href="tel:' + esc(b.phone) + '"><bdi dir="ltr">' + esc(b.phoneDisplay) + '</bdi></a></div>' +
-        '<div class="br-actions"><a class="btn btn-primary" href="tel:' + esc(b.phone) + '">تماس برای سفارش</a>' + routeButtons(b) + '</div></article>';
+        '<div class="br-row">' + ICON_PHONE + '<a class="tel" href="tel:' + esc(telNo(b.phone)) + '"><bdi dir="ltr">' + esc(b.phoneDisplay) + '</bdi></a></div>' +
+        '<div class="br-actions"><a class="btn btn-primary" href="tel:' + esc(telNo(b.phone)) + '">تماس برای سفارش</a>' + routeButtons(b) + '</div></article>';
     }).join(''));
     fill('foot-branches', data.branches.map(function (b) {
-      return '<li><span class="tn">' + esc(b.name) + '</span><a class="tel" href="tel:' + esc(b.phone) + '"><bdi dir="ltr">' + esc(b.phoneDisplay) + '</bdi></a></li>';
+      return '<li><span class="tn">' + esc(b.name) + '</span><a class="tel" href="tel:' + esc(telNo(b.phone)) + '"><bdi dir="ltr">' + esc(b.phoneDisplay) + '</bdi></a></li>';
     }).join(''));
   }
 

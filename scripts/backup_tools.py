@@ -8,7 +8,8 @@ Standard library only (sqlite3, zipfile, json, hashlib); no Django, no network, 
 - Retention: newest 30 daily backups; the first backup of each Jalali month is also kept in monthly/ (newest 12).
 
 Commands:
-  backup  --db PATH --uploads DIR --dest BACKUPS_DIR [--keep-daily 30] [--keep-monthly 12]
+  backup  --db PATH --uploads DIR --dest BACKUPS_DIR [--brand DIR] [--keep-daily 30] [--keep-monthly 12]
+          (--brand: brand photo originals, zipped as brand-originals.zip; T-022, local only, not in Git)
   verify  --backup FOLDER
   restore --backup FOLDER|latest --dest BACKUPS_DIR --target PATH [--overwrite-live --live PATH]
   copy    --db PATH --target PATH          (online copy, used by /migration-dry-run)
@@ -110,14 +111,31 @@ def cmd_backup(a):
                         p = os.path.join(r, fn)
                         z.write(p, os.path.relpath(p, a.uploads))
                         n_files += 1
+        n_brand, brand_zip = 0, None
+        if a.brand:
+            brand_zip = os.path.join(folder, "brand-originals.zip")
+            with zipfile.ZipFile(brand_zip, "w", zipfile.ZIP_STORED) as z:     # photos: already compressed
+                if os.path.isdir(a.brand):
+                    for r, _, files in os.walk(a.brand):
+                        for fn in files:
+                            p = os.path.join(r, fn)
+                            z.write(p, os.path.relpath(p, a.brand))
+                            n_brand += 1
         ok, integrity, counts = check_db(db_copy)
         with zipfile.ZipFile(up_zip) as z:
             zip_ok = z.testzip() is None
+        if brand_zip:
+            with zipfile.ZipFile(brand_zip) as z:
+                zip_ok = zip_ok and z.testzip() is None
         manifest = {"created": now.isoformat(timespec="seconds"), "jalali": f"{jy}/{jm:02d}/{jd:02d}",
                     "source_db": os.path.abspath(a.db), "uploads_dir": os.path.abspath(a.uploads),
                     "uploads_present": os.path.isdir(a.uploads), "uploads_files": n_files,
                     "integrity": integrity, "counts": counts, "zip_ok": zip_ok,
                     "sha256": {os.path.basename(db_copy): _sha256(db_copy), "uploads.zip": _sha256(up_zip)}}
+        if brand_zip:
+            manifest.update({"brand_dir": os.path.abspath(a.brand), "brand_present": os.path.isdir(a.brand),
+                             "brand_files": n_brand})
+            manifest["sha256"]["brand-originals.zip"] = _sha256(brand_zip)
         with open(os.path.join(folder, "manifest.json"), "w", encoding="utf-8") as f:
             json.dump(manifest, f, ensure_ascii=False, indent=2)
         if not (ok and zip_ok):
@@ -137,7 +155,7 @@ def cmd_backup(a):
     size_kb = sum(os.path.getsize(os.path.join(folder, f)) for f in os.listdir(folder)) // 1024
     line = (f"{stamp} OK {name} ({size_kb} KB) integrity=ok tables={len(counts)} "
             f"closings={counts.get('branch_cashclosing', 0)} expenses={counts.get('branch_expense', 0)} "
-            f"uploads={n_files}{monthly_note} pruned={pruned}")
+            f"uploads={n_files} brand={n_brand}{monthly_note} pruned={pruned}")
     _log(a.dest, line)
     print(line)
     print(folder)
@@ -156,7 +174,7 @@ def _resolve(backup, dest):
 def _verify_folder(folder):
     with open(os.path.join(folder, "manifest.json"), encoding="utf-8") as f:
         m = json.load(f)
-    dbs = [n for n in m["sha256"] if n != "uploads.zip"]
+    dbs = [n for n in m["sha256"] if not n.endswith(".zip")]
     db = os.path.join(folder, dbs[0])
     for n, h in m["sha256"].items():
         if _sha256(os.path.join(folder, n)) != h:
@@ -213,6 +231,7 @@ def main():
     b.add_argument("--db", required=True)
     b.add_argument("--uploads", required=True)
     b.add_argument("--dest", required=True)
+    b.add_argument("--brand", default="")
     b.add_argument("--keep-daily", type=int, default=30)
     b.add_argument("--keep-monthly", type=int, default=12)
     v = sp.add_parser("verify")

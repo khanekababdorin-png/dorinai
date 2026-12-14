@@ -8,7 +8,7 @@ Pointer only. Details live in the task file.
 | Status | review |
 | Next step owner | PM / owner |
 | Branch | feature/shahin-central-account-files |
-| Updated | 1405/09/23 (2026-12-14) by Claude Code (T-022 website design v4 applied → review; T-020 still active) |
+| Updated | 1405/09/23 (2026-12-14) by Claude Code (T-023 one-command update scripts → review; T-020 still active) |
 
 ## Queue (not approved unless marked)
 
@@ -36,6 +36,7 @@ Pointer only. Details live in the task file.
 | T-019 | Merge duplicate supplier identities | review |
 | T-021 | HTTPS preparation for app.khanekababdorin.ir (docs only) | review — owner runs the steps after DNS `app` exists |
 | T-022 | Public website redesign v4 applied to `src/website` | review — owner uploads the files to Plesk `httpdocs` |
+| T-023 | One-command app update / rollback on the VPS (scripts + setup doc) | review — owner runs docs/deploy/update-setup.md on the server once |
 | (queued) | Cleanup item 3 of the T-015 report: expense create/void logic into branch services (R2) | queued — deferred by the owner, not approved |
 | — | Next Phase 1 step: depends on owner decisions in CLAUDE.md §17 (deployment, website release path, legacy receivables, …) | waiting for owner |
 

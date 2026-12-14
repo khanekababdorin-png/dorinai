@@ -48,6 +48,7 @@ def dashboard(request):
     """Tab 1 «گزارش صندوق»: today's shift boxes and day total (T-007), then — for the day picked in the Jalali date
     picker (default today, T-008) — the daily sales of that Jalali month up to that day and the month-to-date total
     (services.month_sales, read only). Expenses and sources are on tab 2."""
+    from apps.central.services import balance as central_balance
     loc = request.location
     today = _today()
     day = _day_from_query(request)
@@ -58,7 +59,8 @@ def dashboard(request):
     return render(request, "branch/dashboard.html", {
         "today": today, "summary": services.day_summary(loc, today), "shifts": _shift_cards(loc, today, closings),
         "day": day, "prev_day": day - timedelta(days=1), "next_day": day + timedelta(days=1), "is_today": day >= today,
-        "month": services.month_sales(loc, day)})
+        "month": services.month_sales(loc, day),
+        "central_balance": central_balance(loc)})     # T-025: debt card, THE ONE balance (apps/central)
 
 
 # ------------------------------------------------------------------ expenses

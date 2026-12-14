@@ -4,11 +4,11 @@ Pointer only. Details live in the task file.
 
 | Field | Value |
 |---|---|
-| Active task | [T-020 — Dev clean start + owner «شروع از صفر»](tasks/T-020-clean-start-and-restart.md) |
+| Active task | [T-025 — Display tweaks: date banner, cash totals, debt cards](tasks/T-025-display-tweaks.md) |
 | Status | review |
 | Next step owner | PM / owner |
 | Branch | feature/shahin-central-account-files |
-| Updated | 1405/09/24 (2026-12-15) by Claude Code (T-024 → review) |
+| Updated | 1405/09/24 (2026-12-15) by Claude Code (T-025 → review) |
 
 ## Queue (not approved unless marked)
 
@@ -38,6 +38,7 @@ Pointer only. Details live in the task file.
 | T-022 | Public website redesign v4 applied to `src/website` | review — owner uploads the files to Plesk `httpdocs` |
 | T-023 | One-command app update / rollback on the VPS (scripts + setup doc) | review — owner runs docs/deploy/update-setup.md on the server once |
 | T-024 | Pilot fixes + pilot policy (D-039, D-040) | review — all parts done; owner checks on a test day; 390px browser check pending |
+| T-025 | Display tweaks: date banner, larger cash totals, debt cards (D-041) | review — owner checks the look on a phone |
 | (queued) | Cleanup item 3 of the T-015 report: expense create/void logic into branch services (R2) | queued — deferred by the owner, not approved |
 | — | Next Phase 1 step: depends on owner decisions in CLAUDE.md §17 (deployment, website release path, legacy receivables, …) | waiting for owner |
 

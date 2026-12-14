@@ -8,6 +8,18 @@
   {% if user.is_owner %}{% url 'owner:dashboard' as back_url %}{% include "branch/_back.html" with url=back_url label="داشبورد مالک" %}{% endif %}
 </div>
 
+{# T-025: the branch's current debt to central (THE ONE balance of apps/central; display only) #}
+<section class="card debt-card debt-card--{{ central_balance.status }}" id="central-debt">
+  <div class="card__head">
+    <h2>بدهی فعلی شعبه به مرکزی</h2>
+    <span class="pill {% if central_balance.status == 'branch_owes' %}pill--warn{% elif central_balance.status == 'settled' %}pill--good{% else %}pill--muted{% endif %}">{{ central_balance.status_label }}</span>
+  </div>
+  {% if not central_balance.opening_obj and central_balance.balance == 0 %}<div class="big-number"><span class="missing">افتتاحیه ثبت نشده</span></div>
+  {% else %}<div class="big-number">{{ central_balance.amount_abs|rial }} <small>ریال</small></div>{% endif %}
+  {% if not central_balance.opening_obj %}<p><span class="pill pill--warn">ناقص</span> <span class="missing">مانده افتتاحیه ثبت نشده (صفر فرض شده)</span></p>{% endif %}
+  <p class="muted">فقط فاکتورهای تأییدشده حساب می‌شوند. <a href="{% url 'central:home' request.location.code %}">جزئیات حساب با مرکزی</a></p>
+</section>
+
 <section class="card">
   <h2>گزارش بستن صندوق امروز</h2>
   <p class="muted shift-hint">«شیفت اول» و «شیفت دوم» را جداگانه ثبت کنید، یا «کل شیفت» را. «کل شیفت» همیشه قابل ثبت است و ردیف‌هایش تجمعی است؛ اگر «کل شیفت» و یک شیفت ثبت شود، شیفت دیگر برای هر ردیف خودکار (کل شیفت منهای شیفت ثبت‌شده) حساب می‌شود و هیچ مبلغی دو بار شمرده نمی‌شود.</p>

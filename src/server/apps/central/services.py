@@ -546,3 +546,29 @@ def check_expense_change(expense, new_amount=None, new_date=None, voiding=False)
     if new_amount is not None and new_amount < used:
         raise BusinessError(f"از این هزینه {format_amount(used)} ریال بابت پرداخت به مرکزی استفاده شده است؛ "
                             f"مبلغ آن نمی‌تواند کمتر از این عدد باشد.")
+
+
+# ------------------------------------------------------------------ T-025 owner card (display only)
+
+@dataclass
+class DebtSummary:
+    rows: list               # [(Location, Balance)]
+
+    @property
+    def total(self):
+        """Signed Σ of the branch balances: + = branches owe central (central's receivable)."""
+        return sum(b.balance for _, b in self.rows)
+
+    @property
+    def total_abs(self):
+        return abs(self.total)
+
+    @property
+    def missing(self):
+        """Branches without a central opening: `balance` takes the opening as 0, so the card says so («ناقص»)."""
+        return [loc for loc, b in self.rows if b.opening_obj is None]
+
+
+def branches_debt(locations, as_of: date | None = None) -> DebtSummary:
+    """Every branch's balance with central from THE ONE `balance` above; nothing new is calculated or stored."""
+    return DebtSummary([(loc, balance(loc, as_of)) for loc in locations])

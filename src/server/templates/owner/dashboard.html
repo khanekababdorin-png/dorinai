@@ -63,6 +63,47 @@
 </section>
 <p class="hint">منبع: ثبت مدیران شعب در همین سامانه. فروش = کل صندوق بعد از مرجوعی (جمع دو شیفت). زمان نمایش: {{ updated_at|jdatetime }}</p>
 
+{# T-025: debt cards, display only, from THE ONE balance calculations (apps/central, apps/parties), as of the shown day #}
+<section class="branch-cards" id="debts">
+  <article class="card debt-card" id="branch-debts">
+    <div class="card__head"><h2>بدهی شعب به مرکزی (طلب مرکزی)</h2><span class="muted">تا {{ day|jdate }}</span></div>
+    <ul class="debt-list">
+      {% for loc, b in branch_debts.rows %}
+      <li><span class="debt-list__name">شعبه {{ loc.name }}</span>
+        {% if not b.opening_obj and b.balance == 0 %}<span><span class="missing">افتتاحیه ثبت نشده</span></span>
+        {% else %}<span><span class="debt-list__value">{{ b.amount_abs|rial }}</span> <small>ریال</small>
+          <span class="pill {% if b.status == 'branch_owes' %}pill--warn{% elif b.status == 'settled' %}pill--good{% else %}pill--muted{% endif %}">{{ b.status_label }}</span>
+          {% if not b.opening_obj %}<span class="missing">افتتاحیه ثبت نشده (صفر فرض شده)</span>{% endif %}</span>{% endif %}</li>
+      {% empty %}<li><span class="missing">شعبه‌ای با داشبورد فعال نیست</span></li>
+      {% endfor %}
+      {% if branch_debts.rows %}
+      <li class="debt-list__total"><span class="debt-list__name">جمع طلب مرکزی از شعب</span>
+        <span>{% if branch_debts.missing and branch_debts.total == 0 %}<span class="missing">افتتاحیه ثبت نشده</span>{% else %}<span class="debt-list__value">{{ branch_debts.total_abs|rial }}</span> <small>ریال</small>{% endif %}
+          {% if branch_debts.total < 0 %}<span class="pill pill--muted">مرکزی در جمع به شعب بدهکار است</span>{% endif %}
+          {% if branch_debts.missing %}<span class="pill pill--warn">ناقص</span>{% endif %}</span></li>
+      {% endif %}
+    </ul>
+    <p class="muted"><a href="{% url 'owner:central' %}">جزئیات حساب شعب با مرکزی</a> — فقط فاکتورهای تأییدشده حساب می‌شوند.</p>
+  </article>
+
+  <article class="card debt-card" id="supplier-debts">
+    <div class="card__head"><h2>بدهی مرکزی به تأمین‌کنندگان مرکزی</h2><span class="muted">تا {{ day|jdate }}</span></div>
+    <ul class="debt-list">
+      {% for a in supplier_debts.rows %}
+      <li><span class="debt-list__name">{{ a.counterparty.name }}{% if not a.acc.is_active %} <small class="muted">(غیرفعال)</small>{% endif %}</span>
+        <span>{% if a.balance is None %}<span class="missing">افتتاحیه ثبت نشده</span>{% else %}<span class="debt-list__value">{{ a.balance|rial }}</span> <small>ریال</small>{% if a.balance < 0 %} <span class="pill pill--muted">{{ a.balance_label }}</span>{% endif %}{% endif %}</span></li>
+      {% empty %}<li><span class="missing">تأمین‌کننده‌ی مرکزی ثبت نشده</span></li>
+      {% endfor %}
+      {% if supplier_debts.rows %}
+      <li class="debt-list__total"><span class="debt-list__name">جمع بدهی مرکزی</span>
+        <span>{% if supplier_debts.total is None %}<span class="missing">افتتاحیه ثبت نشده</span>{% else %}<span class="debt-list__value">{{ supplier_debts.total|rial }}</span> <small>ریال</small>{% endif %}
+          {% if supplier_debts.missing %}<span class="pill pill--warn">ناقص</span>{% endif %}</span></li>
+      {% endif %}
+    </ul>
+    <p class="muted">مثبت = مرکزی به تأمین‌کننده بدهکار؛ منفی = تأمین‌کننده به دُرین بدهکار. <a href="{% url 'owner:party_balances' %}">مانده‌ی همه‌ی حساب‌ها</a></p>
+  </article>
+</section>
+
 <section class="card" id="partner-exits">
   <div class="card__head"><h2>خروج شرکا</h2>
     <span class="muted">از {{ pe_start|jdate }} تا {{ day|jdate }}</span></div>

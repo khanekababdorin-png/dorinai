@@ -156,7 +156,10 @@
       var v = vals[o.getAttribute("data-formula")];
       if (v === null || v === undefined) { o.textContent = "یکی از مبالغ نامعتبر است"; return; }
       var txt = LRI + formatAmount(v) + PDI + " ریال";
-      if (o.getAttribute("data-formula") === "over_short") txt += v > 0 ? " — اضافه" : (v < 0 ? " — کسری" : " — برابر");
+      if (o.getAttribute("data-formula") === "over_short") {
+        txt += v > 0 ? " — اضافه" : (v < 0 ? " — کسری" : " — برابر");
+        o.setAttribute("data-sign", v > 0 ? "plus" : (v < 0 ? "minus" : "zero"));   // colour only (T-025)
+      }
       o.textContent = txt;
     });
   }
@@ -420,6 +423,49 @@
       wrap.appendChild(btn);
     });
   }
+  // ---- T-025: large date banner at the top of every entry form (POST) that records something on a date, so nobody
+  // saves on a wrong day. Display only: the server still validates the date. A day that is not today is highlighted.
+  var J_WEEK_LONG = ["شنبه", "یکشنبه", "دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه"];
+  function bannerSource(form) {
+    return form.querySelector("input.jdate, input[data-entry-date]") ||
+      (form.classList.contains("form") ? form.querySelector('input[type="hidden"][name="date"]') : null);
+  }
+  function renderDateBanner(form) {
+    var input = form._dateInput, box = form._dateBanner;
+    var j = parseJ(input.value || "");
+    if (!j) { box.hidden = true; return; }
+    box.hidden = false;
+    var g = j2g(j[0], j[1], j[2]);
+    var wd = (new Date(Date.UTC(g[0], g[1] - 1, g[2])).getUTCDay() + 1) % 7;   // Saturday = 0
+    var t = tehranToday(), cmp = (j[0] - t[0]) || (j[1] - t[1]) || (j[2] - t[2]);
+    var note = cmp === 0 ? "امروز" : (cmp < 0 ? "امروز نیست — روز گذشته" : "امروز نیست — روز آینده");
+    box.className = "date-banner" + (cmp === 0 ? "" : " date-banner--warn");
+    box.innerHTML = '<span class="date-banner__label"></span>' +
+      '<strong class="date-banner__date"></strong><span class="date-banner__note"></span>';
+    box.querySelector(".date-banner__label").textContent = form._dateLabel;
+    box.querySelector(".date-banner__date").textContent =
+      J_WEEK_LONG[wd] + " " + toFa(j[2]) + " " + J_MONTHS[j[1] - 1] + " " + toFa(j[0]);
+    box.querySelector(".date-banner__note").textContent = cmp === 0 ? "✓ " + note : "⚠ " + note +
+      " (امروز: " + toFa(t[2]) + " " + J_MONTHS[t[1] - 1] + ")";
+  }
+  function enhanceDateBanners() {
+    document.querySelectorAll('form[method="post"], form[method="POST"]').forEach(function (form) {
+      if (form._dateBanner || form.hasAttribute("data-no-date-banner")) return;
+      var input = bannerSource(form);
+      if (!input) return;
+      var lab = input.id ? form.querySelector('label[for="' + input.id + '"]') : null;
+      form._dateInput = input;
+      form._dateLabel = (lab && lab.textContent.trim()) || input.getAttribute("aria-label") || "تاریخ ثبت";
+      var box = document.createElement("div");
+      box.setAttribute("role", "status");
+      box.setAttribute("aria-live", "polite");
+      form._dateBanner = box;
+      form.insertBefore(box, form.firstChild);
+      renderDateBanner(form);
+      input.addEventListener("change", function () { renderDateBanner(form); });
+    });
+  }
+
   document.addEventListener("click", function (e) {
     var t = e.target;
     if (t.closest && t.closest(".jdate-btn")) {
@@ -671,6 +717,7 @@
     });
     startClock();
     enhanceDateInputs();
+    enhanceDateBanners();
     enhanceSuggestFields();
     // A form sent back by the server with errors still holds unsaved data.
     dirtyForm = document.querySelector("form[data-dirty]");

@@ -18,7 +18,7 @@
       <div class="field{% if date_error %} has-error{% endif %}">
         <label for="id_business_date">تاریخ</label>
         {% if closing %}
-          <input id="id_business_date" type="text" value="{{ business_date|jinput }}" dir="ltr" disabled>
+          <input id="id_business_date" type="text" value="{{ business_date|jinput }}" dir="ltr" disabled data-entry-date>
         {% else %}
           <input id="id_business_date" name="business_date" type="text" class="jdate" dir="ltr" value="{{ business_date|jinput }}" readonly autocomplete="off">
         {% endif %}
@@ -36,7 +36,7 @@
     <ol class="closing-fields">
     {% for row in rows %}
       {% with f=row.field %}
-      <li class="cf{% if row.error %} has-error{% endif %}" id="row-{{ f.code }}">
+      <li class="cf{% if f.role == 'total_register' or f.role == 'total_slips' or f.role == 'over_short' %} cf--key cf--{{ f.role }}{% endif %}{% if row.error %} has-error{% endif %}" id="row-{{ f.code }}">
         <span class="cf__no"><span class="num">{{ forloop.counter|fa }}</span></span>
         {% if f.kind == "manual" %}
           <label class="cf__label" for="f_{{ f.code }}"><bdi>{{ f.label }}</bdi></label>

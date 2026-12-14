@@ -38,7 +38,11 @@ def dashboard(request):
     from apps.finance.services import central_expense_exits, partner_exits, pending_exit_count
     live = [b["location"] for b in branches if b["summary"] is not None]
     pe_start, pe_boxes, pe_total = partner_exits(day, live)
+    from apps.central.services import branches_debt
+    from apps.parties.services import central_supplier_debts
     return render(request, "owner/dashboard.html", {
+        # T-025: debt cards (display only, THE ONE balance calculations, as of the shown day)
+        "branch_debts": branches_debt(live, day), "supplier_debts": central_supplier_debts(day),
         "pe_start": pe_start, "pe_boxes": pe_boxes, "pe_total": pe_total,
         "ce_boxes": central_expense_exits(day, live),     # T-010a: separate, never summed with partners
         "pending_reviews": pending_count(), "pending_exits": pending_exit_count(),

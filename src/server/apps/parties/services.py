@@ -943,3 +943,32 @@ def pending_barat_lines(location=None):
             out.append({**r, "used": used, "remaining": r["total"] - used, "shift_label": shifts[r["closing__shift"]],
                         "pos_label": r["person__pos_name"] or f"پوز {r['person__name']}"})
     return out
+
+
+# ------------------------------------------------------------------ T-025 owner card (display only)
+
+@dataclass
+class SupplierDebts:
+    rows: list               # [Account] of the central accounts
+
+    @property
+    def missing(self):
+        """Accounts without an opening: their balance is unknown, so the total is «ناقص» (never zero)."""
+        return [a for a in self.rows if a.balance is None]
+
+    @property
+    def total(self):
+        known = [a.balance for a in self.rows if a.balance is not None]
+        return sum(known) if known else None
+
+
+def central_supplier_debts(as_of: date | None = None) -> SupplierDebts:
+    """Central's debt to each central supplier, from THE ONE `account` calculation above. Active accounts, plus
+    inactive ones that still have a non-zero balance (so no debt disappears from the owner's card)."""
+    rows = []
+    for acc in (PartyAccount.objects.filter(location__isnull=True).select_related("counterparty")
+                .order_by("counterparty__name")):
+        a = account(acc, as_of)
+        if (acc.is_active and acc.counterparty.is_active) or a.balance:
+            rows.append(a)
+    return SupplierDebts(rows)

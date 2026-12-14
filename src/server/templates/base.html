@@ -40,6 +40,11 @@
     {% for item in nav_items %}<a href="{{ item.url }}"{% if item.active %} class="is-active" aria-current="page"{% endif %}>{{ item.label }}</a>{% endfor %}
   </nav>
   {% endif %}
+  {% if owner_tabs and owner_tabs|length > 1 %}{# T-024: the items of the owner's active menu heading #}
+  <nav class="nav nav--tabs" aria-label="زیرمنو">
+    {% for item in owner_tabs %}<a href="{{ item.url }}"{% if item.active %} class="is-active" aria-current="page"{% endif %}>{{ item.label }}</a>{% endfor %}
+  </nav>
+  {% endif %}
   {% if branch_tabs %}{# T-007: the owner on a branch page sees the same 5 tabs as the branch manager #}
   <nav class="nav nav--tabs" aria-label="بخش‌های شعبه {{ request.location.name }}">
     {% for item in branch_tabs %}<a href="{{ item.url }}"{% if item.active %} class="is-active" aria-current="page"{% endif %}>{{ item.label }}</a>{% endfor %}

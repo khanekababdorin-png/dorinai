@@ -204,7 +204,8 @@ def archived_records(t: Target):
                              "amount": r["debit"] or r["credit"], "void": getattr(o, "is_void", False)})
     else:
         s = t.obj
-        for v in CashClosingValue.objects.filter(field__source=s, closing__business_date__lt=start).select_related(
+        for v in CashClosingValue.objects.filter(field__source=s, closing__business_date__lt=start,
+                                                closing__is_void=False, closing__covered=False).select_related(
                 "closing", "field"):
             if v.amount:
                 rows.append({"date": v.closing.business_date, "kind": "ورودی گزارش صندوق",

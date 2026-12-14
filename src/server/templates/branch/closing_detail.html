@@ -7,6 +7,13 @@
   <span class="date-chip">{{ closing.business_date|jdate:"weekday" }}</span>
   {% url 'branch:closing_list' request.location.code as back_url %}{% include "branch/_back.html" with url=back_url %}
 </div>
+{% if closing.is_void %}<div class="msg msg--error" role="status">این گزارش حذف (نرم) شده است — {{ closing.voided_at|jdatetime }} — <bdi>{{ closing.void_reason }}</bdi>. در هیچ جمعی حساب نمی‌شود.</div>
+{% elif closing.covered %}<div class="msg msg--info" role="status">این شیفت داخل «کل شیفت» همین روز است (ردیف‌ها تجمعی‌اند)؛ مبلغ‌هایش جداگانه در جمع‌ها حساب نمی‌شوند.</div>{% endif %}
+{% if derived %}<section class="card"><h2>{{ derived.label }} — محاسبه‌ی خودکار (کل شیفت − {{ derived.entered.get_shift_display }})</h2>
+  <dl class="kv">
+    <div><dt>فروش</dt><dd>{% if derived.totals.sales is not None %}{{ derived.totals.sales|rial }} ریال{% else %}<span class="missing">ناقص</span>{% endif %}</dd></div>
+    {% for name, v in derived.persons.items %}<div><dt>اشخاص — <bdi>{{ name }}</bdi></dt><dd>{{ v|rial }} ریال</dd></div>{% endfor %}
+  </dl></section>{% endif %}
 <section class="card">
   <dl class="kv kv--meta">
     <div><dt>ثبت‌کننده</dt><dd>{{ closing.created_by.label }}</dd></div>
@@ -15,7 +22,7 @@
   </dl>
   <ol class="closing-view">
     {% for row in rows %}
-    <li><span class="cf__no"><span class="num">{{ forloop.counter|fa }}</span></span><span class="cv__label"><bdi>{{ row.field.label }}</bdi></span><span class="cv__value">{{ row.amount|rial }}{% if row.field.role == "over_short" and row.amount is not None %} <span class="pill {% if row.amount < 0 %}pill--bad{% elif row.amount > 0 %}pill--warn{% else %}pill--good{% endif %}">{{ row.amount|over_short_label }}</span>{% endif %}{% if row.field.kind == "computed" %} <small>(محاسبه‌ای)</small>{% endif %}{% if user.is_owner %}<a class="pencil" href="{% url 'branch:closing_edit' request.location.code closing.pk %}" title="ویرایش مالک (ورودی‌های این گزارش)" aria-label="ویرایش مالک">✎</a>{% endif %}</span></li>
+    <li><span class="cf__no"><span class="num">{{ forloop.counter|fa }}</span></span><span class="cv__label"><bdi>{{ row.field.label }}</bdi></span><span class="cv__value">{{ row.amount|rial }}{% if row.field.role == "over_short" and row.amount is not None %} <span class="pill {% if row.amount < 0 %}pill--bad{% elif row.amount > 0 %}pill--warn{% else %}pill--good{% endif %}">{{ row.amount|over_short_label }}</span>{% endif %}{% if row.field.kind == "computed" %} <small>(محاسبه‌ای)</small>{% endif %}{% if row.override %} <span class="pill pill--warn" title="مقدار محاسبه‌ای: {{ row.calculated|rial }}">مقدار مالک</span> <small class="muted">(محاسبه‌ای: {{ row.calculated|rial }})</small>{% endif %}{% if user.is_owner %}{% if row.field.kind == "manual" %}<a class="pencil" href="{% url 'branch:closing_edit' request.location.code closing.pk %}" title="ویرایش مالک" aria-label="ویرایش مالک">✎</a>{% else %}<a class="pencil" href="{% url 'owner:closing_override' closing.pk row.field.pk %}" title="مقدار مالک برای این عدد" aria-label="مقدار مالک">✎</a>{% endif %}{% endif %}</span></li>
     {% if row.field.kind == "person_lines" and person_lines %}
     <li class="cv__sub"><ul class="lines-static">{% for l in person_lines %}<li><bdi>{{ l.person.name }}</bdi> — {{ l.amount|rial }} ریال{% owner_pencil l %}</li>{% endfor %}</ul></li>
     {% endif %}
@@ -42,4 +49,15 @@
 {% if can_edit %}<p><a class="btn btn--ghost" href="{% url 'branch:closing_edit' request.location.code closing.pk %}">ویرایش این گزارش</a></p>{% endif %}
 {% include "files/_attachments.html" %}
 {% include "branch/_history.html" %}
+{% if user.is_owner %}<section class="card">
+  {% if closing.is_void %}
+  <form method="post" action="{% url 'owner:closing_restore' closing.pk %}">{% csrf_token %}<button type="submit" class="btn btn--primary">بازگردانی این گزارش</button></form>
+  {% else %}
+  <h2>حذف این گزارش (فقط مالک)</h2>
+  <form method="post" action="{% url 'owner:closing_void' closing.pk %}" class="form">{% csrf_token %}
+    <div class="field"><label for="id_void_reason">دلیل (اختیاری)</label><input id="id_void_reason" name="reason" maxlength="300" autocomplete="off" data-suggest="void.reason"></div>
+    <button type="submit" class="btn btn--danger" data-confirm="این گزارش حذف نرم شود؟ (قابل بازگردانی است)">حذف نرم گزارش</button>
+  </form>
+  {% endif %}
+</section>{% endif %}
 {% endblock %}

@@ -121,8 +121,8 @@ class MultiBranchTests(Base):
         self.assertEqual(self.client.get("/owner/central/").status_code, 200)
         for code in ("shahrara", "fatemi"):                                  # the owner opens every branch page
             self.assertEqual(self.client.get(f"/branch/{code}/").status_code, 200)
-        nav = self.client.get("/owner/").context["nav_items"]
-        self.assertTrue({"شعبه شاهین", "شعبه شهرآرا", "شعبه فاطمی"} <= {i["label"] for i in nav})
+        tabs = self.client.get("/branch/shahin/").context["owner_tabs"]        # T-024: heading «شعب و مرکزی»
+        self.assertTrue({"شعبه شاهین", "شعبه شهرآرا", "شعبه فاطمی"} <= {i["label"] for i in tabs})
 
     def test_owner_creates_managers_for_the_new_branches(self):
         self.login(self.owner)

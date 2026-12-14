@@ -10,6 +10,7 @@ DORIN_ENV:
 """
 from pathlib import Path
 import os
+import sys
 
 BASE_DIR = Path(__file__).resolve().parent.parent          # src/server
 PROJECT_ROOT = BASE_DIR.parent.parent                       # D:\dorinai
@@ -87,7 +88,8 @@ MIDDLEWARE = [
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
-    "apps.accounts.middleware.LastSeenMiddleware",     # T-024: «آنلاین» / آخرین فعالیت for the owner
+    "apps.accounts.middleware.LastSeenMiddleware",
+    "apps.core.pilot.CurrentRequestMiddleware",         # T-024 pilot: warnings instead of blocks
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "apps.core.middleware.SecurityHeadersMiddleware",
 ]
@@ -232,3 +234,9 @@ LOGGING = {
     "handlers": {"console": {"class": "logging.StreamHandler"}},
     "root": {"handlers": ["console"], "level": "WARNING"},
 }
+
+# T-024 (owner pilot policy): former blocking rules become warnings (apps/core/pilot.py). "0" = block again.
+# The test suite runs with it OFF by default (so the older tests keep proving every rule still blocks when switched
+# back); T-024 tests switch it on with override_settings.
+_TESTING = len(sys.argv) > 1 and sys.argv[1] == "test"
+PILOT_SOFT_RULES = os.environ.get("DORIN_PILOT_SOFT_RULES", "0" if _TESTING else "1") == "1"

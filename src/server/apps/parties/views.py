@@ -23,7 +23,7 @@ from apps.files import services as file_services
 from . import services
 from .forms import (BaratEditForm, BaratForm, BranchAccountForm, CounterpartyEditForm, CounterpartyForm, EntryForm,
                     LedgerFilterForm, OpeningForm, ReasonForm)
-from .models import Barat, Counterparty, CounterpartyEntry, PartyAccount
+from .models import Barat, Counterparty, CounterpartyEntry, CounterpartyOpening, PartyAccount
 
 
 def _branches():
@@ -202,9 +202,50 @@ def party_new(request):
 
 @owner_required
 def party_detail(request, pk):
+    """T-024 (B9): ONE window per counterparty — identity (name, note), every account with its opening balance,
+    activation, ledger and new entry, opening a central or branch account, its «پوز X», name history. Every action
+    calls the existing service (audited); a missing reason is filled in, never blocking the owner."""
+    from apps.core import jalali as _j
+    from apps.core.money import parse_amount
     cp = get_object_or_404(Counterparty, pk=pk)
+    if request.method == "POST":
+        P, act = request.POST, request.POST.get("action")
+        reason = (P.get("reason") or P.get("note") or "").strip() or "از پنجره‌ی طرف‌حساب (مالک)"
+        try:
+            if act == "edit":
+                services.update_counterparty(request, cp=cp, name=P.get("name", cp.name).strip() or cp.name,
+                                             note=P.get("cp_note", ""), reason=reason)
+            elif act == "toggle":
+                services.set_active(request, cp=cp, active=not cp.is_active, reason=reason)
+            elif act == "open_central":
+                services.ensure_central_account(request, cp)
+            elif act == "open_branch":
+                services.open_account_from_branch(request, location=get_object_or_404(_branches(), pk=P.get("location")),
+                                                  scope="branch", counterparty=cp)
+            elif act in ("opening", "acc_toggle"):
+                acc = get_object_or_404(PartyAccount, pk=P.get("account"), counterparty=cp)
+                if act == "acc_toggle":
+                    services.set_account_active(request, acc=acc, active=not acc.is_active, reason=reason)
+                else:
+                    raw = (P.get("amount") or "").strip()
+                    services.set_opening(request, acc=acc, direction=P.get("direction") or "settled",
+                                         amount=parse_amount(raw) if raw else 0,
+                                         start_date=_j.parse(P.get("start_date")) if P.get("start_date")
+                                         else timezone.localdate(), note=reason)
+            else:
+                raise BusinessError("درخواست نامعتبر است.")
+        except (BusinessError, ValueError) as e:
+            messages.error(request, str(e))
+        else:
+            messages.success(request, "ذخیره شد (در سوابق عملیات ثبت شد).")
+        return redirect("owner:party_detail", cp.pk)
+    ov = services.overview(cp)
+    rows = ([ov.central] if ov.central else []) + list(ov.branches)
+    has_branch = {a.acc.location_id for a in ov.branches}
     return render(request, "parties/detail.html", {
-        "cp": cp, "ov": services.overview(cp), "names": services.name_history(cp),
+        "cp": cp, "ov": ov, "rows": rows, "names": services.name_history(cp),
+        "directions": CounterpartyOpening.Direction.choices, "today": timezone.localdate(),
+        "free_branches": [b for b in _branches() if b.pk not in has_branch],
         "pos": PersonAccount.objects.filter(counterparty=cp).select_related("location", "account__location")})
 
 

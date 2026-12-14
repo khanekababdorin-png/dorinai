@@ -219,3 +219,61 @@ def record_edit(request, key, pk):
     return render(request, "owner/record_edit.html", {
         "form": form, "obj": obj, "label": model._meta.verbose_name, "back": back,
         "can_delete": hasattr(obj, "is_void") or hasattr(obj, "is_active") or hasattr(obj, "superseded_at")})
+
+
+# ------------------------------------------------------------------ T-024: cash report delete / restore / override
+
+def _closing_back(c):
+    from django.urls import reverse
+    return reverse("branch:closing_detail", args=[c.location.code, c.pk])
+
+
+@owner_required
+@require_POST
+def closing_void(request, pk):
+    from apps.branch.models import CashClosing
+    c = get_object_or_404(CashClosing, pk=pk)
+    try:
+        services.void_closing(request, c, request.POST.get("reason", ""))
+        messages.success(request, "گزارش حذف (نرم) شد؛ در هیچ جمعی حساب نمی‌شود و قابل بازگردانی است.")
+    except services.BusinessError as e:
+        messages.error(request, str(e))
+    return redirect(_closing_back(c))
+
+
+@owner_required
+@require_POST
+def closing_restore(request, pk):
+    from apps.branch.models import CashClosing
+    c = get_object_or_404(CashClosing, pk=pk)
+    try:
+        services.restore_closing(request, c)
+        messages.success(request, "گزارش بازگردانده شد.")
+    except services.BusinessError as e:
+        messages.error(request, str(e))
+    return redirect(_closing_back(c))
+
+
+@owner_required
+def closing_override(request, pk, field_id):
+    """T-024 (2): the owner's manual value for one figure of a cash report (calculated value kept and shown)."""
+    from apps.branch.models import CashClosing, CashFieldDef
+    from apps.core.money import parse_amount
+    c = get_object_or_404(CashClosing, pk=pk)
+    f = get_object_or_404(CashFieldDef.objects.exclude(kind=CashFieldDef.Kind.MANUAL), pk=field_id, location=c.location)
+    calc = services.closing_figures(c, calculated_only=True)[0].get(f.code)
+    current = services.current_overrides(c).get(f.code)
+    error = None
+    if request.method == "POST":
+        try:
+            if "clear" in request.POST:
+                services.set_override(request, c, f, None, request.POST.get("reason", ""))
+            else:
+                services.set_override(request, c, f, parse_amount(request.POST.get("amount", ""), allow_negative=True),
+                                      request.POST.get("reason", ""))
+            messages.success(request, "ذخیره شد؛ مقدار قبلی و محاسبه‌ای در سوابق عملیات ثبت شد.")
+            return redirect(_closing_back(c))
+        except (services.BusinessError, ValueError) as e:
+            error = str(e) or "مبلغ نامعتبر است."
+    return render(request, "owner/closing_override.html", {"c": c, "f": f, "calc": calc, "current": current,
+                                                           "error": error, "back": _closing_back(c)})

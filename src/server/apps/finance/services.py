@@ -26,7 +26,7 @@ from django.db.models import Max, Sum
 from django.utils import timezone
 
 from apps.branch.models import CashClosingValue, CashFieldDef, Expense, PaymentSource
-from apps.branch.services import BusinessError, check_edit_day
+from apps.branch.services import BusinessError, soft, check_edit_day
 from apps.core.db import lock_location, sum_amount
 from apps.core import audit, jalali
 from apps.core.models import Location
@@ -55,7 +55,7 @@ def source_totals(source, day: date, start: date | None, exclude_exit=None, excl
     inflow = CashClosingValue.objects.filter(field__source=source, closing__location=source.location_id,
                                              closing__business_date__lte=day)
     from apps.branch.services import covered_split_q      # local import: avoids a cycle
-    inflow = inflow.exclude(covered_split_q())             # T-024: a shift beside «کل شیفت» is inside it
+    inflow = inflow.exclude(covered_split_q())  # T-024: deleted reports and shifts inside «کل شیفت» never count
     expenses = Expense.objects.filter(payment_source=source, is_void=False, expense_date__lte=day)
     exits = SourceExit.objects.filter(source=source, is_void=False, exit_date__lte=day)
     supplier = CounterpartyEntry.objects.filter(payment_source=source, is_void=False, entry_date__lte=day,
@@ -329,9 +329,9 @@ def save_exit(request, *, location, source, exit_obj=None, day, title, amount, n
         raise BusinessError("این منبع متعلق به این شعبه نیست.")
     keep = exit_obj.title if exit_obj is not None and exit_obj.source_id == source.pk else None
     if title not in dict(exit_titles(location, keep=keep, source=source)):
-        raise BusinessError("این شخص برای برداشت از این منبع مجاز نیست.")
+        soft("این شخص برای برداشت از این منبع مجاز نیست.")
     if exit_obj is None and not source.is_active:
-        raise BusinessError("این منبع غیرفعال است.")
+        soft("این منبع غیرفعال است.")
     if amount <= 0:
         raise BusinessError("مبلغ خروج باید بیشتر از صفر باشد.")
     check_edit_day(request.user, location, day)
@@ -373,7 +373,7 @@ def void_exit(request, exit_obj, reason):
 def save_real_balance(request, *, source, day, amount, note=""):
     check_edit_day(request.user, source.location, day)
     if amount < 0:
-        raise BusinessError("موجودی واقعی نمی‌تواند منفی باشد.")
+        soft("موجودی واقعی نمی‌تواند منفی باشد.")
     now = timezone.now()
     old = current_real(source, day)
     if old:
@@ -397,7 +397,7 @@ def _require_owner(user):
 def set_opening(request, *, source, amount, start_date, note):
     _require_owner(request.user)
     if amount < 0:
-        raise BusinessError("موجودی افتتاحیه نمی‌تواند منفی باشد.")
+        soft("موجودی افتتاحیه نمی‌تواند منفی باشد.")
     if not note.strip():
         raise BusinessError("دلیل یا توضیح را بنویسید.")
     old = current_opening(source)

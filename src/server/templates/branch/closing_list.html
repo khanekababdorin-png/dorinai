@@ -26,4 +26,12 @@
 <section class="card">
   {% include "branch/_sales_table.html" %}
 </section>
+{% if deleted %}
+<section class="card">
+  <h2>گزارش‌های حذف‌شده (فقط مالک)</h2>
+  <p class="muted">حذف نرم است: این گزارش‌ها در هیچ جمعی حساب نمی‌شوند و با «بازگردانی» برمی‌گردند.</p>
+  <ul class="file-list">{% for c in deleted %}<li class="file-item is-void"><a class="file-item__name" href="{% url 'branch:closing_detail' request.location.code c.pk %}">{{ c.business_date|jdate }} — {{ c.get_shift_display }}</a>
+    <span class="file-item__meta muted">{{ c.voided_at|jdatetime }} — <bdi>{{ c.void_reason }}</bdi></span></li>{% endfor %}</ul>
+</section>
+{% endif %}
 {% endblock %}

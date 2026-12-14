@@ -46,10 +46,10 @@ class BranchTabsTests(TestCase):
         self.login(self.owner)
         for code, loc in self.locs.items():
             page = self.client.get(f"/branch/{code}/").content.decode()
-            tabs = self.bar(page, "nav nav--tabs")
+            tabs = page.split('aria-label="بخش‌های شعبه')[1]      # T-024: the owner's heading tabs come first
             for t in titles(loc):
                 self.assertIn(t, tabs, code)
-        self.assertNotIn("nav--tabs", self.client.get("/owner/").content.decode())   # owner pages unchanged
+        self.assertNotIn("بخش‌های شعبه", self.client.get("/owner/").content.decode())   # no branch tabs there
 
     def test_every_tab_opens_and_is_marked_active(self):
         self.login(self.mgrs["fatemi"])

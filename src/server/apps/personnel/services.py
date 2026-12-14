@@ -28,7 +28,7 @@ from django.db.models import Q, Sum
 from django.utils import timezone
 
 from apps.branch.models import Expense
-from apps.branch.services import BusinessError, can_edit_day, edit_window_message
+from apps.branch.services import BusinessError, soft, can_edit_day, edit_window_message
 from apps.core import audit, jalali
 from apps.core.money import format_amount
 from apps.core.suggest import normalize
@@ -188,12 +188,12 @@ def deactivate_employee(request, *, employee, day, reason):
     if not day or not reason:
         raise BusinessError("تاریخ و دلیل غیرفعال‌سازی را وارد کنید.")
     if day > timezone.localdate():
-        raise BusinessError("تاریخ غیرفعال‌سازی نمی‌تواند در آینده باشد.")
+        soft("تاریخ غیرفعال‌سازی نمی‌تواند در آینده باشد.")
     if day < employee.hire_date:
-        raise BusinessError("تاریخ غیرفعال‌سازی نمی‌تواند پیش از تاریخ شروع به کار باشد.")
+        soft("تاریخ غیرفعال‌سازی نمی‌تواند پیش از تاریخ شروع به کار باشد.")
     period = current_period(employee)
     if period and day < period.start_date:
-        raise BusinessError("تاریخ غیرفعال‌سازی نمی‌تواند پیش از شروع دوره‌ی فعلی کار باشد.")
+        soft("تاریخ غیرفعال‌سازی نمی‌تواند پیش از شروع دوره‌ی فعلی کار باشد.")
     before = employee.snapshot()
     _close(request, employee, period, day, EmploymentPeriod.EndKind.DEACTIVATE, reason, inactive_from=day)
     audit.log(request, "employee.deactivate", obj=employee, location=employee.location, before=before,
@@ -244,7 +244,7 @@ def link_expense(expense, salary_month=None):
     if expense.employee_kind == Expense.EmployeeKind.SETTLEMENT:
         jy, jm = salary_month or default_salary_month(expense.expense_date)
         if (jy, jm) > month_of(expense.expense_date):
-            raise BusinessError("ماه حقوق نمی‌تواند بعد از ماه پرداخت باشد.")
+            soft("ماه حقوق نمی‌تواند بعد از ماه پرداخت باشد.")
         expense.salary_jyear, expense.salary_jmonth = jy, jm
     else:
         expense.salary_jyear = expense.salary_jmonth = None
@@ -255,7 +255,7 @@ def check_salary_month(location, description, day, salary_month, current=None):
     """Form check before saving: a «تسویه حقوق» salary month may not be after the payment's month."""
     _, kind = match_expense(location, description, current=current)
     if kind == Expense.EmployeeKind.SETTLEMENT and salary_month and salary_month > month_of(day):
-        raise BusinessError("ماه حقوق نمی‌تواند بعد از ماه پرداخت باشد.")
+        soft("ماه حقوق نمی‌تواند بعد از ماه پرداخت باشد.")
 
 
 def salary_month_choices(day, n=13):
@@ -316,12 +316,12 @@ def save_attendance(request, *, employee, jy, jm, off_days, leave_days, absence_
         raise BusinessError(edit_window_message())
     start, end = month_bounds(jy, jm)
     if worked_days(employee, jy, jm) == 0:
-        raise BusinessError("کارمند در این ماه در دوره‌ی کار نبوده است.")
+        soft("کارمند در این ماه در دوره‌ی کار نبوده است.")
     vals = (off_days, leave_days, absence_days)
     if any(v is None or v < 0 for v in vals):
         raise BusinessError("تعداد روزها را وارد کنید (صفر یا بیشتر).")
     if sum(vals) > (end - start).days + 1:
-        raise BusinessError("جمع روزهای off، مرخصی و غیبت از تعداد روزهای ماه بیشتر است.")
+        soft("جمع روزهای off، مرخصی و غیبت از تعداد روزهای ماه بیشتر است.")
     att = Attendance.objects.filter(employee=employee, jyear=jy, jmonth=jm).first()
     before = att.snapshot() if att else None
     if att is None:
@@ -363,9 +363,9 @@ def resign_employee(request, *, employee, last_day, reason=""):
     if not last_day:
         raise BusinessError("آخرین روز کار را انتخاب کنید.")
     if last_day > timezone.localdate():
-        raise BusinessError("آخرین روز کار نمی‌تواند در آینده باشد.")
+        soft("آخرین روز کار نمی‌تواند در آینده باشد.")
     if last_day < period.start_date:
-        raise BusinessError("آخرین روز کار نمی‌تواند پیش از شروع دوره‌ی فعلی کار باشد.")
+        soft("آخرین روز کار نمی‌تواند پیش از شروع دوره‌ی فعلی کار باشد.")
     before = employee.snapshot()
     _close(request, employee, period, last_day, EmploymentPeriod.EndKind.RESIGN, reason,
            inactive_from=last_day + timedelta(days=1))
@@ -387,10 +387,10 @@ def reactivate_employee(request, *, employee, start_date, reason=""):
     if not start_date:
         raise BusinessError("تاریخ شروع دوباره را انتخاب کنید.")
     if start_date > timezone.localdate():
-        raise BusinessError("تاریخ شروع نمی‌تواند در آینده باشد.")
+        soft("تاریخ شروع نمی‌تواند در آینده باشد.")
     last = employee.periods.order_by("-start_date").first()
     if last is not None and (last.end_date is None or start_date <= last.end_date):
-        raise BusinessError("تاریخ شروع دوباره باید بعد از آخرین روز دوره‌ی قبلی باشد.")
+        soft("تاریخ شروع دوباره باید بعد از آخرین روز دوره‌ی قبلی باشد.")
     _check_unique_name(employee.location, employee.first_name, employee.last_name, exclude=employee)
     before = employee.snapshot()
     p = EmploymentPeriod.objects.create(employee=employee, start_date=start_date, created_by=request.user)

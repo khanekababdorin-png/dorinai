@@ -40,6 +40,18 @@ class BusinessError(Exception):
     """A validation error with a Persian message to show to the user."""
 
 
+def soft(message: str, *, user=None):
+    """T-024 pilot: a FORMER blocking rule. With settings.PILOT_SOFT_RULES the record is saved and `message` is shown as
+    a warning; otherwise it blocks as before. The owner is never blocked (owner policy)."""
+    from apps.core import pilot
+    req = pilot.current_request()
+    u = user or getattr(req, "user", None)
+    if pilot.soft_rules() or (u is not None and getattr(u, "is_owner", False)):
+        pilot.warn(message)
+        return
+    raise BusinessError(message)
+
+
 # ------------------------------------------------------------------ edit window
 
 def _setting_date(value):
@@ -77,11 +89,19 @@ def edit_window_start(user, location):
     return start
 
 
+def in_edit_window(user, location, day) -> bool:
+    """The normal rule (before the T-024 pilot): today + BRANCH_EDIT_WINDOW_DAYS earlier (+ backfill), no future."""
+    start = edit_window_start(user, location)
+    return (start is None or start <= day) and (user.is_owner or day <= timezone.localdate())
+
+
 def can_edit_day(user, location, day) -> bool:
+    """T-024 pilot: every writer of the branch may create/edit any date (outside the normal window = a warning,
+    check_edit_day). With PILOT_SOFT_RULES off the normal window applies again. Owner: never limited."""
     if not user.can_write_location(location):
         return False
-    start = edit_window_start(user, location)
-    return start is None or start <= day <= timezone.localdate()
+    from apps.core import pilot
+    return user.is_owner or pilot.soft_rules() or in_edit_window(user, location, day)
 
 
 def edit_window_message():
@@ -95,8 +115,10 @@ def edit_window_message():
 
 
 def check_edit_day(user, location, day):
-    if not can_edit_day(user, location, day):
-        raise BusinessError(edit_window_message())
+    if not user.can_write_location(location):
+        raise BusinessError("دسترسی ثبت در این شعبه را ندارید.")
+    if not in_edit_window(user, location, day):
+        soft(("تاریخ در آینده است. " if day > timezone.localdate() else "") + edit_window_message(), user=user)
 
 
 # ------------------------------------------------------------------ cash closing: reading
@@ -135,8 +157,17 @@ def compute_totals(fields, amounts: dict) -> dict:
             "over_short": (after - slips) if slips is not None else None, "sales": after}
 
 
-def closing_figures(closing: CashClosing):
-    """(amounts by field code including calculated fields, totals dict)."""
+def current_overrides(closing):
+    """T-024 decision (2): {field code: ClosingOverride} — the owner's current manual values of calculated fields."""
+    from .models import ClosingOverride
+    return {o.field.code: o for o in ClosingOverride.objects.filter(closing=closing, superseded_at__isnull=True)
+            .select_related("field")}
+
+
+def closing_figures(closing: CashClosing, calculated_only=False):
+    """(amounts by field code including calculated fields, totals dict).
+    T-024 (2): the owner's overrides replace calculated values (the chain below follows: کل صندوق → صندوق بعد از
+    مرجوعی (= فروش) → کسر و اضافه, unless that figure is overridden itself). calculated_only=True ignores them."""
     fields = closing_fields_for(closing)
     manual_codes = {f.code for f in fields if f.kind == K.MANUAL}
     # Values stored for fields that are now calculated are kept in the database but ignored.
@@ -151,7 +182,20 @@ def closing_figures(closing: CashClosing):
             amounts[f.code] = paid
         elif f.kind == K.PERSON_LINES:
             amounts[f.code] = persons
+    ov = {} if calculated_only else current_overrides(closing)
+    for f in fields:                       # overridden line totals (e.g. وجه مانده) feed the formulas
+        if f.kind != K.COMPUTED and f.kind != K.MANUAL and f.code in ov:
+            amounts[f.code] = ov[f.code].amount
     totals = compute_totals(fields, amounts)
+    by_role = {f.role: ov[f.code].amount for f in fields if f.kind == K.COMPUTED and f.code in ov}
+    if by_role and totals.get("total_register") is not None:
+        R_ = CashFieldDef.Role
+        returned = sum(amounts.get(f.code) or 0 for f in fields if f.role == R_.RETURNED)
+        slips = [amounts.get(f.code) for f in fields if f.role == R_.TOTAL_SLIPS]
+        reg = by_role.get(R_.TOTAL_REGISTER, totals["total_register"])
+        after = by_role.get(R_.TOTAL_AFTER_RETURNS, reg - returned)
+        over = by_role.get(R_.OVER_SHORT, (after - sum(slips)) if slips and None not in slips else totals["over_short"])
+        totals = {"total_register": reg, "total_after_returns": after, "over_short": over, "sales": after}
     for f in fields:
         if f.kind == K.COMPUTED and f.role in totals:
             amounts[f.code] = totals[f.role]
@@ -171,6 +215,8 @@ def sales_rows(closings):
     from closing_sales). Shared by «گزارش‌های صندوق» and the month list of tab «گزارش صندوق» (T-007/T-008)."""
     days = {}
     for c in closings:
+        if c.is_void:                 # T-024: a soft-deleted report counts nowhere
+            continue
         days.setdefault(c.business_date, {})[c.shift] = {"closing": c, "sales": closing_sales(c)}
     rows = []
     for day, by_shift in sorted(days.items(), reverse=True):
@@ -211,7 +257,8 @@ def month_sales(location, day: date) -> MonthSales:
     month-to-date total = Σ of the day sales above (no new rule). Missing / partial days are counted so the page
     labels the total «ناقص» instead of treating them as zero."""
     start = jalali.month_start(day)
-    closings = CashClosing.objects.filter(location=location, business_date__gte=start, business_date__lte=day)
+    closings = CashClosing.objects.filter(location=location, business_date__gte=start, business_date__lte=day,
+                                          is_void=False)
     rows = sales_rows(closings.select_related("created_by"))
     day_count = (day - start).days + 1
     return MonthSales(start=start, day=day, rows=rows,
@@ -247,7 +294,7 @@ class DaySummary:
 
 def day_summary(location, day: date) -> DaySummary:
     s = DaySummary(location_id=location.id, day=day)
-    closings = list(CashClosing.objects.filter(location=location, business_date=day).order_by("shift"))
+    closings = list(CashClosing.objects.filter(location=location, business_date=day, is_void=False).order_by("shift"))
     if closings:
         total = 0
         full = [c for c in closings if c.shift == FULL]
@@ -281,7 +328,7 @@ def supplier_payments_total(location, day) -> tuple[int, int]:
     from apps.parties.models import CounterpartyEntry      # local import: avoids a cycle
     # T-024 (owner, supersedes D-033 for these rows): a row on a CENTRAL account only reduces the branch's debt to
     # central (its automatic barat) — NOT a branch expense. Only rows on the branch's own supplier accounts count.
-    pos = (CashClosingPersonLine.objects.filter(closing__location=location, closing__business_date=day,
+    pos = (CashClosingPersonLine.objects.filter(counted_q(), closing__location=location, closing__business_date=day,
                                                 superseded_at__isnull=True, account__isnull=False,
                                                 account__location__isnull=False)
            .aggregate(s=Sum("amount"))["s"] or 0)
@@ -316,43 +363,49 @@ def central_settlement_total(location, day) -> int:
 # ------------------------------------------------------------------ shift modes
 
 def shift_conflict(location, day, shift):
-    """T-024 (owner, supersedes «never both»): «کل شیفت» (3) is ALWAYS available, also after a shift was entered.
-    When «کل شیفت» and ONE shift exist, the other shift = کل شیفت − that shift (calculated, never entered).
-    Refused: a shift already recorded; «کل شیفت» when both shifts exist; a shift that is already calculated.
-    Returns a Persian message when `shift` cannot be registered for that day, else None."""
-    taken = set(CashClosing.objects.filter(location=location, business_date=day).values_list("shift", flat=True))
+    """T-024 (owner decision 1, supersedes «never both»): any shift may be entered beside any other; only the SAME
+    shift twice is refused (edit it instead). With «کل شیفت», the shift reports of that day are inside it (covered)."""
+    taken = set(CashClosing.objects.filter(location=location, business_date=day, is_void=False)
+                .values_list("shift", flat=True))
     if shift in taken:
         return "گزارش این شیفت برای این تاریخ قبلاً ثبت شده است. آن را ویرایش کنید."
-    if shift == FULL and taken >= set(SPLIT):
-        return "برای این تاریخ هر دو شیفت ثبت شده است؛ ثبت «کل شیفت» لازم نیست."
-    if shift in SPLIT and FULL in taken and (set(SPLIT) - {shift}) & taken:
-        return "این شیفت از «کل شیفت» منهای شیفت دیگر خودکار محاسبه می‌شود و ثبت جداگانه ندارد."
     return None
 
 
+def counted_q(prefix="closing__"):
+    """T-024: Q for records whose cash report COUNTS: not soft-deleted and not covered by a «کل شیفت» report of the same
+    day (its rows are cumulative, so the full report already holds them). Rows with no report (e.g. a receivable
+    entered on its own page) always count."""
+    return (Q(**{f"{prefix}isnull": True}) |
+            Q(**{f"{prefix}is_void": False, f"{prefix}covered": False}))
+
+
 def covered_split_q(prefix="closing__"):
-    """T-024: Q for a shift-1/shift-2 closing on a day that ALSO has a «کل شیفت» closing. Its money is already
-    inside the full report, so every money flow (source inflows, day sales) counts only the full report."""
-    full = CashClosing.objects.filter(location=OuterRef(f"{prefix}location"),
-                                      business_date=OuterRef(f"{prefix}business_date"), shift=FULL)
-    return Q(**{f"{prefix}shift__in": SPLIT}) & Exists(full)
+    """Kept for callers of T-024 part A: the inverse of counted_q for value rows (which always have a report)."""
+    return Q(**{f"{prefix}is_void": True}) | Q(**{f"{prefix}covered": True})
 
 
-LINES_ON_FULL_MSG = ("در روزی که «کل شیفت» و یک شیفت هر دو ثبت شده‌اند، ردیف‌های وجه مانده، پرداختی وجه مانده "
-                     "و اشخاص فقط در گزارش «کل شیفت» ثبت می‌شوند تا دو بار حساب نشوند.")
-
-
-def _closing_has_lines(c) -> bool:
-    return (c.person_lines.filter(superseded_at__isnull=True).exists()
-            or c.receivables_created.filter(is_void=False).exists()
-            or c.receivable_payments.filter(is_void=False).exists())
+def refresh_day(request, location, day):
+    """T-024: recomputes `covered` for the live reports of one day (a shift beside a live «کل شیفت» is covered) and
+    keeps the automatic barats in step (a covered or deleted report has none). Called after every save, soft delete,
+    restore or owner edit of a report."""
+    from apps.parties.services import sync_closing_barats      # local import: avoids a cycle
+    closings = list(CashClosing.objects.filter(location=location, business_date=day))
+    has_full = any(c.shift == FULL and not c.is_void for c in closings)
+    for c in closings:
+        cov = bool(has_full and c.shift in SPLIT and not c.is_void)
+        if c.covered != cov:
+            CashClosing.objects.filter(pk=c.pk).update(covered=cov)
+            c.covered = cov
+        if request is not None:
+            sync_closing_barats(request, c)
 
 
 def derived_shift(location, day):
-    """T-024: when a day has «کل شیفت» and exactly one of shift 1 / shift 2, the other shift is calculated:
-    each amount = کل شیفت − the entered shift. Returns {"shift", "label", "amounts", "totals"} or None.
-    Display only: nothing is stored."""
-    by = {c.shift: c for c in CashClosing.objects.filter(location=location, business_date=day)}
+    """T-024 decision (1): with «کل شیفت» and exactly one of shift 1 / shift 2, the other shift is calculated PER ROW:
+    every field amount, every «اشخاص» person and every total = کل شیفت − the entered shift (display only).
+    Returns {"shift", "label", "amounts", "totals", "persons"} or None."""
+    by = {c.shift: c for c in CashClosing.objects.filter(location=location, business_date=day, is_void=False)}
     if FULL not in by or len(set(SPLIT) & set(by)) != 1:
         return None
     entered = by[(set(SPLIT) & set(by)).pop()]
@@ -361,8 +414,16 @@ def derived_shift(location, day):
     ea, et = closing_figures(entered)
     amounts = {k: (v - ea[k]) if v is not None and ea.get(k) is not None else None for k, v in fa.items()}
     totals = {k: (v - et[k]) if v is not None and et.get(k) is not None else None for k, v in ft.items()}
+
+    def by_person(c):
+        out = {}
+        for l in current_person_lines(c):
+            out[l.person.name] = out.get(l.person.name, 0) + l.amount
+        return out
+    fp, ep = by_person(by[FULL]), by_person(entered)
+    persons = {n: fp.get(n, 0) - ep.get(n, 0) for n in sorted(set(fp) | set(ep))}
     return {"shift": other, "label": CashClosing.Shift(other).label, "amounts": amounts, "totals": totals,
-            "full": by[FULL], "entered": entered}
+            "persons": persons, "full": by[FULL], "entered": entered}
 
 
 # ------------------------------------------------------------------ cash closing: writing
@@ -404,7 +465,8 @@ def current_person_lines(closing: CashClosing):
 def open_receivables(location):
     """Non-void receivables of this branch that still have a remaining balance."""
     items = []
-    for r in Receivable.objects.filter(location=location, is_void=False).order_by("created_on", "id"):
+    for r in (Receivable.objects.filter(counted_q(), location=location, is_void=False)   # T-024: once per row
+              .order_by("created_on", "id")):
         if r.remaining > 0:
             items.append(r)
     return items
@@ -443,15 +505,14 @@ def save_closing(request, *, location, closing, business_date, shift, manual_val
         conflict = shift_conflict(location, business_date, shift)
         if conflict:
             raise BusinessError(conflict)
-        _check_lines_with_full(location, business_date, shift, None,
-                                bool(person_lines or new_receivables or payments))
+        if shift == FULL:        # the shift reports of the day will be inside it
+            check_no_manual_payments(CashClosing.objects.filter(location=location, business_date=business_date,
+                                                                shift__in=SPLIT, is_void=False), "ثبت «کل شیفت» کنار")
         closing = CashClosing.objects.create(location=location, business_date=business_date, shift=shift,
                                              note=note, created_by=user)
         before = None
         action = "closing.create"
     else:
-        _check_lines_with_full(location, closing.business_date, closing.shift, closing,
-                               bool(person_lines or new_receivables or payments))
         before = closing_snapshot(closing)
         closing.note = note
         closing.updated_by = user
@@ -473,13 +534,7 @@ def save_closing(request, *, location, closing, business_date, shift, manual_val
             account = resolve_account(person.counterparty, location, line.target) or person.account
             CashClosingPersonLine.objects.create(closing=closing, person=person, account=account,
                                                  amount=line.amount, position=pos, created_by=user)
-        # T-014 (D-032): rows on a CENTRAL supplier's «پوز X» = payment to central -> automatic barat, kept in step.
-        from apps.parties.services import sync_closing_barats      # local import: avoids a cycle
-        sync_closing_barats(request, closing)
-        if action == "closing.update":
-            # «پوزهای X» already used for payments to the central office cannot be reduced below the used amount.
-            from apps.central.services import check_closing_person_amounts   # local import: avoids a cycle
-            check_closing_person_amounts(closing)
+        # T-014 (D-032): automatic barats are kept in step by refresh_day below (after the covered flags, T-024).
 
     for line in new_receivables:
         r = Receivable.objects.create(location=location, customer_name=line.customer_name,
@@ -495,31 +550,26 @@ def save_closing(request, *, location, closing, business_date, shift, manual_val
              .filter(pk=line.receivable_id, location=location, is_void=False).first())
         if r is None:
             raise BusinessError("طلب انتخاب‌شده پیدا نشد یا باطل شده است.")
-        if line.amount > r.remaining:
-            raise BusinessError(f"مبلغ پرداختی برای «{r.customer_label}» بیشتر از مانده‌ی بدهی "
-                                f"({format_amount(r.remaining)} ریال) است.")
+        if line.amount > r.remaining:      # T-024 pilot: saved with a warning (was blocking)
+            soft(f"مبلغ پرداختی برای «{r.customer_label}» بیشتر از مانده‌ی بدهی "
+                 f"({format_amount(r.remaining)} ریال) است.", user=user)
         p = ReceivablePayment.objects.create(receivable=r, amount=line.amount, paid_on=closing.business_date,
                                              closing=closing, created_by=user)
         audit.log(request, "receivable_payment.create", obj=p, location=location, after=p.snapshot(),
                   summary=f"وصول {format_amount(p.amount)} ریال از طلب «{r.customer_label}»؛ "
                           f"مانده: {format_amount(r.remaining)} ریال.")
 
+    refresh_day(request, location, closing.business_date)     # T-024: covered flags + automatic barats in step
+    closing.refresh_from_db()
+    if action == "closing.update" and has_person_field:
+        # «پوزهای X» already used for payments to the central office cannot be reduced below the used amount
+        # (checked AFTER the automatic barats follow the new rows; KEPT blocking, T-024).
+        from apps.central.services import check_closing_person_amounts   # local import: avoids a cycle
+        check_closing_person_amounts(closing)
     after = closing_snapshot(closing)
     audit.log(request, action, obj=closing, location=location, before=before, after=after,
               summary=f"گزارش صندوق {closing.get_shift_display()} — {jalali.format_date(closing.business_date)}")
     return closing
-
-
-def _check_lines_with_full(location, day, shift, closing, new_lines: bool):
-    """T-024: on a day with «کل شیفت» + one shift, line records (receivables, receivable payments, «اشخاص») live
-    only on the «کل شیفت» report, so they are never counted twice."""
-    others = CashClosing.objects.filter(location=location, business_date=day).exclude(pk=getattr(closing, "pk", None))
-    if shift in SPLIT and others.filter(shift=FULL).exists():
-        if new_lines or (closing is not None and _closing_has_lines(closing)):
-            raise BusinessError(LINES_ON_FULL_MSG)
-    elif shift == FULL:
-        if any(_closing_has_lines(c) for c in others.filter(shift__in=SPLIT)):
-            raise BusinessError(LINES_ON_FULL_MSG)
 
 
 def closing_snapshot(closing: CashClosing) -> dict:
@@ -558,7 +608,7 @@ def void_receivable(request, receivable: Receivable, reason: str):
     check_edit_day(request.user, receivable.location,
                    receivable.created_on if receivable.closing_id else timezone.localtime(receivable.created_at).date())
     if receivable.payments.filter(is_void=False).exists():
-        raise BusinessError("این طلب پرداخت ثبت‌شده دارد. ابتدا پرداخت‌های آن را باطل کنید.")
+        soft("این طلب پرداخت ثبت‌شده دارد. ابتدا پرداخت‌های آن را باطل کنید.")
     before = receivable.snapshot()
     closing_before = closing_snapshot(receivable.closing) if receivable.closing_id else None
     receivable.is_void, receivable.voided_by, receivable.voided_at, receivable.void_reason = True, request.user, timezone.now(), reason
@@ -569,3 +619,96 @@ def void_receivable(request, receivable: Receivable, reason: str):
         audit.log(request, "closing.update", obj=receivable.closing, location=receivable.location,
                   before=closing_before, after=closing_snapshot(receivable.closing),
                   summary="به‌روزرسانی گزارش صندوق به دلیل ابطال طلب.")
+
+
+# ------------------------------------------------------------------ T-024: owner soft delete / restore / overrides
+
+def _owner_only(request):
+    if not request.user.is_owner:
+        raise BusinessError("فقط مالک.")
+
+
+@transaction.atomic
+def _manual_central_payments(closings):
+    """Live central payments / barats made BY HAND from these reports' «پوز X» rows (not automatic barats)."""
+    from apps.central.models import CentralPayment
+    return CentralPayment.objects.filter(closing__in=closings, is_void=False).exclude(barat__origin="closing")
+
+
+def check_no_manual_payments(closings, what):
+    """KEPT blocking (T-024, finance-reviewer): a report whose «پوز X» rows already paid central by hand cannot become
+    uncounted (deleted / inside «کل شیفت»), else the full report would pay central a second time."""
+    n = _manual_central_payments(closings).count()
+    if n:
+        raise BusinessError(f"از «پوز X» این گزارش {jalali.to_fa_digits(n)} پرداخت / برات دستی به مرکزی ثبت شده است؛ "
+                            f"{what} آن را دو بار حساب می‌کند. اول آن پرداخت‌ها را در «حساب با مرکزی» باطل کنید.")
+
+
+def void_closing(request, closing: CashClosing, reason: str):
+    """T-024 (3): OWNER soft delete of a whole cash report. Nothing is removed: the report and its rows stay, count
+    nowhere, and can be restored. Its automatic barats are voided by refresh_day (recreated on restore)."""
+    _owner_only(request)
+    if closing.is_void:
+        raise BusinessError("این گزارش قبلاً حذف شده است.")
+    check_no_manual_payments([closing], "حذف")
+    before = closing_snapshot(closing)
+    closing.is_void, closing.voided_by, closing.voided_at = True, request.user, timezone.now()
+    closing.void_reason = (reason or "").strip() or "بدون توضیح (مالک)"
+    closing.save(update_fields=["is_void", "voided_by", "voided_at", "void_reason"])
+    refresh_day(request, closing.location, closing.business_date)
+    audit.log(request, "closing.void", obj=closing, location=closing.location, before=before,
+              after={**before, "is_void": True, "void_reason": closing.void_reason},
+              summary=f"حذف (نرم) گزارش صندوق {closing.get_shift_display()} — "
+                      f"{jalali.format_date(closing.business_date)}. دلیل: {closing.void_reason}")
+    return closing
+
+
+@transaction.atomic
+def restore_closing(request, closing: CashClosing):
+    """T-024 (3): the owner restores a soft-deleted report (refused only if another live report of the SAME shift
+    and day exists — the database allows one; delete that one first)."""
+    _owner_only(request)
+    if not closing.is_void:
+        raise BusinessError("این گزارش حذف نشده است.")
+    if CashClosing.objects.filter(location=closing.location, business_date=closing.business_date,
+                                  shift=closing.shift, is_void=False).exists():
+        raise BusinessError("برای همین روز و شیفت گزارش فعال دیگری هست؛ اول آن را حذف کنید، بعد این را برگردانید.")
+    day_q = CashClosing.objects.filter(location=closing.location, business_date=closing.business_date, is_void=False)
+    if closing.shift == FULL:
+        check_no_manual_payments(day_q.filter(shift__in=SPLIT), "بازگردانی «کل شیفت» کنار")
+    elif day_q.filter(shift=FULL).exists():
+        check_no_manual_payments([closing], "بازگردانی کنار «کل شیفت»")
+    closing.is_void, closing.voided_by, closing.voided_at, old_reason = False, None, None, closing.void_reason
+    closing.void_reason = ""
+    closing.save(update_fields=["is_void", "voided_by", "voided_at", "void_reason"])
+    refresh_day(request, closing.location, closing.business_date)
+    audit.log(request, "closing.restore", obj=closing, location=closing.location,
+              before={"is_void": True, "void_reason": old_reason}, after=closing_snapshot(closing),
+              summary=f"بازگردانی گزارش صندوق {closing.get_shift_display()} — {jalali.format_date(closing.business_date)}")
+    return closing
+
+
+@transaction.atomic
+def set_override(request, closing: CashClosing, field: CashFieldDef, amount, reason: str = ""):
+    """T-024 (2): the owner's manual value for a calculated figure (amount=None removes the override). The calculated
+    value is kept in the row and in the audit log; earlier overrides are superseded, never deleted."""
+    from .models import ClosingOverride
+    _owner_only(request)
+    calc_amounts, _ = closing_figures(closing, calculated_only=True)
+    before_amounts, _ = closing_figures(closing)
+    now = timezone.now()
+    ClosingOverride.objects.filter(closing=closing, field=field, superseded_at__isnull=True).update(
+        superseded_at=now, superseded_by=request.user)
+    if amount is not None:
+        ClosingOverride.objects.create(closing=closing, field=field, amount=amount,
+                                       calculated=calc_amounts.get(field.code), reason=(reason or "").strip(),
+                                       created_by=request.user)
+    after_amounts, _ = closing_figures(closing)
+    audit.log(request, "closing.override" if amount is not None else "closing.override_clear", obj=closing,
+              location=closing.location,
+              before={"field": field.code, "value": before_amounts.get(field.code),
+                      "calculated": calc_amounts.get(field.code)},
+              after={"field": field.code, "value": after_amounts.get(field.code), "reason": reason},
+              summary=f"مقدار مالک برای «{field.label}» در گزارش {closing.get_shift_display()} "
+                      f"{jalali.format_date(closing.business_date)}: "
+                      f"{'برداشته شد' if amount is None else format_amount(amount) + ' ریال'}")

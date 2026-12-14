@@ -73,8 +73,45 @@ REGISTRY = {
     "opening.note": SuggestField("owner", (Source("finance.SourceOpening", "note", location_field=None),
                                            Source("central.CentralOpening", "note", location_field=None))),
 }
+
+# T-024 (B10, owner): suggestions on EVERY remaining free-text field (not amounts, dates, names, phones, IDs, numbers,
+# addresses). static/js/app.js gives such fields a generic key by their purpose (reason / note / message ...).
+_REASONS = tuple(Source(m, "void_reason", (("is_void", True),)) for m in (
+    "branch.Expense", "branch.Receivable", "branch.ReceivablePayment", "branch.CashClosing", "central.CentralInvoice",
+    "central.CentralPayment", "central.CentralReturn", "finance.SourceExit", "files.Attachment",
+    "parties.CounterpartyEntry", "parties.Barat")) + (
+    Source("central.CentralInvoice", "review_note"), Source("personnel.Employee", "deactivation_reason"),
+    Source("personnel.EmploymentPeriod", "end_reason", location_field="employee__location"))
+_NOTES = (Source("branch.CashClosing", "note"), Source("branch.Receivable", "note"),
+          Source("central.CentralInvoice", "note"), Source("central.CentralReturn", "note"),
+          Source("central.CentralPayment", "note"), Source("finance.SourceExit", "note"),
+          Source("personnel.Attendance", "note", location_field="employee__location"))
+_OWNER_NOTES = (Source("finance.SourceOpening", "note", location_field=None),
+                Source("central.CentralOpening", "note", location_field=None),
+                Source("parties.CounterpartyOpening", "note", location_field=None),
+                Source("finance.ExitReview", "note", location_field=None),
+                Source("branch.ClosingOverride", "reason", location_field=None))
+REGISTRY.update({
+    # per branch: reasons / notes may hold personal data (finance-reviewer T-024)
+    "reason.text": SuggestField("branch", _REASONS, shared=False),
+    "note.text": SuggestField("branch", _NOTES, shared=False),
+    "message.text": SuggestField("branch", (Source("files.BranchMessage", "text"),), shared=False),
+    # owner pages (no branch in the URL): the same texts of every branch + the owner's own notes
+    "reason.text.all": SuggestField("owner", tuple(Source(s.model, s.field, s.filters, None) for s in _REASONS)
+                                    + _OWNER_NOTES),
+    "note.text.all": SuggestField("owner", tuple(Source(s.model, s.field, s.filters, None) for s in _NOTES)
+                                  + _OWNER_NOTES),
+    "message.reply": SuggestField("owner", (Source("files.BranchMessage", "owner_reply", location_field=None),)),
+    "party.note": SuggestField("owner", (Source("parties.Counterparty", "note", location_field=None),)),
+    "party.reason": SuggestField("owner", _OWNER_NOTES),
+    "override.reason": SuggestField("owner", _OWNER_NOTES),
+})
 # ReceivablePayment has no direct location field: it belongs to its receivable's branch.
 _LOCATION_PATHS = {"branch.ReceivablePayment": "receivable__location"}
+# T-024 (B10): free-text fields that are NEVER suggested (personal data or unique values)
+NEVER_SUGGEST = ("username", "password", "first_name", "last_name", "national_id", "doc_number", "phone",
+                 "relative_phone", "customer_phone", "card_number", "sheba", "address", "external_ref", "number",
+                 "transfer_no", "name", "new_name", "customer_name", "pos_name", "country", "amount", "q")
 
 _ARABIC_TO_PERSIAN = str.maketrans({"ي": "ی", "ى": "ی", "ك": "ک", "ة": "ه", "ۀ": "ه", "أ": "ا", "إ": "ا",
                                     "٠": "0", "١": "1", "٢": "2", "٣": "3", "٤": "4", "٥": "5", "٦": "6", "٧": "7",

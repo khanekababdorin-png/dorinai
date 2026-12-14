@@ -37,7 +37,7 @@ Pointer only. Details live in the task file.
 | T-021 | HTTPS preparation for app.khanekababdorin.ir (docs only) | review — owner runs the steps after DNS `app` exists |
 | T-022 | Public website redesign v4 applied to `src/website` | review — owner uploads the files to Plesk `httpdocs` |
 | T-023 | One-command app update / rollback on the VPS (scripts + setup doc) | review — owner runs docs/deploy/update-setup.md on the server once |
-| T-024 | Pilot fixes: Part A rules/access, Part B usability | review — Part A done; B8/B11 done, B10 partly, B9 open, B12 proposal waits for owner |
+| T-024 | Pilot fixes + pilot policy (D-039, D-040) | review — all parts done; owner checks on a test day; 390px browser check pending |
 | (queued) | Cleanup item 3 of the T-015 report: expense create/void logic into branch services (R2) | queued — deferred by the owner, not approved |
 | — | Next Phase 1 step: depends on owner decisions in CLAUDE.md §17 (deployment, website release path, legacy receivables, …) | waiting for owner |
 

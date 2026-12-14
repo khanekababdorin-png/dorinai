@@ -584,7 +584,32 @@
     // Delay so a tap on an option (which moves focus on phones) is handled before the list closes.
     if (e.target === sg.input) setTimeout(function () { if (document.activeElement !== sg.input) sgClose(); }, 250);
   });
+  // T-024 (B10, owner): EVERY remaining free-text field gets suggestions by its purpose (reason / note / message).
+  // Never: amounts, dates, numbers, LTR codes, phones, names, IDs, addresses (apps/core/suggest.NEVER_SUGGEST).
+  var NEVER_SUGGEST = ["username", "password", "first_name", "last_name", "national_id", "doc_number", "phone",
+    "relative_phone", "customer_phone", "card_number", "sheba", "address", "external_ref", "number", "transfer_no",
+    "name", "new_name", "customer_name", "pos_name", "country", "amount", "q"];
+  function autoSuggestKeys(root) {
+    var b = document.body, branch = b.getAttribute("data-suggest-branch"), owner = b.getAttribute("data-suggest-owner");
+    if (!branch && !owner) return;
+    (root || document).querySelectorAll('input[type="text"]:not([data-suggest]), input:not([type]):not([data-suggest]), textarea:not([data-suggest])').forEach(function (i) {
+      var n = (i.name || "").replace(/^.*-/, "");
+      if (!n || i.readOnly || i.disabled || i.classList.contains("amount") || i.classList.contains("jdate")) return;
+      if (i.getAttribute("dir") === "ltr" || /numeric|tel|decimal/.test(i.getAttribute("inputmode") || "")) return;
+      if (/username|password/.test(i.getAttribute("autocomplete") || "")) return;
+      if (NEVER_SUGGEST.indexOf(n) >= 0 || /name$|phone|national|card|sheba|address|number/.test(n)) return;
+      var key = /reason|void/.test(n) ? "reason.text" : (/reply/.test(n) ? "message.reply" :
+                (/^text$|message/.test(n) ? "message.text" : "note.text"));
+      if (branch && key !== "message.reply") { i.setAttribute("data-suggest", key); return; }
+      if (owner) {
+        i.setAttribute("data-suggest", key === "message.text" ? "message.reply" :
+                       (key === "message.reply" ? key : key + ".all"));
+        i.setAttribute("data-suggest-scope", "owner");
+      }
+    });
+  }
   function enhanceSuggestFields(root) {
+    autoSuggestKeys(root);
     (root || document).querySelectorAll("[data-suggest]").forEach(function (i) {
       i.setAttribute("role", "combobox");
       i.setAttribute("aria-autocomplete", "list");

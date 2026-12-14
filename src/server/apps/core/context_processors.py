@@ -12,23 +12,8 @@ def nav(request):
     items = []
     if u is not None and u.is_authenticated:
         if u.is_owner:
-            items = [("داشبورد", reverse("owner:dashboard"), "owner:dashboard"),
-                     ("کاربران", reverse("accounts:user_list"), "accounts:"),
-                     *[(f"شعبه {loc.name}", reverse("branch:dashboard", args=[loc.code]), ("branch:",))
-                       for loc in Location.objects.filter(kind=Location.Kind.BRANCH, is_active=True,
-                                                          branch_ops_enabled=True)],
-                     ("داشبورد مرکزی", reverse("office:home"), "office:"),     # T-024: beside the 3 branches
-                     (_reviews_label(), reverse("owner:expense_reviews"), ("owner:expense_review", "owner:standing")),
-                     (_exit_reviews_label(), reverse("owner:exit_reviews"), "owner:exit_review"),
-                     ("سایت", reverse("website:home"), "website:"),
-                     ("منابع شعب", reverse("owner:sources"), ("owner:source", "owner:persons", "finance:")),
-                     ("طرف‌حساب‌ها", reverse("owner:parties"), "owner:part"),
-                     ("پرسنل شعب", reverse("owner:personnel"), "owner:personnel"),
-                     ("حساب با مرکزی", reverse("owner:central"), ("owner:central", "central:")),
-                     ("فایل‌ها", reverse("owner:files"), ("owner:files", "files:")),
-                     (_messages_label(), reverse("owner:messages"), "owner:message"),
-                     ("شروع از صفر حساب‌ها", reverse("owner:restart_list"), "owner:restart"),   # T-020
-                     ("سوابق عملیات", reverse("owner:audit_log"), "owner:audit_log")]
+            groups = owner_groups()
+            items = [(g["label"], g["items"][0][1], g["prefixes"]) for g in groups]
         elif u.is_branch_manager and u.location and u.location.branch_ops_enabled:
             # T-007 (owner 1405/09/23): the manager's menu = the 5 branch tabs (same list as the owner's tab bar).
             items = branch_tab_items(u.location)
@@ -48,8 +33,68 @@ def nav(request):
         nav_items = [{"label": l, "url": url, "active": request.path.startswith(url)} for l, url, _ in items]
     else:
         nav_items = [{"label": l, "url": url, "active": current.startswith(p)} for l, url, p in items]
-    return {"nav_items": nav_items,
+    owner_tabs = []
+    if u is not None and u.is_authenticated and u.is_owner:
+        # T-024 (owner menu): the items of the active heading, as tabs on the same page
+        groups = owner_groups()
+        active_g = _owner_active_group(groups, current, request)
+        if active_g is not None:
+            owner_tabs = [{"label": l, "url": url,
+                           "active": request.path.startswith(url) if url.startswith(("/branch/", "/central-office/"))
+                           else (current.startswith(p) or request.path == url)}
+                          for l, url, p in active_g["items"]]
+            nav_items = [{"label": n["label"], "url": n["url"], "active": n["label"] == active_g["label"]}
+                         for n in nav_items]
+    return {"nav_items": nav_items, "owner_tabs": owner_tabs,
             "branch_tabs": tabs}
+
+
+def _owner_active_group(groups, current, request):
+    """A branch page (request.location) always belongs to «شعب و مرکزی», whatever app serves it."""
+    if getattr(request, "location", None) is not None or request.path.startswith("/central-office/"):
+        return groups[1]
+    for g in groups:
+        if current.startswith(g["prefixes"]):
+            return g
+    return None
+
+
+def owner_groups():
+    """T-024 (owner decision 4, 1405/09/24): the owner's menu = 6 headings; every heading is one page whose items
+    are tabs. [{"label", "items": [(label, url, url-name prefixes)], "prefixes": all prefixes, "paths": url paths}]"""
+    branches = [(f"شعبه {loc.name}", reverse("branch:dashboard", args=[loc.code]), ("branch:",))
+                for loc in Location.objects.filter(kind=Location.Kind.BRANCH, is_active=True, branch_ops_enabled=True)]
+    raw = [
+        ("داشبورد", [("داشبورد", reverse("owner:dashboard"), ("owner:dashboard",))]),
+        ("شعب و مرکزی", [*branches, ("داشبورد مرکزی", reverse("office:home"), ("office:",))]),
+        (_reviews_group_label(), [(_reviews_label(), reverse("owner:expense_reviews"),
+                                   ("owner:expense_review", "owner:standing")),
+                                  (_exit_reviews_label(), reverse("owner:exit_reviews"), ("owner:exit_review",)),
+                                  (_messages_label(), reverse("owner:messages"), ("owner:message",))]),
+        ("حساب‌ها", [("منابع شعب و پوزها", reverse("owner:sources"), ("owner:source", "owner:persons", "finance:")),
+                     ("طرف‌حساب‌ها", reverse("owner:parties"), ("owner:part",)),
+                     ("حساب با مرکزی", reverse("owner:central"), ("owner:central", "central:")),
+                     ("شروع از صفر", reverse("owner:restart_list"), ("owner:restart",))]),
+        ("پرسنل و فایل‌ها", [("پرسنل شعب", reverse("owner:personnel"), ("owner:personnel",)),
+                             ("فایل‌ها", reverse("owner:files"), ("owner:files", "files:"))]),
+        ("تنظیمات", [("کاربران و آنلاین‌ها", reverse("accounts:user_list"), ("accounts:",)),
+                     ("سایت", reverse("website:home"), ("website:",)),
+                     ("سوابق عملیات", reverse("owner:audit_log"), ("owner:audit_log", "owner:record"))]),
+    ]
+    out = []
+    for label, items in raw:
+        prefixes = tuple(p for _, _, ps in items for p in ps)
+        out.append({"label": label, "items": items, "prefixes": prefixes,
+                    "paths": tuple(url for _, url, _ in items if url != "/")})
+    return out
+
+
+def _reviews_group_label():
+    from apps.branch.review import pending_count
+    from apps.files.services import unread_message_count
+    from apps.finance.services import pending_exit_count
+    n = pending_count() + unread_message_count() + pending_exit_count()
+    return f"بررسی و پیام‌ها ({jalali.to_fa_digits(n)})" if n else "بررسی و پیام‌ها"
 
 
 BRANCH_NAMESPACES = ("branch:", "finance:", "parties:", "central:", "files:", "personnel:")

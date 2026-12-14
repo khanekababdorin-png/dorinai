@@ -787,11 +787,11 @@ class ShahinRequest1405_09_21Tests(TestCase):
         self.assertEqual((row["total"], row["d2"]), (37000000, 3000000))
         page = self.client.get("/branch/shahin/").content.decode()
         self.assertIn("محاسبه‌ی خودکار", page)
-        self.assertNotIn("?shift=2", page)
-        # the calculated shift cannot be entered; both shifts + full is impossible
-        r = self.post(2)
-        self.assertContains(r, "خودکار محاسبه می‌شود")
-        self.assertEqual(CashClosing.objects.count(), 2)
+        # T-024 decision (1): no blocking — the calculated shift may still be entered; then both shifts are inside
+        # «کل شیفت» and the day still counts the full report once
+        self.assertEqual(self.post(2).status_code, 302)
+        self.assertEqual(CashClosing.objects.count(), 3)
+        self.assertEqual(services.day_summary(self.shahin, self.today).sales, 37000000)
 
     def test_symmetric_split_after_full_and_full_refused_when_both_shifts_exist(self):
         self.assertEqual(self.post(3).status_code, 302)
@@ -801,17 +801,22 @@ class ShahinRequest1405_09_21Tests(TestCase):
         y = jalali.format_input(self.today - datetime.timedelta(days=1))
         self.assertEqual(self.post(1, date_s=y).status_code, 302)
         self.assertEqual(self.post(2, date_s=y).status_code, 302)
-        self.assertContains(self.post(3, date_s=y), "هر دو شیفت ثبت شده است")
+        self.assertEqual(self.post(3, date_s=y).status_code, 302)          # T-024 (1): allowed, cumulative
+        yd = self.today - datetime.timedelta(days=1)
+        self.assertEqual(services.day_summary(self.shahin, yd).sales, 37000000)   # full report only
+        self.assertContains(self.post(3, date_s=y), "قبلاً ثبت شده")            # the same shift twice: edit it
 
-    def test_lines_only_on_full_report_when_both_exist(self):
-        """T-024: receivable / «اشخاص» rows of a day with «کل شیفت» + a shift live only on «کل شیفت» (no double count)."""
+    def test_lines_in_both_reports_count_once(self):
+        """T-024 decision (1): rows are cumulative; a receivable on the shift report and on «کل شیفت» counts once."""
         self.assertEqual(self.post(3).status_code, 302)
         req = self.client.get("/branch/shahin/").wsgi_request
         zeros = {f.code: 0 for f in services.closing_fields(self.shahin) if f.kind == "manual"}
-        with self.assertRaisesMessage(services.BusinessError, "فقط در گزارش «کل شیفت»"):
-            services.save_closing(req, location=self.shahin, closing=None, business_date=self.today, shift=1,
-                                  manual_values=zeros, payments=[], note="",
-                                  new_receivables=[services.NewReceivableLine("علی", "", 1000)])
+        c1 = services.save_closing(req, location=self.shahin, closing=None, business_date=self.today, shift=1,
+                                   manual_values=zeros, payments=[], note="",
+                                   new_receivables=[services.NewReceivableLine("علی", "", 1000)])
+        c1.refresh_from_db()
+        self.assertTrue(c1.covered)
+        self.assertEqual(services.open_receivables(self.shahin), [])      # inside the full report
 
     def test_full_shift_edit_and_invalid_shift(self):
         self.post(3)

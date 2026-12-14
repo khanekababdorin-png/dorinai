@@ -20,8 +20,8 @@
   {% csrf_token %}
   <input type="hidden" name="next" value="{{ back }}">
   <h2>حذف (نرم)</h2>
-  <div class="field"><label for="id_reason">دلیل حذف (الزامی)</label>
-    <input id="id_reason" name="reason" required maxlength="300" autocomplete="off"></div>
+  <div class="field"><label for="id_reason">دلیل حذف (اختیاری)</label>
+    <input id="id_reason" name="reason" maxlength="300" autocomplete="off" data-suggest="void.reason"></div>
   <div class="form__actions"><button type="submit" name="delete" value="1" class="btn btn--danger">حذف نرم</button></div>
 </form>
 {% endif %}

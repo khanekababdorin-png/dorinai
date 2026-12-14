@@ -33,7 +33,7 @@ from django.db.models import Max, Q, Sum
 from django.utils import timezone
 
 from apps.branch.models import CashClosing, CashClosingPersonLine, PersonAccount
-from apps.branch.services import BusinessError, check_edit_day
+from apps.branch.services import BusinessError, soft, check_edit_day
 from apps.central import services as central_services
 from apps.central.models import CentralPayment
 from apps.core import audit, jalali
@@ -84,7 +84,8 @@ def current_opening(acc):
 
 def _payment_lines(acc):
     """T-014a: a row pays the account stored on the row (branch or central), not the POS's default account."""
-    return (CashClosingPersonLine.objects.filter(account=acc, superseded_at__isnull=True)
+    from apps.branch.services import counted_q            # T-024: rows of deleted / covered reports never count
+    return (CashClosingPersonLine.objects.filter(counted_q(), account=acc, superseded_at__isnull=True)
             .select_related("closing__location", "person", "created_by"))
 
 
@@ -435,7 +436,7 @@ def open_branch_account(request, *, location, counterparty=None, name=""):
         name = _clean_name(name)
         counterparty = Counterparty.objects.filter(name=name).first() or _new_counterparty(request, name)
     if not counterparty.is_active:
-        raise BusinessError("این طرف‌حساب غیرفعال است.")
+        soft("این طرف‌حساب غیرفعال است.")
     if PartyAccount.objects.filter(counterparty=counterparty, location=location).exists():
         raise BusinessError(f"«{counterparty.name}» در شعبه {location.name} حساب دارد.")
     return _new_account(request, counterparty, location)
@@ -455,7 +456,7 @@ def open_account_from_branch(request, *, location, scope, counterparty=None, nam
         name = _clean_name(name)
         counterparty = Counterparty.objects.filter(name=name).first() or _new_counterparty(request, name)
     if not counterparty.is_active:
-        raise BusinessError("این طرف‌حساب غیرفعال است.")
+        soft("این طرف‌حساب غیرفعال است.")
     if central_account(counterparty):
         raise BusinessError(f"«{counterparty.name}» حساب مرکزی دارد.")
     return _new_account(request, counterparty, None)
@@ -485,7 +486,7 @@ def set_opening(request, *, acc, direction, amount, start_date, note):
         raise BusinessError("وضعیت حساب نامعتبر است.")
     amount = 0 if direction == CounterpartyOpening.Direction.SETTLED else (amount or 0)
     if amount < 0:
-        raise BusinessError("مبلغ افتتاحیه نمی‌تواند منفی باشد.")
+        soft("مبلغ افتتاحیه نمی‌تواند منفی باشد.")
     if direction != CounterpartyOpening.Direction.SETTLED and amount == 0:
         raise BusinessError("مبلغ را وارد کنید یا «حساب تسویه است» را انتخاب کنید.")
     if not note.strip():
@@ -532,7 +533,7 @@ def save_entry(request, *, acc, entry=None, kind, entry_date, amount, descriptio
     if not amount or amount <= 0:
         raise BusinessError("مبلغ باید بیشتر از صفر باشد.")
     if not acc.is_active or not acc.counterparty.is_active:
-        raise BusinessError("این حساب غیرفعال است.")
+        soft("این حساب غیرفعال است.")
     _check_account_write(request.user, acc, entry_date, entry.entry_date if entry else None)
     if kind == CounterpartyEntry.Kind.PAYMENT:
         if acc.is_central:
@@ -676,8 +677,8 @@ def create_barat(request, *, location, day, source_key, amount, client_token, ac
     if account is None or not account.is_central:
         raise BusinessError("تأمین‌کننده‌ی مرکزی را انتخاب کنید.")
     if not account.is_active or not account.counterparty.is_active:
-        raise BusinessError("حساب این تأمین‌کننده غیرفعال است.")
-    if amount > bs.src.remaining:
+        soft("حساب این تأمین‌کننده غیرفعال است.")
+    if amount > bs.src.remaining:     # KEPT blocking (T-024): double-use guard, one payment never counted twice
         raise BusinessError(f"مبلغ از مانده‌ی قابل استفاده‌ی «{bs.src.label}» "
                             f"({format_amount(max(bs.src.remaining, 0))} ریال) بیشتر است.")
     return _make_barat(request, location=location, account=account, day=day, amount=amount, src=bs.src,
@@ -698,7 +699,11 @@ def sync_closing_barats(request, closing):
     lock_location(location)
     totals = {}
     accounts = {}
-    for l in closing.person_lines.filter(superseded_at__isnull=True).select_related("account__counterparty"):
+    # T-024: a soft-deleted report, or a shift report covered by «کل شیفت» (its rows are inside the full report),
+    # has NO automatic barat — the full report's rows pay central once.
+    lines = (closing.person_lines.filter(superseded_at__isnull=True).select_related("account__counterparty")
+             if closing.counted else [])
+    for l in lines:
         if l.account_id and l.account.is_central:          # T-014a: only rows «بابت حساب مرکزی»
             totals[l.person_id] = totals.get(l.person_id, 0) + l.amount
             accounts[l.person_id] = l.account
@@ -922,7 +927,8 @@ def void_barat(request, barat, reason):
 def pending_barat_lines(location=None):
     """«پوز X» rows paid to a CENTRAL supplier whose amount is not (fully) covered by a barat / central payment:
     the supplier got the money but the branch's debt to central has not been reduced yet. Control list only."""
-    qs = (CashClosingPersonLine.objects.filter(superseded_at__isnull=True, account__location__isnull=True,
+    from apps.branch.services import counted_q
+    qs = (CashClosingPersonLine.objects.filter(counted_q(), superseded_at__isnull=True, account__location__isnull=True,
                                                account__isnull=False)
           .values("closing_id", "closing__business_date", "closing__shift", "closing__location_id",
                   "closing__location__name", "closing__location__code", "person_id", "person__name", "person__pos_name")

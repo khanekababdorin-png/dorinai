@@ -145,7 +145,7 @@ class CashClosing(models.Model):
     class Shift(models.IntegerChoices):
         FIRST = 1, "شیفت اول"
         SECOND = 2, "شیفت دوم"
-        FULL = 3, "کل شیفت"       # one cashier for the whole day; never together with shift 1 or 2 (services.shift_conflict)
+        FULL = 3, "کل شیفت"       # the whole day; T-024: beside it a shift is «inside» it (covered), never counted twice
 
     location = models.ForeignKey(Location, on_delete=models.PROTECT, related_name="cash_closings")
     business_date = models.DateField("تاریخ", db_index=True)
@@ -158,13 +158,41 @@ class CashClosing(models.Model):
     # T-014 (owner 1405/09/23, D-032): «اشخاص» rows on a CENTRAL supplier's «پوز X» create their barat automatically.
     # Only closings created after T-014 (True); historic closings (False by migration) are never auto-converted.
     auto_barat = models.BooleanField(default=True, editable=False)
+    # T-024 (owner): soft delete of a whole report by the owner (restorable, audited). A deleted report counts nowhere.
+    is_void = models.BooleanField("حذف‌شده", default=False, db_index=True)
+    voided_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    voided_at = models.DateTimeField(null=True, blank=True)
+    void_reason = models.CharField("دلیل حذف", max_length=300, blank=True)
+    # T-024 decision (1): a shift-1/shift-2 report on a day that also has a live «کل شیفت». Its rows are cumulative
+    # inside the full report, so NONE of its money is counted (maintained by services.refresh_day, never typed).
+    covered = models.BooleanField(default=False, editable=False, db_index=True)
+
+    @property
+    def counted(self):
+        return not self.is_void and not self.covered
 
     class Meta:
         ordering = ["-business_date", "-shift"]
         constraints = [
             # Shift 1 and shift 2 of the same day are two separate records and can never overwrite each other.
-            models.UniqueConstraint(fields=["location", "business_date", "shift"], name="uniq_closing_per_shift"),
+            # T-024: only among live reports, so a soft-deleted report can be entered again.
+            models.UniqueConstraint(fields=["location", "business_date", "shift"], name="uniq_live_closing_per_shift",
+                                    condition=models.Q(is_void=False)),
         ]
+
+
+class ClosingOverride(models.Model):
+    """T-024 decision (2): the OWNER's manual value for a calculated figure of one cash report (کل صندوق، کسر و اضافه،
+    وجه مانده، ...). The calculated value is kept beside it; earlier overrides are superseded, never deleted."""
+    closing = models.ForeignKey(CashClosing, on_delete=models.PROTECT, related_name="overrides")
+    field = models.ForeignKey(CashFieldDef, on_delete=models.PROTECT, related_name="+")
+    amount = models.BigIntegerField("مقدار مالک")
+    calculated = models.BigIntegerField("مقدار محاسبه‌ای در زمان ثبت", null=True, blank=True)
+    reason = models.CharField("توضیح", max_length=300, blank=True)
+    created_by = models.ForeignKey(USER, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    superseded_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    superseded_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
 
 
 class CashClosingValue(models.Model):
@@ -254,7 +282,9 @@ class Receivable(VoidableModel):
 
     @property
     def paid_total(self):
-        return self.payments.filter(is_void=False).aggregate(s=Sum("amount"))["s"] or 0
+        from django.db.models import Q      # T-024: payments in a deleted / covered report do not count
+        live = Q(closing__isnull=True) | Q(closing__is_void=False, closing__covered=False)
+        return self.payments.filter(live, is_void=False).aggregate(s=Sum("amount"))["s"] or 0
 
     @property
     def remaining(self):

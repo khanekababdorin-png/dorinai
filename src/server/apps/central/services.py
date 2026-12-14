@@ -24,7 +24,7 @@ from django.utils import timezone
 
 from apps.branch import services as branch_services
 from apps.branch.models import CashClosingPersonLine, Expense
-from apps.branch.services import BusinessError, check_edit_day
+from apps.branch.services import BusinessError, soft, check_edit_day
 from apps.core.db import lock_location, sum_amount
 from apps.core import audit, jalali
 from apps.core.models import Location
@@ -207,7 +207,8 @@ def sources_for_day(location, day: date, only_available=True, include_person_pos
     # 1. «پوزهای X» = current «اشخاص» rows of the day's cash closings, summed per (closing, person).
     base = CashClosingPersonLine.objects.all() if include_person_pos else CashClosingPersonLine.objects.none()
     lines = (base
-             .filter(closing__location=location, closing__business_date=day, superseded_at__isnull=True)
+             .filter(closing__location=location, closing__business_date=day, superseded_at__isnull=True,
+                     closing__is_void=False, closing__covered=False)      # T-024: counted reports only
              .filter(account__isnull=False, account__location__isnull=True)   # T-014a: rows «بابت حساب مرکزی» only
              .filter(person__is_active=True)          # a deactivated «پوز X» is not offered for a new payment
              .values("closing_id", "closing__shift", "person_id", "person__name", "person__pos_name", "person__sort_order")
@@ -268,7 +269,7 @@ def save_payments(request, *, location, day: date, lines: list[PaymentLine]) -> 
         if line.amount <= 0:
             raise BusinessError(f"ردیف {jalali.to_fa_digits(i)}: مبلغ باید بیشتر از صفر باشد.")
         wanted[src.key] = wanted.get(src.key, 0) + line.amount
-        if wanted[src.key] > src.remaining:
+        if wanted[src.key] > src.remaining:     # KEPT blocking (T-024): double-use guard
             raise BusinessError(f"ردیف {jalali.to_fa_digits(i)}: مبلغ از مانده‌ی قابل استفاده‌ی «{src.label}» "
                                 f"({format_amount(max(src.remaining, 0))} ریال) بیشتر است.")
     created = []
@@ -393,14 +394,17 @@ def can_edit_invoice_day(user, location, day) -> bool:
     """THE ONE edit-window rule for both sides (T-012): the branch manager as always (can_edit_day); the central
     manager by the same window (today + BRANCH_EDIT_WINDOW_DAYS earlier, plus the backfill period); owner unlimited."""
     if user.is_central_manager:
+        from apps.core import pilot
         start = branch_services.edit_window_start(user, location)
-        return start <= day <= timezone.localdate()
+        return pilot.soft_rules() or start <= day <= timezone.localdate()     # T-024 pilot: warning only
     return branch_services.can_edit_day(user, location, day)
 
 
 def _check_day(user, location, day):
     if not can_edit_invoice_day(user, location, day):
         raise BusinessError(branch_services.edit_window_message())
+    if not user.is_owner and not branch_services.in_edit_window(user, location, day):
+        branch_services.soft(branch_services.edit_window_message(), user=user)
 
 
 def can_modify(user, inv) -> bool:

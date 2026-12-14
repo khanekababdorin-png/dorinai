@@ -83,7 +83,9 @@ class MessageTests(TestCase):
             services.create_message(req(self.mgrs[code]), location=self.locs[code], text=f"سلام از {code}")
         self.login(self.owner)
         nav = {i["label"] for i in self.client.get("/owner/").context["nav_items"]}
-        self.assertIn("پیام‌های شعب (۳)", nav)                     # unread badge
+        self.assertIn("بررسی و پیام‌ها (۳)", nav)                  # T-024 menu heading with the unread badge
+        tabs = {i["label"] for i in self.client.get("/owner/messages/").context["owner_tabs"]}
+        self.assertIn("پیام‌های شعب (۳)", tabs)
         page = self.client.get("/owner/messages/").content.decode()
         for code in BRANCHES:
             self.assertIn(f"سلام از {code}", page)
@@ -95,7 +97,7 @@ class MessageTests(TestCase):
         self.assertEqual(self.client.post(f"/owner/messages/{m.pk}/read/").status_code, 302)
         m.refresh_from_db()
         self.assertIsNotNone(m.read_by_owner_at)
-        self.assertIn("پیام‌های شعب (۲)", {i["label"] for i in self.client.get("/owner/").context["nav_items"]})
+        self.assertIn("پیام‌های شعب (۲)", {i["label"] for i in self.client.get("/owner/messages/").context["owner_tabs"]})
         m2 = BranchMessage.objects.get(text="سلام از fatemi")
         self.assertEqual(self.client.post(f"/owner/messages/{m2.pk}/reply/", {"reply": "دریافت شد"}).status_code, 302)
         m2.refresh_from_db()

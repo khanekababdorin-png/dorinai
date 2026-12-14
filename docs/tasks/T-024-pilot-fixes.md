@@ -70,7 +70,51 @@ Files: `src/server/apps/accounts/forms.py`, `apps/accounts/views.py`, `apps/bran
   6. «تنظیمات» — کاربران (آنلاین‌ها) · سایت · سوابق عملیات.
   Not implemented until the owner approves.
 
+
+## 11. T-024 continue (owner, 1405/09/24 (2026-12-15), D-040)
+
+Owner pilot policy: owner never blocked; managers get warnings instead of blocks wherever possible; audit log and soft delete kept. Decisions (1) cumulative shift rows, (2) owner override of every field incl. calculated, (3) owner soft delete of a whole cash report, (4) grouped owner menu; Part B items 9 and 10.
+
+**Implemented**
+- (1) `CashClosing.covered` + `refresh_day` + `counted_q()`; `derived_shift` per row (fields, «اشخاص» persons, totals). Removed: «کل شیفت ممکن نیست», «شیفت … خودکار محاسبه می‌شود», «ردیف‌ها فقط در کل شیفت». Only the SAME shift twice → «آن را ویرایش کنید» (one live report per shift; database rule). Money counted once: day sales, source inflows, supplier payments, supplier-account payments, automatic barats (none on a covered / deleted report), central-payment sources, receivables and their payments.
+- (2) `ClosingOverride` (calculated value kept, superseded never deleted, audited `closing.override`); pencil next to every calculated figure; the pencil also edits ALL stored fields of every registered record (incl. «اشخاص» rows, closing values, shift/date, barats, central payments, employees, real balances) with `_after_edit` keeping linked records in step.
+- (3) `CashClosing.is_void` + `void_closing` / `restore_closing` (owner, audited); deleted reports listed for the owner on «گزارش‌ها». Unique rule now «one LIVE report per branch/day/shift».
+- (4) Owner menu: داشبورد · شعب و مرکزی · بررسی و پیام‌ها · حساب‌ها · پرسنل و فایل‌ها · تنظیمات; the items of the active heading are tabs on the same page (`core.context_processors.owner_groups`).
+- B9: owner page of a counterparty (`/owner/parties/<pk>/accounts/`) = one window: name and note, enable/disable, every account with opening (inline form), balance, enable/disable, ledger, + invoice / + payment, open central / branch account, POS list, name history.
+- B10: every remaining free-text field gets suggestions by purpose (reason / note / message; `static/js/app.js` `autoSuggestKeys`, `apps/core/suggest.py` new keys). Never suggested: names, phones, IDs, card/Sheba, addresses, document/invoice numbers, amounts, dates.
+- Migration `branch/0020_closing_void_covered_override`: add fields + new model + constraint swap (old unique → same unique only among live reports) + data fill of `covered`. No data removed.
+
+**Restrictions REMOVED or SOFTENED (to add back gradually; switch `DORIN_PILOT_SOFT_RULES=0` restores every softened block at once, except the owner who is never blocked)**
+| # | Restriction | Now |
+|---|---|---|
+| 1 | Branch-manager / central-manager edit window (today + 1 day, backfill period) for every record type | saved + warning |
+| 2 | Future dates (managers) | saved + warning; owner: allowed |
+| 3 | «کل شیفت» vs shift 1/2 conflicts, «calculated shift cannot be entered», lines only on «کل شیفت» | removed (decision 1) |
+| 4 | Receivable payment larger than the remaining debt | saved + warning |
+| 5 | Voiding a receivable that has payments | saved + warning |
+| 10 | Partner exit: person not allowed for that source; inactive source | saved + warning |
+| 11 | Negative real balance; negative source opening; negative supplier opening | saved + warning |
+| 12 | Entry on an inactive supplier account / inactive counterparty / inactive supplier for barat | saved + warning |
+| 13 | Personnel: deactivation / resignation / restart dates (future, before hire or period start), salary month after payment month, attendance month outside the work period, attendance days above month length | saved + warning |
+| 14 | Owner pencil: limited fields (previous T-024 step) | ALL fields; delete reason optional |
+| 15 | Owner counterparty actions without a reason | reason filled automatically |
+
+**Kept (not softened) and why**
+- DOUBLE-USE guards (finance-reviewer BLOCKER, would count one payment twice): a central payment or barat larger than its source's usable amount (POS row / expense); lowering a «پوز X» row below what was already paid from it; moving / voiding / lowering an expense already used for a central payment or barat (also for the owner's pencil).
+- A report whose «پوز X» rows already paid central BY HAND cannot be soft-deleted or put inside a «کل شیفت» (also restore) until those payments are voided — otherwise central would be paid twice.
+- An automatic barat changes only through its report's «اشخاص» row (also for the owner's pencil).
+- Access separation (branch isolation, owner-only pages, central manager scope), audit log, soft delete only (no hard delete).
+- One live report per branch + day + shift (database rule; the form opens the existing report for editing).
+- Structure/format: invalid choices or forms, amount must be a number and > 0 for new money records, required text of a message, file type / size / content check (server safety), personnel ID/card/Sheba formats.
+- Two-sided central-invoice confirmation (who records vs who confirms) and «only the recording side edits» for managers (workflow, not validation).
+- A barat created automatically from a cash report can only change through that report (otherwise it is counted twice).
+- Deleting a source / counterparty with history (only deactivation; soft delete rule).
+
 ## 8. Test results (نتیجه تست)
+
+T-024 continue: 324 run: 323 passed + 1 menu test updated and rerun (6/6 OK); check: no issues; makemigrations --check: no changes. The suite runs with PILOT_SOFT_RULES OFF by default (older tests prove each rule still blocks when switched back); T-024 tests switch it on. finance-reviewer: BLOCKER ×2 rounds → fixed → PASS. 390px browser check NOT done (Chrome extension not connected); 18 main pages render 200 on the dev DB (migrated to branch/0020).
+
+Part A:
 317 run: full run 308 passed / 9 failed (old tests that encoded D-033 «central POS row = expense»); those 9 updated to D-039 and rerun with T-024 tests: 67 run, 67 passed; check: no issues; makemigrations --check: no changes. Manual/UI: Chrome extension not connected → 390px browser check NOT done; 20 main pages render 200 on the dev DB (owner, users, personnel, central, each branch: dashboard, closings, sources, personnel, suppliers). finance-reviewer: BLOCKER (pencil on linked money) → fixed → PASS; its 3 WARNs fixed too.
 
 ## 9. Open issues

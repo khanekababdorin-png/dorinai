@@ -28,6 +28,8 @@ SKIP = {"id", "created_at", "created_by", "updated_at", "updated_by", "voided_at
 REGISTRY = {
     "expense": ("branch", "Expense"),
     "closing": ("branch", "CashClosing"),
+    "closing_value": ("branch", "CashClosingValue"),
+    "person_line": ("branch", "CashClosingPersonLine"),
     "receivable": ("branch", "Receivable"),
     "receivable_payment": ("branch", "ReceivablePayment"),
     "pos_x": ("branch", "PersonAccount"),
@@ -35,23 +37,18 @@ REGISTRY = {
     "central_payment": ("central", "CentralPayment"),
     "central_return": ("central", "CentralReturn"),
     "exit": ("finance", "SourceExit"),
+    "real_balance": ("finance", "SourceRealBalance"),
     "counterparty": ("parties", "Counterparty"),
     "party_entry": ("parties", "CounterpartyEntry"),
     "barat": ("parties", "Barat"),
+    "employee": ("personnel", "Employee"),
     "attendance": ("personnel", "Attendance"),
     "attachment": ("files", "Attachment"),
 }
-# Records whose money is linked to other records are edited ONLY in the safe fields here; their amounts/dates go
-# through the normal pages (closing edit = save_closing keeps «اشخاص» rows, barats and POS caps in step; a barat or
-# central payment is voided and re-entered). finance-reviewer T-024.
-ONLY_FIELDS = {
-    "closing": ["note"],
-    "central_payment": ["note"],
-    "barat": ["description"],
-    "expense": ["expense_date", "expense_time", "amount", "source_note"],
-    "receivable": ["customer_name", "customer_phone", "note"],   # amounts: overpayment rule → void and re-enter
-    "receivable_payment": [],   # description: expense page (review reset)
-}
+# T-024 decision (2): the owner edits ALL stored fields. Linked records are kept in step AFTER the save (_after_edit):
+# a cash report's covered flags and automatic barats are recomputed (refresh_day), a barat and its central payment
+# keep the same amount/date. Former guards (e.g. an expense used for a central payment) only WARN for the owner.
+ONLY_FIELDS = {}
 KEY_OF = {f"{a}.{m}".lower(): k for k, (a, m) in REGISTRY.items()}
 
 
@@ -119,14 +116,16 @@ def save_edit(request, obj, form):
     model = type(obj)
     before = snapshot(model.objects.get(pk=obj.pk))
     old = model.objects.get(pk=obj.pk)
+    from apps.parties.models import Barat
+    if (isinstance(old, Barat) and old.origin == Barat.Origin.CLOSING) or             (model._meta.label_lower == "central.centralpayment" and
+             Barat.objects.filter(central_payment_id=old.pk, origin=Barat.Origin.CLOSING).exists()):
+        raise BusinessError("این برات خودکار از گزارش صندوق ساخته شده است؛ آن را از ردیف «اشخاص» همان گزارش "
+                            "(✎ کنار ردیف) تغییر دهید تا دو بار حساب نشود.")
     new = form.save(commit=False)
     if model._meta.label_lower == "branch.expense":
         from apps.central.services import check_expense_change
+        # KEPT blocking (T-024, finance-reviewer): an expense used for a central payment / barat
         check_expense_change(old, new_amount=new.amount, new_date=new.expense_date)
-        from apps.central.services import expense_used
-        if new.amount != old.amount and expense_used(old.pk):
-            raise BusinessError("از این هزینه برای پرداخت به مرکزی / برات استفاده شده؛ مبلغ آن را نمی‌توان با مداد عوض کرد. "
-                                "ابتدا پرداخت یا برات مربوط را باطل کنید.")
     if hasattr(new, "updated_by_id"):
         new.updated_by = request.user
     if hasattr(new, "updated_at"):
@@ -135,12 +134,68 @@ def save_edit(request, obj, form):
         new.full_clean(exclude=[f.name for f in model._meta.fields if f.name not in editable_fields(model)])
     except ValidationError as e:
         raise BusinessError("؛ ".join(e.messages))
-    new.save()
+    from django.db import IntegrityError
+    try:
+        with transaction.atomic():
+            new.save()
+    except IntegrityError:
+        raise BusinessError("این تغییر با یک رکورد فعال دیگر تکراری می‌شود (مثلاً همان روز و شیفت)؛ "
+                            "اول آن رکورد را حذف کنید.")
+    _after_edit(request, old, new)
     changed = {k: (before.get(k), v) for k, v in snapshot(new).items() if before.get(k) != v}
     audit.log(request, "owner.record_edit", obj=new, location=location_of(new), before=before, after=snapshot(new),
               summary=f"ویرایش مالک: {model._meta.verbose_name} #{new.pk} — "
                       f"{'، '.join(changed) if changed else 'بدون تغییر'}")
     return new
+
+
+def _after_edit(request, old, new):
+    """Keeps linked records in step after an owner edit (T-024)."""
+    from apps.branch import services as bs
+    label = new._meta.label_lower
+    if label == "branch.cashclosing":
+        bs.refresh_day(request, old.location, old.business_date)
+        bs.refresh_day(request, new.location, new.business_date)
+        _check_uncounted(old.location, {old.business_date, new.business_date})
+    elif label in ("branch.cashclosingvalue", "branch.cashclosingpersonline"):
+        bs.refresh_day(request, old.closing.location, old.closing.business_date)
+        bs.refresh_day(request, new.closing.location, new.closing.business_date)
+        if label == "branch.cashclosingpersonline":
+            _check_person_amounts({old.closing_id, new.closing_id})
+    elif label == "parties.barat" and new.central_payment_id:
+        cp = type(new.central_payment).objects.get(pk=new.central_payment_id)
+        before = snapshot(cp)
+        type(cp).objects.filter(pk=cp.pk).update(amount=new.amount, paid_on=new.barat_date)
+        cp.refresh_from_db()
+        audit.log(request, "owner.record_edit", obj=cp, location=location_of(cp), before=before, after=snapshot(cp),
+                  summary=f"هم‌گام با برات {new.number}: پرداخت مرکزی #{cp.pk}")
+    elif label == "central.centralpayment":
+        from apps.parties.models import Barat
+        b = Barat.objects.filter(central_payment=new).first()
+        if b is not None:
+            before = snapshot(b)
+            Barat.objects.filter(pk=b.pk).update(amount=new.amount, barat_date=new.paid_on)
+            b.refresh_from_db()
+            audit.log(request, "owner.record_edit", obj=b, location=location_of(b), before=before, after=snapshot(b),
+                      summary=f"هم‌گام با پرداخت مرکزی #{new.pk}: برات {b.number}")
+
+
+def _check_uncounted(location, days):
+    """KEPT blocking (finance-reviewer T-024): an owner edit may not make a report with hand-made central payments
+    uncounted (deleted / inside «کل شیفت»). save_edit is atomic: raising rolls the edit back."""
+    from apps.branch import services as bs
+    from apps.branch.models import CashClosing
+    for d in days:
+        bs.check_no_manual_payments([c for c in CashClosing.objects.filter(location=location, business_date=d)
+                                     if not c.counted], "این تغییر")
+
+
+def _check_person_amounts(closing_ids):
+    """KEPT blocking: a «پوز X» row may not go below what central payments already used from it."""
+    from apps.branch.models import CashClosing
+    from apps.central.services import check_closing_person_amounts
+    for c in CashClosing.objects.filter(pk__in=closing_ids):
+        check_closing_person_amounts(c)
 
 
 def _generic_void(request, obj, reason):
@@ -152,8 +207,7 @@ def _generic_void(request, obj, reason):
 def soft_delete(request, obj, reason):
     """Soft delete: void (with reason) or deactivate. Never removes a row. Audited with the old values."""
     _require_owner(request)
-    if not reason.strip():
-        raise BusinessError("دلیل حذف الزامی است.")
+    reason = reason.strip() or "بدون توضیح (مالک)"        # T-024: the owner is never blocked
     label = obj._meta.label_lower
     before = snapshot(obj)
     if getattr(obj, "is_void", False) or (hasattr(obj, "is_active") and not hasattr(obj, "is_void")
@@ -175,7 +229,9 @@ def soft_delete(request, obj, reason):
         "parties.counterpartyentry": parties_services.void_entry,
         "parties.barat": parties_services.void_barat,
     }
-    if label in services_void:
+    if label == "branch.cashclosing":
+        branch_services.void_closing(request, obj, reason)
+    elif label in services_void:
         services_void[label](request, obj, reason)        # the service writes its own audit entry too
     elif label == "branch.expense":
         central_services.check_expense_change(obj, voiding=True)
@@ -190,6 +246,9 @@ def soft_delete(request, obj, reason):
         if hasattr(obj, "superseded_by_id"):
             obj.superseded_by = request.user
         obj.save()
+        if label == "branch.cashclosingpersonline":
+            branch_services.refresh_day(request, obj.closing.location, obj.closing.business_date)
+            _check_person_amounts({obj.closing_id})
     else:
         raise BusinessError("این نوع رکورد حذف نرم ندارد؛ مقدارهای آن را ویرایش کنید.")
     obj.refresh_from_db()

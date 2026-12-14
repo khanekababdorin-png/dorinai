@@ -457,7 +457,7 @@ class OwnerManagementTests(Base):
         self.assertIn("حساب مرکزی", page)
         self.assertIn("حساب شعبه شاهین", page)
         self.assertIsNone(services.account(sa).balance)
-        self.assertIn("طرف‌حساب‌ها", self.client.get("/owner/").content.decode())
+        self.assertIn("طرف‌حساب‌ها", self.client.get("/owner/parties/").content.decode())   # T-024: «حساب‌ها» tab
 
     def test_opening_validation(self):
         with self.assertRaises(services.BusinessError):

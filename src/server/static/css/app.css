@@ -490,3 +490,9 @@ input[type=radio] { width: auto; min-height: 0; }
   border-radius:6px;font-size:.95rem;line-height:1;text-decoration:none;color:inherit;opacity:.65}
 .pencil:hover,.pencil:focus-visible{opacity:1;background:rgba(0,0,0,.08)}
 @media (max-width:640px){.pencil{min-width:36px;min-height:36px}}
+
+/* T-024 (B9): one account block in the counterparty window */
+.acct{border-top:1px solid rgba(0,0,0,.08);padding-block:12px}
+.acct:first-of-type{border-top:0}
+.acct details{margin-block:8px}
+.acct summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}

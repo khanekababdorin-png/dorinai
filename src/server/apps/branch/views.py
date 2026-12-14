@@ -54,7 +54,7 @@ def dashboard(request):
     if day > today:
         messages.error(request, "تاریخ آینده قابل نمایش نیست؛ امروز نمایش داده می‌شود.")
         day = today
-    closings = {c.shift: c for c in CashClosing.objects.filter(location=loc, business_date=today)}
+    closings = {c.shift: c for c in CashClosing.objects.filter(location=loc, business_date=today, is_void=False)}
     return render(request, "branch/dashboard.html", {
         "today": today, "summary": services.day_summary(loc, today), "shifts": _shift_cards(loc, today, closings),
         "day": day, "prev_day": day - timedelta(days=1), "next_day": day + timedelta(days=1), "is_today": day >= today,
@@ -190,11 +190,14 @@ def expense_void(request, pk):
 @branch_access()
 def closing_list(request):
     loc = request.location
-    rows = services.sales_rows(CashClosing.objects.filter(location=loc).select_related("created_by")[:120])
+    rows = services.sales_rows(CashClosing.objects.filter(location=loc, is_void=False).select_related("created_by")[:120])
+    # T-024: the owner sees soft-deleted reports and can open / restore them
+    deleted = (CashClosing.objects.filter(location=loc, is_void=True).order_by("-business_date")[:60]
+               if request.user.is_owner else [])
     # «مطالبات» now lives inside «گزارش صندوق» (owner request 1405/09/21): show its open total here.
     open_items = services.open_receivables(loc)
     return render(request, "branch/closing_list.html", {
-        "rows": rows, "open_receivables_total": sum(r.remaining for r in open_items),
+        "rows": rows, "deleted": deleted, "open_receivables_total": sum(r.remaining for r in open_items),
         "open_receivables_count": len(open_items)})
 
 
@@ -209,9 +212,7 @@ def _shift_cards(loc, day, closings):
         calc = None
         if c is None and derived and derived["shift"] == value:
             calc = derived["totals"].get("sales")
-            disabled = "خودکار محاسبه می‌شود: «کل شیفت» منهای شیفت ثبت‌شده."
-        elif c is None:
-            disabled = services.shift_conflict(loc, day, value)
+            disabled = "خودکار محاسبه می‌شود: «کل شیفت» منهای شیفت ثبت‌شده (هر ردیف جدا)."
         cards.append({"value": value, "label": label, "closing": c, "disabled": disabled, "calc": calc,
                       "derived": bool(calc is not None or (c is None and derived and derived["shift"] == value)),
                       "sales": services.closing_sales(c) if c else None})
@@ -345,7 +346,8 @@ def closing_form(request, pk=None):
         except ValueError as e:
             errors["business_date"] = str(e)
             business_date = _today()
-        existing = CashClosing.objects.filter(location=loc, business_date=business_date, shift=shift).first()
+        existing = CashClosing.objects.filter(location=loc, business_date=business_date, shift=shift,
+                                              is_void=False).first()
         if existing and request.method == "GET":
             messages.info(request, "گزارش این شیفت قبلاً ثبت شده است؛ صفحه‌ی ویرایش باز شد.")
             return redirect("branch:closing_edit", location_code=loc.code, pk=existing.pk)
@@ -399,11 +401,15 @@ def closing_detail(request, pk):
     closing = get_object_or_404(CashClosing.objects.select_related("created_by", "updated_by"), pk=pk, location=loc)
     amounts, totals = services.closing_figures(closing)
     sales = totals["sales"]
-    rows = [{"field": f, "amount": amounts.get(f.code)} for f in services.closing_fields_for(closing)]
+    calc = services.closing_figures(closing, calculated_only=True)[0]
+    ov = services.current_overrides(closing)          # T-024 (2): owner's values, the calculated one kept beside
+    rows = [{"field": f, "amount": amounts.get(f.code), "override": ov.get(f.code), "calculated": calc.get(f.code)}
+            for f in services.closing_fields_for(closing)]
     return render(request, "branch/closing_detail.html", {
         "closing": closing, "rows": rows, "sales": sales, "amounts": amounts, "totals": totals,
         "person_lines": services.current_person_lines(closing),
-        "can_edit": services.can_edit_day(request.user, loc, closing.business_date),
+        "derived": services.derived_shift(loc, closing.business_date) if closing.shift == services.FULL else None,
+        "can_edit": not closing.is_void and services.can_edit_day(request.user, loc, closing.business_date),
         "created": closing.receivables_created.all(),
         "paid": closing.receivable_payments.select_related("receivable"),
         "files": attachments_for(closing), "link": f"closing:{closing.pk}",
@@ -416,10 +422,13 @@ def closing_detail(request, pk):
 def receivable_list(request):
     loc = request.location
     show = request.GET.get("show", "open")
-    qs = Receivable.objects.filter(location=loc).prefetch_related("payments").select_related("closing")
+    # T-024: receivables of a deleted report or of a shift report inside «کل شیفت» are counted once (in the full one)
+    qs = (Receivable.objects.filter(services.counted_q(), location=loc).prefetch_related("payments__closing")
+          .select_related("closing"))
     items = []
     for r in qs:
-        paid = sum(p.amount for p in r.payments.all() if not p.is_void)
+        paid = sum(p.amount for p in r.payments.all()
+                   if not p.is_void and (p.closing is None or p.closing.counted))
         r.paid_cached, r.remaining_cached = paid, r.amount - paid
         is_open = not r.is_void and r.remaining_cached > 0
         if (show == "open" and is_open) or show == "all":
@@ -500,6 +509,8 @@ def _url(name, loc):
 def _date_ok(request, form, field):
     """Edit-window check for a date entered in a form (branch managers only; the owner has no limit)."""
     if services.can_edit_day(request.user, request.location, form.cleaned_data[field]):
+        if not services.in_edit_window(request.user, request.location, form.cleaned_data[field]):
+            services.soft(services.edit_window_message())      # T-024 pilot: saved, with a warning
         return True
     form.add_error(field, services.edit_window_message())
     return False

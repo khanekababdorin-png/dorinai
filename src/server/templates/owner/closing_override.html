@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}مقدار مالک — {{ f.label }}{% endblock %}
+{% block content %}
+<div class="page-head"><h1>✎ مقدار مالک — <bdi>{{ f.label }}</bdi></h1>
+  {% include "branch/_back.html" with url=back %}
+</div>
+<p class="muted">گزارش {{ c.get_shift_display }} — {{ c.business_date|jdate }} — شعبه {{ c.location.name }}. مقدار محاسبه‌ای نگه داشته می‌شود و کنار مقدار مالک نمایش داده می‌شود؛ هر تغییر با مقدار قبلی در «سوابق عملیات» ثبت می‌شود.</p>
+<form method="post" class="card form narrow" novalidate data-dirty-watch>
+  {% csrf_token %}
+  {% if error %}<div class="msg msg--error">{{ error }}</div>{% endif %}
+  <dl class="kv">
+    <div><dt>مقدار محاسبه‌ای</dt><dd>{% if calc is not None %}{{ calc|rial }} ریال{% else %}<span class="missing">ناقص</span>{% endif %}</dd></div>
+    {% if current %}<div><dt>مقدار فعلی مالک</dt><dd>{{ current.amount|rial }} ریال — {{ current.created_at|jdatetime }}</dd></div>{% endif %}
+  </dl>
+  <div class="field"><label for="id_amount">مقدار جدید (ریال)</label>
+    <input id="id_amount" name="amount" class="amount" inputmode="numeric" dir="ltr" autocomplete="off" value="{% if current %}{{ current.amount }}{% elif calc is not None %}{{ calc }}{% endif %}"></div>
+  <div class="field"><label for="id_reason">توضیح (اختیاری)</label>
+    <input id="id_reason" name="reason" maxlength="300" autocomplete="off" data-suggest="override.reason" data-suggest-scope="owner"></div>
+  <div class="form__actions form__actions--sticky">
+    <button type="submit" class="btn btn--primary">ذخیره‌ی مقدار مالک</button>
+    {% if current %}<button type="submit" name="clear" value="1" class="btn btn--ghost">برگشت به مقدار محاسبه‌ای</button>{% endif %}
+    <a class="btn btn--ghost" href="{{ back }}">انصراف</a>
+  </div>
+</form>
+{% endblock %}

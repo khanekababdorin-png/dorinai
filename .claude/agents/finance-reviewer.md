@@ -26,17 +26,33 @@ Check the diff for:
    querysets not filtered by `request.location`; services writing without a branch/owner check; the central manager
    seeing balances; a branch manager seeing central or other-branch accounts.
 6. **T-024 rules (owner, 1405/09/24)** — check every change against these:
-   - **Shift rule** — «کل شیفت» is always available. With «کل شیفت» + ONE shift, the other shift = کل شیفت − that shift
-     (`branch.services.derived_shift`, display only, never stored). Day sales and every money flow count ONLY the full
-     report on such a day (`day_summary`, `sales_rows`, `finance.source_totals` via `covered_split_q`). Receivable /
-     receivable-payment / «اشخاص» lines on such a day live only on the full report (`_check_lines_with_full`).
-     Any total summing all closings of a day without this rule = BLOCKER (double count).
+   - **Shift rule (T-024 decision 1, owner 1405/09/24)** — shift rows are CUMULATIVE per row: «کل شیفت» holds the whole
+     day; the missing shift = کل شیفت − entered shift PER ROW (every field, every «اشخاص» person, payments,
+     remainders; `branch.services.derived_shift`, display only, never stored). No blocking or duplicate messages
+     (only the SAME shift twice is refused: edit it). A shift report beside a live «کل شیفت» is `covered=True`
+     (`refresh_day`, run after every save / soft delete / restore / owner edit). Every money total counts ONLY
+     counted reports (`counted_q()` = not `is_void` and not `covered`): day sales, source inflows, supplier payments,
+     account payments, automatic barats (`sync_closing_barats` gives a covered or deleted report none), central-payment
+     sources, receivables and their payments. A query over closing rows/values without `counted_q()` (or
+     `is_void=False` + full-only logic) = BLOCKER (double count).
+   - **Owner overrides (T-024 decision 2)** — the owner may set a manual value for ANY calculated figure of a cash report
+     (`branch.models.ClosingOverride`, `branch.services.set_override`): the calculated value is kept beside it
+     (`closing_figures(calculated_only=True)`), earlier overrides superseded (never deleted), audited
+     `closing.override` / `closing.override_clear` with old/new. The chain follows the override (کل صندوق → صندوق بعد از
+     مرجوعی = فروش → کسر و اضافه). Owner-only (views + service). An override reachable by a non-owner, stored without
+     the calculated value, or without audit = BLOCKER.
+   - **Soft delete of a whole report (T-024 decision 3)** — owner only, `void_closing` / `restore_closing`, audited;
+     a deleted report counts nowhere and its automatic barats are voided (recreated on restore).
+   - **Pilot policy** — former blocking rules call `branch.services.soft()` (warning, saved) while
+     `settings.PILOT_SOFT_RULES` is on; the owner is never blocked. A softened rule must still never cause a DOUBLE
+     COUNT; access separation, audit and soft delete are never softened.
    - **Central POS rows** — a cash-closing «اشخاص» row on a CENTRAL account only reduces the branch's debt to central
      (its automatic barat); it is NOT a branch expense (`supplier_payments_total` counts only rows on the branch's own
      accounts). The same payment entered as an Expense (form «پرداخت به تأمین‌کننده مرکزی») IS an expense AND reduces
      the debt, once. Counting a central POS row as an expense, or an expense-based barat twice = BLOCKER.
    - **Owner pencil** — owner-only generic editor `apps/owner/record_edit.py` (`/owner/record/<key>/<pk>/`): edits
-     stored fields, deletes only SOFTLY (void with reason / deactivate / supersede, never `.delete()`), audits
+     ALL stored fields (T-024 decision 2) and keeps linked records in step (`_after_edit`: refresh_day for reports /
+     rows / values; barat ↔ its central payment same amount and date), deletes only SOFTLY (void with reason / deactivate / supersede, never `.delete()`), audits
      `owner.record_edit` / `owner.record_delete` with before/after. A pencil or editor reachable by a non-owner,
      a hard delete, or an edit without audit = BLOCKER. Computed figures are never stored or typed in.
 7. Also: money as float (must be integer rial), calculations in views/templates, missing data shown as 0 instead of

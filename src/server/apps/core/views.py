@@ -13,7 +13,7 @@ def home(request):
     if u.is_owner:
         return redirect("owner:dashboard")
     if u.is_branch_manager and u.location and u.location.branch_ops_enabled:
-        return redirect("branch:dashboard", location_code=u.location.code)
+        return redirect("branch:cash", location_code=u.location.code)       # T-028: «گزارش صندوق»
     if u.is_central_manager:                                    # T-012
         return redirect("office:home")
     return render(request, "core/not_ready.html")

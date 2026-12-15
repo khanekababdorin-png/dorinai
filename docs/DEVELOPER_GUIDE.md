@@ -60,6 +60,13 @@ Details: CLAUDE.md §14 «Access separation», D-023, D-024.
 ## 3. Dashboards, URLs, templates
 
 Branch dashboard: 6 tabs, ONE list for all branches in `core/context_processors.branch_tab_items`.
+(Superseded 1405/09/24 (2026-12-15) by T-028 / D-043, table below kept as history.) **Now** the 6 menu items of
+ui-redesign-v2.md §2: «گزارش صندوق» `/branch/<b>/cash/` → `branch.views.cash_report` / `cash_save` →
+`branch/cash.html`, read model + save in `branch/cash.py` (`cash_grid`, `save_cash_grid` → `services.save_closing`;
+`day_total`, `past_days`, `mark_final` = «ثبت نهایی» audit row only, `edit_log`); «کارت‌ها» `/sources/`; «حساب با
+مرکزی» `/central/`; «تأمین‌کنندگان» `/suppliers/`; «پرسنل»; «ارسال فایل». Owner: heading «گزارش صندوق» →
+`/owner/cash/` (`owner.views.cash_pick`) → the same branch page. Old cash pages (`/branch/<b>/`, `closings/…`) are
+hidden from menus, URLs kept; new/edit of a cash report only on `cash/`.
 
 | Tab | URL | View → template |
 |---|---|---|

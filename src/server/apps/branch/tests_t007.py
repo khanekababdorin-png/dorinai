@@ -12,7 +12,8 @@ BRANCHES = ("shahin", "shahrara", "fatemi")
 
 
 def titles(loc):
-    return ["گزارش صندوق", "خرج‌کردها و موجودی کارت‌ها", "طرف‌حساب‌ها", f"حساب {loc.name} با مرکزی", "ارسال عکس و فایل", "پرسنل"]
+    # T-028 (owner, ui-redesign-v2.md §2): the 6 menu items, same for every branch
+    return ["گزارش صندوق", "کارت‌ها", "حساب با مرکزی", "تأمین‌کنندگان", "پرسنل", "ارسال فایل"]
 
 
 class BranchTabsTests(TestCase):
@@ -54,14 +55,16 @@ class BranchTabsTests(TestCase):
     def test_every_tab_opens_and_is_marked_active(self):
         self.login(self.mgrs["fatemi"])
         loc = self.locs["fatemi"]
-        for url, title in zip(("/branch/fatemi/", "/branch/fatemi/sources/", "/branch/fatemi/suppliers/",
-                               "/branch/fatemi/central/", "/branch/fatemi/files/"), titles(loc)):
+        for url, title in zip(("/branch/fatemi/cash/", "/branch/fatemi/sources/", "/branch/fatemi/central/",
+                               "/branch/fatemi/suppliers/", "/branch/fatemi/personnel/", "/branch/fatemi/files/"),
+                              titles(loc)):
             r = self.client.get(url)
             self.assertEqual(r.status_code, 200, url)
             self.assertIn(f'aria-current="page">{title}</a>', r.content.decode(), url)
         # pages reached from a tab keep that tab active (existing URLs still work)
-        for url, title in (("/branch/fatemi/closings/", "گزارش صندوق"), ("/branch/fatemi/expenses/", "خرج‌کردها و موجودی کارت‌ها"),
-                           ("/branch/fatemi/pos-x/", "طرف‌حساب‌ها"), ("/branch/fatemi/barats/", "طرف‌حساب‌ها")):
+        for url, title in (("/branch/fatemi/", "گزارش صندوق"), ("/branch/fatemi/closings/", "گزارش صندوق"),
+                           ("/branch/fatemi/expenses/", "کارت‌ها"),
+                           ("/branch/fatemi/pos-x/", "تأمین‌کنندگان"), ("/branch/fatemi/barats/", "تأمین‌کنندگان")):
             r = self.client.get(url)
             self.assertEqual(r.status_code, 200, url)
             self.assertIn(f'aria-current="page">{title}</a>', r.content.decode(), url)

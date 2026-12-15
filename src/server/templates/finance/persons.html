@@ -3,7 +3,7 @@
 {% block content %}
 <div class="page-head">
   <h1>پوزهای X — شعبه {{ request.location.name }}</h1>
-  {% if user.is_owner %}{% url 'owner:persons' as back_url %}{% include "branch/_back.html" with url=back_url label="پوزهای X همه‌ی شعب" %}{% else %}{% url 'branch:closing_list' request.location.code as back_url %}{% include "branch/_back.html" with url=back_url label="گزارش صندوق" %}{% endif %}
+  {% if user.is_owner %}{% url 'owner:persons' as back_url %}{% include "branch/_back.html" with url=back_url label="پوزهای X همه‌ی شعب" %}{% else %}{% url 'branch:cash' request.location.code as back_url %}{% include "branch/_back.html" with url=back_url label="گزارش صندوق" %}{% endif %}
   {% if request.can_write %}<a class="btn btn--primary" href="{% url 'finance:person_new' request.location.code %}">+ پوز X جدید</a>{% endif %}
 </div>
 <section class="card">

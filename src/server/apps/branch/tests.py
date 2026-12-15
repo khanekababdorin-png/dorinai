@@ -129,7 +129,7 @@ class FlowTests(TestCase):
         self.assertContains(r, "داشبورد مالک")
         self.client.logout()
         r = self.client.post(reverse("accounts:login"), {"username": "t_shahin", "password": PW}, follow=True)
-        self.assertEqual(r.request["PATH_INFO"], "/branch/shahin/")
+        self.assertEqual(r.request["PATH_INFO"], "/branch/shahin/cash/")     # T-028: lands on «گزارش صندوق»
         self.assertContains(r, "شعبه شاهین")
 
     def test_01b_wrong_password_and_lockout(self):

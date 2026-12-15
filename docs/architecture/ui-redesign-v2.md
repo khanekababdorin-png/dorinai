@@ -2,11 +2,11 @@
 
 | Field | Value |
 |---|---|
-| Status | **[DECIDED]** — owner-approved, NOT built |
+| Status | **[DECIDED]** — owner-approved; page 1 + branch menu built in T-028 [DONE-REVIEW], the rest not built |
 | Decided | Owner, 1405/09/24 (2026-12-15), via the T-027 prompt; WORKLOG D-042 |
 | Recorded by | Claude Code, T-027 (docs only) |
 | Replaces | the paused T-026 «صفحه‌ی روزانه» direction (T-026 code is reused where it fits; see §8) |
-| Reference images | `docs/forms/cash.jpg`, `card-gf.jpg`, `card-bh-ah.jpg`, `central.jpg` — **NOT in the repository** (checked 1405/09/24); the owner must add them before building pages 1–3 |
+| Reference images | `docs/forms/cash.jpg`, `card-gf.jpg`, `card-bh-ah.jpg`, `central.jpg` — **NOT in the repository** (checked 1405/09/24); the owner must add them before building pages 1–3 (Superseded 1405/09/24: added by the owner, see §9) |
 
 Sections §1–§5 are the owner's text, kept as given. §6–§8 are implementation notes by Claude Code (not decisions).
 
@@ -87,6 +87,14 @@ audit log, void-not-delete, one-time counting, server-side access separation, pi
    (deactivate) only when the balance is exactly 0 — no database delete.
 7. **Central manager sees branch debt**: reverses D-030; needs `central.services.balance` shown on the central
    office page (read-only). Recorded as D-042.
+
+## 9. Owner answers to §6 (1405/09/24 (2026-12-15), T-028 prompt, D-043) — §6 kept as history
+1. Images: added as `docs/forms/cash.jpg.jpeg`, `card-gf.jpg.jpeg`, `card-bh-ah.jpg.jpeg`, `central.jpg.jpeg`.
+2. Cards: AH = «منبع نقدی» (cash), BH = «واریزی BH» (deposit), GF = «پوز GF».
+3. Managers may edit any past day; «محدودیت» switch in owner Settings, ON (allowed) during the pilot (built in T-034).
+4. «No alerts» = no notification to the owner only; existing warnings and double-count locks stay.
+5. Task split T-028…T-034 approved; T-026 dropped as a task (code reused; leftovers kept until T-030).
+Build state: page 1 «گزارش صندوق» + 6-item branch menu + owner «گزارش صندوق» → branch: **[DONE-REVIEW] T-028**.
 
 ## 7. Recomputation note
 Balances are already calculated on read from stored entries (`finance.services`, `central.services`,

@@ -4,7 +4,7 @@
 {% block content %}
 <div class="page-head">
   <h1>حساب {{ request.location.name }} با مرکزی</h1>
-  {% if user.is_owner %}{% url 'owner:central' as back_url %}{% include "branch/_back.html" with url=back_url label="همه‌ی شعب" %}{% else %}{% url 'branch:dashboard' request.location.code as back_url %}{% include "branch/_back.html" with url=back_url %}{% endif %}
+  {% if user.is_owner %}{% url 'owner:central' as back_url %}{% include "branch/_back.html" with url=back_url label="همه‌ی شعب" %}{% else %}{% url 'branch:cash' request.location.code as back_url %}{% include "branch/_back.html" with url=back_url %}{% endif %}
 </div>
 
 <form method="get" class="daynav">

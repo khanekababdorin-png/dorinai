@@ -22,7 +22,7 @@
   </dl>
   <ol class="closing-view">
     {% for row in rows %}
-    <li{% if row.field.role == 'total_register' or row.field.role == 'total_slips' or row.field.role == 'over_short' %} class="cv--key"{% endif %}><span class="cf__no"><span class="num">{{ forloop.counter|fa }}</span></span><span class="cv__label"><bdi>{{ row.field.label }}</bdi></span><span class="cv__value">{{ row.amount|rial }}{% if row.field.role == "over_short" and row.amount is not None %} <span class="pill {% if row.amount < 0 %}pill--bad{% elif row.amount > 0 %}pill--warn{% else %}pill--good{% endif %}">{{ row.amount|over_short_label }}</span>{% endif %}{% if row.field.kind == "computed" %} <small>(محاسبه‌ای)</small>{% endif %}{% if row.override %} <span class="pill pill--warn" title="مقدار محاسبه‌ای: {{ row.calculated|rial }}">مقدار مالک</span> <small class="muted">(محاسبه‌ای: {{ row.calculated|rial }})</small>{% endif %}{% if user.is_owner %}{% if row.field.kind == "manual" %}<a class="pencil" href="{% url 'branch:closing_edit' request.location.code closing.pk %}" title="ویرایش مالک" aria-label="ویرایش مالک">✎</a>{% else %}<a class="pencil" href="{% url 'owner:closing_override' closing.pk row.field.pk %}" title="مقدار مالک برای این عدد" aria-label="مقدار مالک">✎</a>{% endif %}{% endif %}</span></li>
+    <li{% if row.field.role == 'total_register' or row.field.role == 'total_slips' or row.field.role == 'over_short' %} class="cv--key"{% endif %}><span class="cf__no"><span class="num">{{ forloop.counter|fa }}</span></span><span class="cv__label"><bdi>{{ row.field.label }}</bdi></span><span class="cv__value">{{ row.amount|rial }}{% if row.field.role == "over_short" and row.amount is not None %} <span class="pill {% if row.amount < 0 %}pill--bad{% elif row.amount > 0 %}pill--warn{% else %}pill--good{% endif %}">{{ row.amount|over_short_label }}</span>{% endif %}{% if row.field.kind == "computed" %} <small>(محاسبه‌ای)</small>{% endif %}{% if row.override %} <span class="pill pill--warn" title="مقدار محاسبه‌ای: {{ row.calculated|rial }}">مقدار مالک</span> <small class="muted">(محاسبه‌ای: {{ row.calculated|rial }})</small>{% endif %}{% if user.is_owner %}{% if row.field.kind == "manual" %}<a class="pencil" href="{% url 'branch:cash' request.location.code %}?date={{ closing.business_date|jinput }}&amp;edit=f_{{ row.field.code }}#row-f_{{ row.field.code }}" title="ویرایش مالک" aria-label="ویرایش مالک">✎</a>{% else %}<a class="pencil" href="{% url 'owner:closing_override' closing.pk row.field.pk %}" title="مقدار مالک برای این عدد" aria-label="مقدار مالک">✎</a>{% endif %}{% endif %}</span></li>
     {% if row.field.kind == "person_lines" and person_lines %}
     <li class="cv__sub"><ul class="lines-static">{% for l in person_lines %}<li><bdi>{{ l.person.name }}</bdi> — {{ l.amount|rial }} ریال{% owner_pencil l %}</li>{% endfor %}</ul></li>
     {% endif %}
@@ -46,7 +46,7 @@
 </section>
 {% endif %}
 
-{% if can_edit %}<p><a class="btn btn--ghost" href="{% url 'branch:closing_edit' request.location.code closing.pk %}">ویرایش این گزارش</a></p>{% endif %}
+{% if can_edit %}<p><a class="btn btn--ghost" href="{% url 'branch:cash' request.location.code %}?date={{ closing.business_date|jinput }}#cash">ویرایش در «گزارش صندوق»</a></p>{% endif %}
 {% include "files/_attachments.html" %}
 {% include "branch/_history.html" %}
 {% if user.is_owner %}<section class="card">

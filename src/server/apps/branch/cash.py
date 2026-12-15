@@ -1,0 +1,519 @@
+"""
+T-028 (owner, ui-redesign-v2.md §2 item 1): «گزارش صندوق» — ONE box per branch and day, laid out like the paper form
+docs/forms/cash.jpg: rows = the branch's cash-closing fields (source rows, one row per «پوز X» of the «اشخاص»,
+وجه مانده, پرداختی وجه مانده, فیش مرجوعی, کل صندوق, بعد از مرجوعی, کل فیش, کسر و اضافه), columns = ناهار (شیفت اول) /
+شام (شیفت دوم) / جمع (کل شیفت). The T-024 cumulative rule is unchanged (a column is calculated, never typed, when the
+other two exist). Grid code reused from the paused T-026 («صفحه‌ی روزانه», section A).
+
+NO new money rule. Every figure is read from the ONE existing function (branch.services.closing_figures) and every
+write goes through branch.services.save_closing (one report per shift, rows superseded, receivables, automatic
+barats, audit). «ثبت نهایی» is display only (owner, T-028): it writes an audit row and locks nothing.
+Nothing is stored as a running total, so editing a past day changes every later figure on read.
+"""
+from dataclasses import dataclass, field
+from datetime import date, timedelta
+
+from django.db import transaction
+
+from apps.core import audit, jalali
+from apps.core.money import format_amount, parse_amount
+from . import services
+from .models import CashClosing, CashFieldDef
+
+K = CashFieldDef.Kind
+R = CashFieldDef.Role
+FULL = CashClosing.Shift.FULL
+SPLIT = services.SPLIT
+COLS = (CashClosing.Shift.FIRST, CashClosing.Shift.SECOND, FULL)
+COL_LABELS = {CashClosing.Shift.FIRST: "ناهار", CashClosing.Shift.SECOND: "شام", FULL: "جمع"}
+
+
+# ------------------------------------------------------------------ A) cash report grid
+
+def _day_closings(loc, day):
+    return {c.shift: c for c in CashClosing.objects.filter(location=loc, business_date=day, is_void=False)}
+
+
+def _persons(loc, closings):
+    """Active «پوز X» of the branch plus any already used on the day's reports (kept so an edit never loses them)."""
+    from apps.parties.services import suppliers_with_both      # local import: parties imports branch
+    people = {p.pk: p for p in services.active_persons(loc)}
+    for c in closings.values():
+        for l in services.current_person_lines(c):
+            people.setdefault(l.person_id, l.person)
+    people = sorted(people.values(), key=lambda p: (p.sort_order, p.pk))
+    both = suppliers_with_both(loc, {p.counterparty_id for p in people})
+    return people, both
+
+
+def _line_key(line, both):
+    """Grid row of one «اشخاص» row: per «پوز X»; a supplier with BOTH accounts has one row per account (T-014a)."""
+    if line.person.counterparty_id in both:
+        return (line.person_id, "central" if line.account_id and line.account.is_central else "branch")
+    return (line.person_id, "")
+
+
+def _person_sums(closing, both):
+    out = {}
+    for l in services.current_person_lines(closing):
+        k = _line_key(l, both)
+        out[k] = out.get(k, 0) + l.amount
+    return out
+
+
+def _col_state(closings):
+    """Which column is calculated (never typed): with «کل شیفت» + one shift the other shift (T-024 derived_shift);
+    with both shifts and no «کل شیفت» the total column (= شیفت اول + شیفت دوم, the day-sales rule)."""
+    derived = None
+    if FULL in closings and len(set(SPLIT) & set(closings)) == 1:
+        derived = (set(SPLIT) - set(closings)).pop()
+    sum_total = FULL not in closings and all(s in closings for s in SPLIT)
+    return derived, sum_total
+
+
+def _key_name(col, key):
+    pid, target = key
+    return f"c{col}_p_{pid}_{target or 'x'}"
+
+
+@dataclass
+class Cell:
+    col: int
+    editable: bool
+    name: str = ""
+    raw: str = ""
+    value: int | None = None
+    error: str = ""
+    closing_pk: int = 0         # the saved report of this column (owner pencil on calculated figures)
+
+
+@dataclass
+class GridRow:
+    kind: str                  # field / person / recv / calc / info
+    label: str
+    role: str
+    code: str = ""
+    key: str = ""               # T-028: the row's id for its own edit button
+    allow_negative: bool = False
+    field_pk: int = 0
+    cells: list = field(default_factory=list)
+
+
+@dataclass
+class CashGrid:
+    day: date
+    closings: dict
+    derived: int | None
+    sum_total: bool
+    columns: list
+    rows: list
+    persons: list
+    both: set
+    open_receivables: list
+    errors: list = field(default_factory=list)
+    rc_lines: list = field(default_factory=list)
+    rp_lines: list = field(default_factory=list)
+
+    @property
+    def empty(self):
+        """No report yet for the day: every row opens for entry at once (no edit button needed)."""
+        return not self.closings
+
+    @property
+    def editable_cols(self):
+        return [c for c in self.columns if c["editable"]]
+
+    @property
+    def default_col(self):
+        """Column shown first on a phone (T-028): the last entered column (جمع, else شام, else ناهار); lunch on an
+        empty day."""
+        for col in (FULL, SPLIT[1], SPLIT[0]):
+            if col in self.closings:
+                return col
+        return SPLIT[0]
+
+
+def cash_grid(loc, day, post=None, errors=None) -> CashGrid:
+    """The grid of section A. `post` (a submitted form with errors) refills the typed values."""
+    closings = _day_closings(loc, day)
+    derived, sum_total = _col_state(closings)
+    people, both = _persons(loc, closings)
+    fields = services.closing_fields(loc)
+    codes = {f.code for f in fields}
+    for c in closings.values():            # a deactivated source's field stays visible on the reports that hold it
+        for f in services.closing_fields_for(c):
+            if f.code not in codes:
+                fields.append(f)
+                codes.add(f.code)
+    fields.sort(key=lambda f: (f.sort_order, f.id))
+    person_field = next((f for f in fields if f.kind == K.PERSON_LINES and f.is_active), None)
+
+    figs = {s: services.closing_figures(c)[0] for s, c in closings.items()}
+    psum = {s: _person_sums(c, both) for s, c in closings.items()}
+    if derived:
+        entered = (set(SPLIT) & set(closings)).pop()
+        figs[derived] = {k: (v - figs[entered].get(k)) if v is not None and figs[entered].get(k) is not None else None
+                         for k, v in figs[FULL].items()}
+        keys = set(psum[FULL]) | set(psum[entered])
+        psum[derived] = {k: psum[FULL].get(k, 0) - psum[entered].get(k, 0) for k in keys}
+    if sum_total:
+        a, b = figs[SPLIT[0]], figs[SPLIT[1]]
+        figs[FULL] = {k: (a.get(k) + b.get(k)) if a.get(k) is not None and b.get(k) is not None else None
+                      for k in set(a) | set(b)}
+        keys = set(psum[SPLIT[0]]) | set(psum[SPLIT[1]])
+        psum[FULL] = {k: psum[SPLIT[0]].get(k, 0) + psum[SPLIT[1]].get(k, 0) for k in keys}
+
+    def editable(col):
+        return col != derived and not (col == FULL and sum_total)
+
+    columns = [{"col": col, "label": COL_LABELS[col], "editable": editable(col), "closing": closings.get(col),
+                "calc": col == derived or (col == FULL and sum_total)} for col in COLS]
+    errors = errors or {}
+
+    def input_cell(col, name, stored, show_zero):
+        c = Cell(col=col, editable=editable(col), name=name if editable(col) else "")
+        if post is not None and editable(col):
+            c.raw = post.get(name, "")
+        elif stored is not None and (stored or show_zero):
+            c.raw = format_amount(stored)
+        c.value = stored if col in figs else None
+        c.error = errors.get(name, "")
+        return c
+
+    person_rows = []
+    if person_field is not None or any(psum.values()):
+        for p in people:
+            targets = ("branch", "central") if p.counterparty_id in both else ("",)
+            for t in targets:
+                key = (p.pk, t)
+                label = p.pos_label + {"branch": " — بابت حساب شعبه", "central": " — بابت حساب مرکزی"}.get(t, "")
+                row = GridRow(kind="person", label=label, role=person_field.role if person_field else R.DEPOSIT,
+                              key=f"p_{p.pk}_{t or 'x'}")
+                for col in COLS:
+                    stored = psum[col].get(key, 0) if col in psum else None
+                    row.cells.append(input_cell(col, _key_name(col, key), stored, False))
+                person_rows.append(row)
+
+    rows = []
+    last_pos = max((i for i, f in enumerate(fields) if f.role == R.POS and f.kind == K.MANUAL), default=-1)
+    for i, f in enumerate(fields):
+        if f.kind == K.PERSON_LINES:
+            continue
+        if f.kind == K.MANUAL:
+            kind = "field" if f.is_active else "info"
+        elif f.kind == K.COMPUTED:
+            kind = "calc"
+        else:
+            kind = "recv"
+        row = GridRow(kind=kind, label=f.label, role=f.role, code=f.code, allow_negative=f.allow_negative,
+                      field_pk=f.pk, key=f"f_{f.code}")
+        for col in COLS:
+            stored = figs[col].get(f.code) if col in figs else None
+            if kind == "field":
+                row.cells.append(input_cell(col, f"c{col}_f_{f.code}", stored, True))
+            else:
+                row.cells.append(Cell(col=col, editable=False, value=stored,
+                                      closing_pk=closings[col].pk if col in closings else 0))
+        rows.append(row)
+        if i == last_pos:
+            rows.extend(person_rows)
+    if last_pos < 0:
+        rows = person_rows + rows
+
+    grid = CashGrid(day=day, closings=closings, derived=derived, sum_total=sum_total, columns=columns, rows=rows,
+                    persons=people, both=both, open_receivables=services.open_receivables(loc),
+                    errors=[v for k, v in errors.items() if k.startswith(("rc", "rp", "__"))])
+    if post is not None:
+        grid.rc_lines = [{"col": c, "name": n, "phone": ph, "amount": a} for c, n, ph, a in
+                         zip(post.getlist("rc_col"), post.getlist("rc_name"), post.getlist("rc_phone"),
+                             post.getlist("rc_amount"))]
+        grid.rp_lines = [{"col": c, "receivable": r, "amount": a} for c, r, a in
+                         zip(post.getlist("rp_col"), post.getlist("rp_receivable"), post.getlist("rp_amount"))]
+    grid.rc_lines = grid.rc_lines or [{"col": "", "name": "", "phone": "", "amount": ""}]
+    grid.rp_lines = grid.rp_lines or [{"col": "", "receivable": "", "amount": ""}]
+    return grid
+
+
+def _amount(raw, allow_negative=False):
+    raw = (raw or "").strip()
+    return parse_amount(raw, allow_negative=allow_negative) if raw else 0     # empty = 0 (owner 1405/09/21)
+
+
+def save_cash_grid(request, loc, day, post):
+    """Saves every column that was typed into, each through services.save_closing (one report per shift, rows
+    superseded, receivables, automatic barats, audit). All columns or none (one transaction).
+    Returns {name: error}; empty = saved."""
+    grid = cash_grid(loc, day)
+    errors = {}
+    active_manual = [f for f in services.closing_fields(loc) if f.kind == K.MANUAL]
+    plans = {}
+    for colinfo in grid.editable_cols:
+        col = colinfo["col"]
+        closing = colinfo["closing"]
+        manual, persons, typed = {}, {}, False
+        for f in active_manual:
+            name = f"c{col}_f_{f.code}"
+            try:
+                manual[f.code] = _amount(post.get(name), f.allow_negative)
+            except ValueError as e:
+                errors[name] = str(e)
+                continue
+            typed = typed or manual[f.code] != 0
+        for row in grid.rows:
+            if row.kind != "person":
+                continue
+            cell = next(c for c in row.cells if c.col == col)
+            try:
+                v = _amount(post.get(cell.name))
+            except ValueError as e:
+                errors[cell.name] = str(e)
+                continue
+            if v:
+                pid, target = cell.name.split("_p_")[1].rsplit("_", 1)
+                persons[(int(pid), "" if target == "x" else target)] = v
+                typed = True
+        plans[col] = {"closing": closing, "manual": manual, "persons": persons, "typed": typed, "rc": [], "rp": []}
+
+    open_ids = {r.pk for r in grid.open_receivables}
+    for i, (col, name, phone, amount) in enumerate(zip(post.getlist("rc_col"), post.getlist("rc_name"),
+                                                       post.getlist("rc_phone"), post.getlist("rc_amount"))):
+        name, phone, amount = name.strip()[:120], phone.strip()[:30], amount.strip()
+        if not (name or phone or amount):
+            continue
+        n = jalali.to_fa_digits(i + 1)
+        try:
+            plan = plans[int(col)]
+        except (ValueError, KeyError):
+            errors[f"rc_{i}"] = f"وجه مانده، ردیف {n}: ستون (ناهار / شام / جمع) را انتخاب کنید."
+            continue
+        try:
+            plan["rc"].append(services.NewReceivableLine(name, phone, parse_amount(amount, allow_zero=False)))
+        except ValueError as e:
+            errors[f"rc_{i}"] = f"وجه مانده، ردیف {n}: {e}"
+    for i, (col, rid, amount) in enumerate(zip(post.getlist("rp_col"), post.getlist("rp_receivable"),
+                                               post.getlist("rp_amount"))):
+        rid, amount = rid.strip(), amount.strip()
+        if not amount or _is_zero(amount):
+            continue
+        n = jalali.to_fa_digits(i + 1)
+        try:
+            plan = plans[int(col)]
+        except (ValueError, KeyError):
+            errors[f"rp_{i}"] = f"پرداختی وجه مانده، ردیف {n}: ستون (ناهار / شام / جمع) را انتخاب کنید."
+            continue
+        if not rid.isdigit() or int(rid) not in open_ids:
+            errors[f"rp_{i}"] = f"پرداختی وجه مانده، ردیف {n}: طلب مشتری را انتخاب کنید."
+            continue
+        try:
+            plan["rp"].append(services.PaymentLine(int(rid), parse_amount(amount, allow_zero=False)))
+        except ValueError as e:
+            errors[f"rp_{i}"] = f"پرداختی وجه مانده، ردیف {n}: {e}"
+    for plan in plans.values():
+        merged = {}
+        for p in plan["rp"]:
+            merged[p.receivable_id] = merged.get(p.receivable_id, 0) + p.amount
+        plan["rp"] = [services.PaymentLine(k, v) for k, v in merged.items()]
+    full_live = FULL in grid.closings or (FULL in plans and plans[FULL]["typed"])
+    for col, plan in plans.items():
+        if (plan["rc"] or plan["rp"]) and col in SPLIT and full_live:
+            errors["__covered"] = ("وقتی ستون «جمع» ثبت شده، ستون‌های ناهار و شام داخل آن حساب می‌شوند؛ وجه مانده / "
+                                   "پرداختی را در ستون «جمع» ثبت کنید تا یک بار شمرده شود.")
+    for plan in plans.values():
+        if (plan["rc"] or plan["rp"]) and plan["closing"] is None and not plan["typed"]:
+            errors["__lines"] = ("وجه مانده / پرداختی فقط در ستونی ثبت می‌شود که گزارش آن ثبت شده یا مبالغش "
+                                 "در همین فرم وارد شده است.")
+    if errors:
+        return errors
+
+    saved = 0
+    try:
+        with transaction.atomic():
+            for col in COLS:
+                plan = plans.get(col)
+                if plan is None:
+                    continue
+                closing = plan["closing"]
+                if closing is None and not plan["typed"] and not plan["rc"] and not plan["rp"]:
+                    continue                      # nothing typed in an empty column: no report
+                lines = _person_lines(closing, plan["persons"], grid.both)
+                if closing is not None and not plan["rc"] and not plan["rp"] and lines is None \
+                        and _same_manual(closing, plan["manual"]):
+                    continue                      # unchanged report: no new version, no audit noise
+                if lines is None:
+                    lines = _keep_lines(closing)
+                services.save_closing(request, location=loc, closing=closing, business_date=day, shift=col,
+                                      manual_values=plan["manual"], new_receivables=plan["rc"],
+                                      payments=plan["rp"], note=closing.note if closing else "",
+                                      person_lines=lines)
+                saved += 1
+    except services.BusinessError as e:
+        return {"__all__": str(e)}
+    return {"__saved__": saved}
+
+
+def _is_zero(raw):
+    try:
+        return parse_amount(raw) == 0
+    except ValueError:
+        return False
+
+
+def _same_manual(closing, manual):
+    stored = {v.field.code: v.amount for v in closing.values.select_related("field")}
+    return all(stored.get(code, 0) == amount for code, amount in manual.items())
+
+
+def _target_of(line):
+    return "central" if line.account_id and line.account.is_central else "branch"
+
+
+def _keep_lines(closing):
+    if closing is None:
+        return []
+    return [services.PersonLine(l.person_id, l.amount, _target_of(l)) for l in services.current_person_lines(closing)]
+
+
+def _person_lines(closing, posted, both):
+    """None when the «پوز X» amounts are unchanged; otherwise the complete new list of «اشخاص» rows. A row whose
+    amount did not change keeps its original rows (and accounts); a changed row becomes one row."""
+    current = {}
+    by_key = {}
+    if closing is not None:
+        for l in services.current_person_lines(closing):
+            k = _line_key(l, both)
+            current[k] = current.get(k, 0) + l.amount
+            by_key.setdefault(k, []).append(l)
+    if current == posted:
+        return None
+    out = []
+    for k, amount in posted.items():
+        if current.get(k) == amount:
+            out += [services.PersonLine(l.person_id, l.amount, _target_of(l)) for l in by_key[k]]
+        else:
+            out.append(services.PersonLine(k[0], amount, k[1]))
+    return out
+
+
+
+# ------------------------------------------------------------------ T-028: entries, totals per day, final mark, log
+
+def day_entries(loc, day):
+    """The day's single entries behind «وجه مانده» and «پرداختی وجه مانده» (each its own row with a link to edit /
+    void it): ([receivable], [payment]) of the day's live reports, with the column they belong to."""
+    from .models import Receivable, ReceivablePayment
+    closings = _day_closings(loc, day)
+    ids = [c.pk for c in closings.values()]
+    rc = list(Receivable.objects.filter(closing_id__in=ids, is_void=False).select_related("closing").order_by("id"))
+    rp = list(ReceivablePayment.objects.filter(closing_id__in=ids, is_void=False)
+              .select_related("closing", "receivable").order_by("id"))
+    for x in rc + rp:
+        x.col_label = COL_LABELS[x.closing.shift]
+    return rc, rp
+
+
+@dataclass
+class DayTotal:
+    day: date
+    register: int | None = None        # «کل صندوق» of the «جمع» column
+    over_short: int | None = None      # «کسر و اضافه» of the «جمع» column
+    has_report: bool = False
+    complete: bool = False             # False = only one shift entered: the figure is not the whole day
+
+
+def day_total(loc, day) -> DayTotal:
+    """«جمع» column of one day, the same way the grid shows it: «کل شیفت» when entered (the shifts are inside it,
+    T-024), else شیفت اول + شیفت دوم; with one shift only, that shift's figure marked incomplete (never as whole)."""
+    closings = _day_closings(loc, day)
+    t = DayTotal(day=day, has_report=bool(closings))
+    if not closings:
+        return t
+    if FULL in closings:
+        parts, t.complete = [closings[FULL]], True
+    else:
+        parts = [closings[s] for s in SPLIT if s in closings]
+        t.complete = len(parts) == 2
+    figs = [services.closing_figures(c)[1] for c in parts]
+    for key, attr in (("total_register", "register"), ("over_short", "over_short")):
+        vals = [f.get(key) for f in figs]
+        setattr(t, attr, None if any(v is None for v in vals) else sum(vals))
+    return t
+
+
+def past_days(loc, end, n=45):
+    """The scroll list under the box: `n` days ending at `end` (newest first), each with its «جمع» figures."""
+    return [day_total(loc, end - timedelta(days=i)) for i in range(n)]
+
+
+class CashDay:
+    """The audit-log object of a «ثبت نهایی» (one branch day; no database row)."""
+
+    def __init__(self, day):
+        self.pk = day.isoformat()
+
+
+def final_mark(loc, day):
+    """The latest «ثبت نهایی» of the day (AuditLog) or None, and whether a report changed after it."""
+    from apps.core.models import AuditLog
+    mark = (AuditLog.objects.filter(location=loc, action="cash.final", object_type="CashDay",
+                                    object_id=day.isoformat()).select_related("actor").first())
+    if mark is None:
+        return None, False
+    ids = [str(pk) for pk in CashClosing.objects.filter(location=loc, business_date=day).values_list("pk", flat=True)]
+    later = AuditLog.objects.filter(location=loc, object_type="CashClosing", object_id__in=ids,
+                                    created_at__gt=mark.created_at).exists()
+    return mark, later
+
+
+def mark_final(request, loc, day):
+    """«ثبت نهایی»: display only — an audit row with the day's «جمع» figures. Nothing is locked: every row stays
+    editable by the manager and the owner (owner, T-028)."""
+    t = day_total(loc, day)
+    return audit.log(request, "cash.final", obj=CashDay(day), location=loc,
+                     after={"date": day.isoformat(), "total_register": t.register, "over_short": t.over_short,
+                            "complete": t.complete},
+                     summary=f"ثبت نهایی گزارش صندوق {jalali.format_date(day)} (فقط نمایشی، قفل نمی‌کند)")
+
+
+def edit_log(loc, day):
+    """Who / when / what for the day's cash report: every audit row of the day's reports (also soft-deleted ones),
+    their «وجه مانده» and payments, the owner's values and «ثبت نهایی». Newest first. «what» = changed rows."""
+    from apps.core.models import AuditLog
+    from django.db.models import Q
+    from .models import Receivable, ReceivablePayment
+    closings = list(CashClosing.objects.filter(location=loc, business_date=day))
+    ids = [c.pk for c in closings]
+    rc_ids = [str(pk) for pk in Receivable.objects.filter(closing_id__in=ids).values_list("pk", flat=True)]
+    rp_ids = [str(pk) for pk in ReceivablePayment.objects.filter(closing_id__in=ids).values_list("pk", flat=True)]
+    q = (Q(object_type="CashClosing", object_id__in=[str(i) for i in ids]) |
+         Q(object_type="Receivable", object_id__in=rc_ids) | Q(object_type="ReceivablePayment", object_id__in=rp_ids) |
+         Q(object_type="CashDay", object_id=day.isoformat()))
+    labels = {f.code: f.label for f in CashFieldDef.objects.filter(location=loc)}
+    shift_of = {str(c.pk): COL_LABELS[c.shift] for c in closings}
+    out = []
+    for h in AuditLog.objects.filter(q, location=loc).select_related("actor").order_by("-created_at", "-id")[:200]:
+        h.col_label = shift_of.get(h.object_id, "") if h.object_type == "CashClosing" else ""
+        h.changes = _changes(h, labels)
+        out.append(h)
+    return out
+
+
+def _person_totals(snap):
+    out = {}
+    for l in (snap or {}).get("person_lines") or []:
+        out[l.get("person")] = out.get(l.get("person"), 0) + (l.get("amount") or 0)
+    return out
+
+
+def _changes(h, labels):
+    """[(row label, before, after)] of one audit row; amounts as rial integers (None = empty)."""
+    b, a = h.before or {}, h.after or {}
+    if h.action in ("closing.override", "closing.override_clear"):
+        return [(labels.get(a.get("field") or b.get("field"), ""), b.get("value"), a.get("value"))]
+    if not h.action.startswith("closing.") or "amounts" not in a:
+        return []
+    ba, aa = b.get("amounts") or {}, a.get("amounts") or {}
+    rows = [(labels.get(k, k), ba.get(k), aa.get(k)) for k in sorted(set(ba) | set(aa), key=lambda k: list(labels).index(k) if k in labels else 999)
+            if ba.get(k) != aa.get(k)]
+    bp, ap = _person_totals(b), _person_totals(a)
+    rows += [(f"پوز {p}", bp.get(p), ap.get(p)) for p in sorted(set(bp) | set(ap)) if bp.get(p) != ap.get(p)]
+    return rows

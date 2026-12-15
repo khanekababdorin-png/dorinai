@@ -15,7 +15,7 @@ def nav(request):
             groups = owner_groups()
             items = [(g["label"], g["items"][0][1], g["prefixes"]) for g in groups]
         elif u.is_branch_manager and u.location and u.location.branch_ops_enabled:
-            # T-007 (owner 1405/09/23): the manager's menu = the 5 branch tabs (same list as the owner's tab bar).
+            # T-028 (owner 1405/09/24): the manager's menu = the 6 branch items (same list as the owner's tab bar).
             items = branch_tab_items(u.location)
         elif u.is_central_manager:
             # T-012: the central manager's menu = one tab per branch of its dashboard (no other page).
@@ -40,7 +40,7 @@ def nav(request):
         active_g = _owner_active_group(groups, current, request)
         if active_g is not None:
             owner_tabs = [{"label": l, "url": url,
-                           "active": request.path.startswith(url) if url.startswith(("/branch/", "/central-office/"))
+                           "active": _same_area(request.path, url) if url.startswith(("/branch/", "/central-office/"))
                            else (current.startswith(p) or request.path == url)}
                           for l, url, p in active_g["items"]]
             nav_items = [{"label": n["label"], "url": n["url"], "active": n["label"] == active_g["label"]}
@@ -49,10 +49,18 @@ def nav(request):
             "branch_tabs": tabs}
 
 
+def _same_area(path, url):
+    """A branch item is active on every page of that branch (its link is the cash report, not the branch root)."""
+    return path.split("/")[:3] == url.split("/")[:3]
+
+
 def _owner_active_group(groups, current, request):
-    """A branch page (request.location) always belongs to «شعب و مرکزی», whatever app serves it."""
+    """T-028: the cash report page belongs to the heading «گزارش صندوق»; any other branch page (request.location)
+    belongs to «شعب و مرکزی», whatever app serves it."""
+    if current.startswith(("branch:cash", "owner:cash")):
+        return next(g for g in groups if g["label"] == "گزارش صندوق")
     if getattr(request, "location", None) is not None or request.path.startswith("/central-office/"):
-        return groups[1]
+        return next(g for g in groups if g["label"] == "شعب و مرکزی")      # by name (T-028 added a heading)
     for g in groups:
         if current.startswith(g["prefixes"]):
             return g
@@ -60,12 +68,15 @@ def _owner_active_group(groups, current, request):
 
 
 def owner_groups():
-    """T-024 (owner decision 4, 1405/09/24): the owner's menu = 6 headings; every heading is one page whose items
+    """T-024 (owner decision 4, 1405/09/24; T-028: + «گزارش صندوق»): the owner's menu headings; every heading is one page whose items
     are tabs. [{"label", "items": [(label, url, url-name prefixes)], "prefixes": all prefixes, "paths": url paths}]"""
-    branches = [(f"شعبه {loc.name}", reverse("branch:dashboard", args=[loc.code]), ("branch:",))
-                for loc in Location.objects.filter(kind=Location.Kind.BRANCH, is_active=True, branch_ops_enabled=True)]
+    live = list(Location.objects.filter(kind=Location.Kind.BRANCH, is_active=True, branch_ops_enabled=True))
+    branches = [(f"شعبه {loc.name}", reverse("branch:cash", args=[loc.code]), ("branch:",)) for loc in live]
+    # T-028 (owner): «گزارش صندوق» → pick branch → the branch's cash report page (the same page as the manager's).
+    cash = [(f"شعبه {loc.name}", reverse("branch:cash", args=[loc.code]), ("branch:cash",)) for loc in live]
     raw = [
         ("داشبورد", [("داشبورد", reverse("owner:dashboard"), ("owner:dashboard",))]),
+        ("گزارش صندوق", [("انتخاب شعبه", reverse("owner:cash"), ("owner:cash",)), *cash]),
         ("شعب و مرکزی", [*branches, ("داشبورد مرکزی", reverse("office:home"), ("office:",))]),
         (_reviews_group_label(), [(_reviews_label(), reverse("owner:expense_reviews"),
                                    ("owner:expense_review", "owner:standing")),
@@ -101,19 +112,20 @@ BRANCH_NAMESPACES = ("branch:", "finance:", "parties:", "central:", "files:", "p
 
 
 def branch_tab_items(loc):
-    """T-007 (owner request 1405/09/23, layout only): the 5 tabs of EVERY branch dashboard, right to left. ONE list for
-    all three branches; the only branch-specific part is the branch name in tab 4, read from the Location row.
-    Each tab opens existing pages; the URL-name prefixes mark which pages belong to which tab."""
+    """T-028 (owner, ui-redesign-v2.md §2): the 6 menu items of EVERY branch, right to left. ONE list for all three
+    branches. Items not rebuilt yet open the current pages (T-029…T-033). The URL-name prefixes mark which pages
+    belong to which item; old pages (month sales, report list, single report forms) stay reachable by URL and
+    belong to «گزارش صندوق»."""
     c = loc.code
     return [
-        ("گزارش صندوق", reverse("branch:dashboard", args=[c]),
-         ("branch:dashboard", "branch:closing", "branch:receivable", "branch:payment")),
-        ("خرج‌کردها و موجودی کارت‌ها", reverse("finance:sources", args=[c]),
+        ("گزارش صندوق", reverse("branch:cash", args=[c]),
+         ("branch:cash", "branch:dashboard", "branch:closing", "branch:receivable", "branch:payment")),
+        ("کارت‌ها", reverse("finance:sources", args=[c]),
          ("finance:sources", "finance:real_balance", "finance:exit", "branch:expense")),
-        ("طرف‌حساب‌ها", reverse("parties:suppliers", args=[c]), ("parties:", "finance:person")),
-        (f"حساب {loc.name} با مرکزی", reverse("central:home", args=[c]), ("central:",)),
-        ("ارسال عکس و فایل", reverse("files:branch_list", args=[c]), ("files:",)),
-        ("پرسنل", reverse("personnel:list", args=[c]), ("personnel:",)),     # T-011 (owner 1405/09/23)
+        ("حساب با مرکزی", reverse("central:home", args=[c]), ("central:",)),
+        ("تأمین‌کنندگان", reverse("parties:suppliers", args=[c]), ("parties:", "finance:person")),
+        ("پرسنل", reverse("personnel:list", args=[c]), ("personnel:",)),
+        ("ارسال فایل", reverse("files:branch_list", args=[c]), ("files:",)),
     ]
 
 

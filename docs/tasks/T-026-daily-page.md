@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | in-progress — PAUSED by owner 1405/09/24, nothing committed |
+| Status | in-progress — PAUSED by owner 1405/09/24, nothing committed (Superseded 1405/09/24 (2026-12-15): **cancelled** by the owner — D-043; section A reused in T-028 `apps/branch/cash.py`, the rest parked locally in `_parked_T-026/` until T-030) |
 | Requested by | Owner / PM, 1405/09/24 (2026-12-15) |
 | Written by | Claude Code from the PM prompt, 1405/09/24 |
 | Approved by | Owner (prompt given in chat) |

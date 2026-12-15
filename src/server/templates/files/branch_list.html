@@ -4,7 +4,7 @@
 {% block content %}
 <div class="page-head">
   <h1>ارسال عکس و فایل — شعبه {{ request.location.name }}</h1>
-  {% url 'branch:dashboard' request.location.code as back_url %}{% include "branch/_back.html" with url=back_url %}
+  {% url 'branch:cash' request.location.code as back_url %}{% include "branch/_back.html" with url=back_url %}
 </div>
 {% if form %}
 <section class="card">

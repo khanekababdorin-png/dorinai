@@ -4,11 +4,11 @@ Pointer only. Details live in the task file.
 
 | Field | Value |
 |---|---|
-| Active task | [T-027 — UI redesign v2 spec, slim CLAUDE.md, T-026 comparison (docs only)](tasks/T-027-ui-redesign-docs.md) |
-| Status | review — T-026 stays PAUSED (uncommitted), proposed superseded by D-042 |
-| Next step owner | PM / owner (approve task split T-028…T-034; answer ui-redesign-v2.md §6) |
+| Active task | [T-028 — «گزارش صندوق» page + 6-item branch menu](tasks/T-028-cash-report-page.md) |
+| Status | review |
+| Next step owner | Owner (check the page on a phone, all 3 branches) / PM (T-029 Cards) |
 | Branch | feature/shahin-central-account-files |
-| Updated | 1405/09/24 (2026-12-15) by Claude Code (T-027) |
+| Updated | 1405/09/24 (2026-12-15) by Claude Code (T-028) |
 
 ## Queue (not approved unless marked)
 
@@ -39,9 +39,10 @@ Pointer only. Details live in the task file.
 | T-023 | One-command app update / rollback on the VPS (scripts + setup doc) | review — owner runs docs/deploy/update-setup.md on the server once |
 | T-024 | Pilot fixes + pilot policy (D-039, D-040) | review — all parts done; owner checks on a test day; 390px browser check pending |
 | T-025 | Display tweaks: date banner, larger cash totals, debt cards (D-041) | review — owner checks the look on a phone |
-| T-026 | One daily page per branch (cash report, cards, central) | in-progress — PAUSED, not committed; 5–6 old menu tests to update, then /task-close |
+| T-026 | One daily page per branch (cash report, cards, central) | cancelled by owner (D-043); code reused in T-028, rest parked locally until T-030 |
 | T-027 | UI redesign v2 spec (D-042), CLAUDE.md slimmed, T-026 comparison (docs only) | review |
-| T-028…T-034 | UI redesign v2, one task per menu item (see T-027 §7) | proposed — not approved |
+| T-028 | «گزارش صندوق» page + 6-item branch menu + owner «گزارش صندوق» → branch | review |
+| T-029…T-034 | UI redesign v2, one task per menu item (see T-027 §7) | approved by owner (D-043), not started |
 | (queued) | Cleanup item 3 of the T-015 report: expense create/void logic into branch services (R2) | queued — deferred by the owner, not approved |
 | — | Next Phase 1 step: depends on owner decisions in CLAUDE.md §17 (deployment, website release path, legacy receivables, …) | waiting for owner |
 

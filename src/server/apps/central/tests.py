@@ -91,7 +91,7 @@ class CentralAccountTests(Base):
     def test_menu_has_central_account_instead_of_receivables(self):
         page = self.client.get("/branch/shahin/").content.decode()
         nav = page.split('<nav class="nav"', 1)[1].split("</nav>", 1)[0]
-        self.assertIn("حساب شاهین با مرکزی", nav)      # T-007: tab 4 carries the branch name
+        self.assertIn("حساب با مرکزی", nav)      # T-028: menu item 3 «حساب با مرکزی» (same label for every branch)
         self.assertNotIn("مطالبات", nav)
         self.assertEqual(self.client.get("/branch/shahin/central/").status_code, 200)
 

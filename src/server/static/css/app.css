@@ -537,3 +537,72 @@ input[type=radio] { width: auto; min-height: 0; }
   .cf--key .cf__label { grid-column: 2; }
   .debt-card .big-number { font-size: 1.6rem; }
 }
+
+/* ---- T-028: «گزارش صندوق» — one box like the paper form (grid reused from T-026) ---- */
+.day-head { flex-wrap: wrap; gap: 8px 14px; }
+.day-banner { display: flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 10px;
+  background: var(--cream-50); border: 2px solid var(--good); }
+.day-banner--past { border-color: var(--warn); background: var(--warn-bg); }
+.day-banner__date { font-size: 1.35rem; font-weight: 900; color: var(--burgundy-800); }
+.sheet__head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 6px; }
+.sheet__head h2 { margin: 0; }
+.sheet__hint { margin: 0 0 8px; }
+.daygrid { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.daygrid th, .daygrid td { border: 1px solid var(--line); padding: 4px 6px; vertical-align: top; }
+.daygrid thead th { background: var(--cream-50); text-align: center; }
+.daygrid tbody th { text-align: right; font-weight: 600; width: 34%; }
+.daygrid td { text-align: left; }
+.daygrid .is-calc { color: var(--ink-3); }
+.daygrid input.dg-in { width: 100%; min-height: 40px; text-align: left; }
+.daygrid .amount-preview { font-size: .72rem; min-height: 0; }
+.daygrid .dg--calc td, .daygrid .dg--recv td { background: var(--cream-50); }
+.daygrid .dg--key th, .daygrid .dg--key td { font-weight: 900; font-size: 1.05rem; }
+.daygrid .dg--key { border-top: 2px solid var(--burgundy-700); }
+.daygrid output[data-sign="minus"] { color: var(--bad); }
+.daygrid output[data-sign="plus"] { color: var(--warn); }
+.daygrid output[data-sign="zero"] { color: var(--good); }
+.daygrid .has-error input { border-color: var(--bad); }
+/* each row: its value, or (after its own «ویرایش») its input; the inputs are always in the form */
+.daygrid tr:not(.is-editing) .dg-in, .daygrid tr:not(.is-editing) .amount-preview { display: none; }
+.daygrid tr.is-editing .dg-val, .daygrid tr.is-editing .dg-edit { display: none; }
+.daygrid tr.is-editing { background: var(--warn-bg); }
+.dg-edit { display: inline-block; font-size: .78rem; font-weight: 600; margin-inline-start: 6px; text-decoration: none;
+  padding: 2px 6px; border: 1px solid var(--line); border-radius: 6px; white-space: nowrap; }
+.dg--entry th { font-weight: 400; font-size: .88rem; padding-inline-start: 16px; }
+.dg--entry td { font-size: .88rem; }
+.dg-open { text-decoration: none; margin-inline-start: 4px; }
+.dg-switch { display: none; gap: 6px; margin-bottom: 8px; }
+.dg-switch .is-active { background: var(--burgundy-800); color: #fff; border-color: var(--burgundy-800); }
+.dg-lines { margin: 10px 0; }
+.dg-lines summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
+.line--rc { grid-template-columns: .8fr 1.2fr 1fr 1fr; }
+.line--rp { grid-template-columns: .8fr 2fr 1fr; }
+.cash-log summary { cursor: pointer; font-weight: 700; }
+.cash-log__changes { margin: 2px 0 0; padding-inline-start: 18px; font-size: .88rem; }
+.cash-days__list { list-style: none; margin: 0; padding: 0; max-height: 380px; overflow-y: auto;
+  border: 1px solid var(--line); border-radius: 10px; }
+.cash-days__list li a { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 8px 12px;
+  border-bottom: 1px solid var(--line); text-decoration: none; color: inherit; min-height: 44px; }
+.cash-days__list li.is-current a { background: var(--cream-50); font-weight: 700; }
+.cash-days__date { flex: 1 1 12em; }
+.cash-days__sum { font-weight: 700; }
+.cash-days__os { font-size: .8rem; }
+.cash-days__os.is-bad { color: var(--bad); }
+.cash-days__os.is-warn { color: var(--warn); }
+.cash-days__os.is-good { color: var(--good); }
+.bcard--link { display: block; text-decoration: none; color: inherit; }
+.bcard--link:hover, .bcard--link:focus { outline: 2px solid var(--burgundy-700); }
+@media (max-width: 720px) {
+  .dg-switch { display: flex; }
+  .dg-switch .btn { flex: 1; min-height: 44px; }
+  /* phone: one column at a time (label + the chosen shift), big inputs */
+  .daygrid[data-show="1"] .c2, .daygrid[data-show="1"] .c3,
+  .daygrid[data-show="2"] .c1, .daygrid[data-show="2"] .c3,
+  .daygrid[data-show="3"] .c1, .daygrid[data-show="3"] .c2 { display: none; }
+  .daygrid tbody th { width: 52%; font-size: .92rem; }
+  .daygrid input.dg-in { min-height: 46px; font-size: 1.05rem; }
+  .dg-edit { display: block; width: max-content; margin: 4px 0 0; padding: 4px 10px; }
+  .line--rc, .line--rp { grid-template-columns: 1fr 1fr; }
+  .line--rp select[name="rp_receivable"] { grid-column: 1 / -1; }
+  .day-banner__date { font-size: 1.15rem; }
+}

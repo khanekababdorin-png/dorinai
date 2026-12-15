@@ -240,3 +240,18 @@ UI redesign v2 (owner 1405/09/24 (2026-12-15), T-027, D-042) — [DECIDED], NOT 
 * New branch menu (6), central-manager page and owner menu, mandatory expense category, two-way linked entries, every page with a big Jalali date: docs/architecture/ui-redesign-v2.md. All money formulas above stay unchanged; only the UI changes; old pages hidden, no data deleted.
 * Supersedes in part «It shows NO balance or debt (owner correction)» of T-012 / D-030 above: the central manager MAY see each branch's debt to central (on «حساب با مرکزی»). Effective when built.
 * Open interpretation points (edit window vs «every field every day editable», «no alerts», card names GF/BH/AH, missing `docs/forms/*.jpg`): ui-redesign-v2.md §6.
+  (Superseded 1405/09/24 (2026-12-15): answered by the owner, D-043 — see below and ui-redesign-v2.md §9.)
+
+Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
+
+* Cards: AH = «منبع نقدی» (cash), BH = «واریزی BH», GF = «پوز GF». [DECIDED]
+* Managers may edit ANY past day; controlled by a «محدودیت» switch in owner settings, ON (allowed) during the pilot.
+  [DECIDED] (switch: T-034; until then the pilot rule D-040 / `PILOT_SOFT_RULES` already allows it; owner always).
+* «No alerts» = no notification to the owner only. Existing warnings and the double-count locks stay. [DECIDED]
+* Shahin: «سایر موارد» hidden (deactivated, history kept and counted); «منبع نقدی» active with its cash-report row.
+  Fatemi «انتقال تنخواه» stays a cash-report row (own card page in T-029). [DONE-REVIEW] (migration branch/0021)
+* «گزارش صندوق» (branch menu item 1; owner: «گزارش صندوق» → branch): one box like docs/forms/cash.jpg, rows = sources,
+  «پوز X», وجه مانده, پرداختی وجه مانده, فیش مرجوعی, کل صندوق, بعد از مرجوعی, کل فیش, کسر و اضافه; columns ناهار / شام /
+  جمع (T-024 cumulative rule unchanged); no cold storage; every row its own edit; «ثبت نهایی» display only, NO lock;
+  edit log who/when/what; past days below (کل صندوق + کسر/اضافه of «جمع»); cash-report entry only on this page.
+  No money formula changed. [DONE-REVIEW] (T-028)

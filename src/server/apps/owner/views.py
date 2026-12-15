@@ -53,6 +53,17 @@ def dashboard(request):
 
 
 @owner_required
+def cash_pick(request):
+    """T-028 (owner): «گزارش صندوق» → pick a branch → the branch's cash report page (same page as the manager's;
+    the owner edits every day). Each button shows the branch's «جمع» of today (read only, apps.branch.cash)."""
+    from apps.branch.cash import day_total
+    today = timezone.localdate()
+    branches = [{"location": loc, "today": day_total(loc, today)}
+                for loc in Location.objects.filter(kind=Location.Kind.BRANCH, is_active=True, branch_ops_enabled=True)]
+    return render(request, "owner/cash_pick.html", {"branches": branches, "today": today})
+
+
+@owner_required
 def audit_log(request):
     qs = AuditLog.objects.select_related("actor", "location")
     action = request.GET.get("action", "")
@@ -268,6 +279,10 @@ def closing_override(request, pk, field_id):
     calc = services.closing_figures(c, calculated_only=True)[0].get(f.code)
     current = services.current_overrides(c).get(f.code)
     error = None
+    back = _closing_back(c)
+    if request.GET.get("from") == "cash":          # T-028: opened from «گزارش صندوق» -> back to that day
+        from django.urls import reverse
+        back = f"{reverse('branch:cash', args=[c.location.code])}?date={jalali.format_input(c.business_date)}#cash"
     if request.method == "POST":
         try:
             if "clear" in request.POST:
@@ -276,8 +291,8 @@ def closing_override(request, pk, field_id):
                 services.set_override(request, c, f, parse_amount(request.POST.get("amount", ""), allow_negative=True),
                                       request.POST.get("reason", ""))
             messages.success(request, "ذخیره شد؛ مقدار قبلی و محاسبه‌ای در سوابق عملیات ثبت شد.")
-            return redirect(_closing_back(c))
+            return redirect(back)
         except (services.BusinessError, ValueError) as e:
             error = str(e) or "مبلغ نامعتبر است."
     return render(request, "owner/closing_override.html", {"c": c, "f": f, "calc": calc, "current": current,
-                                                           "error": error, "back": _closing_back(c)})
+                                                           "error": error, "back": back})

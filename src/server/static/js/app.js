@@ -122,7 +122,95 @@
       out.textContent = bad ? "مبلغ نامعتبر" : LRI + formatAmount(total) + PDI + " ریال";
     });
     updateFormulas();
+    updateDayGrid();
   }
+
+  // ---- T-026 / T-028: the cash grid of «گزارش صندوق». Same formulas as apps/branch/services.py, PER COLUMN (ناهار / شام /
+  // جمع); display only, the server recalculates on save. Only editable columns are recalculated live.
+  function updateDayGrid() {
+    var grid = document.querySelector("table.daygrid");
+    // only after the user types: on load the server's figures (incl. owner overrides) stay as they are
+    if (!grid || !grid.hasAttribute("data-touched")) return;
+    var form = grid.closest("form");
+    [1, 2, 3].forEach(function (col) {
+      if (!grid.querySelector('input.dg-in[data-dcol="' + col + '"]')) return;
+      var ok = true;
+      function sum(role) {
+        var t = 0;
+        grid.querySelectorAll('input.dg-in[data-dcol="' + col + '"][data-drole="' + role + '"]').forEach(function (i) {
+          var n = parseAmount(i.value);
+          if (n === null) return;
+          if (isNaN(n)) ok = false; else t += n;
+        });
+        return t;
+      }
+      function lines(prefix) {      // new «وجه مانده» / «پرداختی» lines chosen for this column
+        var t = 0;
+        form.querySelectorAll('select[name="' + prefix + '_col"]').forEach(function (sel) {
+          if (sel.value !== String(col)) return;
+          var a = sel.closest(".line").querySelector('input[name="' + prefix + '_amount"]');
+          var n = a ? parseAmount(a.value) : null;
+          if (n !== null && !isNaN(n)) t += n;
+        });
+        return t;
+      }
+      var recv = {};
+      grid.querySelectorAll('output[data-dcol="' + col + '"][data-base]').forEach(function (o) {
+        var role = o.getAttribute("data-drole");
+        var v = (parseInt(o.getAttribute("data-base"), 10) || 0) + lines(role === "receivable_created" ? "rc" : "rp");
+        recv[role] = (recv[role] || 0) + v;
+        o.textContent = LRI + formatAmount(v) + PDI;
+      });
+      var reg = sum("pos") + sum("deposit") + sum("cash") + (recv.receivable_created || 0)
+        - (recv.receivable_paid || 0) + sum("returned");
+      var after = reg - sum("returned");
+      var vals = { total_register: reg, total_after_returns: after, over_short: after - sum("total_slips") };
+      grid.querySelectorAll('output[data-dformula][data-dcol="' + col + '"]').forEach(function (o) {
+        var v = vals[o.getAttribute("data-dformula")];
+        if (!ok) { o.textContent = "مبلغ نامعتبر"; return; }
+        o.textContent = LRI + formatAmount(v) + PDI;
+        o.setAttribute("data-sign", v > 0 ? "plus" : (v < 0 ? "minus" : "zero"));
+        var pill = o.parentElement.querySelector(".pill");
+        if (pill && o.getAttribute("data-dformula") === "over_short") {
+          pill.textContent = v > 0 ? "اضافه" : (v < 0 ? "کسری" : "برابر");
+          pill.className = "pill " + (v < 0 ? "pill--bad" : (v > 0 ? "pill--warn" : "pill--good"));
+        }
+      });
+    });
+  }
+  document.addEventListener("change", function (e) {
+    if (e.target.matches && e.target.matches('select[name="rc_col"], select[name="rp_col"]')) {
+      var dg = document.querySelector("table.daygrid");
+      if (dg) dg.setAttribute("data-touched", "1");
+      updateDayGrid();
+    }
+  });
+  // T-028: «✎ ویرایش» of one row of «گزارش صندوق» opens that row's inputs in place (without JS the link reloads the
+  // page with ?edit=<row>, which the server opens). The form always posts every row; unopened rows keep their values.
+  document.addEventListener("click", function (e) {
+    var a = e.target.closest && e.target.closest("[data-dg-edit]");
+    if (!a) return;
+    var tr = a.closest("tr");
+    if (!tr) return;
+    e.preventDefault();
+    tr.classList.add("is-editing");
+    if (!tr.querySelector('input[name="open_row"]')) {
+      var h = document.createElement("input");
+      h.type = "hidden"; h.name = "open_row"; h.value = a.getAttribute("data-dg-edit");
+      tr.querySelector("th").appendChild(h);
+    }
+    var grid = tr.closest("table.daygrid");
+    var col = grid ? grid.getAttribute("data-show") : null;
+    var input = (col && tr.querySelector('input.dg-in[data-dcol="' + col + '"]')) || tr.querySelector("input.dg-in");
+    if (input) input.focus();
+  });
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("[data-dg-show]");
+    if (!b) return;
+    var grid = document.querySelector("table.daygrid");
+    if (grid) grid.setAttribute("data-show", b.getAttribute("data-dg-show"));
+    b.parentElement.querySelectorAll("[data-dg-show]").forEach(function (x) { x.classList.toggle("is-active", x === b); });
+  });
 
   // ---- live preview of the calculated cash-closing fields (display only; the server recalculates on save)
   // An empty amount counts as zero, exactly as on the server.
@@ -180,6 +268,8 @@
   document.addEventListener("input", function (e) {
     var t = e.target;
     markDirty(t);
+    var dg = t.form && t.form.querySelector("table.daygrid");
+    if (dg) dg.setAttribute("data-touched", "1");
     if (t.classList && t.classList.contains("amount")) {
       formatInput(t);
       updatePreview(t);

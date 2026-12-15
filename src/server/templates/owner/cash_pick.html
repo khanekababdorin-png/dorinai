@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% load fa branch_tags %}
+{% block title %}گزارش صندوق — انتخاب شعبه{% endblock %}
+{% block content %}
+{# T-028: the owner's «گزارش صندوق» → pick a branch → the same page as the branch manager's. #}
+<div class="page-head">
+  <h1>گزارش صندوق</h1>
+  <span class="date-chip">{{ today|jdate:"weekday" }}</span>
+</div>
+<p class="muted">شعبه را انتخاب کنید. همه‌ی روزها برای شما قابل ویرایش است.</p>
+<section class="branch-cards">
+  {% for b in branches %}
+  <a class="bcard bcard--link" href="{% url 'branch:cash' b.location.code %}">
+    <h2 class="bcard__title">شعبه {{ b.location.name }}</h2>
+    <dl class="bcard__rows">
+      <div class="bcard__row"><dt>کل صندوق امروز</dt>
+        <dd>{% if not b.today.has_report %}<span class="missing">داده ثبت نشده</span>{% elif b.today.register is None %}<span class="missing">ناقص</span>{% else %}<span class="bcard__value">{{ b.today.register|rial }}</span> <small>ریال</small>{% if not b.today.complete %} <span class="pill pill--warn">ناقص</span>{% endif %}{% endif %}</dd></div>
+      {% if b.today.over_short is not None %}<div class="bcard__row"><dt>کسر و اضافه</dt><dd>{{ b.today.over_short|rial }} <span class="pill {% if b.today.over_short < 0 %}pill--bad{% elif b.today.over_short > 0 %}pill--warn{% else %}pill--good{% endif %}">{{ b.today.over_short|over_short_label }}</span></dd></div>{% endif %}
+    </dl>
+  </a>
+  {% empty %}<p class="muted">شعبه‌ی فعالی نیست.</p>{% endfor %}
+</section>
+{% endblock %}

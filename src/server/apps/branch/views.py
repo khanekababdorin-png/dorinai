@@ -63,6 +63,92 @@ def dashboard(request):
         "central_balance": central_balance(loc)})     # T-025: debt card, THE ONE balance (apps/central)
 
 
+# ------------------------------------------------------------------ T-028: «گزارش صندوق» (one box per day)
+
+def _cash_url(loc, day, anchor=""):
+    return f"{_url('branch:cash', loc)}?date={jalali.format_input(day)}" + (f"#{anchor}" if anchor else "")
+
+
+def _render_cash(request, day, post=None, errors=None):
+    from . import cash
+    loc = request.location
+    today = _today()
+    try:
+        upto = jalali.parse(request.GET["upto"]) if request.GET.get("upto") else today
+    except ValueError:
+        upto = today
+    upto = min(upto, today)
+    rc, rp = cash.day_entries(loc, day)
+    mark, changed_after = cash.final_mark(loc, day)
+    grid = cash.cash_grid(loc, day, post=post, errors=errors)
+    editing = set()
+    if post is not None:            # after an error: the rows that were open stay open
+        editing = set(post.getlist("open_row"))
+    elif request.GET.get("edit"):
+        editing = {request.GET["edit"]}
+    editing |= {r.key for r in grid.rows if any(c.error for c in r.cells)}
+    return render(request, "branch/cash.html", {
+        "day": day, "prev_day": day - timedelta(days=1), "next_day": day + timedelta(days=1),
+        "is_today": day >= today, "grid": grid, "editing": editing,
+        "rc_entries": rc, "rp_entries": rp, "final": mark, "changed_after_final": changed_after,
+        "log": cash.edit_log(loc, day),
+        "days": cash.past_days(loc, upto), "upto": upto, "upto_is_today": upto == today,
+        "older": upto - timedelta(days=45),
+        "can_edit_day": request.can_write and services.can_edit_day(request.user, loc, day),
+    })
+
+
+@branch_access()
+def cash_report(request):
+    """T-028 (owner, ui-redesign-v2.md §2.1): «گزارش صندوق» — the day's box like docs/forms/cash.jpg, every row with
+    its own edit button (also after «ثبت نهایی»), the edit log, and the past days below. Read: every user of the
+    branch; manager and owner edit any day as can_edit_day allows (pilot: any day, owner: always)."""
+    day = _day_from_query(request)
+    if day > _today():
+        messages.error(request, "تاریخ آینده قابل نمایش نیست؛ امروز نمایش داده می‌شود.")
+        day = _today()
+    return _render_cash(request, day)
+
+
+def _cash_post_day(request):
+    try:
+        day = jalali.parse(request.POST.get("date") or "")
+    except ValueError:
+        return None
+    return day if day <= _today() else None
+
+
+@require_POST
+@branch_access(write=True)
+def cash_save(request):
+    """Saves the box (every column through services.save_closing). With «ثبت نهایی» the day also gets the
+    display-only final mark (no lock)."""
+    from . import cash
+    loc = request.location
+    day = _cash_post_day(request)
+    if day is None:
+        messages.error(request, "تاریخ نامعتبر است یا در آینده است.")
+        return redirect("branch:cash", location_code=loc.code)
+    result = cash.save_cash_grid(request, loc, day, request.POST)
+    if "__saved__" not in result:
+        if "__all__" in result:
+            messages.error(request, result["__all__"])
+        else:
+            messages.error(request, "برخی مبالغ نیاز به اصلاح دارند. خانه‌های قرمز را بررسی کنید. چیزی ذخیره نشد.")
+        return _render_cash(request, day, post=request.POST, errors=result)
+    final = request.POST.get("final") == "1"
+    if final:
+        if not CashClosing.objects.filter(location=loc, business_date=day, is_void=False).exists():
+            messages.error(request, "هنوز گزارشی برای این روز ثبت نشده است؛ ثبت نهایی انجام نشد.")
+            return redirect(_cash_url(loc, day))
+        with transaction.atomic():
+            cash.mark_final(request, loc, day)
+        messages.success(request, "گزارش صندوق ذخیره و «ثبت نهایی» شد. ویرایش همچنان ممکن است و در سابقه ثبت می‌شود.")
+    else:
+        messages.success(request, "گزارش صندوق ذخیره شد." if result["__saved__"] else "تغییری برای ذخیره نبود.")
+    return redirect(_cash_url(loc, day, "cash"))
+
+
 # ------------------------------------------------------------------ expenses
 
 @branch_access()

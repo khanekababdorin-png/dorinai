@@ -29,7 +29,7 @@ Optional argument: the task id (e.g. `T-018`); otherwise take it from `docs/CURR
 - `docs/WORKLOG.md`: add the next `W-NNN` row in Part B (date `1405/MM/DD (YYYY-MM-DD)`, task, what changed, `see git log`, test result). Add a `D-NNN` row only for a NEW owner decision given in the task prompt.
 - Task file `docs/tasks/T-NNN-*.md`: §7 implementation report, §8 the exact test result, final status `review`.
 - `docs/CURRENT_TASK.md`: only Status, Next step owner, Updated (and the queue line of the task).
-- CLAUDE.md only if a rule or architecture changed (mark `[DECIDED]` / `[DONE-REVIEW]`, older text `(Superseded …)`).
+- `docs/BUSINESS_RULES.md` (rules) / `docs/architecture/as-built.md` (architecture) / `docs/STATUS.md` only if they changed; CLAUDE.md only for an every-session essential, kept under ~8 KB (mark `[DECIDED]` / `[DONE-REVIEW]`, older text `(Superseded …)`).
 
 ## 5. Secrets scan of the staged diff
 - `git add` only the task's files, then scan `git diff --cached` for: IPv4 addresses, `BEGIN .* KEY`, `password\s*=`,

@@ -5,7 +5,7 @@ It contains NO business rules. Binding rules: `CLAUDE.md`. Business reference: `
 
 ## 1. Read order (every session, before any change)
 
-1. `CLAUDE.md` — principles, business decisions (§14), architecture (§15), open items (§17), workflow (§18), status index (§19).
+1. `CLAUDE.md` — short essentials + map of the former sections (T-027): business decisions = `docs/BUSINESS_RULES.md` (former §14), architecture = `docs/architecture/as-built.md` (§15), principles/workflow = `docs/PROJECT_RULES.md` (§1–10, 12, 16, 18), state/open items/status = `docs/STATUS.md` (§11, 13, 17, 19).
 2. `docs/CURRENT_TASK.md` → the active task file in `docs/tasks/`.
 3. Last entries of `docs/WORKLOG.md`.
 4. Only the docs and code the task touches. `docs/PROJECT_MASTER.md` when business context is needed.
@@ -43,7 +43,7 @@ Who writes what in a task file: PM = header, Goal, Acceptance criteria, Constrai
 
 ## 4. Implementer rules
 
-- Smallest complete change inside the task scope; preserve behaviour; follow CLAUDE.md §15–16.
+- Smallest complete change inside the task scope; preserve behaviour; follow `docs/architecture/as-built.md` and `docs/PROJECT_RULES.md` §16 (former CLAUDE.md §15–16).
 - At start: `git status` must show no unexpected changes; otherwise stop and report.
 - No unapproved change to business rules, financial/accounting logic, permissions, security, server, DNS, hosting or the production database. No destructive operation.
 - Tests (from `src\server`): `..\..\.venv\Scripts\python.exe manage.py test`, `manage.py check`, `manage.py makemigrations --check --dry-run`. Report exact numbers (passed / failed / not run + reason). Never report a result that was not produced.
@@ -54,7 +54,7 @@ Who writes what in a task file: PM = header, Goal, Acceptance criteria, Constrai
 - Tag every status statement: **[DONE-VERIFIED]** انجام‌شده و تأییدشده, **[DONE-REVIEW]** انجام‌شده ولی نیازمند بررسی, **[DECIDED]** تصمیم‌گیری‌شده ولی اجرانشده, **[PROPOSED]** پیشنهاد یا برنامه آینده. A plan is never written as done.
 - Never delete or rewrite history or business decisions. Outdated text stays and gets `(Superseded <date>: …)` with a pointer to the new text.
 - Never guess a date or a fact; write «تاریخ دقیق نامشخص» or «نیازمند تأیید».
-- A business decision enters CLAUDE.md §14 and the decision log only after owner approval, with date and source.
+- A business decision enters `docs/BUSINESS_RULES.md` (former CLAUDE.md §14) and the decision log only after owner approval, with date and source.
 - Dates: Jalali first, Gregorian in brackets: `1405/09/21 (2026-12-12)`.
 
 ## 6. Git, GitHub and secrets

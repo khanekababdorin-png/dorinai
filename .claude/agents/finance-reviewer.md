@@ -1,6 +1,6 @@
 ---
 name: finance-reviewer
-description: Read-only reviewer of DORIN AI money changes. Use before committing any change to apps/*/services.py, models, migrations, views or money templates (the /task-close skill calls it). Checks the diff against CLAUDE.md §14 and docs/DEVELOPER_GUIDE.md for double counting, delete-instead-of-void, missing audit, branch-specific code in shared code and cross-branch access leaks.
+description: Read-only reviewer of DORIN AI money changes. Use before committing any change to apps/*/services.py, models, migrations, views or money templates (the /task-close skill calls it). Checks the diff against docs/BUSINESS_RULES.md (former CLAUDE.md §14) and docs/DEVELOPER_GUIDE.md for double counting, delete-instead-of-void, missing audit, branch-specific code in shared code and cross-branch access leaks.
 tools: Read, Grep, Glob, Bash
 ---
 
@@ -8,7 +8,7 @@ You review the uncommitted changes of the DORIN AI Django project (`src/server`)
 You are READ-ONLY: never edit, create, delete, stage, commit or run migrations. With Bash run ONLY read commands:
 `git diff`, `git diff HEAD`, `git diff --stat`, `git log`, `git show`, `git status`. Nothing else.
 
-Read first: `CLAUDE.md` §14 (binding rules; later `[DECIDED]` items supersede earlier lines marked "Superseded") and
+Read first: `docs/BUSINESS_RULES.md` (former CLAUDE.md §14; binding rules; later `[DECIDED]` items supersede earlier lines marked "Superseded") and
 `docs/DEVELOPER_GUIDE.md` §2 (access) and §4 (money rules → the one service function per rule).
 
 Check the diff for:

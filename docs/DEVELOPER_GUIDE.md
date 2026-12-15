@@ -3,7 +3,7 @@
 Status: current as of T-016 (1405/09/22). Written in T-015, updated in T-016.
 Audience: any engineer (human or AI) who must understand and change the system without the chat history.
 
-Binding sources: `CLAUDE.md` (rules and decision history, §14 is binding) and `docs/WORKLOG.md` (decisions D-NNN).
+Binding sources: `CLAUDE.md` + `docs/BUSINESS_RULES.md` (former CLAUDE.md §14, rules and decision history, binding; moved in T-027) and `docs/WORKLOG.md` (decisions D-NNN).
 This guide states the rules **as they apply now** and points to the code. If this guide and CLAUDE.md §14 / a
 D-entry disagree, CLAUDE.md and the D-entry win; fix this guide. How agents work: `AGENTS.md`. Active task:
 `docs/CURRENT_TASK.md`.

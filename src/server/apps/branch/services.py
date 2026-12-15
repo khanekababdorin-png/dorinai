@@ -121,6 +121,19 @@ def check_edit_day(user, location, day):
         soft(("تاریخ در آینده است. " if day > timezone.localdate() else "") + edit_window_message(), user=user)
 
 
+def likely_duplicate_expenses(location, day, source, amount, exclude_pk=None):
+    """T-036 (owner): live expenses that look like the one being saved — same branch, date, payment source and amount,
+    recorded by ANY user (owner or manager). Warning only: the caller asks «باز هم ثبت شود» and never blocks. Reads
+    only; nothing is changed, merged or removed."""
+    if not (location and day and source and amount):
+        return []
+    qs = (Expense.objects.filter(location=location, expense_date=day, payment_source=source, amount=amount,
+                                 is_void=False).select_related("created_by").order_by("id"))
+    if exclude_pk:
+        qs = qs.exclude(pk=exclude_pk)
+    return list(qs)
+
+
 # ------------------------------------------------------------------ cash closing: reading
 
 def closing_fields(location_id):

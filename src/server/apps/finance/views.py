@@ -415,7 +415,7 @@ def cards_home(request):
     return redirect(_card_url(loc, found[0]) + q)
 
 
-def _render_card(request, source, day, post=None, errors=None, open_form=""):
+def _render_card(request, source, day, post=None, errors=None, open_form="", duplicates=None):
     from . import cards
     loc = request.location
     today = timezone.localdate()
@@ -435,7 +435,7 @@ def _render_card(request, source, day, post=None, errors=None, open_form=""):
         "past": cards.past_days(source, day), "can_edit_day": edit_day,
         "exit_titles": services.exit_titles(loc, source=source) if edit_day else [],
         "pay_form": pay_form, "post": post or {}, "errors": errors or {}, "open_form": open_form,
-        "real_obj": services.current_real(source, day)})
+        "real_obj": services.current_real(source, day), "duplicates": duplicates or []})
 
 
 @branch_access()
@@ -485,6 +485,11 @@ def card_save(request, pk):
                 errors["category"] = "دسته‌ی هزینه را بنویسید (اجباری است)."
             if errors:
                 raise BusinessError("موارد قرمز را اصلاح کنید؛ چیزی ذخیره نشد.")
+            # T-036 (owner): a likely duplicate (same branch + date + card + amount, any user) -> warning with
+            # «باز هم ثبت شود»; never blocks.
+            dups = branch_services.likely_duplicate_expenses(loc, day, source, amount)
+            if dups and not p.get("confirm_duplicate"):
+                return _render_card(request, source, day, post=p, open_form="expense", duplicates=dups)
             with transaction.atomic():
                 e = cards.create_expense(request, loc, source=source, day=day, amount=amount,
                                          category=p.get("category", ""), description=p.get("description", ""),

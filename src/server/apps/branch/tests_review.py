@@ -30,10 +30,12 @@ class ExpenseReviewTests(TestCase):
         self.client.logout()
         self.client.post(reverse("accounts:login"), {"username": user.username, "password": PW})
 
-    def add(self, description, amount="100000"):
-        r = self.client.post("/branch/shahin/expenses/new/", {
-            "expense_date": self.today_s, "expense_time": "10:00", "amount": amount, "description": description,
-            "payment_source": self.cash.pk})
+    def add(self, description, amount="100000", confirm=True):
+        data = {"expense_date": self.today_s, "expense_time": "10:00", "amount": amount, "description": description,
+                "payment_source": self.cash.pk}
+        if confirm:     # T-036: these tests repeat the same expense on purpose -> already «باز هم ثبت شود»
+            data["confirm_duplicate"] = "1"
+        r = self.client.post("/branch/shahin/expenses/new/", data)
         self.assertEqual(r.status_code, 302)            # saved immediately: never waits for the owner
         return Expense.objects.latest("id")
 
@@ -45,7 +47,11 @@ class ExpenseReviewTests(TestCase):
         self.assertEqual(e.review.status, S.PENDING)
         self.assertTrue(e.review.is_first)
         self.assertEqual(services.day_summary(self.shahin, self.today).expenses, 100000)   # already in the totals
-        e2 = self.add("خريد ذغال")                       # same description (Arabic yeh): same key, not first
+        r = self.client.post("/branch/shahin/expenses/new/", {          # T-036: likely duplicate -> warning first
+            "expense_date": self.today_s, "expense_time": "10:00", "amount": "100000", "description": "خريد ذغال",
+            "payment_source": self.cash.pk})
+        self.assertContains(r, "احتمالاً این هزینه قبلاً ثبت شده است")
+        e2 = self.add("خريد ذغال", confirm=True)         # same description (Arabic yeh): same key, not first
         self.assertEqual((e2.review.status, e2.review.is_first), (S.PENDING, False))
         self.assertEqual(e2.review.key, e.review.key)
 

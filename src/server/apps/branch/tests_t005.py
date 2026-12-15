@@ -137,13 +137,14 @@ class ExitReviewTests(Base):
         self.assertEqual(ex.review.status, ExitReview.Status.PENDING)
         own = fs.save_exit(req(self.owner), location=self.shahin, source=self.cash, day=self.today, title="F",
                            amount=200_000)
-        self.assertEqual(own.review.status, ExitReview.Status.NOT_REQUIRED)
-        self.assertEqual(fs.pending_exit_count(), 1)
+        # T-036 (owner, supersedes T-005 «ثبت مالک بدون نیاز به بررسی»): an owner exit is pending too
+        self.assertEqual(own.review.status, ExitReview.Status.PENDING)
+        self.assertEqual(fs.pending_exit_count(), 2)
         self.login(self.owner)
         self.assertContains(self.client.get("/owner/"), "خروج شرکا در انتظار تأیید شماست")
         page = self.client.get("/owner/exit-reviews/")
         self.assertContains(page, "در انتظار تأیید مالک")
-        self.assertContains(page, "بررسی خروج‌ها (۱)")       # menu shows the count
+        self.assertContains(page, "بررسی خروج‌ها (۲)")       # menu shows the count
 
     def test_decisions_never_change_any_total(self):
         before = self.figures()

@@ -4,11 +4,11 @@ Pointer only. Details live in the task file.
 
 | Field | Value |
 |---|---|
-| Active task | [T-035 — HTTPS deploy settings, login lockout per user + IP, cleanup, slimmer CLAUDE.md](tasks/T-035-security-cleanup.md) |
+| Active task | [T-036 — Owner feedback: cash-report POS groups, exit/expense decisions, duplicate expenses, compact card rows](tasks/T-036-owner-feedback-cash-reviews-duplicates.md) |
 | Status | review |
-| Next step owner | Owner (on the server: `dorin-update`; T-030 test backup still pending) |
+| Next step owner | Owner (check on a phone and desktop; on the server: `dorin-update`; T-030 test backup still pending) |
 | Branch | feature/shahin-central-account-files |
-| Updated | 1405/09/25 (2026-12-16) by Claude Code (T-035) |
+| Updated | 1405/09/25 (2026-12-16) by Claude Code (T-036) |
 
 ## Queue (not approved unless marked)
 
@@ -47,6 +47,7 @@ Pointer only. Details live in the task file.
 | T-029b | `dorin-update` self-updating (installs new dorin-update/dorin-rollback, re-execs once) | review |
 | T-030 | Nightly server backup: `dorin-backup` + 03:00 timer, installed by `dorin-update`; pre-update backup includes uploads | review — owner runs `dorin-update` and one test backup on the server |
 | T-035 | HTTPS deploy settings, login lockout per user + IP (D-045), cleanup, slimmer CLAUDE.md | review — owner runs `dorin-update` |
+| T-036 | Owner feedback (D-046): cash-report POS groups + picker, «تصمیم نامعتبر» fix, every exit pending, duplicate-expense warning, compact card rows | review — owner checks on a phone (390px) and desktop |
 | T-030…T-034 | UI redesign v2, one task per menu item (see T-027 §7) — ID T-030 now used by the backup task; PM to renumber | approved by owner (D-043), not started |
 | (queued) | Cleanup item 3 of the T-015 report: expense create/void logic into branch services (R2) | queued — deferred by the owner, not approved |
 | — | Next Phase 1 step: depends on owner decisions in CLAUDE.md §17 (deployment, website release path, legacy receivables, …) | waiting for owner |

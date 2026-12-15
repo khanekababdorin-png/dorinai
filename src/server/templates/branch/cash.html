@@ -33,12 +33,27 @@
       <thead><tr><th scope="col">موضوع</th>{% for c in grid.columns %}<th scope="col" class="c{{ c.col }}{% if c.calc %} is-calc{% endif %}">{{ c.label }}{% if c.calc %} <small>(خودکار)</small>{% endif %}{% if c.closing %} <a class="dg-open" href="{% url 'branch:closing_detail' request.location.code c.closing.pk %}" title="جزئیات این ستون">⋯</a>{% endif %}</th>{% endfor %}</tr></thead>
       <tbody>
       {% for row in grid.rows %}
-        <tr id="row-{{ row.key }}" data-row="{{ row.key }}" class="dg dg--{{ row.kind }}{% if row.role == 'total_register' or row.role == 'total_slips' or row.role == 'over_short' %} dg--key{% endif %}{% if row.kind == 'field' or row.kind == 'person' %}{% if can_edit_day and grid.editable_cols %}{% if grid.empty or row.key in editing %} is-editing{% endif %}{% endif %}{% endif %}">
+        {% if row.kind == "group" %}
+        {# T-036 (owner): two groups of counterparty POS; only added rows / rows with an amount are listed. #}
+        <tr id="row-{{ row.key }}" class="dg dg--group" data-group="{{ row.group }}">
+          <th scope="rowgroup" colspan="4"><bdi>{{ row.label }}</bdi>
+            {% if can_edit_day and grid.editable_cols %}
+            <div class="pos-pick">
+              <input type="text" list="pl-{{ row.group }}" data-pos-pick="{{ row.group }}" placeholder="جستجو و انتخاب طرف‌حساب…" aria-label="افزودن {{ row.label }}" autocomplete="off">
+              <datalist id="pl-{{ row.group }}">{% for o in row.options %}<option value="{{ o.label }}" data-key="{{ o.key }}"{% if o.shown %} disabled{% endif %}></option>{% endfor %}</datalist>
+              <button type="button" class="btn btn--ghost btn--sm" data-pos-add="{{ row.group }}">+ افزودن ردیف</button>
+            </div>
+            {% endif %}
+          </th>
+        </tr>
+        {% else %}
+        <tr id="row-{{ row.key }}" data-row="{{ row.key }}"{% if row.group %} data-group="{{ row.group }}"{% endif %} class="dg dg--{{ row.kind }}{% if not row.shown %} is-hidden{% endif %}{% if row.role == 'total_register' or row.role == 'total_slips' or row.role == 'over_short' %} dg--key{% endif %}{% if row.kind == 'field' or row.kind == 'person' %}{% if can_edit_day and grid.editable_cols %}{% if grid.empty or row.key in editing %} is-editing{% endif %}{% endif %}{% endif %}">
           <th scope="row"><bdi>{{ row.label }}</bdi>
             {% if can_edit_day and grid.editable_cols and not grid.empty %}{% if row.kind == "field" or row.kind == "person" %}
               <a class="dg-edit" href="?date={{ day|jinput }}&amp;edit={{ row.key }}#row-{{ row.key }}" data-dg-edit="{{ row.key }}" title="ویرایش این ردیف" aria-label="ویرایش {{ row.label }}">✎ ویرایش</a>
               {% if row.key in editing %}<input type="hidden" name="open_row" value="{{ row.key }}">{% endif %}
             {% endif %}{% endif %}
+            {% if row.kind == "person" and row.removable and can_edit_day and grid.editable_cols %}<button type="button" class="dg-remove" data-pos-remove="{{ row.key }}" title="حذف این ردیف (با «ذخیره» مبلغ آن صفر می‌شود)" aria-label="حذف {{ row.label }}">✕ حذف</button>{% endif %}
           </th>
           {% for c in row.cells %}
           <td class="c{{ c.col }}{% if c.error %} has-error{% endif %}">
@@ -61,6 +76,7 @@
           </td>
           {% endfor %}
         </tr>
+        {% endif %}
         {# each «وجه مانده» / «پرداختی وجه مانده» entry in its own row, with its own edit (void) link #}
         {% if row.role == "receivable_created" %}{% for r in rc_entries %}
         <tr class="dg dg--entry"><th scope="row"><bdi>· {{ r.customer_label }}</bdi> <a class="dg-edit" href="{% url 'branch:receivable_detail' request.location.code r.pk %}" title="ویرایش / ابطال">✎ ویرایش</a></th>

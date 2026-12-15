@@ -1,0 +1,9 @@
+{% load fa %}{# T-036 (owner): likely duplicate expense — warning only; «باز هم ثبت شود» saves anyway (never blocks). #}
+{% if duplicates %}
+<div class="msg msg--warning dup-warn" role="alert">
+  <strong>احتمالاً این هزینه قبلاً ثبت شده است</strong> (همان شعبه، تاریخ، کارت/منبع و مبلغ):
+  <ul>{% for d in duplicates %}<li><bdi>{% if d.category %}{{ d.category }} — {% endif %}{{ d.description }}</bdi> — {{ d.amount|rial }} ریال — ثبت توسط <strong>{{ d.created_by.label }}</strong> ({{ d.created_at|jdatetime }})</li>{% endfor %}</ul>
+  اگر هزینه‌ی جداگانه‌ای است، «باز هم ثبت شود» را بزنید؛ وگرنه انصراف دهید.
+  <div class="btn-row"><button type="submit" name="confirm_duplicate" value="1" class="btn btn--primary btn--sm">باز هم ثبت شود</button></div>
+</div>
+{% endif %}

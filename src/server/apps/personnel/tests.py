@@ -177,7 +177,8 @@ class ExpenseLinkTests(Base):
     def post_expense(self, description, amount="500,000"):
         return self.client.post("/branch/fatemi/expenses/new/", {
             "expense_date": jalali.format_input(self.today), "expense_time": "10:00", "amount": amount,
-            "description": description, "payment_source": self.cash.pk, "source_note": ""})
+            "description": description, "payment_source": self.cash.pk, "source_note": "",
+            "confirm_duplicate": "1"})        # T-036: same amount on purpose; the duplicate warning is tested elsewhere
 
     def test_suggestions_only_in_own_branch_and_only_active(self):
         self.login(self.mgr["fatemi"])

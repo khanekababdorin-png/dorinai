@@ -204,6 +204,69 @@
     var input = (col && tr.querySelector('input.dg-in[data-dcol="' + col + '"]')) || tr.querySelector("input.dg-in");
     if (input) input.focus();
   });
+  // T-036 (owner): «پوز طرف‌حساب شعبه / مرکزی» — a searchable picker adds a counterparty's row; «✕ حذف» hides it again
+  // and empties its amounts (saved only with «ذخیره»: an emptied amount = no row, exactly as typing it empty).
+  function posOption(group, label) {
+    var list = document.getElementById("pl-" + group);
+    if (!list) return null;
+    return Array.prototype.find.call(list.options, function (o) { return o.value === label; }) || null;
+  }
+  function posShow(key) {
+    var tr = document.querySelector('table.daygrid tr[data-row="' + key + '"]');
+    if (!tr) return;
+    tr.classList.remove("is-hidden");
+    tr.classList.add("is-editing");
+    if (!tr.querySelector('input[name="open_row"]')) {
+      var h = document.createElement("input");
+      h.type = "hidden"; h.name = "open_row"; h.value = key;
+      tr.querySelector("th").appendChild(h);
+    }
+    var grid = tr.closest("table.daygrid");
+    var col = grid ? grid.getAttribute("data-show") : null;
+    var input = (col && tr.querySelector('input.dg-in[data-dcol="' + col + '"]')) || tr.querySelector("input.dg-in");
+    if (input) input.focus();
+  }
+  function posAdd(group) {
+    var pick = document.querySelector('[data-pos-pick="' + group + '"]');
+    if (!pick) return;
+    var opt = posOption(group, pick.value.trim());
+    if (!opt) { pick.setCustomValidity && pick.setCustomValidity(""); pick.focus(); return; }
+    opt.disabled = true;
+    pick.value = "";
+    posShow(opt.getAttribute("data-key"));
+  }
+  document.addEventListener("click", function (e) {
+    var add = e.target.closest && e.target.closest("[data-pos-add]");
+    if (add) { e.preventDefault(); posAdd(add.getAttribute("data-pos-add")); return; }
+    var rm = e.target.closest && e.target.closest("[data-pos-remove]");
+    if (!rm) return;
+    e.preventDefault();
+    var tr = rm.closest("tr");
+    tr.querySelectorAll("input.dg-in").forEach(function (i) { i.value = ""; updatePreview(i); });
+    tr.querySelectorAll(".dg-val").forEach(function (v) { v.textContent = "—"; });
+    tr.classList.add("is-hidden", "is-editing");
+    if (!tr.querySelector('input[name="open_row"]')) {
+      var h = document.createElement("input");
+      h.type = "hidden"; h.name = "open_row"; h.value = rm.getAttribute("data-pos-remove");
+      tr.querySelector("th").appendChild(h);
+    }
+    var list = document.getElementById("pl-" + tr.getAttribute("data-group"));
+    if (list) Array.prototype.forEach.call(list.options, function (o) {
+      if (o.getAttribute("data-key") === rm.getAttribute("data-pos-remove")) o.disabled = false;
+    });
+    var grid = tr.closest("table.daygrid");
+    if (grid) { grid.setAttribute("data-touched", "1"); markDirty(tr.querySelector("input.dg-in")); }
+    updateDayGrid();
+  });
+  document.addEventListener("change", function (e) {
+    var g = e.target.getAttribute && e.target.getAttribute("data-pos-pick");
+    if (g && posOption(g, e.target.value.trim())) posAdd(g);
+  });
+  document.addEventListener("keydown", function (e) {
+    var g = e.target.getAttribute && e.target.getAttribute("data-pos-pick");
+    if (g && e.key === "Enter") { e.preventDefault(); posAdd(g); }
+  });
+
   document.addEventListener("click", function (e) {
     var b = e.target.closest && e.target.closest("[data-dg-show]");
     if (!b) return;
@@ -386,6 +449,15 @@
     if (f.method.toLowerCase() !== "post") return;
     if (f.dataset.submitted) { e.preventDefault(); return; }
     f.dataset.submitted = "1";
+    // T-036: a disabled button is not sent with the form, so the clicked button's name/value (e.g. decision=approved,
+    // final=1, confirm_duplicate=1) is copied into a hidden field first — this was the cause of «تصمیم نامعتبر».
+    var s = e.submitter;
+    f.querySelectorAll("input[data-submitter-copy]").forEach(function (h) { h.remove(); });
+    if (s && s.name) {
+      var h = document.createElement("input");
+      h.type = "hidden"; h.name = s.name; h.value = s.value; h.setAttribute("data-submitter-copy", "");
+      f.appendChild(h);
+    }
     f.querySelectorAll('button[type="submit"]').forEach(function (b) { b.disabled = true; });
   });
   window.addEventListener("pageshow", function () {

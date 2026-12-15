@@ -670,3 +670,26 @@ input[type=radio] { width: auto; min-height: 0; }
   .sum-table .real-form { flex-wrap: wrap; }
   .sum-table .real-form input { flex: 1 1 150px; min-width: 0; }
 }
+
+/* T-036 (owner): cards page — each saved row on ONE line (title + amount + small ✎); details only on edit */
+.entry-list { list-style: none; margin: 0; padding: 0; }
+.entry-row { display: flex; align-items: center; gap: 8px; padding: 6px 4px; border-bottom: 1px solid var(--line); }
+.entry-row__title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.entry-row__title .pill { font-size: .72rem; padding: 1px 6px; }
+.entry-row__by { font-size: .75rem; margin-inline-start: 4px; }
+.entry-row__amt { flex: 0 0 auto; font-weight: 700; white-space: nowrap; }
+.entry-row__act { flex: 0 0 auto; display: inline-flex; align-items: center; }
+.icon-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; min-height: 32px;
+  border-radius: 6px; text-decoration: none; color: inherit; opacity: .75; }
+.icon-btn:hover, .icon-btn:focus-visible { opacity: 1; background: rgba(0,0,0,.08); }
+@media (max-width: 640px) { .icon-btn { min-width: 40px; min-height: 40px; } }
+
+/* T-036 (owner): cash report — counterparty POS groups with a picker; only added rows are shown */
+.daygrid tr.dg--group th { background: var(--cream-50); font-weight: 800; }
+.daygrid tr.dg--person.is-hidden { display: none; }
+.pos-pick { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; font-weight: 400; }
+.pos-pick input { flex: 1 1 180px; min-width: 0; min-height: 40px; }
+.pos-pick .muted { font-size: .8rem; }
+.dg-remove { display: inline-block; font-size: .78rem; margin-inline-start: 6px; color: var(--bad); background: none;
+  border: 0; cursor: pointer; padding: 2px 4px; }
+.dup-warn ul { margin: 6px 0; padding-inline-start: 18px; }

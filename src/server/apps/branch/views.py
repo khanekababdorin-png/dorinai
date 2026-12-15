@@ -177,7 +177,8 @@ def expense_list(request):
 def expense_create(request):
     loc = request.location
     form = ExpenseForm(request.POST or None, location=loc, initial=_expense_initial())
-    if request.method == "POST" and form.is_valid() and _date_ok(request, form, "expense_date")             and _salary_ok(request, form):
+    duplicates = []
+    if request.method == "POST" and form.is_valid() and _date_ok(request, form, "expense_date")             and _salary_ok(request, form) and not (duplicates := _duplicates(request, form.cleaned_data)):
         d = form.cleaned_data
         with transaction.atomic():
             e = Expense(location=loc, expense_date=d["expense_date"], expense_time=d["expense_time"],
@@ -196,7 +197,15 @@ def expense_create(request):
         if request.POST.get("next") == "sources":       # tab 2 «خرج‌کردها و موجودی کارت‌ها» (T-007)
             return redirect(f"{_url('finance:sources', loc)}?date={jalali.format_input(e.expense_date)}")
         return redirect(f"{_url('branch:expense_list', loc)}?date={jalali.format_input(e.expense_date)}")
-    return render(request, "branch/expense_form.html", {"form": form, "title": "ثبت هزینه"})
+    return render(request, "branch/expense_form.html", {"form": form, "title": "ثبت هزینه", "duplicates": duplicates})
+
+
+def _duplicates(request, d):
+    """T-036 (owner): likely duplicates of a new expense (same branch + date + source + amount, any user). Empty when
+    the user already pressed «باز هم ثبت شود». A warning only: never blocks."""
+    if request.POST.get("confirm_duplicate"):
+        return []
+    return services.likely_duplicate_expenses(request.location, d["expense_date"], d["payment_source"], d["amount"])
 
 
 def _warn_source_balance(request, expense):

@@ -277,3 +277,13 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   IP → that username+IP is locked for 15 minutes (Persian message with the minutes left); the owner/user can still sign
   in from another device or network; spraying many usernames from one IP (20 failures) locks that IP. Every locked try
   is in the audit log (`auth.login_locked`). Implemented [DONE-REVIEW] — `accounts.services.login_lock_minutes_left`.
+* [DECIDED] (owner 1405/09/25 (2026-12-16), D-046, T-036) (a) «گزارش صندوق»: counterparty POS rows in two groups
+  «پوز طرف‌حساب شعبه» / «پوز طرف‌حساب مرکزی» (by the account the row pays); only rows with an amount or added with the
+  group's searchable picker are listed, each editable / removable (removal = amount emptied, saved with «ذخیره»; rows
+  superseded, never deleted). Display only, accounting unchanged. (b) EVERY partner exit shows «در انتظار تأیید» until
+  the owner decides — also an owner-recorded one (supersedes T-005 «ثبت مالک بدون نیاز به بررسی» for NEW exits; older
+  ones keep their status); control only, saving never waits. (c) Likely duplicate expense = same branch + date +
+  payment source + amount, by ANY user (owner or manager): a Persian warning lists the existing row(s) and who saved
+  them, «باز هم ثبت شود» saves anyway; never blocks. The recorder's name is shown on each expense row. (d) Cards pages:
+  saved rows on one line (title + amount + small ✎); details on the edit page. Implemented [DONE-REVIEW] —
+  `branch.services.likely_duplicate_expenses`, `finance.services.on_exit_saved`, `branch.cash.cash_grid` (groups).

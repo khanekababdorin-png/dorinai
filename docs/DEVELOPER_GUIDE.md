@@ -151,6 +151,11 @@ All amounts are integer rial. «→ fn» = the single function that implements t
 `can_undo` over the three opening kinds (source, supplier account, branch↔central); pages `/owner/restart/…`.
 A restart is just a new opening version with a start date; nothing is deleted.
 
+**Likely duplicate expense** (T-036, D-046, warning only) → `branch.services.likely_duplicate_expenses`: same branch +
+date + payment source + amount, any user, not void. Used by `branch.views.expense_create` and `finance.views.card_save`;
+the form asks «باز هم ثبت شود» (`confirm_duplicate=1`) and never blocks. Exit review (control only): every new exit is
+PENDING, also the owner's (`finance.services.on_exit_saved`, T-036).
+
 **Personnel salary** (display only, D-028, D-029) → `personnel.services.month_salary` / `worked_days` /
 `final_settlement`: 30 pay days per month, `روزانه = حقوق ÷ ۳۰`, allowance ⌊days/15⌋, advances by payment month,
 settlements by chosen salary month. Advances/settlements are ordinary expenses linked by description.

@@ -519,16 +519,18 @@ def delete_source(request, *, source, reason):
 
 
 # ------------------------------------------------------------------ owner review of exits (T-005; control only)
-# Recording, balances, caps and partner_exits never read ExitReview. A branch manager's exit is «در انتظار تأیید مالک»;
-# an owner-recorded exit needs no review. A manager's later edit of a decided exit sends it for review again.
+# Recording, balances, caps and partner_exits never read ExitReview. Every new exit is «در انتظار تأیید مالک» (T-036:
+# also an owner-recorded one, until the owner decides). A manager's later edit of a decided exit sends it for review again.
 
 def on_exit_saved(request, exit_obj, created):
     from .models import ExitReview
     S = ExitReview.Status
     rv = ExitReview.objects.filter(exit=exit_obj).first()
     if request.user.is_owner:
+        # T-036 (owner): EVERY exit shows «در انتظار تأیید» until the owner decides — also one the owner recorded
+        # (before T-036: «ثبت مالک (بدون نیاز به بررسی)»). Control only; saving never waits for it.
         if rv is None and created:
-            ExitReview.objects.create(exit=exit_obj, location=exit_obj.location, status=S.NOT_REQUIRED)
+            ExitReview.objects.create(exit=exit_obj, location=exit_obj.location, status=S.PENDING)
         return                                        # an owner edit keeps the current review status
     if rv is None:
         ExitReview.objects.create(exit=exit_obj, location=exit_obj.location, status=S.PENDING)

@@ -71,6 +71,37 @@ def _col_state(closings):
     return derived, sum_total
 
 
+GROUP_LABELS = {"branch": "پوز طرف‌حساب شعبه", "central": "پوز طرف‌حساب مرکزی"}
+
+
+def _person_group(loc, person, target, stored_lines):
+    """T-036 (owner, display only): which group a «پوز X» row is listed under = the account its amounts go to: the
+    chosen one for a supplier with both accounts; else the account the day's stored rows are on (a row keeps its
+    account, T-029a); else the account a new row would get (parties.resolve_account), falling back to the POS's own."""
+    if target:
+        return target
+    if stored_lines:
+        return _target_of(stored_lines[0])
+    from apps.parties.services import resolve_account      # local import: parties imports branch
+    acc = resolve_account(person.counterparty, loc, "") if person.counterparty_id else None
+    acc = acc or (person.account if person.account_id else None)
+    return "central" if acc is not None and acc.is_central else "branch"
+
+
+def _grouped(person_rows):
+    """T-036: person rows in two groups (شعبه, then مرکزی), each led by a header row holding its picker options.
+    Order inside a group is unchanged. Only display: the save reads the same person rows as before."""
+    out = []
+    for g in ("branch", "central"):
+        rows = [r for r in person_rows if r.group == g]
+        if not rows:
+            continue
+        out.append(GridRow(kind="group", label=GROUP_LABELS[g], role="", key=f"g_{g}", group=g,
+                           options=[{"key": r.key, "label": r.label, "shown": r.shown} for r in rows]))
+        out += rows
+    return out
+
+
 def _key_name(col, key):
     pid, target = key
     return f"c{col}_p_{pid}_{target or 'x'}"
@@ -97,6 +128,10 @@ class GridRow:
     allow_negative: bool = False
     field_pk: int = 0
     cells: list = field(default_factory=list)
+    group: str = ""             # T-036: person rows — "branch" / "central" counterparty POS
+    shown: bool = True          # T-036: a person row is listed only when added or holding an amount
+    removable: bool = True      # T-036: «✕ حذف» offered (no amount in a non-editable column)
+    options: list = field(default_factory=list)   # T-036: group header — the group's person rows for the picker
 
 
 @dataclass
@@ -181,6 +216,11 @@ def cash_grid(loc, day, post=None, errors=None) -> CashGrid:
         return c
 
     person_rows = []
+    opened = set(post.getlist("open_row")) if post is not None else set()
+    stored_by_key = {}
+    for c in closings.values():
+        for l in services.current_person_lines(c):
+            stored_by_key.setdefault(_line_key(l, both), []).append(l)
     if person_field is not None or any(psum.values()):
         for p in people:
             targets = ("branch", "central") if p.counterparty_id in both else ("",)
@@ -188,11 +228,19 @@ def cash_grid(loc, day, post=None, errors=None) -> CashGrid:
                 key = (p.pk, t)
                 label = p.pos_label + {"branch": " — بابت حساب شعبه", "central": " — بابت حساب مرکزی"}.get(t, "")
                 row = GridRow(kind="person", label=label, role=person_field.role if person_field else R.DEPOSIT,
-                              key=f"p_{p.pk}_{t or 'x'}")
+                              key=f"p_{p.pk}_{t or 'x'}",
+                              group=_person_group(loc, p, t, stored_by_key.get(key, [])))
                 for col in COLS:
                     stored = psum[col].get(key, 0) if col in psum else None
                     row.cells.append(input_cell(col, _key_name(col, key), stored, False))
+                # T-036 (owner): only rows with a saved amount, a typed amount or opened by the picker are listed
+                row.shown = (any(c.value for c in row.cells) or any(c.raw.strip() for c in row.cells)
+                             or row.key in opened or any(c.error for c in row.cells))
+                # «✕ حذف» only when every amount of the row is in an editable column (a calculated/locked column's
+                # amount would otherwise be hidden while it stays saved)
+                row.removable = not any(c.value and not c.editable for c in row.cells)
                 person_rows.append(row)
+        person_rows = _grouped(person_rows)
 
     rows = []
     last_pos = max((i for i, f in enumerate(fields) if f.role == R.POS and f.kind == K.MANUAL), default=-1)

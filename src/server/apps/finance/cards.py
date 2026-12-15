@@ -45,6 +45,9 @@ class Entry:
     void_url: str = ""
     owner_key: str = ""   # owner pencil (record_edit key)
     obj: object = None
+    by: str = ""          # T-036: who recorded it (shown on every row)
+    review: str = ""      # T-036: exit review status label (pending until the owner decides)
+    review_kind: str = "" # pending / good / bad (colour only)
 
 
 def _with_next(url, nxt):
@@ -58,7 +61,7 @@ def entries(location, source, day, back):
     code = location.code
     out = []
     expenses = (Expense.objects.filter(payment_source=source, expense_date=day, is_void=False)
-                .order_by("expense_time", "id"))
+                .select_related("created_by").order_by("expense_time", "id"))
     barats = {b.expense_id: b for b in Barat.objects.filter(expense__in=expenses, is_void=False)}
     auto = set(Expense.objects.filter(pk__in=[e.pk for e in expenses], central_payments__auto_expense=True,
                                       central_payments__is_void=False).values_list("pk", flat=True))
@@ -67,26 +70,47 @@ def entries(location, source, day, back):
         if b is not None:      # «پرداخت به تأمین‌کننده‌ی مرکزی»: expense + barat = one document, edited on the barat
             out.append(Entry("expense", e.category or "پرداخت به تأمین‌کننده", e.description, e.amount, e.source_note,
                              badge=f"برات {b.number}",
-                             edit_url=_with_next(reverse("parties:barat_detail", args=[code, b.pk]), back), obj=e))
+                             edit_url=_with_next(reverse("parties:barat_detail", args=[code, b.pk]), back), obj=e,
+                             by=e.created_by.label))
             continue
         out.append(Entry("expense", e.category, e.description, e.amount, e.source_note,
                          badge="پرداخت به مرکزی" if e.pk in auto else "",
                          edit_url=_with_next(reverse("branch:expense_edit", args=[code, e.pk]), back),
                          void_url=_with_next(reverse("branch:expense_void", args=[code, e.pk]), back),
-                         owner_key="expense", obj=e))
-    for x in SourceExit.objects.filter(source=source, exit_date=day, is_void=False).order_by("id"):
-        out.append(Entry("exit", "خروج", x.get_title_display(), x.amount, x.note,
+                         owner_key="expense", obj=e, by=e.created_by.label))
+    for x in (SourceExit.objects.filter(source=source, exit_date=day, is_void=False)
+              .select_related("created_by", "review").order_by("id")):
+        rv = getattr(x, "review", None)
+        review, review_kind = _exit_review_label(rv)
+        out.append(Entry("exit", "خروج", x.get_title_display(), x.amount, x.note, by=x.created_by.label,
+                         review=review, review_kind=review_kind,
                          edit_url=_with_next(reverse("finance:exit_edit", args=[code, x.pk]), back),
                          void_url=_with_next(reverse("finance:exit_void", args=[code, x.pk]), back),
                          owner_key="source_exit", obj=x))
     for p in (CounterpartyEntry.objects.filter(payment_source=source, entry_date=day, is_void=False,
                                                kind=CounterpartyEntry.Kind.PAYMENT)
-              .select_related("counterparty").order_by("id")):
+              .select_related("counterparty", "created_by").order_by("id")):
         out.append(Entry("supplier", "پرداخت به تأمین‌کننده", p.counterparty.name, p.amount, p.description,
+                         by=p.created_by.label,
                          edit_url=_with_next(reverse("parties:supplier_entry_edit", args=[code, p.pk]), back),
                          void_url=_with_next(reverse("parties:supplier_entry_void", args=[code, p.pk]), back),
                          owner_key="counterparty_entry", obj=p))
     return out
+
+
+def _exit_review_label(rv):
+    """T-036 (owner): an exit shows «در انتظار تأیید» until the owner decides (display only, never blocks)."""
+    from .models import ExitReview
+    S = ExitReview.Status
+    if rv is not None and rv.status == S.APPROVED:
+        return "تأیید مالک", "good"
+    if rv is not None and rv.status == S.REJECTED:
+        return "عدم تأیید مالک", "bad"
+    if rv is None:                       # recorded before the review feature (T-005): nothing to decide
+        return "بدون بررسی", "muted"
+    if rv.status == S.NOT_REQUIRED:      # owner-recorded before T-036
+        return "ثبت مالک", "muted"
+    return "در انتظار تأیید", "warn"
 
 
 def past_days(source, day, n=PAST_DAYS):

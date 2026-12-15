@@ -28,7 +28,7 @@
     <div class="shift{% if s.closing %} shift--done{% elif s.disabled %} shift--disabled{% endif %}{% if s.value == 3 %} shift--full{% endif %}">
       <div class="shift__title">{{ s.label }}</div>
       {% if s.closing %}
-        <div class="shift__status"><span class="pill pill--good">ثبت شده</span></div>
+        <div class="shift__status">{% if s.closing.auto_created %}<span class="pill pill--warn" title="با پرداخت به مرکزی (پوز طرف‌حساب) خودکار ساخته شده؛ مبالغ گزارش هنوز وارد نشده">ناقص</span>{% else %}<span class="pill pill--good">ثبت شده</span>{% endif %}</div>
         <div class="shift__meta">فروش: {{ s.sales|rial }} <small>ریال</small></div>
         <div class="shift__meta muted">{{ s.closing.created_by.label }} — {{ s.closing.created_at|jdatetime }}</div>
         <div class="shift__actions">

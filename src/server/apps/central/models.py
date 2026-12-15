@@ -146,6 +146,8 @@ class CentralPayment(VoidableModel):
     # T-029 (owner): the expense was created BY this payment («پرداخت بدهی به مرکزی» → «هزینه از کارت»). The two are
     # ONE document: editing or voiding either side changes both (central.services.sync_auto_payment); counted once.
     auto_expense = models.BooleanField("هزینه‌ی ساخته‌شده با همین پرداخت", default=False)
+    # T-029a: one-time token of the «پرداخت بدهی به مرکزی» form — a double submit returns this payment, never a second one.
+    client_token = models.CharField(max_length=64, null=True, blank=True, unique=True, editable=False)
 
     class Meta:
         ordering = ["-paid_on", "-id"]

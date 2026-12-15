@@ -217,11 +217,12 @@ def sales_rows(closings):
     for c in closings:
         if c.is_void:                 # T-024: a soft-deleted report counts nowhere
             continue
-        days.setdefault(c.business_date, {})[c.shift] = {"closing": c, "sales": closing_sales(c)}
+        days.setdefault(c.business_date, {})[c.shift] = {"closing": c, "sales": closing_sales(c), "auto": c.auto_created}
     rows = []
     for day, by_shift in sorted(days.items(), reverse=True):
         full = by_shift.get(FULL)
-        complete = (full is not None and full["sales"] is not None) or             all(by_shift.get(s) and by_shift[s]["sales"] is not None for s in SPLIT)
+        # T-029a: a report auto-created by a POS payment to central is not a real report: the day stays «ناقص»
+        complete = (full is not None and full["sales"] is not None and not full["auto"]) or             all(by_shift.get(s) and by_shift[s]["sales"] is not None and not by_shift[s]["auto"] for s in SPLIT)
         derived = {}
         if full is not None and len(set(SPLIT) & set(by_shift)) == 1:
             # T-024: the other shift = کل شیفت − the entered shift (calculated, never stored)
@@ -273,6 +274,7 @@ class DaySummary:
     day: date
     sales: int | None = None               # None = no cash closing registered for that day
     shifts: list = field(default_factory=list)   # shifts that have a closing, e.g. [1, 2]
+    auto_shifts: list = field(default_factory=list)   # T-029a: of those, auto-created by a POS payment («ناقص»)
     expenses: int | None = None            # None = no expense and no supplier payment registered for that day
     expense_count: int = 0
     central_settlement: int = 0            # part of the day's expenses paid to the central office (not counted)
@@ -281,15 +283,23 @@ class DaySummary:
 
     @property
     def sales_complete(self):
-        return FULL in self.shifts or set(self.shifts) >= set(SPLIT)
+        real = set(self.shifts) - set(self.auto_shifts)
+        return FULL in real or real >= set(SPLIT)
+
+    @property
+    def entered_shift_labels(self):
+        """T-029a: labels of the shifts with a real report (auto-created ones left out), e.g. ["شیفت اول"]."""
+        real = set(self.shifts) - set(self.auto_shifts)
+        return [CashClosing.Shift(v).label for v in SPLIT if v in real]
 
     @property
     def missing_shift_labels(self):
         """Labels of the shifts with no cash closing, e.g. ["شیفت دوم"]. Never treated as zero.
-        A day closed in «کل شیفت» mode misses nothing."""
-        if FULL in self.shifts:
+        A day closed in «کل شیفت» mode misses nothing. T-029a: an auto-created report (POS payment) counts as missing."""
+        real = set(self.shifts) - set(self.auto_shifts)
+        if FULL in real:
             return []
-        return [CashClosing.Shift(v).label for v in SPLIT if v not in self.shifts]
+        return [CashClosing.Shift(v).label for v in SPLIT if v not in real]
 
 
 def day_summary(location, day: date) -> DaySummary:
@@ -306,6 +316,7 @@ def day_summary(location, day: date) -> DaySummary:
             total += v
         s.sales = total
         s.shifts = [c.shift for c in closings]
+        s.auto_shifts = [c.shift for c in closings if c.auto_created]
     agg = Expense.objects.filter(location=location, expense_date=day, is_void=False).aggregate(
         s=Sum("amount"), n=Count("id"))
     s.supplier_pos, s.supplier_bank = supplier_payments_total(location, day)
@@ -457,6 +468,11 @@ def active_persons(location):
                 .distinct().order_by("sort_order", "id"))
 
 
+def _line_target(line):
+    """"central" / "branch": which account a stored «اشخاص» row is on (T-014a choice)."""
+    return "central" if line.account_id and line.account.location_id is None else "branch"
+
+
 def current_person_lines(closing: CashClosing):
     """The «اشخاص» rows of the report as it stands now (earlier, superseded versions excluded)."""
     return list(closing.person_lines.filter(superseded_at__isnull=True).select_related("person"))
@@ -474,10 +490,12 @@ def open_receivables(location):
 
 @transaction.atomic
 def save_closing(request, *, location, closing, business_date, shift, manual_values: dict,
-                 new_receivables: list, payments: list, note: str, person_lines: list = ()) -> CashClosing:
+                 new_receivables: list, payments: list, note: str, person_lines: list = (),
+                 auto_created: bool = False) -> CashClosing:
     """Create (closing=None) or update a cash closing with its receivable and «اشخاص» lines. All-or-nothing.
     `person_lines` is the complete list of «اشخاص» rows of the report; on an edit it replaces the previous rows
-    (which are kept, marked superseded)."""
+    (which are kept, marked superseded). T-029a: auto_created=True only from a direct POS payment to central (the
+    report is then «ناقص»); any other save of the report clears that mark."""
     user = request.user
     now = timezone.now()
     check_edit_day(user, location, closing.business_date if closing else business_date)
@@ -509,7 +527,7 @@ def save_closing(request, *, location, closing, business_date, shift, manual_val
             check_no_manual_payments(CashClosing.objects.filter(location=location, business_date=business_date,
                                                                 shift__in=SPLIT, is_void=False), "ثبت «کل شیفت» کنار")
         closing = CashClosing.objects.create(location=location, business_date=business_date, shift=shift,
-                                             note=note, created_by=user)
+                                             note=note, created_by=user, auto_created=auto_created)
         before = None
         action = "closing.create"
     else:
@@ -517,7 +535,9 @@ def save_closing(request, *, location, closing, business_date, shift, manual_val
         closing.note = note
         closing.updated_by = user
         closing.updated_at = now
-        closing.save(update_fields=["note", "updated_by", "updated_at"])
+        if closing.auto_created and not auto_created:   # T-029a: the report itself was saved -> no longer «ناقص»
+            closing.auto_created = False
+        closing.save(update_fields=["note", "updated_by", "updated_at", "auto_created"])
         action = "closing.update"
 
     for code, amount in manual_values.items():
@@ -525,13 +545,25 @@ def save_closing(request, *, location, closing, business_date, shift, manual_val
                                                   defaults={"amount": amount})
 
     if has_person_field:
+        # T-029a (finance-reviewer T-029 WARN b): a re-saved row stays on the account it is stored on, even when that
+        # account was deactivated since — it never moves between the branch and the central account on its own.
+        stored = {}
+        for l in current_person_lines(closing):
+            if l.account_id:
+                stored.setdefault(l.person_id, {}).setdefault(_line_target(l), l.account)
         # Earlier rows are kept (superseded), never deleted; the audit log stores before/after.
         closing.person_lines.filter(superseded_at__isnull=True).update(superseded_at=now, superseded_by=user)
         from apps.parties.services import resolve_account       # local import: avoids a cycle
         for pos, line in enumerate(person_lines):
             person = persons[line.person_id]
-            # T-014a: «بابت حساب شعبه» (default) or «بابت حساب مرکزی» when the supplier has both accounts
-            account = resolve_account(person.counterparty, location, line.target) or person.account
+            kept = stored.get(line.person_id, {})
+            if line.target in kept:
+                account = kept[line.target]
+            elif not line.target and len(kept) == 1:      # single-account form row: the one account it is on
+                account = next(iter(kept.values()))
+            else:
+                # T-014a: «بابت حساب شعبه» (default) or «بابت حساب مرکزی» when the supplier has both accounts
+                account = resolve_account(person.counterparty, location, line.target) or person.account
             CashClosingPersonLine.objects.create(closing=closing, person=person, account=account,
                                                  amount=line.amount, position=pos, created_by=user)
         # T-014 (D-032): automatic barats are kept in step by refresh_day below (after the covered flags, T-024).
@@ -576,7 +608,7 @@ def closing_snapshot(closing: CashClosing) -> dict:
     amounts, totals = closing_figures(closing)
     sales = totals["sales"]
     return {"business_date": closing.business_date.isoformat(), "shift": closing.shift,
-            "note": closing.note, "amounts": amounts, "sales": sales,
+            "note": closing.note, "amounts": amounts, "sales": sales, "auto_created": closing.auto_created,
             "person_lines": [{"person": l.person.name, "amount": l.amount, "account": l.account_id}
                              for l in current_person_lines(closing)]}
 

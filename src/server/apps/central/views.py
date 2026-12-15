@@ -1,5 +1,6 @@
 """«حساب با مرکزی» pages. Branch pages use branch_access (one branch, enforced on the server); the owner's
 overview of all branches uses owner_required. The central manager has no access (no approval yet)."""
+import uuid
 from datetime import timedelta
 
 from django.contrib import messages
@@ -61,6 +62,7 @@ def home(request):
         # T-029 (owner): payment of the debt recorded directly here (card expense or counterparty POS)
         "can_pay": request.can_write and not request.user.is_central_manager,
         "direct_cards": services.direct_cards(loc), "direct_persons": services.direct_pos_persons(loc),
+        "token_card": uuid.uuid4().hex, "token_pos": uuid.uuid4().hex,     # T-029a: one-time form tokens
         "shifts": CashClosing.Shift.choices, "today": today,
     })
 
@@ -352,7 +354,8 @@ def pay_direct(request):
         person = PersonAccount.objects.filter(pk=int(p["person"]), location=loc).first()
     try:
         pay = services.pay_direct(request, location=loc, day=day, method=method, amount=amount,
-                                  note=p.get("note", ""), source=source, person=person, shift=p.get("shift", ""))
+                                  note=p.get("note", ""), source=source, person=person, shift=p.get("shift", ""),
+                                  client_token=p.get("client_token", ""))
     except BusinessError as e:
         messages.error(request, str(e))
         return redirect(_home(loc) + "#payments")

@@ -73,3 +73,4 @@ boxes close · 6 owner always deletes a counterparty (preview, hard delete, audi
   (c) no client_token on the direct-payment form (a double submit records two payments, each counted once).
 - Category merge by the owner (ui-redesign-v2 §1): not in this task (T-034 Settings).
 - 390px checked with headless Chrome (390px frame, DB copy); real phones not checked.
+- (1405/09/24 (2026-12-15): WARNs (a), (b), (c) above closed in T-029a, see docs/tasks/T-029a-pos-day-double-submit-accounts.md.)

@@ -645,7 +645,8 @@ def _person_central_total(closing, person_id):
 
 def _save_pos_row(request, *, location, day, shift, person_id, new_total):
     """Writes the cash-report row through THE ONE save_closing (rows superseded, automatic barat, audit). A day
-    without a report of that column gets one with every amount empty (= 0, owner 1405/09/21) and this row only."""
+    without a report of that column gets one with every amount empty (= 0, owner 1405/09/21) and this row only,
+    marked auto_created (shown «ناقص», T-029a) until the report itself is saved."""
     from apps.branch.models import CashFieldDef
     closing = _live_closing(location, day, shift)
     manual = {f.code: 0 for f in branch_services.closing_fields(location) if f.kind == CashFieldDef.Kind.MANUAL}
@@ -658,7 +659,7 @@ def _save_pos_row(request, *, location, day, shift, person_id, new_total):
         lines = [branch_services.PersonLine(person_id, new_total, "central")] if new_total > 0 else []
     return branch_services.save_closing(request, location=location, closing=closing, business_date=day, shift=shift,
                                         manual_values=manual, new_receivables=[], payments=[],
-                                        note=closing.note if closing else "", person_lines=lines)
+                                        note=closing.note if closing else "", person_lines=lines, auto_created=True)
 
 
 def _auto_barat_payment(closing, person_id):
@@ -669,14 +670,15 @@ def _auto_barat_payment(closing, person_id):
 
 
 @transaction.atomic
-def pay_direct(request, *, location, day, method, amount, note="", source=None, person=None, shift=""):
+def pay_direct(request, *, location, day, method, amount, note="", source=None, person=None, shift="", client_token=None):
     """T-029 (owner): «پرداخت بدهی به مرکزی» recorded on the central page even when that day's cash report or card
     expense does not exist yet. The system writes the other side itself, on the same day, as ONE record:
       card -> an expense on the chosen card (category «پرداخت به مرکزی») + a central payment linked to it
               (auto_expense): the card goes down once, the debt goes down once;
       pos  -> the counterparty's «پوز X» row «بابت حساب مرکزی» in that day's cash report; the automatic barat
               (parties.sync_closing_barats) is the central payment.
-    The double-use guards stay (an expense / a «پوز X» row is never used twice). Returns the CentralPayment."""
+    The double-use guards stay (an expense / a «پوز X» row is never used twice). Returns the CentralPayment.
+    T-029a: a resubmitted form (same client_token) returns the payment already recorded; nothing is written again."""
     from apps.branch import review
     note = (note or "").strip()[:300]
     if not amount or amount <= 0:
@@ -684,7 +686,16 @@ def pay_direct(request, *, location, day, method, amount, note="", source=None, 
     if not can_act_for(request.user, location) or request.user.is_central_manager:
         raise BusinessError("ثبت پرداخت به مرکزی فقط برای مدیر همین شعبه یا مالک مجاز است.")
     check_edit_day(request.user, location, day)
-    lock_location(location)
+    lock_location(location)          # serialises two submits of the same form: the second one finds the token below
+    client_token = (client_token or "").strip()[:64] or None
+    if client_token:
+        done = CentralPayment.objects.filter(client_token=client_token, location=location).first()
+        if done is not None:
+            if done.is_void:
+                raise BusinessError("این فرم قبلاً ثبت شده است؛ صفحه را دوباره باز کنید.")
+            return done
+        if CentralPayment.objects.filter(client_token=client_token).exists():
+            raise BusinessError("فرم نامعتبر است؛ صفحه را دوباره باز کنید.")
     if method == DIRECT_CARD:
         if source is None or source.location_id != location.pk:
             raise BusinessError("کارت را از کارت‌های همین شعبه انتخاب کنید.")
@@ -698,7 +709,8 @@ def pay_direct(request, *, location, day, method, amount, note="", source=None, 
                   summary=f"هزینه {format_amount(e.amount)} ریال — {e.description} (ساخته‌شده با پرداخت به مرکزی)")
         review.on_expense_saved(request, e)
         p = CentralPayment.objects.create(location=location, paid_on=day, amount=amount, note=note,
-                                          source_kind=PK.EXPENSE, expense=e, auto_expense=True, created_by=request.user)
+                                          source_kind=PK.EXPENSE, expense=e, auto_expense=True, created_by=request.user,
+                                          client_token=client_token)
         audit.log(request, "central_payment.create", obj=p, location=location, after=p.snapshot(),
                   summary=f"پرداخت به مرکزی {format_amount(amount)} ریال از «{source.card_label}» (هزینه‌ی همان روز ساخته شد)")
         return p
@@ -712,6 +724,8 @@ def pay_direct(request, *, location, day, method, amount, note="", source=None, 
         p = _auto_barat_payment(closing, person.pk)
         if p is None:
             raise BusinessError("ردیف «پوز» در گزارش صندوق ثبت شد اما پرداخت به مرکزی ساخته نشد؛ گزارش صندوق را بررسی کنید.")
+        if client_token:       # the row's one automatic payment carries the latest submit's token
+            CentralPayment.objects.filter(pk=p.pk).update(client_token=client_token)
         return p
     raise BusinessError("روش پرداخت را انتخاب کنید (پوز طرف‌حساب در گزارش صندوق یا هزینه از کارت).")
 

@@ -20,7 +20,7 @@
         <dd>
           {% if b.summary and b.summary.sales is not None %}
             <span class="bcard__value">{{ b.summary.sales|rial }}</span> <small>ریال</small>
-            {% if not b.summary.sales_complete %}<div class="bcard__note"><span class="pill pill--warn">ناقص</span> فقط {% if 1 in b.summary.shifts %}شیفت اول{% else %}شیفت دوم{% endif %} ثبت شده است</div>{% endif %}
+            {% if not b.summary.sales_complete %}<div class="bcard__note"><span class="pill pill--warn">ناقص</span> {% if b.summary.entered_shift_labels %}فقط {{ b.summary.entered_shift_labels|join:" و " }} ثبت شده است{% else %}{{ b.summary.missing_shift_labels|join:" و " }} هنوز ثبت نشده است{% endif %}</div>{% endif %}
           {% else %}<span class="missing">داده ثبت نشده</span>{% endif %}
         </dd>
       </div>

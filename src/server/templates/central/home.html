@@ -94,7 +94,7 @@
     <details class="entry-form">
       <summary>+ پرداخت با کارت <small class="muted">(هزینه‌ی همان روز روی کارت خودکار ساخته می‌شود)</small></summary>
       <form method="post" action="{% url 'central:pay_direct' request.location.code %}" class="form form--row" novalidate>
-        {% csrf_token %}<input type="hidden" name="method" value="card">
+        {% csrf_token %}<input type="hidden" name="method" value="card"><input type="hidden" name="client_token" value="{{ token_card }}">
         <div class="field"><label for="pd-c-date">تاریخ</label><input id="pd-c-date" type="text" name="date" value="{{ today|jinput }}" class="jdate" dir="ltr" readonly autocomplete="off"></div>
         <div class="field"><label for="pd-c-src">کارت</label><select id="pd-c-src" name="source"><option value="">— انتخاب کارت —</option>{% for c in direct_cards %}<option value="{{ c.pk }}">{{ c.card_label }}</option>{% endfor %}</select></div>
         <div class="field"><label for="pd-c-amt">مبلغ (ریال)</label><input id="pd-c-amt" type="text" name="amount" class="amount" dir="ltr" inputmode="numeric" autocomplete="off"><div class="amount-preview" data-for="pd-c-amt" aria-live="polite"></div></div>
@@ -106,7 +106,7 @@
     <details class="entry-form">
       <summary>+ پرداخت با پوز طرف‌حساب <small class="muted">(ردیف «پوز» در گزارش صندوق همان روز خودکار ساخته می‌شود)</small></summary>
       <form method="post" action="{% url 'central:pay_direct' request.location.code %}" class="form form--row" novalidate>
-        {% csrf_token %}<input type="hidden" name="method" value="pos">
+        {% csrf_token %}<input type="hidden" name="method" value="pos"><input type="hidden" name="client_token" value="{{ token_pos }}">
         <div class="field"><label for="pd-p-date">تاریخ</label><input id="pd-p-date" type="text" name="date" value="{{ today|jinput }}" class="jdate" dir="ltr" readonly autocomplete="off"></div>
         <div class="field"><label for="pd-p-person">پوز طرف‌حساب</label><select id="pd-p-person" name="person"><option value="">— انتخاب —</option>{% for x in direct_persons %}<option value="{{ x.pk }}">{{ x.pos_label }}</option>{% endfor %}</select></div>
         <div class="field"><label for="pd-p-shift">ستون گزارش صندوق</label><select id="pd-p-shift" name="shift"><option value="1">ناهار</option><option value="2" selected>شام</option></select>

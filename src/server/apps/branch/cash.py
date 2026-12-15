@@ -340,8 +340,9 @@ def save_cash_grid(request, loc, day, post):
                     continue                      # nothing typed in an empty column: no report
                 lines = _person_lines(closing, plan["persons"], grid.both)
                 if closing is not None and not plan["rc"] and not plan["rp"] and lines is None \
-                        and _same_manual(closing, plan["manual"]):
+                        and _same_manual(closing, plan["manual"]) and not closing.auto_created:
                     continue                      # unchanged report: no new version, no audit noise
+                # (T-029a: an auto-created report saved here as it is = confirmed by the branch, no longer «ناقص»)
                 if lines is None:
                     lines = _keep_lines(closing)
                 services.save_closing(request, location=loc, closing=closing, business_date=day, shift=col,
@@ -435,6 +436,8 @@ def day_total(loc, day) -> DayTotal:
     else:
         parts = [closings[s] for s in SPLIT if s in closings]
         t.complete = len(parts) == 2
+    if any(c.auto_created for c in parts):   # T-029a: auto-created by a POS payment to central -> «ناقص»
+        t.complete = False
     figs = [services.closing_figures(c)[1] for c in parts]
     for key, attr in (("total_register", "register"), ("over_short", "over_short")):
         vals = [f.get(key) for f in figs]

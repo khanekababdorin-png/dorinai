@@ -186,6 +186,9 @@ class CashClosing(models.Model):
     # T-024 decision (1): a shift-1/shift-2 report on a day that also has a live «کل شیفت». Its rows are cumulative
     # inside the full report, so NONE of its money is counted (maintained by services.refresh_day, never typed).
     covered = models.BooleanField(default=False, editable=False, db_index=True)
+    # T-029a (owner): created automatically by a «پرداخت با پوز طرف‌حساب» on the central page (every amount 0, only the
+    # «پوز» row). Shown «ناقص», never «ثبت‌شده», until someone saves the report itself (save_closing clears it).
+    auto_created = models.BooleanField(default=False, editable=False)
 
     @property
     def counted(self):

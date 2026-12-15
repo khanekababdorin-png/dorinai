@@ -14,6 +14,7 @@ REF="${1:-origin/feature/shahin-central-account-files}"
 
 REPO=/opt/dorin/repo
 APP=/opt/dorin/server
+WEBSITE=/opt/dorin/website   # T-029: public-site source for the owner's website pages (settings: WEBSITE_SOURCE_DIR = APP/../website)
 VENV=/opt/dorin/venv
 BACKUPS=/opt/dorin/backups
 STATE=/opt/dorin/state
@@ -101,6 +102,8 @@ rsync -a --delete \
     --exclude='/.env' --exclude='/data/' --exclude='__pycache__/' --exclude='*.pyc' \
     --exclude='*.sqlite3' \
     "$REPO/src/server/" "$APP/"
+mkdir -p "$WEBSITE"
+rsync -a --delete "$REPO/src/website/" "$WEBSITE/"   # T-029: without it the owner website menu gave Server Error 500
 echo "$NEW_COMMIT" > "$STATE/current_commit"
 
 # ---------------------------------------------------------------- (e) dependencies
@@ -123,7 +126,7 @@ manage check --deploy
 # ---------------------------------------------------------------- (g) ownership, restart, health
 STEP="(g) مالکیت فایل‌ها و راه‌اندازی دوباره"
 echo "==> $STEP"
-chown -R "$APP_USER:$APP_USER" "$APP" "$STATIC"
+chown -R "$APP_USER:$APP_USER" "$APP" "$WEBSITE" "$STATIC"
 chmod 600 "$APP/.env"
 systemctl restart "$SERVICE"
 

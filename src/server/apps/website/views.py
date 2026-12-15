@@ -9,13 +9,26 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
-from apps.accounts.permissions import owner_required
+import functools
+
+from apps.accounts.permissions import owner_required as _owner_required
 from apps.branch.services import BusinessError
 from apps.core.jalali import to_fa_digits as fa
 from apps.core.models import AuditLog
 from apps.core.money import format_amount, parse_amount
 from . import services
 from .models import SiteImage, SiteRelease
+
+
+def owner_required(view):
+    """owner_required + T-029: when the public-site source folder (settings.WEBSITE_SOURCE_DIR) is missing on the
+    server, show a clear page instead of «Server Error 500» (dorin-update did not copy src/website before T-029)."""
+    @functools.wraps(view)
+    def wrapped(request, *args, **kwargs):
+        if not services.source_ready():
+            return render(request, "website/missing_source.html", {"path": services.source_dir()}, status=503)
+        return view(request, *args, **kwargs)
+    return _owner_required(wrapped)
 
 
 def _home():

@@ -13,6 +13,26 @@
   {% if as_of %}<a class="btn btn--ghost btn--sm" href="?">امروز (همه‌ی سوابق)</a>{% endif %}
 </form>
 
+{% include "central/_balance.html" %}
+
+<section class="card box box--history" id="history">
+  <h2 class="box__title">سوابق حساب{% if as_of %} تا {{ as_of|jdate }}{% endif %}</h2>
+  <div class="table-wrap table-wrap--scroll"><table class="table table--cards">
+    <thead><tr><th>تاریخ</th><th>شرح</th><th class="num-col">فاکتور (بدهکار)</th><th class="num-col">پرداخت / برگشت (بستانکار)</th><th class="num-col">مانده</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr{% if r.obj.is_void or r.before_opening or r.unconfirmed %} class="is-void"{% endif %}>
+        <td data-label="تاریخ">{{ r.date|jdate }}</td>
+        <td data-label="شرح">{% if r.kind == "opening" %}<strong>مانده افتتاحیه</strong> — {{ r.obj.get_direction_display }}{% if r.obj.note %} <span class="muted">(<bdi>{{ r.obj.note }}</bdi>)</span>{% endif %}{% elif r.kind == "invoice" %}<a href="{% url 'central:invoice_detail' request.location.code r.obj.pk %}">فاکتور{% if r.obj.origin == "transfer" %} (حواله {{ r.obj.external_ref }}){% endif %}: <bdi>{{ r.obj.description }}</bdi></a>{% elif r.kind == "return" %}<a href="{% url 'central:return_detail' request.location.code r.obj.pk %}">برگشت کالا {{ r.obj.number }}: <bdi>{{ r.obj.description }}</bdi></a>{% elif r.kind == "central_expense" %}هزینه‌ی مرکزی پرداخت‌شده از منبع «<bdi>{{ r.obj.source.name }}</bdi>» ({{ r.obj.get_title_display }}){% if r.obj.note %}: <bdi>{{ r.obj.note }}</bdi>{% endif %}{% else %}<a href="{% url 'central:payment_detail' request.location.code r.obj.pk %}">پرداخت: <bdi>{{ r.obj.source_label }}</bdi></a>{% endif %}{% if r.obj.is_void %} <span class="pill pill--bad">باطل‌شده</span>{% elif r.unconfirmed %} <span class="pill pill--muted">{{ r.obj.status_label }} — در مانده حساب نشده</span>{% endif %}{% if r.before_opening %} <span class="pill pill--muted">پیش از مانده افتتاحیه — داخل آن حساب شده</span>{% endif %}</td>
+        <td data-label="فاکتور" class="num-col">{% if r.debit %}{{ r.debit|rial }}{% endif %}</td>
+        <td data-label="پرداخت" class="num-col">{% if r.credit %}{{ r.credit|rial }}{% endif %}</td>
+        <td data-label="مانده" class="num-col">{{ r.running|rial }}</td>
+      </tr>
+    {% empty %}<tr><td colspan="5" class="empty-row">سابقه‌ای نیست.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</section>
+
 {% if awaiting %}
 <section class="card" id="awaiting">
   <h2>فاکتورهای مرکزی در انتظار تأیید شما</h2>
@@ -37,9 +57,13 @@
 </section>
 {% endif %}
 
-<section class="card">
+
+
+
+
+<section class="card box box--invoices" id="invoices">
   <div class="card__head">
-    <h2>الف) فاکتورهای ورودی از مرکزی</h2>
+    <h2 class="box__title">فاکتورهای ورودی از مرکزی</h2>
     {% if request.can_write %}<a class="btn btn--primary btn--sm" href="{% url 'central:invoice_new' request.location.code %}">+ ثبت فاکتور</a>{% endif %}
   </div>
   <p class="muted">فاکتور مواد اولیه، سردخانه، انبار و سایر اقلام ارسالی از مرکزی. فقط فاکتور «تأییدشده» به بدهی شعبه اضافه می‌شود: فاکتوری که مرکزی ثبت کند را شعبه تأیید می‌کند و فاکتوری که شعبه ثبت کند را مدیر مرکزی.</p>
@@ -58,11 +82,42 @@
   </table></div>
 </section>
 
-<section class="card">
+<section class="card box box--payments" id="payments">
   <div class="card__head">
-    <h2>ب) پرداخت بدهی به مرکزی</h2>
+    <h2 class="box__title">پرداخت بدهی به مرکزی</h2>
     {% if request.can_write %}<a class="btn btn--primary btn--sm" href="{% url 'central:payment_new' request.location.code %}">+ ثبت پرداخت</a>{% endif %}
   </div>
+  {% if can_pay %}
+  {# T-029 (owner): the payment is recorded HERE even when the day's cash report / card expense does not exist yet; #}
+  {# the other side is created automatically on that day (one record, counted once).                               #}
+  <div class="box__part box__part--forms">
+    <details class="entry-form">
+      <summary>+ پرداخت با کارت <small class="muted">(هزینه‌ی همان روز روی کارت خودکار ساخته می‌شود)</small></summary>
+      <form method="post" action="{% url 'central:pay_direct' request.location.code %}" class="form form--row" novalidate>
+        {% csrf_token %}<input type="hidden" name="method" value="card">
+        <div class="field"><label for="pd-c-date">تاریخ</label><input id="pd-c-date" type="text" name="date" value="{{ today|jinput }}" class="jdate" dir="ltr" readonly autocomplete="off"></div>
+        <div class="field"><label for="pd-c-src">کارت</label><select id="pd-c-src" name="source"><option value="">— انتخاب کارت —</option>{% for c in direct_cards %}<option value="{{ c.pk }}">{{ c.card_label }}</option>{% endfor %}</select></div>
+        <div class="field"><label for="pd-c-amt">مبلغ (ریال)</label><input id="pd-c-amt" type="text" name="amount" class="amount" dir="ltr" inputmode="numeric" autocomplete="off"><div class="amount-preview" data-for="pd-c-amt" aria-live="polite"></div></div>
+        <div class="field"><label for="pd-c-note">توضیحات</label><input id="pd-c-note" type="text" name="note" maxlength="300" autocomplete="off" data-suggest="central_payment.note"></div>
+        <button type="submit" class="btn btn--primary">ثبت پرداخت</button>
+      </form>
+    </details>
+    {% if direct_persons %}
+    <details class="entry-form">
+      <summary>+ پرداخت با پوز طرف‌حساب <small class="muted">(ردیف «پوز» در گزارش صندوق همان روز خودکار ساخته می‌شود)</small></summary>
+      <form method="post" action="{% url 'central:pay_direct' request.location.code %}" class="form form--row" novalidate>
+        {% csrf_token %}<input type="hidden" name="method" value="pos">
+        <div class="field"><label for="pd-p-date">تاریخ</label><input id="pd-p-date" type="text" name="date" value="{{ today|jinput }}" class="jdate" dir="ltr" readonly autocomplete="off"></div>
+        <div class="field"><label for="pd-p-person">پوز طرف‌حساب</label><select id="pd-p-person" name="person"><option value="">— انتخاب —</option>{% for x in direct_persons %}<option value="{{ x.pk }}">{{ x.pos_label }}</option>{% endfor %}</select></div>
+        <div class="field"><label for="pd-p-shift">ستون گزارش صندوق</label><select id="pd-p-shift" name="shift"><option value="1">ناهار</option><option value="2" selected>شام</option></select>
+          <small class="muted">اگر «کل شیفت» ثبت شده باشد، خودکار در ستون «جمع» ثبت می‌شود.</small></div>
+        <div class="field"><label for="pd-p-amt">مبلغ (ریال)</label><input id="pd-p-amt" type="text" name="amount" class="amount" dir="ltr" inputmode="numeric" autocomplete="off"><div class="amount-preview" data-for="pd-p-amt" aria-live="polite"></div></div>
+        <button type="submit" class="btn btn--primary">ثبت پرداخت</button>
+      </form>
+    </details>
+    {% endif %}
+  </div>
+  {% endif %}
   <p class="muted">پرداخت از هزینه‌های ثبت‌شده‌ی همان روز. پرداخت از «پوز X» تأمین‌کننده‌ی مرکزی فقط با <a href="{% url 'parties:barats' request.location.code %}">برات</a> ثبت می‌شود و اینجا با برچسب «برات» دیده می‌شود. مبلغ پرداخت از بدهی شعبه کم می‌شود.</p>
   <div class="table-wrap"><table class="table table--cards">
     <thead><tr><th>تاریخ</th><th>منبع پرداخت</th><th class="num-col">مبلغ (ریال)</th></tr></thead>
@@ -70,7 +125,7 @@
     {% for p in payments %}
       <tr{% if p.is_void %} class="is-void"{% endif %}>
         <td data-label="تاریخ">{{ p.paid_on|jdate }}</td>
-        <td data-label="منبع"><a href="{% url 'central:payment_detail' request.location.code p.pk %}"><bdi>{{ p.source_label }}</bdi></a>{% if p.is_void %} <span class="pill pill--bad">باطل‌شده</span>{% endif %}</td>
+        <td data-label="منبع"><a href="{% url 'central:payment_detail' request.location.code p.pk %}"><bdi>{{ p.source_label }}</bdi></a>{% if p.direct == "card" %} <span class="pill pill--muted">کارت</span>{% elif p.direct == "pos" %} <span class="pill pill--muted">پوز در گزارش صندوق</span>{% endif %}{% if p.direct and request.can_write %} <a class="btn btn--ghost btn--sm" href="{% url 'central:payment_edit' request.location.code p.pk %}">✎ ویرایش</a>{% endif %}{% if p.is_void %} <span class="pill pill--bad">باطل‌شده</span>{% endif %}</td>
         <td data-label="مبلغ" class="num-col">{{ p.amount|rial }}</td>
       </tr>
     {% empty %}<tr><td colspan="3" class="empty-row">پرداختی ثبت نشده است.</td></tr>{% endfor %}
@@ -78,9 +133,9 @@
   </table></div>
 </section>
 
-<section class="card">
+<section class="card box box--returns" id="returns">
   <div class="card__head">
-    <h2>ج) برگشت کالا به مرکزی</h2>
+    <h2 class="box__title">برگشت کالا به مرکزی</h2>
     {% if request.can_write %}<a class="btn btn--primary btn--sm" href="{% url 'central:return_new' request.location.code %}">+ ثبت برگشت کالا</a>{% endif %}
   </div>
   <p class="muted">کالایی که شعبه به مرکزی پس می‌دهد. بدون هیچ پرداختی از بدهی شعبه کم می‌شود؛ پرداخت یا برات نیست.</p>
@@ -98,24 +153,4 @@
     </tbody>
   </table></div>
 </section>
-
-<section class="card">
-  <h2>سوابق حساب{% if as_of %} تا {{ as_of|jdate }}{% endif %}</h2>
-  <div class="table-wrap"><table class="table table--cards">
-    <thead><tr><th>تاریخ</th><th>شرح</th><th class="num-col">فاکتور (بدهکار)</th><th class="num-col">پرداخت / برگشت (بستانکار)</th><th class="num-col">مانده</th></tr></thead>
-    <tbody>
-    {% for r in rows %}
-      <tr{% if r.obj.is_void or r.before_opening or r.unconfirmed %} class="is-void"{% endif %}>
-        <td data-label="تاریخ">{{ r.date|jdate }}</td>
-        <td data-label="شرح">{% if r.kind == "opening" %}<strong>مانده افتتاحیه</strong> — {{ r.obj.get_direction_display }}{% if r.obj.note %} <span class="muted">(<bdi>{{ r.obj.note }}</bdi>)</span>{% endif %}{% elif r.kind == "invoice" %}<a href="{% url 'central:invoice_detail' request.location.code r.obj.pk %}">فاکتور{% if r.obj.origin == "transfer" %} (حواله {{ r.obj.external_ref }}){% endif %}: <bdi>{{ r.obj.description }}</bdi></a>{% elif r.kind == "return" %}<a href="{% url 'central:return_detail' request.location.code r.obj.pk %}">برگشت کالا {{ r.obj.number }}: <bdi>{{ r.obj.description }}</bdi></a>{% elif r.kind == "central_expense" %}هزینه‌ی مرکزی پرداخت‌شده از منبع «<bdi>{{ r.obj.source.name }}</bdi>» ({{ r.obj.get_title_display }}){% if r.obj.note %}: <bdi>{{ r.obj.note }}</bdi>{% endif %}{% else %}<a href="{% url 'central:payment_detail' request.location.code r.obj.pk %}">پرداخت: <bdi>{{ r.obj.source_label }}</bdi></a>{% endif %}{% if r.obj.is_void %} <span class="pill pill--bad">باطل‌شده</span>{% elif r.unconfirmed %} <span class="pill pill--muted">{{ r.obj.status_label }} — در مانده حساب نشده</span>{% endif %}{% if r.before_opening %} <span class="pill pill--muted">پیش از مانده افتتاحیه — داخل آن حساب شده</span>{% endif %}</td>
-        <td data-label="فاکتور" class="num-col">{% if r.debit %}{{ r.debit|rial }}{% endif %}</td>
-        <td data-label="پرداخت" class="num-col">{% if r.credit %}{{ r.credit|rial }}{% endif %}</td>
-        <td data-label="مانده" class="num-col">{{ r.running|rial }}</td>
-      </tr>
-    {% empty %}<tr><td colspan="5" class="empty-row">سابقه‌ای نیست.</td></tr>{% endfor %}
-    </tbody>
-  </table></div>
-</section>
-
-{% include "central/_balance.html" %}
 {% endblock %}

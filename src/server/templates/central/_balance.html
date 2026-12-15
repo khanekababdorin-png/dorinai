@@ -1,5 +1,5 @@
 {% load fa %}
-<section class="card balance-card balance-card--{{ balance.status }}" id="balance">
+<section class="card box balance-card balance-card--{{ balance.status }}" id="balance">
   <div class="card__head">
     <h2>مانده حساب با مرکزی{% if balance.as_of %} <small class="muted">تا {{ balance.as_of|jdate }}</small>{% endif %}</h2>
     <span class="pill {% if balance.status == 'branch_owes' %}pill--warn{% elif balance.status == 'settled' %}pill--good{% else %}pill--muted{% endif %}">{{ balance.status_label }}</span>

@@ -64,7 +64,7 @@ class T024Tests(TestCase):
                                     card_number="6037991234567890", sheba="IR" + "1" * 24,
                                     hire_date=self.today, monthly_salary=100, created_by=self.mgr)
         self.login(self.owner)
-        self.assertContains(self.client.get("/owner/personnel/"), "۶۰۳۷۹۹۱۲۳۴۵۶۷۸۹۰")
+        self.assertContains(self.client.get(f"/owner/personnel/?loc={self.shahin.code}"), "۶۰۳۷۹۹۱۲۳۴۵۶۷۸۹۰")   # T-029 tabs
         self.login(self.mgr)
         self.assertNotContains(self.client.get("/branch/shahin/personnel/"), "۶۰۳۷۹۹۱۲۳۴۵۶۷۸۹۰")
         self.assertTrue(e.pk)

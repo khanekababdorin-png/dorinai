@@ -42,9 +42,19 @@ def _row(e, full=False):
 
 @owner_required
 def owner_list(request):
-    """Owner: employees of every branch with ALL their information unmasked (T-024); details on each branch's tab."""
-    rows = [_row(e, full=True) for e in Employee.objects.select_related("location").order_by("location_id", "-is_active", "last_name")]
-    return render(request, "personnel/owner_list.html", {"rows": rows})
+    """Owner: employees with ALL their information unmasked (T-024); details on each branch's tab.
+    T-029 (owner): 4 tabs — شهرآرا، فاطمی، شاهین، مرکزی (one tab per active branch, then the central kitchen)."""
+    from apps.core.models import Location
+    locs = list(Location.objects.filter(kind=Location.Kind.BRANCH, is_active=True)) +         list(Location.objects.filter(kind=Location.Kind.KITCHEN, is_active=True))
+    tabs = [{"code": l.code, "label": l.name if l.kind == Location.Kind.BRANCH else "مرکزی", "loc": l} for l in locs]
+    code = request.GET.get("loc") or (tabs[0]["code"] if tabs else "")
+    current = next((t for t in tabs if t["code"] == code), tabs[0] if tabs else None)
+    qs = Employee.objects.select_related("location").order_by("-is_active", "last_name")
+    rows = [_row(e, full=True) for e in qs.filter(location=current["loc"])] if current else []
+    for t in tabs:
+        t["active"] = current is not None and t["code"] == current["code"]
+        t["count"] = Employee.objects.filter(location=t["loc"], is_active=True).count()
+    return render(request, "personnel/owner_list.html", {"rows": rows, "tabs": tabs, "current": current})
 
 
 @branch_access()

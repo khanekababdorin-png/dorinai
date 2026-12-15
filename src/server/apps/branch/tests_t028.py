@@ -111,7 +111,9 @@ class T028CashReportTests(TestCase):
             self.login(self.mgr[b.code])
             grid = self.client.get(self.url("cash", b)).context["grid"]
             labels = [r.label for r in grid.rows if r.kind != "person"]
-            expected = [f.label for f in CashFieldDef.objects.filter(location=b, is_active=True).exclude(kind="person_lines")]
+            # T-029 (D-044): a row that feeds a source is named after it («پوز GF», «نقدی»)
+            expected = [f.source.cash_label if f.source_id else f.label
+                        for f in CashFieldDef.objects.filter(location=b, is_active=True).exclude(kind="person_lines")]
             self.assertEqual(labels, expected)
             self.assertEqual([c["label"] for c in grid.columns], ["ناهار", "شام", "جمع"])
 

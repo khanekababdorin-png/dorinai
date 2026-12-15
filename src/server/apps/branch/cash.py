@@ -205,7 +205,10 @@ def cash_grid(loc, day, post=None, errors=None) -> CashGrid:
             kind = "calc"
         else:
             kind = "recv"
-        row = GridRow(kind=kind, label=f.label, role=f.role, code=f.code, allow_negative=f.allow_negative,
+        # T-029 (owner): a row that feeds a main source is named after it («پوز GF», «واریزی BH», «نقدی»); the
+        # cards pages call the same source «کارت GF» (PaymentSource.cash_label / card_label, display only).
+        label = f.source.cash_label if f.source_id and f.source else f.label
+        row = GridRow(kind=kind, label=label, role=f.role, code=f.code, allow_negative=f.allow_negative,
                       field_pk=f.pk, key=f"f_{f.code}")
         for col in COLS:
             stored = figs[col].get(f.code) if col in figs else None

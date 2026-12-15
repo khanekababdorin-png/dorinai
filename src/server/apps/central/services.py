@@ -533,8 +533,10 @@ def check_closing_person_amounts(closing):
 
 def check_expense_change(expense, new_amount=None, new_date=None, voiding=False):
     """An expense used as a payment source cannot be voided, moved to another day, or reduced below the
-    amount already used."""
-    used = expense_used(expense.pk)
+    amount already used. T-029: a payment that CREATED the expense (auto_expense) is not a blocker — the two are one
+    document and follow each other (sync_auto_payment)."""
+    used = (CentralPayment.objects.filter(expense_id=expense.pk, is_void=False, auto_expense=False)
+            .aggregate(s=Sum("amount"))["s"] or 0)
     if not used:
         return
     if new_date is not None and new_date != expense.expense_date:
@@ -572,3 +574,259 @@ class DebtSummary:
 def branches_debt(locations, as_of: date | None = None) -> DebtSummary:
     """Every branch's balance with central from THE ONE `balance` above; nothing new is calculated or stored."""
     return DebtSummary([(loc, balance(loc, as_of)) for loc in locations])
+
+
+# ------------------------------------------------------------------ T-029: payment of the debt, recorded directly
+
+DIRECT_CATEGORY = "پرداخت به مرکزی"
+DIRECT_CARD, DIRECT_POS = "card", "pos"
+
+
+def direct_cards(location):
+    """Cards a direct payment may be taken from: the branch's active main sources (POS / deposit / cash)."""
+    from apps.branch.models import PaymentSource
+    return list(PaymentSource.objects.filter(location=location, is_active=True)
+                .exclude(kind=PaymentSource.Kind.OTHER).order_by("sort_order", "id"))
+
+
+def direct_pos_persons(location):
+    """«پوز X» of the branch whose supplier has an active CENTRAL account: an amount on it in the cash report pays the
+    branch's debt to central (automatic barat, T-014 / D-032)."""
+    from apps.parties.services import central_account
+    out = []
+    for p in branch_services.active_persons(location):
+        acc = central_account(p.counterparty) if p.counterparty_id else None
+        if acc is not None and acc.is_active:
+            out.append(p)
+    return out
+
+
+def _live_closing(location, day, shift):
+    from apps.branch.models import CashClosing
+    return CashClosing.objects.filter(location=location, business_date=day, shift=shift, is_void=False).first()
+
+
+def _pos_target_shift(location, day, shift):
+    """A live «کل شیفت» holds every row of the day (T-024): a POS payment then always goes into it."""
+    from apps.branch.models import CashClosing
+    if _live_closing(location, day, CashClosing.Shift.FULL):
+        return CashClosing.Shift.FULL
+    try:
+        shift = int(shift)
+    except (TypeError, ValueError):
+        shift = None
+    # finance-reviewer BLOCKER (T-029): a direct payment NEVER creates a «کل شیفت» — a new full report would cover the
+    # day's real shift reports and drop their money out of every total. «جمع» is used only when it already exists.
+    if shift not in (CashClosing.Shift.FIRST, CashClosing.Shift.SECOND):
+        raise BusinessError("ستون گزارش صندوق را انتخاب کنید (ناهار یا شام؛ اگر «کل شیفت» ثبت شده باشد خودکار همان است).")
+    return shift
+
+
+def _closing_lines_with(closing, person_id, new_central_total):
+    """The complete new «اشخاص» list of `closing`: every row kept, except this person's rows «بابت حساب مرکزی», which
+    become ONE row of `new_central_total` (none when 0)."""
+    out = []
+    for l in branch_services.current_person_lines(closing):
+        central = bool(l.account_id and l.account.is_central)
+        if l.person_id == person_id and central:
+            continue
+        out.append(branch_services.PersonLine(l.person_id, l.amount, "central" if central else "branch"))
+    if new_central_total > 0:
+        out.append(branch_services.PersonLine(person_id, new_central_total, "central"))
+    return out
+
+
+def _person_central_total(closing, person_id):
+    if closing is None:
+        return 0
+    return sum(l.amount for l in branch_services.current_person_lines(closing)
+               if l.person_id == person_id and l.account_id and l.account.is_central)
+
+
+def _save_pos_row(request, *, location, day, shift, person_id, new_total):
+    """Writes the cash-report row through THE ONE save_closing (rows superseded, automatic barat, audit). A day
+    without a report of that column gets one with every amount empty (= 0, owner 1405/09/21) and this row only."""
+    from apps.branch.models import CashFieldDef
+    closing = _live_closing(location, day, shift)
+    manual = {f.code: 0 for f in branch_services.closing_fields(location) if f.kind == CashFieldDef.Kind.MANUAL}
+    if closing is not None:
+        for v in closing.values.select_related("field"):
+            if v.field.code in manual:
+                manual[v.field.code] = v.amount
+        lines = _closing_lines_with(closing, person_id, new_total)
+    else:
+        lines = [branch_services.PersonLine(person_id, new_total, "central")] if new_total > 0 else []
+    return branch_services.save_closing(request, location=location, closing=closing, business_date=day, shift=shift,
+                                        manual_values=manual, new_receivables=[], payments=[],
+                                        note=closing.note if closing else "", person_lines=lines)
+
+
+def _auto_barat_payment(closing, person_id):
+    from apps.parties.models import Barat
+    b = (Barat.objects.filter(closing=closing, person_id=person_id, origin=Barat.Origin.CLOSING, is_void=False)
+         .select_related("central_payment").first())
+    return b.central_payment if b else None
+
+
+@transaction.atomic
+def pay_direct(request, *, location, day, method, amount, note="", source=None, person=None, shift=""):
+    """T-029 (owner): «پرداخت بدهی به مرکزی» recorded on the central page even when that day's cash report or card
+    expense does not exist yet. The system writes the other side itself, on the same day, as ONE record:
+      card -> an expense on the chosen card (category «پرداخت به مرکزی») + a central payment linked to it
+              (auto_expense): the card goes down once, the debt goes down once;
+      pos  -> the counterparty's «پوز X» row «بابت حساب مرکزی» in that day's cash report; the automatic barat
+              (parties.sync_closing_barats) is the central payment.
+    The double-use guards stay (an expense / a «پوز X» row is never used twice). Returns the CentralPayment."""
+    from apps.branch import review
+    note = (note or "").strip()[:300]
+    if not amount or amount <= 0:
+        raise BusinessError("مبلغ باید بیشتر از صفر باشد.")
+    if not can_act_for(request.user, location) or request.user.is_central_manager:
+        raise BusinessError("ثبت پرداخت به مرکزی فقط برای مدیر همین شعبه یا مالک مجاز است.")
+    check_edit_day(request.user, location, day)
+    lock_location(location)
+    if method == DIRECT_CARD:
+        if source is None or source.location_id != location.pk:
+            raise BusinessError("کارت را از کارت‌های همین شعبه انتخاب کنید.")
+        if not source.is_active:
+            soft("این کارت غیرفعال است.", user=request.user)
+        e = Expense.objects.create(
+            location=location, expense_date=day, expense_time=timezone.localtime().time().replace(second=0, microsecond=0),
+            amount=amount, description=("پرداخت بدهی به مرکزی" + (f" — {note}" if note else ""))[:300],
+            category=DIRECT_CATEGORY, payment_source=source, created_by=request.user)
+        audit.log(request, "expense.create", obj=e, location=location, after=e.snapshot(),
+                  summary=f"هزینه {format_amount(e.amount)} ریال — {e.description} (ساخته‌شده با پرداخت به مرکزی)")
+        review.on_expense_saved(request, e)
+        p = CentralPayment.objects.create(location=location, paid_on=day, amount=amount, note=note,
+                                          source_kind=PK.EXPENSE, expense=e, auto_expense=True, created_by=request.user)
+        audit.log(request, "central_payment.create", obj=p, location=location, after=p.snapshot(),
+                  summary=f"پرداخت به مرکزی {format_amount(amount)} ریال از «{source.card_label}» (هزینه‌ی همان روز ساخته شد)")
+        return p
+    if method == DIRECT_POS:
+        if person is None or person.location_id != location.pk or person.pk not in {p.pk for p in direct_pos_persons(location)}:
+            raise BusinessError("«پوز» طرف‌حسابی را انتخاب کنید که حساب مرکزی دارد.")
+        shift = _pos_target_shift(location, day, shift)
+        closing = _live_closing(location, day, shift)
+        total = _person_central_total(closing, person.pk) + amount
+        closing = _save_pos_row(request, location=location, day=day, shift=shift, person_id=person.pk, new_total=total)
+        p = _auto_barat_payment(closing, person.pk)
+        if p is None:
+            raise BusinessError("ردیف «پوز» در گزارش صندوق ثبت شد اما پرداخت به مرکزی ساخته نشد؛ گزارش صندوق را بررسی کنید.")
+        return p
+    raise BusinessError("روش پرداخت را انتخاب کنید (پوز طرف‌حساب در گزارش صندوق یا هزینه از کارت).")
+
+
+def direct_kind(payment):
+    """"card" / "pos" when the payment can be edited from the central page (T-029 two-way), else ""."""
+    if payment.is_void:
+        return ""
+    if payment.auto_expense and payment.expense_id:
+        return DIRECT_CARD
+    b = payment.barat_obj
+    from apps.parties.models import Barat
+    if b is not None and b.origin == Barat.Origin.CLOSING and b.closing_id:
+        return DIRECT_POS
+    return ""
+
+
+@transaction.atomic
+def edit_direct(request, payment, *, amount, day=None, note=None):
+    """Edit from the central page; the other side follows in the same transaction (one record)."""
+    if not amount or amount <= 0:
+        raise BusinessError("مبلغ باید بیشتر از صفر باشد.")
+    kind = direct_kind(payment)
+    loc = payment.location
+    lock_location(loc)
+    if kind == DIRECT_CARD:
+        e = payment.expense
+        day = day or e.expense_date
+        check_edit_day(request.user, loc, e.expense_date)
+        check_edit_day(request.user, loc, day)
+        eb = e.snapshot()
+        e.amount, e.expense_date, e.updated_by, e.updated_at = amount, day, request.user, timezone.now()
+        if note is not None:
+            e.description = ("پرداخت بدهی به مرکزی" + (f" — {note.strip()}" if note.strip() else ""))[:300]
+        e.save()
+        audit.log(request, "expense.update", obj=e, location=loc, before=eb, after=e.snapshot(),
+                  summary=f"ویرایش هزینه‌ی پرداخت به مرکزی (همراه با پرداخت) — {format_amount(amount)} ریال")
+        sync_auto_payment(request, e, note=note)
+        payment.refresh_from_db()
+        return payment
+    if kind == DIRECT_POS:
+        b = payment.barat_obj
+        closing = b.closing
+        check_edit_day(request.user, loc, closing.business_date)
+        total = _person_central_total(closing, b.person_id) - payment.amount + amount
+        closing = _save_pos_row(request, location=loc, day=closing.business_date, shift=closing.shift,
+                                person_id=b.person_id, new_total=max(total, 0))
+        return _auto_barat_payment(closing, b.person_id)
+    raise BusinessError("این پرداخت از صفحه‌ی خودش (هزینه یا برات) اصلاح می‌شود.")
+
+
+@transaction.atomic
+def void_direct(request, payment, reason):
+    """Void from the central page. card: the payment AND its expense; pos: the «پوز» row leaves the cash report (its
+    automatic barat and payment are voided by sync_closing_barats). Other payments: the existing void_payment."""
+    reason = (reason or "").strip()
+    if not reason:
+        raise BusinessError("دلیل ابطال را بنویسید.")
+    kind = direct_kind(payment)
+    loc = payment.location
+    if kind == DIRECT_CARD:
+        e = payment.expense
+        check_edit_day(request.user, loc, e.expense_date)
+        eb = e.snapshot()
+        e.is_void, e.voided_by, e.voided_at, e.void_reason = True, request.user, timezone.now(), reason[:300]
+        e.save()
+        audit.log(request, "expense.void", obj=e, location=loc, before=eb, after=e.snapshot(),
+                  summary=f"ابطال هزینه {format_amount(e.amount)} ریال همراه با پرداخت به مرکزی. دلیل: {reason}")
+        sync_auto_payment(request, e)
+        return
+    if kind == DIRECT_POS:
+        b = payment.barat_obj
+        closing = b.closing
+        check_edit_day(request.user, loc, closing.business_date)
+        lock_location(loc)
+        audit.log(request, "central_payment.void", obj=payment, location=loc, before=payment.snapshot(),
+                  summary=f"ابطال پرداخت به مرکزی {format_amount(payment.amount)} ریال از صفحه‌ی حساب با مرکزی "
+                          f"(ردیف «پوز» گزارش صندوق برداشته شد). دلیل: {reason}")
+        total = _person_central_total(closing, b.person_id) - payment.amount
+        _save_pos_row(request, location=loc, day=closing.business_date, shift=closing.shift,
+                      person_id=b.person_id, new_total=max(total, 0))
+        return
+    void_payment(request, payment, reason)
+
+
+def sync_auto_payment(request, expense, note=None):
+    """T-029 two-way: after an expense is edited / voided (cards page, expense page, owner pencil), the central
+    payment it was created with follows it (same amount, same day; void together). Nothing else is touched."""
+    for p in CentralPayment.objects.filter(expense=expense, auto_expense=True, is_void=False):
+        before = p.snapshot()
+        if expense.is_void:
+            p.is_void, p.voided_by, p.voided_at = True, request.user, timezone.now()
+            p.void_reason = f"ابطال هزینه‌ی همراه: {expense.void_reason}"[:300]
+            action, what = "central_payment.void", "ابطال"
+        else:
+            p.amount, p.paid_on = expense.amount, expense.expense_date
+            if note is not None:
+                p.note = note.strip()[:300]
+            action, what = "central_payment.update", "اصلاح"
+        if p.snapshot() == before:
+            continue
+        p.save()
+        audit.log(request, action, obj=p, location=p.location, before=before, after=p.snapshot(),
+                  summary=f"{what} پرداخت به مرکزی همراه با هزینه‌ی «{expense.description}» — {format_amount(p.amount)} ریال")
+
+
+def sync_auto_expense(request, payment):
+    """T-029 (finance-reviewer): the owner's pencil edit of an auto payment -> its expense follows (same amount / day)."""
+    if not (payment.auto_expense and payment.expense_id) or payment.is_void:
+        return
+    e = payment.expense
+    if (e.amount, e.expense_date) == (payment.amount, payment.paid_on):
+        return
+    before = e.snapshot()
+    e.amount, e.expense_date, e.updated_by, e.updated_at = payment.amount, payment.paid_on, request.user, timezone.now()
+    e.save()
+    audit.log(request, "expense.update", obj=e, location=e.location, before=before, after=e.snapshot(),
+              summary=f"اصلاح هزینه همراه با پرداخت به مرکزی — {format_amount(e.amount)} ریال")

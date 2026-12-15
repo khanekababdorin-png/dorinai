@@ -425,6 +425,104 @@ def delete_counterparty(request, *, cp, reason):
     audit.log(request, "counterparty.delete", obj=cp, before=before, summary=f"حذف طرف‌حساب «{before['name']}». دلیل: {reason}")
 
 
+# ------------------------------------------------------------------ T-029: owner deletes a counterparty with its records
+
+def deletion_preview(cp):
+    """T-029 (owner decision D-044, replaces «delete only at balance 0»): everything that leaves accounting when the
+    owner deletes `cp`, so it can be re-entered elsewhere first. Read only. Returns a dict of lists."""
+    from apps.central.models import CentralPayment as _CP
+    accounts = list(PartyAccount.objects.filter(counterparty=cp).select_related("location"))
+    entries = list(CounterpartyEntry.objects.filter(counterparty=cp)
+                   .select_related("account__location", "payment_source").order_by("entry_date", "id"))
+    barats = list(Barat.objects.filter(account__counterparty=cp)
+                  .select_related("location", "central_payment", "expense__payment_source", "closing", "person")
+                  .order_by("barat_date", "id"))
+    for b in barats:
+        if b.closing_id:
+            b.where = f"گزارش صندوق {jalali.format_date(b.closing.business_date)} ({b.closing.get_shift_display()})"
+        elif b.expense_id:
+            b.where = f"{b.expense.payment_source.card_label} — هزینه {jalali.format_date(b.expense.expense_date)}"
+        else:
+            b.where = "—"
+        b.deletes_expense = bool(b.origin == Barat.Origin.SUPPLIER and b.expense_id)
+    persons = list(PersonAccount.objects.filter(counterparty=cp).select_related("location"))
+    for p in persons:
+        p.rows = CashClosingPersonLine.objects.filter(person=p, superseded_at__isnull=True).count()
+    return {"accounts": accounts, "openings": list(CounterpartyOpening.objects.filter(counterparty=cp)
+                                                   .select_related("account__location").order_by("start_date", "id")),
+            "invoices": [e for e in entries if e.kind == CounterpartyEntry.Kind.INVOICE],
+            "payments": [e for e in entries if e.kind != CounterpartyEntry.Kind.INVOICE],
+            "barats": barats, "persons": persons, "payment_count": len(entries) - sum(1 for e in entries if e.kind == CounterpartyEntry.Kind.INVOICE) + len(barats),
+            "central_payments": _CP.objects.filter(barat__in=barats).count()}
+
+
+@transaction.atomic
+def hard_delete_counterparty(request, *, cp, reason, confirm_name):
+    """T-029 (owner decision D-044): the OWNER may always delete a counterparty. The counterparty and its records are
+    removed from accounting for good (a real delete — the only one in the project, by owner decision):
+      its accounts, openings, invoices and payments (incl. voided ones), its barats with their central payments, and
+      the card expense of a «پرداخت به تأمین‌کننده‌ی مرکزی» (that expense and its barat are one document).
+    Kept: the cash-report «پوز X» rows (real till money) — their link to this supplier is removed and the «پوز X» is
+    deactivated; files stay, unlinked. Balances are read, so every page shows the new figures at once.
+    ONE audit entry holds the full snapshot of everything removed (before)."""
+    from apps.branch.models import Expense, ExpenseReview
+    from apps.central.models import CentralPayment as _CP
+    from apps.files.models import Attachment
+    from django.contrib.contenttypes.models import ContentType
+    _require_owner(request.user)
+    reason = (reason or "").strip()
+    if not reason:
+        raise BusinessError("دلیل حذف را بنویسید.")
+    if (confirm_name or "").strip() != cp.name.strip():
+        raise BusinessError("برای تأیید، نام طرف‌حساب را دقیقاً همان‌طور که نوشته شده وارد کنید.")
+    pv = deletion_preview(cp)
+    locs = {a.location_id for a in pv["accounts"] if a.location_id} | {b.location_id for b in pv["barats"]}
+    for loc_id in sorted(locs):
+        lock_location(Location.objects.get(pk=loc_id))
+    barats = pv["barats"]
+    expenses = [b.expense for b in barats if b.deletes_expense]
+    payments = [b.central_payment for b in barats]
+    before = {
+        "counterparty": cp.snapshot() | {"id": cp.pk},
+        "accounts": [a.snapshot() | {"id": a.pk} for a in pv["accounts"]],
+        "openings": [o.snapshot() | {"id": o.pk} for o in pv["openings"]],
+        "entries": [e.snapshot() | {"id": e.pk} for e in pv["invoices"] + pv["payments"]],
+        "barats": [b.snapshot() | {"id": b.pk} for b in barats],
+        "central_payments": [p.snapshot() | {"id": p.pk} for p in payments],
+        "expenses": [e.snapshot() | {"id": e.pk, "location": e.location_id} for e in expenses],
+        "pos_x_unlinked": [p.snapshot() | {"id": p.pk} for p in pv["persons"]],
+    }
+    acc_ids = [a.pk for a in pv["accounts"]]
+    other = _CP.objects.filter(expense__in=expenses).exclude(pk__in=[p.pk for p in payments])
+    if other.exists():         # finance-reviewer: never a 500 — the expense is also used by another payment
+        raise BusinessError("هزینه‌ی یکی از برات‌های این طرف‌حساب در پرداخت دیگری به مرکزی هم استفاده شده است؛ "
+                            "اول آن پرداخت را در «حساب با مرکزی» باطل کنید.")
+
+    def unlink_files(objs):
+        for o in objs:
+            Attachment.objects.filter(linked_type=ContentType.objects.get_for_model(type(o)),
+                                      linked_id=str(o.pk)).update(linked_type=None, linked_id="")
+
+    unlink_files(pv["invoices"] + pv["payments"] + barats + payments + expenses + pv["accounts"] + pv["openings"] + [cp])
+    Barat.objects.filter(pk__in=[b.pk for b in barats]).delete()
+    _CP.objects.filter(pk__in=[p.pk for p in payments]).delete()
+    ExpenseReview.objects.filter(expense__in=expenses).delete()
+    Expense.objects.filter(pk__in=[e.pk for e in expenses]).delete()
+    CounterpartyEntry.objects.filter(counterparty=cp).delete()
+    CounterpartyOpening.objects.filter(counterparty=cp).delete()
+    CashClosingPersonLine.objects.filter(account_id__in=acc_ids).update(account=None)
+    PersonAccount.objects.filter(counterparty=cp).update(counterparty=None, account=None, is_active=False)
+    PersonAccount.objects.filter(account_id__in=acc_ids).update(account=None, is_active=False)
+    PartyAccount.objects.filter(pk__in=acc_ids).delete()
+    pk, name = cp.pk, cp.name
+    cp.delete()
+    cp.pk = pk
+    audit.log(request, "counterparty.hard_delete", obj=cp, before=before,
+              summary=f"حذف کامل طرف‌حساب «{name}» با {len(before['entries'])} فاکتور/پرداخت، "
+                      f"{len(barats)} برات، {len(expenses)} هزینه‌ی کارت و {len(pv['openings'])} افتتاحیه. دلیل: {reason}")
+    return before
+
+
 # ------------------------------------------------------------------ branch accounts (owner opens/manages; manager records)
 
 @transaction.atomic

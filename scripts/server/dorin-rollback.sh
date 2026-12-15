@@ -10,6 +10,7 @@ set -Eeuo pipefail
 
 REPO=/opt/dorin/repo
 APP=/opt/dorin/server
+WEBSITE=/opt/dorin/website   # T-029: public-site source for the owner's website pages (settings: WEBSITE_SOURCE_DIR = APP/../website)
 VENV=/opt/dorin/venv
 STATE=/opt/dorin/state
 STATIC=/opt/data/staticfiles
@@ -48,6 +49,8 @@ rsync -a --delete \
     --exclude='/.env' --exclude='/data/' --exclude='__pycache__/' --exclude='*.pyc' \
     --exclude='*.sqlite3' \
     "$REPO/src/server/" "$APP/"
+mkdir -p "$WEBSITE"
+rsync -a --delete "$REPO/src/website/" "$WEBSITE/"   # T-029: without it the owner website menu gave Server Error 500
 echo "$TARGET" > "$STATE/current_commit"
 [[ -n "$CURRENT" && "$CURRENT" != "$TARGET" ]] && echo "$CURRENT" > "$STATE/previous_commit"
 
@@ -59,7 +62,7 @@ STEP="collectstatic"
 (cd "$APP" && "$VENV/bin/python" manage.py collectstatic --noinput --verbosity 0)
 
 STEP="راه‌اندازی دوباره"
-chown -R "$APP_USER:$APP_USER" "$APP" "$STATIC"
+chown -R "$APP_USER:$APP_USER" "$APP" "$WEBSITE" "$STATIC"
 chmod 600 "$APP/.env"
 systemctl restart "$SERVICE"
 

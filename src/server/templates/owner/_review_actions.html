@@ -1,3 +1,6 @@
+{% comment %}T-029 (owner): after «تأیید» / «عدم تأیید» / «فعلاً مورد تأیید هست» the box closes and disappears; a decided item
+keeps only a closed «تغییر تصمیم» toggle.{% endcomment %}
+{% if rv.status != "pending" %}<details class="review-change"><summary class="muted small">تغییر تصمیم</summary>{% endif %}
 <form method="post" action="{% url 'owner:expense_review_decide' rv.pk %}" class="review-actions">
   {% csrf_token %}<input type="hidden" name="back" value="?{{ query }}">
   <input type="text" name="note" placeholder="توضیح (اختیاری)" aria-label="توضیح مالک" maxlength="300" autocomplete="off">
@@ -7,3 +10,4 @@
     <button type="submit" name="decision" value="standing" class="btn btn--ghost btn--sm">فعلاً مورد تأیید هست</button>
   </div>
 </form>
+{% if rv.status != "pending" %}</details>{% endif %}

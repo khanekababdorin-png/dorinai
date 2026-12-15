@@ -3,8 +3,11 @@
 {% block title %}پرسنل شعب{% endblock %}
 {% block content %}
 <div class="page-head"><h1>پرسنل شعب</h1></div>
-<p class="muted">کارمندان هر سه شعبه. جزئیات، حقوق، ترک کار و حضور و غیاب در تب «پرسنل» همان شعبه است. همه‌ی اطلاعات (بدون پوشاندن) فقط برای مالک نمایش داده می‌شود.</p>
-<section class="card">
+<p class="muted">کارمندان هر محل در تب خودش. جزئیات، حقوق، ترک کار و حضور و غیاب در تب «پرسنل» همان شعبه است. همه‌ی اطلاعات (بدون پوشاندن) فقط برای مالک نمایش داده می‌شود.</p>
+<nav class="subtabs" aria-label="محل کار">{% for t in tabs %}<a href="?loc={{ t.code }}"{% if t.active %} class="is-active" aria-current="page"{% endif %}>{{ t.label }} <small>({{ t.count|fa }})</small></a>{% endfor %}</nav>
+<section class="card box">
+  {% if current %}<h2 class="box__title">پرسنل {{ current.label }}</h2>{% endif %}
+  {% if current and current.loc.branch_ops_enabled %}<p><a class="btn btn--ghost btn--sm" href="{% url 'personnel:list' current.code %}">صفحه‌ی پرسنل شعبه (افزودن، حقوق، ترک کار)</a></p>{% endif %}
   <div class="table-wrap"><table class="table table--cards">
     <thead><tr><th>شعبه</th><th>نام</th><th>وضعیت</th><th>کد ملی / مدرک</th><th>کارت</th><th>شبا</th><th>تلفن</th><th>تلفن بستگان</th><th>نشانی</th><th>شروع کار</th><th class="num-col">حقوق ماهانه</th></tr></thead>
     <tbody>

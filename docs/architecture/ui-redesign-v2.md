@@ -61,7 +61,8 @@ Only page 3 for now (central has no income/cards; Fatemi pays central costs and 
 * **Settings**: users, opening balances, merge categories, restriction switch.
 * The owner edits every field on every day, incl. card surplus/shortage, branch→central and central→supplier debts.
 * The owner adds suppliers for central or a branch; delete only when the person's balance is exactly 0 (then
-  soft-delete).
+  soft-delete). (Superseded 1405/09/24 (2026-12-15), D-044 / T-029: the owner can always delete; linked records are
+  listed first, then hard-deleted with an audit entry — docs/BUSINESS_RULES.md end of §14.)
 
 ## 5. Unchanged
 All money formulas of docs/BUSINESS_RULES.md (cash closing, sources, central account, barat, suppliers, salary),
@@ -95,6 +96,7 @@ audit log, void-not-delete, one-time counting, server-side access separation, pi
 4. «No alerts» = no notification to the owner only; existing warnings and double-count locks stay.
 5. Task split T-028…T-034 approved; T-026 dropped as a task (code reused; leftovers kept until T-030).
 Build state: page 1 «گزارش صندوق» + 6-item branch menu + owner «گزارش صندوق» → branch: **[DONE-REVIEW] T-028**.
+Page 2 «کارت‌ها», central page order + direct payment, supplier delete, personnel tabs: **[DONE-REVIEW] T-029** (D-044).
 
 ## 7. Recomputation note
 Balances are already calculated on read from stored entries (`finance.services`, `central.services`,

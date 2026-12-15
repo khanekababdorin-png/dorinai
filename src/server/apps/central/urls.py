@@ -17,6 +17,8 @@ urlpatterns = [
     path(p + "returns/<int:pk>/edit/", views.return_form, name="return_edit"),
     path(p + "returns/<int:pk>/void/", views.return_void, name="return_void"),
     path(p + "payments/new/", views.payment_form, name="payment_new"),
+    path(p + "payments/direct/", views.pay_direct, name="pay_direct"),                # T-029
+    path(p + "payments/<int:pk>/edit/", views.payment_edit, name="payment_edit"),
     path(p + "payments/<int:pk>/", views.payment_detail, name="payment_detail"),
     path(p + "payments/<int:pk>/void/", views.payment_void, name="payment_void"),
 ]

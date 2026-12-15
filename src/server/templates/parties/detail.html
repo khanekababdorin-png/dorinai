@@ -17,7 +17,7 @@
   </form>
   <div class="btn-row">
     <form method="post" class="inline">{% csrf_token %}<input type="hidden" name="action" value="toggle"><button type="submit" class="btn btn--ghost btn--sm" data-confirm="{% if cp.is_active %}این طرف‌حساب غیرفعال شود؟{% else %}دوباره فعال شود؟{% endif %}">{% if cp.is_active %}غیرفعال‌کردن طرف‌حساب{% else %}فعال‌کردن طرف‌حساب{% endif %}</button></form>
-    <a class="btn btn--ghost btn--sm link--danger" href="{% url 'owner:party_delete' cp.pk %}">حذف (فقط بدون سابقه)</a>
+    <a class="btn btn--ghost btn--sm link--danger" href="{% url 'owner:party_delete' cp.pk %}">حذف طرف‌حساب</a>
   </div>
 </section>
 

@@ -161,7 +161,7 @@ class ResignAndReactivateTests(Base):
         # owner sees it (branch page and owner list); the suggestion is gone
         self.login(self.owner)
         self.assertContains(self.client.get(f"/branch/fatemi/personnel/{e.pk}/"), "تسویه‌ی نهایی")
-        self.assertContains(self.client.get("/owner/personnel/"), e.full_name)
+        self.assertContains(self.client.get("/owner/personnel/?loc=fatemi"), e.full_name)          # T-029 tabs
         self.assertEqual(ps.expense_suggestions(self.locs["fatemi"]), [])
         with self.assertRaises(BusinessError):
             ps.resign_employee(mgr, employee=e, last_day=last)               # already inactive

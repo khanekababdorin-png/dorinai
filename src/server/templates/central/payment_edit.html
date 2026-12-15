@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}اصلاح پرداخت به مرکزی{% endblock %}
+{% block content %}
+<div class="page-head"><h1>اصلاح پرداخت به مرکزی</h1>{% include "branch/_back.html" with url=back_url label="پرداخت" %}</div>
+<form method="post" class="card form narrow box" novalidate>
+  {% csrf_token %}
+  {% if error %}<div class="msg msg--error" role="alert">{{ error }}</div>{% endif %}
+  <p class="muted">{% if kind == "card" %}این پرداخت با هزینه‌ی «<bdi>{{ p.expense.payment_source.card_label }}</bdi>» یک سند است: مبلغ و تاریخ هر دو با هم عوض می‌شود.{% else %}این پرداخت از ردیف «<bdi>{{ p.person.pos_label }}</bdi>» در گزارش صندوق {{ p.paid_on|jdate }} است: مبلغ همان ردیف هم عوض می‌شود.{% endif %}</p>
+  <div class="field"><label for="pe-amt">مبلغ (ریال)</label>
+    <input id="pe-amt" type="text" name="amount" class="amount" dir="ltr" inputmode="numeric" autocomplete="off" value="{{ request.POST.amount|default:p.amount }}">
+    <div class="amount-preview" data-for="pe-amt" aria-live="polite"></div></div>
+  {% if kind == "card" %}
+  <div class="field"><label for="pe-date">تاریخ</label><input id="pe-date" type="text" name="date" value="{{ p.paid_on|jinput }}" class="jdate" dir="ltr" readonly autocomplete="off"></div>
+  <div class="field"><label for="pe-note">توضیحات</label><input id="pe-note" type="text" name="note" maxlength="300" autocomplete="off" value="{{ p.note }}"></div>
+  {% endif %}
+  <div class="form__actions"><button type="submit" class="btn btn--primary">ذخیره</button></div>
+</form>
+{% endblock %}

@@ -40,6 +40,7 @@
           {% if rv.note %}<div class="muted small"><bdi>{{ rv.note }}</bdi></div>{% endif %}
         </td>
         <td data-label="تصمیم">{% if rv and rv.status != "not_required" %}
+          {% if rv.status != "pending" %}<details class="review-change"><summary class="muted small">تغییر تصمیم</summary>{% endif %}
           <form method="post" action="{% url 'owner:exit_review_decide' rv.pk %}" class="review-actions">
             {% csrf_token %}<input type="hidden" name="back" value="?{{ query }}">
             <input type="text" name="note" placeholder="توضیح (اختیاری)" aria-label="توضیح مالک" maxlength="300" autocomplete="off">
@@ -47,7 +48,7 @@
               <button type="submit" name="decision" value="approved" class="btn btn--ghost btn--sm">تأیید</button>
               <button type="submit" name="decision" value="rejected" class="btn btn--ghost btn--sm link--danger">عدم تأیید</button>
             </div>
-          </form>{% endif %}</td>
+          </form>{% if rv.status != "pending" %}</details>{% endif %}{% endif %}</td>
       </tr>
     {% endwith %}{% empty %}<tr><td colspan="7" class="empty-row">موردی نیست.</td></tr>{% endfor %}
     </tbody>

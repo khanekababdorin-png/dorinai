@@ -49,6 +49,12 @@ def source_dir() -> Path:
     return Path(settings.WEBSITE_SOURCE_DIR)
 
 
+def source_ready() -> bool:
+    """T-029: the source folder with its data/*.json exists (on the server it is copied by dorin-update)."""
+    d = source_dir()
+    return all((d / "data" / f"{name}.json").is_file() for name in DATA_NAMES)
+
+
 def pages():
     """Source pages that have editable content (those with a <main>)."""
     out = []

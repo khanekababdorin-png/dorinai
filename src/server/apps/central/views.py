@@ -20,6 +20,7 @@ from apps.files import services as file_services
 from . import services
 from .forms import InvoiceForm, RejectForm, ReturnForm, TransferForm
 from .models import CentralInvoice, CentralPayment, CentralReturn
+from apps.branch.models import CashClosing, PaymentSource, PersonAccount
 
 
 def _day(request, key="date"):
@@ -54,10 +55,21 @@ def home(request):
         "awaiting": services.awaiting(request.user, loc),            # T-012: invoices waiting for MY confirmation
         "needs_fix": CentralInvoice.objects.filter(location=loc, is_void=False, created_side="branch",
                                                    status=CentralInvoice.Status.NEEDS_CORRECTION),
-        "payments": CentralPayment.objects.filter(location=loc).select_related(
-            "created_by", "person", "closing", "expense__payment_source")[:20],
+        "payments": _with_direct(CentralPayment.objects.filter(location=loc).select_related(
+            "created_by", "person", "closing", "expense__payment_source")[:20]),
         "returns": CentralReturn.objects.filter(location=loc).select_related("created_by")[:20],
+        # T-029 (owner): payment of the debt recorded directly here (card expense or counterparty POS)
+        "can_pay": request.can_write and not request.user.is_central_manager,
+        "direct_cards": services.direct_cards(loc), "direct_persons": services.direct_pos_persons(loc),
+        "shifts": CashClosing.Shift.choices, "today": today,
     })
+
+
+def _with_direct(payments):
+    out = list(payments)
+    for p in out:
+        p.direct = services.direct_kind(p)
+    return out
 
 
 # ------------------------------------------------------------------ invoices
@@ -289,8 +301,9 @@ def payment_detail(request, pk):
     p = get_object_or_404(CentralPayment.objects.select_related(
         "created_by", "voided_by", "person", "closing", "expense__payment_source"), pk=pk, location=loc)
     return render(request, "central/payment_detail.html", {
-        "p": p, "barat": p.barat_obj,
-        "can_void": not p.is_void and p.barat_obj is None and can_edit_day(request.user, loc, p.paid_on),
+        "p": p, "barat": p.barat_obj, "direct": services.direct_kind(p),
+        "can_void": not p.is_void and (p.barat_obj is None or services.direct_kind(p))
+                    and can_edit_day(request.user, loc, p.paid_on),
         "files": file_services.attachments_for(p), "link": file_services.link_key(p), "history": _history(p)})
 
 
@@ -302,7 +315,7 @@ def payment_void(request, pk):
     form = VoidForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         try:
-            services.void_payment(request, p, form.cleaned_data["reason"])
+            services.void_direct(request, p, form.cleaned_data["reason"])   # T-029: both sides together
         except BusinessError as e:
             messages.error(request, str(e))
         else:
@@ -310,6 +323,69 @@ def payment_void(request, pk):
         return redirect(back)
     return render(request, "branch/void_confirm.html", {
         "form": form, "title": "ابطال پرداخت به مرکزی", "what": f"{p.source_label} — {format_amount(p.amount)} ریال", "back_url": back})
+
+
+# ------------------------------------------------------------------ T-029: payment of the debt, recorded directly
+
+@require_POST
+@branch_access(write=True)
+def pay_direct(request):
+    """«پرداخت بدهی به مرکزی» on this page even when the day's cash report / card expense does not exist yet; the
+    service writes the other side itself (one record, counted once)."""
+    loc = request.location
+    p = request.POST
+    try:
+        day = jalali.parse(p.get("date") or "")
+    except ValueError:
+        messages.error(request, "تاریخ پرداخت معتبر نیست.")
+        return redirect(_home(loc) + "#payments")
+    try:
+        amount = parse_amount(p.get("amount", ""), allow_zero=False)
+    except ValueError as e:
+        messages.error(request, f"مبلغ: {e}")
+        return redirect(_home(loc) + "#payments")
+    method = p.get("method", "")
+    source = person = None
+    if method == services.DIRECT_CARD and (p.get("source") or "").isdigit():
+        source = PaymentSource.objects.filter(pk=int(p["source"]), location=loc).first()
+    if method == services.DIRECT_POS and (p.get("person") or "").isdigit():
+        person = PersonAccount.objects.filter(pk=int(p["person"]), location=loc).first()
+    try:
+        pay = services.pay_direct(request, location=loc, day=day, method=method, amount=amount,
+                                  note=p.get("note", ""), source=source, person=person, shift=p.get("shift", ""))
+    except BusinessError as e:
+        messages.error(request, str(e))
+        return redirect(_home(loc) + "#payments")
+    where = (f"هزینه روی «{source.card_label}» در صفحه‌ی کارت‌ها" if method == services.DIRECT_CARD
+             else "ردیف «پوز» در گزارش صندوق همان روز")
+    messages.success(request, f"پرداخت {format_amount(pay.amount)} ریال به مرکزی ثبت شد و {where} خودکار ساخته شد.")
+    return redirect(_home(loc) + "#payments")
+
+
+@branch_access(write=True)
+def payment_edit(request, pk):
+    """Edit a direct payment here; the card expense / cash-report row follows in the same save."""
+    loc = request.location
+    p = get_object_or_404(CentralPayment.objects.select_related("expense__payment_source"), pk=pk, location=loc)
+    kind = services.direct_kind(p)
+    back = reverse("central:payment_detail", kwargs={"location_code": loc.code, "pk": p.pk})
+    if not kind:
+        messages.error(request, "این پرداخت از صفحه‌ی خودش (هزینه یا برات) اصلاح می‌شود.")
+        return redirect(back)
+    error = None
+    if request.method == "POST":
+        try:
+            amount = parse_amount(request.POST.get("amount", ""), allow_zero=False)
+            day = jalali.parse(request.POST["date"]) if kind == services.DIRECT_CARD and request.POST.get("date") else None
+            new = services.edit_direct(request, p, amount=amount, day=day,
+                                       note=request.POST.get("note") if kind == services.DIRECT_CARD else None)
+        except (ValueError, BusinessError) as e:
+            error = str(e)
+        else:
+            messages.success(request, "پرداخت و طرف دیگر آن (هزینه‌ی کارت / ردیف گزارش صندوق) با هم اصلاح شد.")
+            return redirect(reverse("central:payment_detail", kwargs={"location_code": loc.code, "pk": new.pk})
+                            if new else _home(loc))
+    return render(request, "central/payment_edit.html", {"p": p, "kind": kind, "error": error, "back_url": back})
 
 
 # ------------------------------------------------------------------ owner overview

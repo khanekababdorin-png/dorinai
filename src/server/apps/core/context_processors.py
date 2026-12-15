@@ -120,8 +120,8 @@ def branch_tab_items(loc):
     return [
         ("گزارش صندوق", reverse("branch:cash", args=[c]),
          ("branch:cash", "branch:dashboard", "branch:closing", "branch:receivable", "branch:payment")),
-        ("کارت‌ها", reverse("finance:sources", args=[c]),
-         ("finance:sources", "finance:real_balance", "finance:exit", "branch:expense")),
+        ("کارت‌ها", reverse("finance:cards", args=[c]),          # T-029: one page per card
+         ("finance:card", "finance:sources", "finance:real_balance", "finance:exit", "branch:expense")),
         ("حساب با مرکزی", reverse("central:home", args=[c]), ("central:",)),
         ("تأمین‌کنندگان", reverse("parties:suppliers", args=[c]), ("parties:", "finance:person")),
         ("پرسنل", reverse("personnel:list", args=[c]), ("personnel:",)),

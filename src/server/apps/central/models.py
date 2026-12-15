@@ -143,6 +143,9 @@ class CentralPayment(VoidableModel):
     person = models.ForeignKey(PersonAccount, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     expense = models.ForeignKey(Expense, null=True, blank=True, on_delete=models.PROTECT,
                                 related_name="central_payments")
+    # T-029 (owner): the expense was created BY this payment («پرداخت بدهی به مرکزی» → «هزینه از کارت»). The two are
+    # ONE document: editing or voiding either side changes both (central.services.sync_auto_payment); counted once.
+    auto_expense = models.BooleanField("هزینه‌ی ساخته‌شده با همین پرداخت", default=False)
 
     class Meta:
         ordering = ["-paid_on", "-id"]

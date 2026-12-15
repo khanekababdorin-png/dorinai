@@ -255,3 +255,21 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   جمع (T-024 cumulative rule unchanged); no cold storage; every row its own edit; «ثبت نهایی» display only, NO lock;
   edit log who/when/what; past days below (کل صندوق + کسر/اضافه of «جمع»); cash-report entry only on this page.
   No money formula changed. [DONE-REVIEW] (T-028)
+* (T-029, owner 1405/09/24, D-044) «کارت‌ها»: one page per card (main source); entry forms on top (expense with a
+  MANDATORY category — free text, suggested; supplier payment; exit), the day's entries listed in the box with edit,
+  summary below: مجموع خرج‌کرد, موجودی واقعی دیشب (else the system's computed balance of last night), ورودی from the
+  cash report (POS report / deposits / cash), موجودی حقیقی = پایه + ورودی − خرج‌کرد, موجودی واقعی, کسر/اضافه. Read only
+  (`finance.services.card_day`); no figure stored. Labels: one source, «پوز X» in the cash report, «کارت X» in cards.
+* (T-029, D-044) Payment of the branch's debt to central can be recorded on «حساب با مرکزی» directly. «هزینه از کارت»
+  creates the card expense (category «پرداخت به مرکزی») and the payment as ONE document (`CentralPayment.auto_expense`):
+  card −amount once, debt −amount once; editing / voiding either side changes both. «پوز طرف‌حساب» writes the
+  counterparty's «پوز X» row «بابت حساب مرکزی» into that day's cash report (into «کل شیفت» when it exists); the automatic
+  barat is the payment. Double-use guards stay blocking. A direct payment never creates a «کل شیفت» (it would cover
+  the day's real shift reports). On a day without a report in the chosen column (ناهار / شام) a report is created
+  with every amount empty = 0 and this row only [نیازمند تأیید مالک: the day then looks entered, not «ناقص»].
+* (T-029, D-044) Counterparty delete (supersedes «delete only at balance 0», ui-redesign-v2 §4 / §6.6): the OWNER may
+  always delete a counterparty. The page lists every linked record first; on confirm (reason + name typed again) the
+  counterparty, its accounts, openings, invoices, payments, barats with their central payments and the card expense of a
+  «پرداخت به تأمین‌کننده‌ی مرکزی» are HARD-deleted (exception to «records are never deleted», owner decision); one audit
+  entry `counterparty.hard_delete` keeps the full before-snapshot; cash-report «پوز X» rows stay (link removed, «پوز X»
+  deactivated); balances are recomputed on read. [DONE-REVIEW] (T-029)

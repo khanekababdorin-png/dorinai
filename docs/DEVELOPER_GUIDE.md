@@ -240,3 +240,15 @@ Production backups (server, off-site, D-021) are a separate, not yet built plan:
 One-time dev reset (T-020): `python manage.py reset_test_data` prints what would be removed; `--confirm` removes every
 test transaction and keeps the setup (users, branches, sources, «پوز X», counterparties/accounts, personnel), then zero
 openings. Refused in production and for any DB outside `data/dev/`. Take a backup first.
+
+## 11. T-029 rules → the one function (D-044)
+
+| Rule | Function |
+|---|---|
+| Card day (base, inflow, outflow, computed, real, diff) | `finance.services.card_day`; past days `card_balance` |
+| Card label / cash-report label of one source | `PaymentSource.card_label` / `cash_label` (display only) |
+| Card-page expense (mandatory category) | `finance.cards.create_expense` |
+| Direct payment to central (card / POS) | `central.services.pay_direct`; edit `edit_direct`; void `void_direct` |
+| Card expense ↔ its central payment stay one document | `central.services.sync_auto_payment` (called after every expense edit / void) |
+| Owner deletes a counterparty (preview, hard delete, audit) | `parties.services.deletion_preview` / `hard_delete_counterparty` |
+| Return to the page that opened an edit | `core.nexturl.follow_next` (local `?next=` only) |

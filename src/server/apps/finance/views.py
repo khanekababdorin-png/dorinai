@@ -23,6 +23,7 @@ from apps.branch.services import BusinessError, can_edit_day
 from apps.central import services as central_services
 from apps.core import audit, jalali
 from apps.core.models import AuditLog, Location
+from apps.core.nexturl import follow_next
 from apps.core.money import format_amount
 from . import services
 from .forms import (CentralOpeningForm, SupplierPaymentForm, ExitForm, OpeningForm, PersonForm, RealBalanceForm, ReasonForm,
@@ -134,6 +135,7 @@ def real_balance(request, pk):
     return redirect(_sources_url(loc, day))
 
 
+@follow_next
 @branch_access(write=True)
 def exit_form(request, pk):
     """New exit for source `pk` (URL sources/<pk>/exit/) or edit of exit `pk` (URL exits/<pk>/edit/)."""
@@ -169,6 +171,7 @@ def exit_form(request, pk):
         "back_url": _sources_url(loc, ex.exit_date if ex else day)})
 
 
+@follow_next
 @branch_access(write=True)
 def exit_void(request, pk):
     loc = request.location
@@ -390,3 +393,142 @@ def owner_persons(request):
     return render(request, "finance/owner_persons.html", {"branches": [
         {"location": loc, "people": PersonAccount.objects.filter(location=loc).order_by("-is_active", "sort_order", "id")}
         for loc in _branches()]})
+
+
+# ------------------------------------------------------------------ T-029: «کارت‌ها» (one page per card)
+
+def _card_url(loc, source, day=None, anchor=""):
+    url = reverse("finance:card", kwargs={"location_code": loc.code, "pk": source.pk})
+    return (f"{url}?date={jalali.format_input(day)}" if day else url) + (f"#{anchor}" if anchor else "")
+
+
+@branch_access()
+def cards_home(request):
+    """Menu «کارت‌ها» → the first card of the branch (the page has a tab per card)."""
+    from . import cards
+    loc = request.location
+    found = cards.card_sources(loc)
+    if not found:
+        messages.error(request, "برای این شعبه هنوز کارتی (منبع اصلی) تعریف نشده است.")
+        return redirect("branch:cash", location_code=loc.code)
+    q = f"?date={request.GET['date']}" if request.GET.get("date") else ""
+    return redirect(_card_url(loc, found[0]) + q)
+
+
+def _render_card(request, source, day, post=None, errors=None, open_form=""):
+    from . import cards
+    loc = request.location
+    today = timezone.localdate()
+    back = _card_url(loc, source, day)
+    edit_day = request.can_write and can_edit_day(request.user, loc, day)
+    pay_form = None
+    if edit_day and source.is_active:
+        pay_form = SupplierPaymentForm(post if open_form == "supplier" else None, location=loc,
+                                       auto_id="id_card_pay_%s",
+                                       initial={"day": day, "client_token": uuid.uuid4().hex, "target": "branch"})
+        if open_form == "supplier":
+            pay_form.is_valid()
+    return render(request, "finance/card.html", {
+        "source": source, "cards": cards.card_sources(loc), "day": day, "is_today": day >= today,
+        "prev_day": day - timedelta(days=1), "next_day": day + timedelta(days=1),
+        "fig": services.card_day(source, day), "entries": cards.entries(loc, source, day, back),
+        "past": cards.past_days(source, day), "can_edit_day": edit_day,
+        "exit_titles": services.exit_titles(loc, source=source) if edit_day else [],
+        "pay_form": pay_form, "post": post or {}, "errors": errors or {}, "open_form": open_form,
+        "real_obj": services.current_real(source, day)})
+
+
+@branch_access()
+def card_page(request, pk):
+    loc = request.location
+    source = get_object_or_404(PaymentSource, pk=pk, location=loc)
+    day = _day(request)
+    if day > timezone.localdate():
+        messages.error(request, "تاریخ آینده قابل نمایش نیست؛ امروز نمایش داده می‌شود.")
+        day = timezone.localdate()
+    return _render_card(request, source, day)
+
+
+@branch_access(write=True)
+@require_POST
+def card_save(request, pk):
+    """One form of the card's box: action = expense / supplier / exit / real. Each goes through the existing service;
+    on an error nothing is saved and the same form opens again with the typed values."""
+    from apps.core.money import parse_amount
+    from apps.parties import services as parties_services
+    from . import cards
+    loc = request.location
+    source = get_object_or_404(PaymentSource, pk=pk, location=loc)
+    action = request.POST.get("action", "")
+    try:
+        day = jalali.parse(request.POST.get("date") or "")
+    except ValueError:
+        messages.error(request, "تاریخ نامعتبر است.")
+        return redirect(_card_url(loc, source))
+    if day > timezone.localdate():
+        messages.error(request, "تاریخ آینده مجاز نیست.")
+        return redirect(_card_url(loc, source))
+    p = request.POST
+    errors = {}
+
+    def amount_of(name="amount", allow_zero=False):
+        try:
+            return parse_amount(p.get(name, ""), allow_zero=allow_zero)
+        except ValueError as e:
+            errors[name] = str(e)
+            return None
+
+    try:
+        if action == "expense":
+            amount = amount_of()
+            if not p.get("category", "").strip():
+                errors["category"] = "دسته‌ی هزینه را بنویسید (اجباری است)."
+            if errors:
+                raise BusinessError("موارد قرمز را اصلاح کنید؛ چیزی ذخیره نشد.")
+            with transaction.atomic():
+                e = cards.create_expense(request, loc, source=source, day=day, amount=amount,
+                                         category=p.get("category", ""), description=p.get("description", ""),
+                                         note=p.get("note", ""))
+            messages.success(request, f"هزینه‌ی {format_amount(e.amount)} ریال ثبت شد ({e.category}).")
+            _warn(request, services.expense_balance_warning(e))
+        elif action == "supplier":
+            form = SupplierPaymentForm(p, location=loc)
+            if not form.is_valid():
+                messages.error(request, "فرم «پرداخت به تأمین‌کننده» کامل نیست: " +
+                               " ".join(str(e) for errs in form.errors.values() for e in errs))
+                return _render_card(request, source, day, post=p, open_form="supplier")
+            d = form.cleaned_data
+            kind, doc = parties_services.pay_supplier(
+                request, location=loc, source=source, counterparty=d["counterparty"], target=d["target"], day=day,
+                amount=d["amount"], note=d["note"], client_token=d["client_token"])
+            where = f"برات {doc.number}، بابت حساب مرکزی" if kind == "central" else "بابت حساب شعبه"
+            messages.success(request, f"پرداخت {format_amount(doc.amount)} ریال به «{d['counterparty'].name}» ثبت شد ({where}).")
+            _warn(request, services.source_balance_warning(source, day, "پرداخت"))
+        elif action == "exit":
+            amount = amount_of()
+            title = p.get("title", "")
+            if title not in dict(SourceExit.Title.choices):
+                errors["title"] = "نوع خروج را انتخاب کنید."
+            if errors:
+                raise BusinessError("موارد قرمز را اصلاح کنید؛ چیزی ذخیره نشد.")
+            services.save_exit(request, location=loc, source=source, day=day, title=title, amount=amount,
+                               note=p.get("note", ""))
+            messages.success(request, "خروج ثبت شد و فقط از موجودی همین کارت کم شد.")
+            _warn(request, services.source_balance_warning(source, day, "خروج"))
+        elif action == "real":
+            amount = amount_of(allow_zero=True)
+            if errors:
+                raise BusinessError("مبلغ موجودی واقعی معتبر نیست.")
+            current = services.current_real(source, day)
+            if current is None or current.amount != amount:
+                services.save_real_balance(request, source=source, day=day, amount=amount, note=p.get("note", ""))
+                messages.success(request, f"موجودی واقعی «{source.card_label}» ثبت شد.")
+            else:
+                messages.info(request, "تغییری برای ذخیره نبود.")
+        else:
+            messages.error(request, "فرم نامعتبر است.")
+    except BusinessError as e:
+        messages.error(request, str(e))
+        return _render_card(request, source, day, post=p, errors=errors, open_form=action)
+    anchor = "summary" if action == "real" else "entries"
+    return redirect(_card_url(loc, source, day, anchor))

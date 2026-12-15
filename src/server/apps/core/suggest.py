@@ -45,6 +45,8 @@ REGISTRY = {
     "expense.description": SuggestField("branch", (Source("branch.Expense", "description",
                                                           _NOT_VOID + (("employee__isnull", True),)),),
                                         extra="apps.personnel.services.expense_suggestions"),
+    # T-029: the mandatory expense category (cards page), saved on first use, shared by all branches like the texts
+    "expense.category": SuggestField("branch", (Source("branch.Expense", "category", _NOT_VOID),)),
     "expense.source_note": SuggestField("branch", (Source("branch.Expense", "source_note", _NOT_VOID),)),
     "closing.note": SuggestField("branch", (Source("branch.CashClosing", "note"),)),
     # customer names are personal data: never shown to another branch

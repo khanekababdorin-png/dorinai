@@ -142,6 +142,12 @@ def save_edit(request, obj, form):
         raise BusinessError("این تغییر با یک رکورد فعال دیگر تکراری می‌شود (مثلاً همان روز و شیفت)؛ "
                             "اول آن رکورد را حذف کنید.")
     _after_edit(request, old, new)
+    if model._meta.label_lower == "branch.expense":
+        from apps.central.services import sync_auto_payment
+        sync_auto_payment(request, new)                     # T-029: the linked central payment follows
+    elif model._meta.label_lower == "central.centralpayment":
+        from apps.central.services import sync_auto_expense
+        sync_auto_expense(request, new)                     # T-029: the linked card expense follows
     changed = {k: (before.get(k), v) for k, v in snapshot(new).items() if before.get(k) != v}
     audit.log(request, "owner.record_edit", obj=new, location=location_of(new), before=before, after=snapshot(new),
               summary=f"ویرایش مالک: {model._meta.verbose_name} #{new.pk} — "
@@ -221,7 +227,7 @@ def soft_delete(request, obj, reason):
     services_void = {
         "branch.receivable": branch_services.void_receivable,
         "branch.receivablepayment": branch_services.void_payment,
-        "central.centralpayment": central_services.void_payment,
+        "central.centralpayment": central_services.void_direct,
         "central.centralreturn": central_services.void_return,
         "central.centralinvoice": central_services.void_invoice,
         "files.attachment": files_services.void_attachment,
@@ -236,6 +242,7 @@ def soft_delete(request, obj, reason):
     elif label == "branch.expense":
         central_services.check_expense_change(obj, voiding=True)
         _generic_void(request, obj, reason)
+        central_services.sync_auto_payment(request, obj)    # T-029: void the linked central payment too
     elif hasattr(obj, "is_void"):
         _generic_void(request, obj, reason)
     elif hasattr(obj, "is_active"):

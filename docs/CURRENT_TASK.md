@@ -4,11 +4,11 @@ Pointer only. Details live in the task file.
 
 | Field | Value |
 |---|---|
-| Active task | [T-028 — «گزارش صندوق» page + 6-item branch menu](tasks/T-028-cash-report-page.md) |
+| Active task | [T-029 — «کارت‌ها» pages + owner feedback](tasks/T-029-cards-and-feedback.md) |
 | Status | review |
-| Next step owner | Owner (check the page on a phone, all 3 branches) / PM (T-029 Cards) |
+| Next step owner | Owner (server step for the website, check cards / central pages on a phone) / PM (T-030) |
 | Branch | feature/shahin-central-account-files |
-| Updated | 1405/09/24 (2026-12-15) by Claude Code (T-028) |
+| Updated | 1405/09/24 (2026-12-15) by Claude Code (T-029) |
 
 ## Queue (not approved unless marked)
 
@@ -42,7 +42,8 @@ Pointer only. Details live in the task file.
 | T-026 | One daily page per branch (cash report, cards, central) | cancelled by owner (D-043); code reused in T-028, rest parked locally until T-030 |
 | T-027 | UI redesign v2 spec (D-042), CLAUDE.md slimmed, T-026 comparison (docs only) | review |
 | T-028 | «گزارش صندوق» page + 6-item branch menu + owner «گزارش صندوق» → branch | review |
-| T-029…T-034 | UI redesign v2, one task per menu item (see T-027 §7) | approved by owner (D-043), not started |
+| T-029 | «کارت‌ها» pages + owner feedback on T-028 (D-044) | review |
+| T-030…T-034 | UI redesign v2, one task per menu item (see T-027 §7) | approved by owner (D-043), not started |
 | (queued) | Cleanup item 3 of the T-015 report: expense create/void logic into branch services (R2) | queued — deferred by the owner, not approved |
 | — | Next Phase 1 step: depends on owner decisions in CLAUDE.md §17 (deployment, website release path, legacy receivables, …) | waiting for owner |
 

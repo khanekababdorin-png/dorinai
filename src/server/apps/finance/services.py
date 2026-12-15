@@ -560,3 +560,73 @@ def decide_exit(request, review, decision, note=""):
 def pending_exit_count():
     from .models import ExitReview
     return ExitReview.objects.filter(status=ExitReview.Status.PENDING).count()
+
+
+# ------------------------------------------------------------------ T-029: one card for one day (paper form card-*.jpg)
+
+INFLOW_LABELS = {PaymentSource.Kind.POS: "گزارش آخر شب پوز", PaymentSource.Kind.DEPOSIT: "مجموع واریزی",
+                 PaymentSource.Kind.CASH: "نقد صندوق"}
+
+
+@dataclass
+class CardDay:
+    """The card's day like docs/forms/card-gf.jpg / card-bh-ah.jpg. NOTHING is stored: every figure is read.
+        موجودی حقیقی (محاسبه‌ی سیستم) = پایه + ورودی امروز − مجموع خرج‌کرد امروز
+        پایه = موجودی واقعی دیشب؛ اگر دیشب ثبت نشده: موجودی محاسباتی دیشب (computed_balance)؛ روز شروع: افتتاحیه
+        کسر / اضافه = موجودی واقعی − موجودی حقیقی
+    With last night's REAL balance as the base the difference is exactly the day's NEW difference of source_status;
+    without it the figure equals computed_balance(day). Editing an earlier day changes every later day on read."""
+    source: PaymentSource
+    day: date
+    inflow: int
+    expenses: int
+    exits: int
+    supplier: int
+    base: int
+    base_kind: str               # real / computed / opening
+    real: int | None
+
+    @property
+    def outflow(self):
+        return self.expenses + self.exits + self.supplier
+
+    @property
+    def computed(self):
+        return self.base + self.inflow - self.outflow
+
+    @property
+    def diff(self):
+        return None if self.real is None else self.real - self.computed
+
+    @property
+    def inflow_label(self):
+        return INFLOW_LABELS.get(self.source.kind, "ورودی از گزارش صندوق")
+
+    @property
+    def base_label(self):
+        return {"real": "موجودی واقعی دیشب کارت", "opening": "موجودی افتتاحیه (شروع از امروز)",
+                "computed": "موجودی دیشب (واقعی ثبت نشده؛ محاسبه‌ی سیستم)"}[self.base_kind]
+
+
+def card_day(source, day: date) -> CardDay:
+    from datetime import timedelta
+    op = current_opening(source)
+    inflow, expenses, exits, supplier = source_totals(source, day, day)
+    prev = day - timedelta(days=1)
+    if op and op.start_date == day:
+        base, kind = op.amount, "opening"
+    else:
+        last = current_real(source, prev)
+        if last is not None and not (op and prev < op.start_date):
+            base, kind = last.amount, "real"
+        else:
+            base, kind = computed_balance(source, prev), "computed"
+    real = current_real(source, day)
+    return CardDay(source=source, day=day, inflow=inflow, expenses=expenses, exits=exits, supplier=supplier,
+                   base=base, base_kind=kind, real=real.amount if real else None)
+
+
+def card_balance(source, day: date):
+    """Past-days list: (amount, is_real) = the real balance of that day, else the system's computed balance."""
+    real = current_real(source, day)
+    return (real.amount, True) if real is not None else (computed_balance(source, day), False)

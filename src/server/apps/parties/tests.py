@@ -432,14 +432,18 @@ class OwnerManagementTests(Base):
         self.client.post(f"/owner/parties/{cp.pk}/edit/", {"name": "آقای نوری‌زاده", "note": "", "reason": "اصلاح نام"})
         cp.refresh_from_db()
         self.assertEqual(cp.name, "آقای نوری‌زاده")
-        self.assertEqual(self.client.post(f"/owner/parties/{cp.pk}/delete/", {"reason": "اشتباه"}).status_code, 302)
+        # T-029 (D-044): the name must be typed again to confirm
+        self.assertContains(self.client.post(f"/owner/parties/{cp.pk}/delete/", {"reason": "اشتباه"}), "نام طرف‌حساب")
+        self.assertEqual(self.client.post(f"/owner/parties/{cp.pk}/delete/", {"reason": "اشتباه", "confirm_name": cp.name}).status_code, 302)
         self.assertFalse(Counterparty.objects.filter(pk=cp.pk).exists())
         self.login(self.mgr)
         self.closing(1)
         self.login(self.owner)
-        r = self.client.post(f"/owner/parties/{self.ghasemi.pk}/delete/", {"reason": "حذف"})
-        self.assertContains(r, "غیرفعال کنید")
-        for action in ("counterparty.create", "party_account.create", "counterparty.update", "counterparty.delete"):
+        # T-029 (D-044, replaces «only without history»): the owner can delete a counterparty WITH history
+        r = self.client.post(f"/owner/parties/{self.ghasemi.pk}/delete/", {"reason": "حذف", "confirm_name": self.ghasemi.name})
+        self.assertEqual(r.status_code, 302)
+        self.assertFalse(Counterparty.objects.filter(pk=self.ghasemi.pk).exists())
+        for action in ("counterparty.create", "party_account.create", "counterparty.update", "counterparty.hard_delete"):
             self.assertTrue(AuditLog.objects.filter(action=action).exists(), action)
 
     def test_deactivated_identity_not_offered_in_closing(self):

@@ -606,3 +606,67 @@ input[type=radio] { width: auto; min-height: 0; }
   .line--rp select[name="rp_receivable"] { grid-column: 1 / -1; }
   .day-banner__date { font-size: 1.15rem; }
 }
+
+/* ---- T-029: brand colours (docs/BUSINESS_RULES.md: dark ruby crimson + the logo's gold) separate the boxes ---- */
+:root {
+  --ruby-900: #3b0617; --ruby-800: #4e0a1f; --ruby-700: #6a0e2a; --ruby-600: #86163a;
+  --logo-gold: #d8b16f; --logo-gold-dark: #b07d3e; --logo-gold-light: #f2d899;
+}
+.box { --pad: clamp(14px, 3vw, 22px); border: 1px solid var(--logo-gold); padding: 0 var(--pad) var(--pad); overflow: hidden; }
+.box > .box__title, .box > .box__head, .box > .card__head { margin: 0 calc(-1 * var(--pad)) 14px; padding: 10px var(--pad);
+  background: linear-gradient(90deg, var(--ruby-800), var(--ruby-700)); color: var(--logo-gold-light);
+  border-bottom: 3px solid var(--logo-gold); }
+.box > .card__head h2, .box > .box__head h2, .box > .box__title { color: var(--logo-gold-light); font-size: 1.12rem; }
+.box > .box__head, .box > .card__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.box > .box__head .muted, .box > .box__title small, .box > .box__head small { color: var(--logo-gold); }
+.box > .card__head .btn { background: var(--logo-gold); color: var(--ruby-900); border-color: var(--logo-gold); }
+.box__part { padding: 12px 0; border-top: 2px dashed var(--logo-gold); }
+.box__part:first-of-type { border-top: 0; }
+.box__part--forms { display: grid; gap: 8px; background: var(--gold-100); margin: 0 calc(-1 * var(--pad)); padding: 12px var(--pad); border-top: 0; }
+.box__part--sum { background: var(--cream-100); margin: 0 calc(-1 * var(--pad)) calc(-1 * var(--pad)); padding: 12px var(--pad) 16px; }
+.box__sub { margin: 0 0 8px; font-size: 1rem; color: var(--ruby-700); }
+.box--danger { border-color: var(--bad); }
+.box--returns > .card__head { background: linear-gradient(90deg, #5b3a12, var(--logo-gold-dark)); color: #fff; }
+.box--history > .box__title { background: linear-gradient(90deg, var(--ruby-900), var(--ruby-800)); }
+.subtabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+.subtabs a { padding: 8px 14px; min-height: 40px; display: inline-flex; align-items: center; gap: 4px; border-radius: 999px;
+  text-decoration: none; color: var(--ruby-700); background: var(--surface); border: 1px solid var(--logo-gold); font-weight: 600; }
+.subtabs a.is-active { background: var(--ruby-800); color: var(--logo-gold-light); border-color: var(--ruby-800); }
+.entry-form { background: var(--surface); border: 1px solid var(--logo-gold); border-radius: 10px; }
+.entry-form > summary { cursor: pointer; padding: 10px 14px; font-weight: 700; color: var(--ruby-700); min-height: 44px; }
+.entry-form[open] > summary { border-bottom: 1px solid var(--gold-300); }
+.entry-form > form { padding: 10px 14px 14px; }
+.form--row { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px 12px; align-items: end; }
+.form--row .field { margin: 0; min-width: 0; }
+.form--row > .btn { min-height: 44px; }
+.req { color: var(--bad); }
+.cat { font-weight: 700; color: var(--ruby-700); }
+.sum-table { width: 100%; border-collapse: collapse; }
+.sum-table th, .sum-table td { padding: 9px 8px; border-bottom: 1px solid var(--gold-300); text-align: start; vertical-align: middle; }
+.sum-table th { font-weight: 600; width: 55%; }
+.sum-table td.num-col { text-align: left; font-variant-numeric: tabular-nums; }
+.sum-table__key th, .sum-table__key td { font-weight: 800; color: var(--ruby-800); }
+.sum-table__diff th, .sum-table__diff td { font-weight: 800; border-bottom: 0; }
+.sum-table .real-form { display: flex; gap: 6px; justify-content: flex-end; margin-top: 6px; }
+.sum-table .real-form input { max-width: 180px; }
+.table-wrap--scroll { max-height: 420px; overflow-y: auto; }
+.review-change > summary { cursor: pointer; }
+.box--days .cash-days__total { font-weight: 700; }
+@media (max-width: 720px) {
+  .box { --pad: 12px; padding: 0 12px 12px; }
+  .form--row { grid-template-columns: 1fr; }
+  .sum-table th { width: auto; font-size: .92rem; }
+  .sum-table td { white-space: nowrap; }
+  .sum-table .real-form input { max-width: none; flex: 1; }
+  .subtabs a { flex: 1 1 auto; justify-content: center; }
+}
+@media (max-width: 720px) {
+  /* T-029 (owner, 390px): a long label («مانده حساب مرکزی», «جمع مانده شعب») ran over the value. The label now wraps
+     inside its own 76px gutter (float, not absolute) and the cell grows to fit it — nothing overlaps. */
+  .table--cards td { display: flow-root; }
+  .table--cards td::before { position: static; float: right; width: 76px; margin-inline-start: -84px;
+    line-height: 1.35; padding-top: 2px; overflow-wrap: anywhere; white-space: normal; }
+  .table--cards.sources-table td::before { width: 124px; margin-inline-start: -132px; }
+  .sum-table .real-form { flex-wrap: wrap; }
+  .sum-table .real-form input { flex: 1 1 150px; min-width: 0; }
+}

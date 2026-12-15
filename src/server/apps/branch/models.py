@@ -58,6 +58,23 @@ class PaymentSource(models.Model):
     def __str__(self):
         return self.name
 
+    # T-029 (owner): ONE source in accounting, two labels. The cash report says «پوز GF» / «واریزی BH» / «نقدی»;
+    # the cards pages say «کارت GF» / «کارت BH» / «کارت نقدی». Display only.
+    _KIND_WORDS = ("پوز ", "واریزی ", "منبع ", "نقدی ")
+
+    @property
+    def cash_label(self):
+        return "نقدی" if self.kind == self.Kind.CASH and self.name.strip() in ("منبع نقدی", "نقدی") else self.name
+
+    @property
+    def card_label(self):
+        rest = self.name.strip()
+        for w in self._KIND_WORDS:
+            if rest.startswith(w):
+                rest = rest[len(w):].strip()
+                break
+        return f"کارت {rest}" if rest else f"کارت {self.name}"
+
 
 class Expense(VoidableModel):
     location = models.ForeignKey(Location, on_delete=models.PROTECT, related_name="expenses")
@@ -67,6 +84,9 @@ class Expense(VoidableModel):
     description = models.CharField("شرح هزینه", max_length=300)
     payment_source = models.ForeignKey(PaymentSource, on_delete=models.PROTECT, verbose_name="منبع پرداخت")
     source_note = models.CharField("توضیح منبع", max_length=150, blank=True)
+    # T-029 (owner, ui-redesign-v2 §1): every expense has a category (free text, suggested while typing). Required on
+    # the cards page; older expenses keep "" (shown «بدون دسته», never guessed).
+    category = models.CharField("دسته‌ی هزینه", max_length=80, blank=True, default="")
     updated_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     updated_at = models.DateTimeField(null=True, blank=True)
 
@@ -90,7 +110,7 @@ class Expense(VoidableModel):
 
     def snapshot(self):
         return {"date": self.expense_date.isoformat(), "time": self.expense_time.strftime("%H:%M"),
-                "amount": self.amount, "description": self.description,
+                "amount": self.amount, "description": self.description, "category": self.category,
                 "payment_source": self.payment_source.name, "source_note": self.source_note,
                 "is_void": self.is_void, "void_reason": self.void_reason,
                 "employee": self.employee_id, "employee_kind": self.employee_kind,

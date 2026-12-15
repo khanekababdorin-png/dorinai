@@ -15,6 +15,7 @@ from apps.accounts.permissions import branch_access, owner_required
 from apps.branch.forms import VoidForm
 from apps.branch.models import PaymentSource, PersonAccount
 from apps.branch.services import BusinessError, can_edit_day
+from apps.core.nexturl import follow_next
 from apps.central import services as central_services
 from apps.core import jalali
 from apps.core.models import AuditLog, Location
@@ -294,14 +295,23 @@ def party_toggle(request, pk):
 
 @owner_required
 def party_delete(request, pk):
+    """T-029 (owner decision D-044): the owner can ALWAYS delete a counterparty. The page first lists every linked
+    record (invoices with date / amount; payments with date, card or cash-report day, amount) so they can be
+    re-entered elsewhere; on confirm (reason + the name typed again) the counterparty and those records are removed."""
     cp = get_object_or_404(Counterparty, pk=pk)
-
-    def act(d):
-        services.delete_counterparty(request, cp=cp, reason=d["reason"])
-        messages.success(request, "طرف‌حساب حذف شد.")
-    return _form(request, ReasonForm(request.POST or None), f"حذف طرف‌حساب «{cp.name}»",
-                 "فقط طرف‌حسابی که هیچ سابقه، افتتاحیه یا پوز X وصل‌شده ندارد حذف می‌شود؛ در غیر این صورت غیرفعالش کنید.",
-                 act, reverse("owner:parties"))
+    error = None
+    if request.method == "POST":
+        try:
+            name = cp.name
+            services.hard_delete_counterparty(request, cp=cp, reason=request.POST.get("reason", ""),
+                                              confirm_name=request.POST.get("confirm_name", ""))
+        except BusinessError as e:
+            error = str(e)
+        else:
+            messages.success(request, f"طرف‌حساب «{name}» و سوابق آن از حساب‌ها حذف شد؛ همه‌ی مانده‌ها دوباره حساب شد.")
+            return redirect("owner:parties")
+    return render(request, "parties/delete.html", {"cp": cp, "pv": services.deletion_preview(cp), "error": error,
+                                                   "back_url": reverse("owner:party_detail", args=[cp.pk])})
 
 
 @owner_required
@@ -447,12 +457,14 @@ def supplier_entry_new(request, pk):
     return _entry_page(request, _branch_acc(request, pk), Urls(request.location))
 
 
+@follow_next
 @branch_access(write=True)
 def supplier_entry_edit(request, pk):
     e = get_object_or_404(CounterpartyEntry, pk=pk, account__location=request.location)
     return _entry_page(request, e.account, Urls(request.location), entry=e)
 
 
+@follow_next
 @branch_access(write=True)
 def supplier_entry_void(request, pk):
     e = get_object_or_404(CounterpartyEntry, pk=pk, account__location=request.location)

@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}حذف طرف‌حساب{% endblock %}
+{% block content %}
+{# T-029 (owner decision D-044): full list of the linked records BEFORE the delete, so they can be re-entered. #}
+<div class="page-head"><h1>حذف طرف‌حساب «<bdi>{{ cp.name }}</bdi>»</h1>{% include "branch/_back.html" with url=back_url label="طرف‌حساب" %}</div>
+<div class="msg msg--warning">با تأیید، این طرف‌حساب و همه‌ی سوابق زیر برای همیشه از حساب‌ها حذف می‌شود و همه‌ی مانده‌ها (کارت‌ها، بدهی شعبه به مرکزی، حساب تأمین‌کننده) دوباره حساب می‌شود. پیش از حذف، این فهرست را یادداشت کنید تا در جای درست دوباره ثبت کنید.</div>
+
+<section class="card box">
+  <h2 class="box__title">فاکتورها ({{ pv.invoices|length|fa }})</h2>
+  <div class="table-wrap"><table class="table table--cards">
+    <thead><tr><th>تاریخ</th><th>حساب</th><th>شرح</th><th class="num-col">مبلغ (ریال)</th></tr></thead>
+    <tbody>{% for e in pv.invoices %}<tr{% if e.is_void %} class="is-void"{% endif %}>
+      <td data-label="تاریخ">{{ e.entry_date|jdate }}</td><td data-label="حساب">{{ e.account.scope_label }}</td>
+      <td data-label="شرح"><bdi>{{ e.description }}</bdi>{% if e.is_void %} <span class="pill pill--bad">باطل‌شده</span>{% endif %}</td>
+      <td data-label="مبلغ" class="num-col">{{ e.amount|rial }}</td></tr>
+    {% empty %}<tr><td colspan="4" class="empty-row">فاکتوری نیست.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+
+<section class="card box">
+  <h2 class="box__title">پرداخت‌ها ({{ pv.payment_count|fa }})</h2>
+  <div class="table-wrap"><table class="table table--cards">
+    <thead><tr><th>تاریخ</th><th>حساب</th><th>از کجا (کارت / روز گزارش صندوق)</th><th class="num-col">مبلغ (ریال)</th></tr></thead>
+    <tbody>
+    {% for e in pv.payments %}<tr{% if e.is_void %} class="is-void"{% endif %}>
+      <td data-label="تاریخ">{{ e.entry_date|jdate }}</td><td data-label="حساب">{{ e.account.scope_label }}</td>
+      <td data-label="از کجا">{% if e.payment_source %}{{ e.payment_source.card_label }}{% else %}{{ e.get_kind_display }}{% endif %}{% if e.description %} — <bdi>{{ e.description }}</bdi>{% endif %}{% if e.is_void %} <span class="pill pill--bad">باطل‌شده</span>{% endif %}</td>
+      <td data-label="مبلغ" class="num-col">{{ e.amount|rial }}</td></tr>{% endfor %}
+    {% for b in pv.barats %}<tr{% if b.is_void %} class="is-void"{% endif %}>
+      <td data-label="تاریخ">{{ b.barat_date|jdate }}</td><td data-label="حساب">مرکزی — برات {{ b.number }} (شعبه {{ b.location.name }})</td>
+      <td data-label="از کجا"><bdi>{{ b.where }}</bdi>{% if b.deletes_expense %} <span class="pill pill--warn">هزینه‌ی کارت هم حذف می‌شود</span>{% endif %}{% if b.is_void %} <span class="pill pill--bad">باطل‌شده</span>{% endif %}</td>
+      <td data-label="مبلغ" class="num-col">{{ b.amount|rial }}</td></tr>{% endfor %}
+    {% if not pv.payments and not pv.barats %}<tr><td colspan="4" class="empty-row">پرداختی نیست.</td></tr>{% endif %}
+    </tbody>
+  </table></div>
+  {% if pv.barats %}<p class="muted">برات‌ها پرداخت بدهی شعبه به مرکزی هم بوده‌اند؛ با حذف، بدهی آن شعبه به مرکزی به اندازه‌ی برات‌های باطل‌نشده بالا می‌رود.</p>{% endif %}
+</section>
+
+{% if pv.openings or pv.persons %}
+<section class="card box">
+  <h2 class="box__title">سایر موارد</h2>
+  <ul class="file-list">
+  {% for o in pv.openings %}<li class="file-item"><span class="file-item__name">مانده افتتاحیه {{ o.amount|rial }} ریال — {{ o.get_direction_display }}</span><span class="file-item__meta">{{ o.account.scope_label }} — از {{ o.start_date|jdate }}{% if o.superseded_at %} (نسخه‌ی قبلی){% endif %}</span></li>{% endfor %}
+  {% for p in pv.persons %}<li class="file-item"><span class="file-item__name">{{ p.pos_label }} (شعبه {{ p.location.name }})</span><span class="file-item__meta">حذف نمی‌شود: {{ p.rows|fa }} ردیف گزارش صندوق می‌ماند (پول واقعی صندوق)، فقط اتصالش به این طرف‌حساب برداشته و غیرفعال می‌شود.</span></li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<form method="post" class="card form narrow box box--danger" novalidate>
+  {% csrf_token %}
+  {% if error %}<div class="msg msg--error" role="alert">{{ error }}</div>{% endif %}
+  <div class="field"><label for="del-reason">دلیل حذف</label><input id="del-reason" type="text" name="reason" maxlength="300" required autocomplete="off" value="{{ request.POST.reason }}"></div>
+  <div class="field"><label for="del-name">برای تأیید، نام طرف‌حساب را بنویسید: <strong><bdi>{{ cp.name }}</bdi></strong></label><input id="del-name" type="text" name="confirm_name" required autocomplete="off"></div>
+  <div class="form__actions"><button type="submit" class="btn btn--primary link--danger">حذف کامل طرف‌حساب و سوابق آن</button></div>
+</form>
+{% endblock %}

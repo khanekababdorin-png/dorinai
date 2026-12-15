@@ -13,6 +13,7 @@ from django.views.decorators.http import require_POST
 from apps.accounts.permissions import branch_access
 from apps.core import audit, jalali
 from apps.core.models import AuditLog
+from apps.core.nexturl import follow_next
 from apps.core.money import format_amount, parse_amount
 from apps.central import services as central_services
 from apps.files.services import attachments_for
@@ -210,6 +211,7 @@ def _own_expense(request, pk):
     return get_object_or_404(Expense, pk=pk, location=request.location)
 
 
+@follow_next
 @branch_access(write=True)
 def expense_edit(request, pk):
     loc = request.location
@@ -235,6 +237,7 @@ def expense_edit(request, pk):
             audit.log(request, "expense.update", obj=e, location=loc, before=before, after=e.snapshot(),
                       summary=f"ویرایش هزینه — {e.description}")
             review.on_expense_saved(request, e)
+            central_services.sync_auto_payment(request, e)     # T-029: its linked central payment follows
         messages.success(request, "تغییرات هزینه ذخیره شد.")
         _warn_source_balance(request, e)
         return redirect(f"{_url('branch:expense_list', loc)}?date={jalali.format_input(e.expense_date)}")
@@ -243,6 +246,7 @@ def expense_edit(request, pk):
                                                         "history": _history("Expense", e.pk)})
 
 
+@follow_next
 @branch_access(write=True)
 def expense_void(request, pk):
     loc = request.location
@@ -265,6 +269,7 @@ def expense_void(request, pk):
             e.save()
             audit.log(request, "expense.void", obj=e, location=loc, before=before, after=e.snapshot(),
                       summary=f"ابطال هزینه {format_amount(e.amount)} ریال. دلیل: {e.void_reason}")
+            central_services.sync_auto_payment(request, e)     # T-029: its linked central payment is voided too
         messages.success(request, "هزینه باطل شد (حذف نشده و در سوابق باقی می‌ماند).")
         return redirect(f"{_url('branch:expense_list', loc)}?date={jalali.format_input(e.expense_date)}")
     return render(request, "branch/void_confirm.html", {

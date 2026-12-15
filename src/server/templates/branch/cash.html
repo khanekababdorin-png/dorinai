@@ -14,8 +14,8 @@
 </div>
 {% if not can_edit_day and request.can_write %}<div class="msg msg--warning">این تاریخ خارج از بازه‌ی ویرایش شماست؛ فقط مشاهده.</div>{% endif %}
 
-<section class="card sheet" id="cash">
-  <div class="sheet__head">
+<section class="card sheet box" id="cash">
+  <div class="sheet__head box__head">
     <h2>گزارش صندوق <small class="muted">(ریال)</small></h2>
     {% if final %}<span class="pill {% if changed_after_final %}pill--warn{% else %}pill--good{% endif %}" title="فقط نمایشی؛ قفل نمی‌کند">ثبت نهایی{% if changed_after_final %} — بعد از آن ویرایش شده{% endif %}</span>
       <small class="muted">{{ final.actor.label|default:final.actor_username }} · {{ final.created_at|jdatetime }}</small>{% endif %}
@@ -131,8 +131,8 @@
   </ul>
 </details>
 
-<section class="card cash-days" aria-label="روزهای گذشته">
-  <h2>روزهای گذشته <small class="muted">(کل صندوق — کسر / اضافه)</small></h2>
+<section class="card box box--days cash-days" aria-label="روزهای گذشته">
+  <h2 class="box__title">روزهای گذشته <small>(کل صندوق — کسر / اضافه)</small></h2>
   <ul class="cash-days__list">
   {% for d in days %}
     <li{% if d.day == day %} class="is-current"{% endif %}><a href="?date={{ d.day|jinput }}{% if not upto_is_today %}&amp;upto={{ upto|jinput }}{% endif %}#cash">

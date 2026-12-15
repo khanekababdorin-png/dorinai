@@ -273,3 +273,7 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   «پرداخت به تأمین‌کننده‌ی مرکزی» are HARD-deleted (exception to «records are never deleted», owner decision); one audit
   entry `counterparty.hard_delete` keeps the full before-snapshot; cash-report «پوز X» rows stay (link removed, «پوز X»
   deactivated); balances are recomputed on read. [DONE-REVIEW] (T-029)
+* [DECIDED] (owner 1405/09/25 (2026-12-16), D-045, T-035) LOGIN LOCKOUT: 5 wrong passwords for one username from one
+  IP → that username+IP is locked for 15 minutes (Persian message with the minutes left); the owner/user can still sign
+  in from another device or network; spraying many usernames from one IP (20 failures) locks that IP. Every locked try
+  is in the audit log (`auth.login_locked`). Implemented [DONE-REVIEW] — `accounts.services.login_lock_minutes_left`.

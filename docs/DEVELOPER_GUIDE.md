@@ -55,6 +55,12 @@ manager = today and `BRANCH_EDIT_WINDOW_DAYS` (default 1) earlier; during the ba
 from the start. Future dates: never, for anyone. Owner: any past date. Personnel months: `personnel.services.can_edit_month`.
 Details: CLAUDE.md §14 «Access separation», D-023, D-024.
 
+Login lockout (THE ONE rule, `accounts.services.login_lock_minutes_left`, T-035 / D-045): `LOGIN_MAX_FAILURES` (5)
+wrong passwords for one username **from one IP** within `LOGIN_LOCK_MINUTES` (15) lock that username+IP pair for 15
+minutes after the last failure (attempts while locked are not counted); the same user — also the owner — signs in
+from another device/network; a successful sign-in resets the pair; 20 failures from one IP for any usernames lock
+the IP. Env `DORIN_LOGIN_MAX_FAILURES`, `DORIN_LOGIN_LOCK_MINUTES`. Own-password change: own limit in `accounts.views.password_change`.
+
 ---
 
 ## 3. Dashboards, URLs, templates

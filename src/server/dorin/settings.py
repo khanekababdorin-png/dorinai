@@ -170,9 +170,12 @@ BRANCH_EDIT_WINDOW_DAYS = int(env("DORIN_BRANCH_EDIT_WINDOW_DAYS", "1"))
 BRANCH_BACKFILL_FROM = env("DORIN_BRANCH_BACKFILL_FROM", "1405/09/01")
 BRANCH_BACKFILL_UNTIL = env("DORIN_BRANCH_BACKFILL_UNTIL", "1405/09/27")
 
-# Lock a username/IP pair after this many failed logins within the window.
-LOGIN_MAX_FAILURES = 5
-LOGIN_LOCK_MINUTES = 15
+# Login lockout (T-035, rule: apps.accounts.services.login_lock_minutes_left): LOGIN_MAX_FAILURES wrong passwords for
+# the same username FROM THE SAME IP within LOGIN_LOCK_MINUTES lock that pair for LOGIN_LOCK_MINUTES after the last
+# one; the same user from another device/network can still sign in. One IP is also locked after 4x that many
+# failures for any usernames (password spraying).
+LOGIN_MAX_FAILURES = int(env("DORIN_LOGIN_MAX_FAILURES", "5"))
+LOGIN_LOCK_MINUTES = int(env("DORIN_LOGIN_LOCK_MINUTES", "15"))
 
 # ---------------------------------------------------------------- sessions & cookies
 SESSION_COOKIE_AGE = 60 * 60 * 12          # 12 hours
@@ -190,6 +193,14 @@ if IS_PRODUCTION:
     CSRF_COOKIE_SECURE = True
     SECURE_SSL_REDIRECT = env_bool("DORIN_SSL_REDIRECT", True)
     SECURE_HSTS_SECONDS = int(env("DORIN_HSTS_SECONDS", "2592000"))
+    # T-035 (check --deploy W005): HSTS sent by the app host covers only ITS sub-domains (e.g. *.app.<domain>),
+    # never the public website on the main domain, so ON by default.
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = env_bool("DORIN_HSTS_INCLUDE_SUBDOMAINS", True)
+    # T-035 (W021): the browser preload list accepts only a main domain, submitted by hand (hstspreload.org); the
+    # app runs on a sub-domain, so OFF by default and that one check is silenced while it is off.
+    SECURE_HSTS_PRELOAD = env_bool("DORIN_HSTS_PRELOAD", False)
+    if not SECURE_HSTS_PRELOAD:
+        SILENCED_SYSTEM_CHECKS = ["security.W021"]
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
 # ---------------------------------------------------------------- i18n

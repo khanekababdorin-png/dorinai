@@ -63,4 +63,16 @@ Who writes what in a task file: PM = header, Goal, Acceptance criteria, Constrai
 - Before every commit: review `git diff`; run the tests (§4); scan the staged changes for secrets — passwords, keys, tokens, `.env` content, IP addresses of servers, SSH ports, server names, login commands, real business data. Any hit → do not commit; report.
 - Stage files by explicit path (no `git add -A`). Commit message starts with the task id (`T-NNN: …`).
 - Commit and push ONLY to the current feature branch. No merge into `main`, no rebase of pushed history, no force-push without explicit owner approval.
-- Never commit `data/`, `backups/`, `.env`, databases, `website-source/`, `website-work/`.
+- Never commit `data/`, `backups/`, `.env`, databases, `website-source/`, `website-work/`, `.claude/settings.local.json`.
+
+## 7. Former CLAUDE.md sections (moved here from CLAUDE.md in T-035, verbatim)
+
+Since T-027 (1405/09/24 (2026-12-15)) CLAUDE.md holds only the every-session essentials. The full former text was
+MOVED VERBATIM (nothing deleted, section numbers kept) — an older reference «CLAUDE.md §N» resolves as:
+
+| Former § | Now in |
+|---|---|
+| §1–§10, §12, §16, §18 (identity, principles, environment, dev rules, roles, AI rules, phases, procedure, handoff) | [docs/PROJECT_RULES.md](docs/PROJECT_RULES.md) |
+| §14 Approved business decisions (binding, full history) | [docs/BUSINESS_RULES.md](docs/BUSINESS_RULES.md) |
+| §15 Actual architecture | [docs/architecture/as-built.md](docs/architecture/as-built.md) |
+| §11, §13, §17, §19 (state, current phase, open items, status index) | [docs/STATUS.md](docs/STATUS.md) |

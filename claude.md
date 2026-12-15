@@ -1,15 +1,8 @@
 DORIN AI — Central Project Instructions (short form)
 
 Business: DORIN Kebab House (خانه کباب دُرین): central kitchen + 3 branches (شهرآرا، فاطمی، شاهین). Repo: D:\dorinai.
-Since T-027 (1405/09/24 (2026-12-15)) this file holds only the every-session essentials. The full former text was
-MOVED VERBATIM (nothing deleted, section numbers kept) — an older reference «CLAUDE.md §N» resolves as:
-
-| Former § | Now in |
-|---|---|
-| §1–§10, §12, §16, §18 (identity, principles, environment, dev rules, roles, AI rules, phases, procedure, handoff) | [docs/PROJECT_RULES.md](docs/PROJECT_RULES.md) |
-| §14 Approved business decisions (binding, full history) | [docs/BUSINESS_RULES.md](docs/BUSINESS_RULES.md) |
-| §15 Actual architecture | [docs/architecture/as-built.md](docs/architecture/as-built.md) |
-| §11, §13, §17, §19 (state, current phase, open items, status index) | [docs/STATUS.md](docs/STATUS.md) |
+Since T-027 this file holds only the every-session essentials; the full former text was MOVED VERBATIM (nothing
+deleted). An older reference «CLAUDE.md §N» resolves via the table in [AGENTS.md §7](AGENTS.md) (moved there in T-035).
 
 Binding order: this file + docs/BUSINESS_RULES.md + WORKLOG D-entries. Rules as they apply NOW, with the one
 function that implements each: [docs/DEVELOPER_GUIDE.md](docs/DEVELOPER_GUIDE.md) (if it disagrees, fix the guide).
@@ -46,7 +39,9 @@ function that implements each: [docs/DEVELOPER_GUIDE.md](docs/DEVELOPER_GUIDE.md
 * Records are never deleted: void with reason / deactivate / supersede. Every important action → append-only `AuditLog` (user, time, IP, before/after).
 * Money is counted ONCE (no double counting). Missing data = «داده ثبت نشده» / «ناقص», never zero.
 * All three branches share ONE template and ONE engine; branch differences are data (migrations/config), never per-branch code (D-023).
-* Access enforced on the server: owner = everything; branch manager = own branch only (other branch 404), edit window = THE ONE rule `branch.services.edit_window_start`; central manager = only its own pages. Pilot policy D-040: owner never blocked, managers get warnings (`PILOT_SOFT_RULES`), double-use guards stay blocking.
+* Access enforced on the server: owner = everything; branch manager = own branch only (other branch 404); central
+  manager = only its own pages; edit window = ONE rule (function in DEVELOPER_GUIDE). Pilot policy D-040: owner never
+  blocked, managers get warnings, double-use guards stay blocking (details: docs/BUSINESS_RULES.md D-040).
 * Every page is responsive (desktop, tablet, phone ≈390px, RTL Persian, Jalali picker); never break the desktop design.
 
 ## 6. Stack and commands

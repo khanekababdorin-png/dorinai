@@ -18,19 +18,12 @@ from apps.core.models import AuditLog
 from .forms import LoginForm, OwnPasswordChangeForm, PasswordResetByOwnerForm, UserCreateForm, UserEditForm
 from .models import LoginAttempt, Role, User
 from .permissions import owner_required
+from .services import login_lock_minutes_left
 
 
 def _user_snapshot(u):
     return {"username": u.username, "display_name": u.display_name, "role": u.role,
             "location": u.location.code if u.location_id else None, "is_active": u.is_active}
-
-
-def _is_locked(username, ip):
-    since = timezone.now() - timedelta(minutes=settings.LOGIN_LOCK_MINUTES)
-    recent = LoginAttempt.objects.filter(created_at__gte=since, success=False)
-    by_user = recent.filter(username__iexact=username).count()
-    by_ip = recent.filter(ip_address=ip).count() if ip else 0
-    return by_user >= settings.LOGIN_MAX_FAILURES or by_ip >= settings.LOGIN_MAX_FAILURES * 4
 
 
 @sensitive_post_parameters("password")
@@ -44,10 +37,11 @@ def login_view(request):
     if request.method == "POST" and form.is_valid():
         username = form.cleaned_data["username"].strip()
         ip = audit.client_ip(request)
-        if _is_locked(username, ip):
+        minutes_left = login_lock_minutes_left(username, ip)
+        if minutes_left:
             audit.log(request, "auth.login_locked", summary=f"نام کاربری: {username}")
-            error = (f"به دلیل چند تلاش ناموفق، ورود برای {settings.LOGIN_LOCK_MINUTES} دقیقه "
-                     "متوقف شده است. بعداً دوباره امتحان کنید.")
+            error = (f"به دلیل چند رمز اشتباه، ورود با این نام کاربری از این دستگاه برای {minutes_left} دقیقه "
+                     "متوقف شده است. بعد از آن دوباره امتحان کنید.")
         else:
             user = authenticate(request, username=username, password=form.cleaned_data["password"])
             LoginAttempt.objects.create(username=username, ip_address=ip, success=user is not None)

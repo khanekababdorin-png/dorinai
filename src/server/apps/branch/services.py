@@ -7,7 +7,7 @@ ROLES (CashFieldDef.role), never on branch-specific field codes:
     کل صندوق             = Σ پوز + Σ واریزی (incl. «اشخاص» rows) + دریافتی نقدی + وجه مانده − پرداختی وجه مانده
                            + فیش مرجوعی                       (owner decision 1405/09/21)
     صندوق بعد از مرجوعی  = کل صندوق − فیش مرجوعی              (returns are added once and removed once)
-    کسر و اضافه          = صندوق بعد از مرجوعی − کل فیش       (same figure as before 1405/09/21: entered money − کل فیش;
+    کسر و اضافه          = کل صندوق − کل فیش                  (T-037, D-047; superseded: صندوق بعد از مرجوعی − کل فیش;
                                                                + اضافه، − کسری، 0 برابر)
     فروش شیفت            = صندوق بعد از مرجوعی                (no second deduction of receivables or returns)
     فروش روز             = شیفت اول + شیفت دوم، or «کل شیفت» alone (the two modes never mix on one day)
@@ -109,7 +109,7 @@ def edit_window_message():
     span = "امروز" if n == 0 else ("امروز و دیروز" if n == 1 else f"امروز و {jalali.to_fa_digits(n)} روز قبل")
     bf = backfill_period()
     if bf is not None:
-        return (f"تا {jalali.format_date(bf[1])} مدیر شعبه می‌تواند از {jalali.format_date(bf[0])} تا امروز ثبت یا "
+        return (f"تا {jalali.format_input(bf[1])} مدیر شعبه می‌تواند از {jalali.format_input(bf[0])} تا امروز ثبت یا "
                 f"ویرایش کند (دوره‌ی تکمیل سوابق)؛ بعد از آن فقط {span}. تاریخ آینده مجاز نیست.")
     return f"مدیر شعبه فقط برای {span} می‌تواند ثبت یا ویرایش کند. برای تاریخ‌های قبل‌تر با مالک هماهنگ کنید."
 
@@ -163,11 +163,13 @@ def compute_totals(fields, amounts: dict) -> dict:
     if any(v is None for v in parts + [paid, returned]):
         return {"total_register": None, "total_after_returns": None, "over_short": None, "sales": None}
     register = sum(parts) - paid + returned       # «فیش مرجوعی» is part of the register total ...
-    after = register - returned                   # ... and is taken out exactly once here.
+    after = register - returned                   # ... and is taken out exactly once here (sales).
     has_slips = any(f.role == R.TOTAL_SLIPS for f in fields)
     slips = total(R.TOTAL_SLIPS) if has_slips else None
+    # T-036/T-037 (owner, D-047): کسر و اضافه = کل صندوق − کل فیش; «فیش مرجوعی» is NOT taken out in this figure
+    # (before: صندوق بعد از مرجوعی − کل فیش). Positive = «اضافه», negative = «کسری». Sales are unchanged.
     return {"total_register": register, "total_after_returns": after,
-            "over_short": (after - slips) if slips is not None else None, "sales": after}
+            "over_short": (register - slips) if slips is not None else None, "sales": after}
 
 
 def current_overrides(closing):
@@ -180,7 +182,8 @@ def current_overrides(closing):
 def closing_figures(closing: CashClosing, calculated_only=False):
     """(amounts by field code including calculated fields, totals dict).
     T-024 (2): the owner's overrides replace calculated values (the chain below follows: کل صندوق → صندوق بعد از
-    مرجوعی (= فروش) → کسر و اضافه, unless that figure is overridden itself). calculated_only=True ignores them."""
+    مرجوعی (= فروش), and کل صندوق → کسر و اضافه (T-037, D-047), unless that figure is overridden itself).
+    calculated_only=True ignores them."""
     fields = closing_fields_for(closing)
     manual_codes = {f.code for f in fields if f.kind == K.MANUAL}
     # Values stored for fields that are now calculated are kept in the database but ignored.
@@ -207,7 +210,7 @@ def closing_figures(closing: CashClosing, calculated_only=False):
         slips = [amounts.get(f.code) for f in fields if f.role == R_.TOTAL_SLIPS]
         reg = by_role.get(R_.TOTAL_REGISTER, totals["total_register"])
         after = by_role.get(R_.TOTAL_AFTER_RETURNS, reg - returned)
-        over = by_role.get(R_.OVER_SHORT, (after - sum(slips)) if slips and None not in slips else totals["over_short"])
+        over = by_role.get(R_.OVER_SHORT, (reg - sum(slips)) if slips and None not in slips else totals["over_short"])  # D-047
         totals = {"total_register": reg, "total_after_returns": after, "over_short": over, "sales": after}
     for f in fields:
         if f.kind == K.COMPUTED and f.role in totals:
@@ -757,3 +760,74 @@ def set_override(request, closing: CashClosing, field: CashFieldDef, amount, rea
               summary=f"مقدار مالک برای «{field.label}» در گزارش {closing.get_shift_display()} "
                       f"{jalali.format_date(closing.business_date)}: "
                       f"{'برداشته شد' if amount is None else format_amount(amount) + ' ریال'}")
+
+
+# ------------------------------------------------------------------ T-037: hard delete of an expense (owner decision)
+
+def expense_delete_preview(expense):
+    """T-037 (owner, D-047): everything that leaves accounting with `expense`: the central payments made from it
+    («پرداخت به مرکزی», plain or created by the payment) and the supplier barats of the expense or of those payments
+    (a barat and its central payment are one document). Read only."""
+    from apps.central.models import CentralPayment
+    from apps.parties.models import Barat
+    payments = {p.pk: p for p in CentralPayment.objects.filter(expense=expense)}
+    barats = {b.pk: b for b in Barat.objects.filter(expense=expense).select_related("central_payment", "account")}
+    for b in list(barats.values()):
+        payments.setdefault(b.central_payment_id, b.central_payment)
+    for b in Barat.objects.filter(central_payment_id__in=list(payments)).select_related("account"):
+        barats.setdefault(b.pk, b)
+    return {"payments": sorted(payments.values(), key=lambda p: p.pk),
+            "barats": sorted(barats.values(), key=lambda b: b.pk)}
+
+
+@transaction.atomic
+def hard_delete_expense(request, expense, reason=""):
+    """T-037 (owner decision D-047, «for now»): the owner or the branch's manager deletes an expense FOR GOOD — an
+    exception to «records are never deleted», like the counterparty delete (D-044). Linked records go with it (owner
+    choice): its central payments and supplier barats (expense_delete_preview), its owner review; files stay, unlinked.
+    Balances (card, branch ↔ central, supplier) are computed on read, so every page shows the new figures at once.
+    ONE audit entry keeps the full before-snapshot (who, when, what, amount)."""
+    from django.contrib.contenttypes.models import ContentType
+    from apps.central.models import CentralPayment
+    from apps.core.db import lock_location
+    from apps.files.models import Attachment
+    from apps.parties.models import Barat
+    from .models import ExpenseReview
+    user = request.user
+    loc = expense.location
+    if not user.can_write_location(loc):
+        raise BusinessError("دسترسی حذف در این شعبه را ندارید.")
+    check_edit_day(user, loc, expense.expense_date)
+    lock_location(loc)
+    pv = expense_delete_preview(expense)
+    payments, barats = pv["payments"], pv["barats"]
+    rv = ExpenseReview.objects.filter(expense=expense).select_related("decided_by").first()
+    files = []
+    for obj in [expense] + payments + barats:
+        q = Attachment.objects.filter(linked_type=ContentType.objects.get_for_model(type(obj)), linked_id=str(obj.pk))
+        files += [{"id": a.pk, "linked": f"{type(obj).__name__}:{obj.pk}"} for a in q]
+    before = {"expense": expense.snapshot() | {"id": expense.pk, "location": loc.pk,
+                                               "created_by": expense.created_by.username},
+              "central_payments": [p.snapshot() | {"id": p.pk} for p in payments],
+              "barats": [b.snapshot() | {"id": b.pk} for b in barats],
+              "review": (rv.snapshot() | {"decided_by": rv.decided_by.username if rv.decided_by else None})
+                        if rv else None,
+              "attachments_unlinked": files,
+              "reason": (reason or "").strip()[:300]}
+    Attachment.objects.filter(pk__in=[f["id"] for f in files]).update(linked_type=None, linked_id="")
+    Barat.objects.filter(pk__in=[b.pk for b in barats]).delete()
+    CentralPayment.objects.filter(pk__in=[p.pk for p in payments]).delete()
+    ExpenseReview.objects.filter(expense=expense).delete()
+    pk, amount, desc = expense.pk, expense.amount, expense.description
+    expense.delete()
+    expense.pk = pk
+    extra = []
+    if payments:
+        extra.append(f"{jalali.to_fa_digits(len(payments))} پرداخت به مرکزی")
+    if barats:
+        extra.append(f"{jalali.to_fa_digits(len(barats))} برات")
+    audit.log(request, "expense.hard_delete", obj=expense, location=loc, before=before,
+              summary=f"حذف کامل هزینه {format_amount(amount)} ریال — {desc} ({jalali.format_input(expense.expense_date)})"
+                      + (f" همراه با {' و '.join(extra)}" if extra else "")
+                      + (f". دلیل: {before['reason']}" if before["reason"] else ""))
+    return before

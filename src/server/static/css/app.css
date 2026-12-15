@@ -129,7 +129,7 @@ bdi, .plain { unicode-bidi: plaintext; }
 .msg { padding: 10px 14px; border-radius: 10px; margin-bottom: 8px; border: 1px solid transparent; }
 .msg--success { background: var(--good-bg); color: var(--good); border-color: #bfe0cc; }
 .msg--error { background: var(--bad-bg); color: var(--bad); border-color: #f1c6c1; }
-.msg--info, .msg--warning { background: var(--warn-bg); color: var(--warn); border-color: #f0d7a6; }
+.msg--info, .msg--warning { background: var(--gold-100); color: var(--warn); border-color: var(--gold-300); }  /* T-037: softer, brand palette */
 
 /* ---- forms ---- */
 .form { display: block; }
@@ -504,7 +504,7 @@ input[type=radio] { width: auto; min-height: 0; }
 .date-banner__label { font-weight: 600; color: var(--ink-2); font-size: .95rem; }
 .date-banner__date { font-size: 1.6rem; font-weight: 900; color: var(--burgundy-800); line-height: 1.3; }
 .date-banner__note { font-weight: 700; font-size: .95rem; color: var(--good); }
-.date-banner--warn { border-color: #d98a00; background: #ffe7b3; }
+.date-banner--warn { border-color: var(--gold-300); background: var(--gold-100); }   /* T-037: softer, brand palette */
 .date-banner--warn .date-banner__date { color: #7a2e00; }
 .date-banner--warn .date-banner__note { color: var(--bad); }
 .form.card > .date-banner, .card > .date-banner { margin-top: 0; }
@@ -542,7 +542,7 @@ input[type=radio] { width: auto; min-height: 0; }
 .day-head { flex-wrap: wrap; gap: 8px 14px; }
 .day-banner { display: flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 10px;
   background: var(--cream-50); border: 2px solid var(--good); }
-.day-banner--past { border-color: var(--warn); background: var(--warn-bg); }
+.day-banner--past { border-color: var(--gold-300); background: var(--gold-100); }    /* T-037: softer, brand palette */
 .day-banner__date { font-size: 1.35rem; font-weight: 900; color: var(--burgundy-800); }
 .sheet__head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 6px; }
 .sheet__head h2 { margin: 0; }
@@ -693,3 +693,15 @@ input[type=radio] { width: auto; min-height: 0; }
 .dg-remove { display: inline-block; font-size: .78rem; margin-inline-start: 6px; color: var(--bad); background: none;
   border: 0; cursor: pointer; padding: 2px 4px; }
 .dup-warn ul { margin: 6px 0; padding-inline-start: 18px; }
+.icon-btn--danger { color: var(--bad); }
+
+/* T-037 (owner): cash report — a column without a saved report stays open for entry; rc / rp entry rows in the table */
+.daygrid tr td.is-open .dg-in, .daygrid tr td.is-open .amount-preview { display: block; }
+.daygrid tr td.is-open .dg-val { display: none; }
+.daygrid tr.dg--new th { font-weight: 400; padding-inline-start: 12px; }
+.daygrid tr.dg--new th input, .daygrid tr.dg--new th select { width: 100%; min-height: 36px; margin: 2px 0; font-size: .88rem; }
+.daygrid tr.dg--new { background: transparent; }
+.dg-plus { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; min-height: 30px;
+  margin-inline-start: 6px; border: 1px solid var(--gold-300); border-radius: 8px; background: var(--gold-100);
+  color: var(--burgundy-800); font-weight: 900; font-size: 1.05rem; cursor: pointer; line-height: 1; }
+@media (max-width: 640px) { .dg-plus { min-width: 40px; min-height: 40px; } }

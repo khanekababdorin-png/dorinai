@@ -143,7 +143,8 @@ class T028CashReportTests(TestCase):
         b = self.branches[0]
         self.login(self.mgr[b.code])
         data = self.cash_post(b, 1)
-        data.update({"rc_col": ["1"], "rc_name": ["مشتری آزمایشی"], "rc_phone": [""], "rc_amount": ["300000"]})
+        # T-037: «وجه مانده» is a row of the table, one amount per column
+        data.update({"rc_name": ["مشتری آزمایشی"], "rc_phone": [""], "rc_a1": ["300000"], "rc_a2": [""], "rc_a3": [""]})
         self.assertEqual(self.client.post(self.url("cash_save", b), data).status_code, 302)
         r = Receivable.objects.get()
         page = self.client.get(self.url("cash", b))
@@ -156,7 +157,7 @@ class T028CashReportTests(TestCase):
         self.login(self.mgr[b.code])
         self.assertEqual(self.client.post(self.url("cash_save", b), self.cash_post(b, 3)).status_code, 302)
         data = self.cash_post(b, 1)
-        data.update({"rc_col": ["1"], "rc_name": [""], "rc_phone": [""], "rc_amount": ["100000"]})
+        data.update({"rc_name": [""], "rc_phone": [""], "rc_a1": ["100000"], "rc_a2": [""], "rc_a3": [""]})   # T-037
         self.assertEqual(self.client.post(self.url("cash_save", b), data).status_code, 200)
         self.assertFalse(Receivable.objects.exists())
 

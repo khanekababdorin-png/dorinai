@@ -480,9 +480,7 @@ def card_save(request, pk):
 
     try:
         if action == "expense":
-            amount = amount_of()
-            if not p.get("category", "").strip():
-                errors["category"] = "دسته‌ی هزینه را بنویسید (اجباری است)."
+            amount = amount_of()           # T-037 (D-047): the category is optional for now
             if errors:
                 raise BusinessError("موارد قرمز را اصلاح کنید؛ چیزی ذخیره نشد.")
             # T-036 (owner): a likely duplicate (same branch + date + card + amount, any user) -> warning with

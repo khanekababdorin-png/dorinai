@@ -243,7 +243,7 @@ class FlowTests(TestCase):
         c2 = CashClosing.objects.get(location=self.shahin, business_date=self.today, shift=2)
         self.assertEqual(services.closing_amounts(c1)["total_register"], 37500000)
         self.assertEqual(services.closing_amounts(c2)["total_register"], 50500000)
-        self.assertEqual(services.closing_amounts(c1)["over_short"], 1000000)
+        self.assertEqual(services.closing_amounts(c1)["over_short"], 1500000)  # T-037 (D-047): کل صندوق − کل فیش, مرجوعی not taken out
         self.assertEqual(services.closing_amounts(c1)["person_accounts"], 1000000)
         self.assertEqual(c1.created_by, self.mgr)
         # a second "new" for shift 1 on the same day cannot overwrite it
@@ -475,7 +475,7 @@ class CashCalculationTests(TestCase):
         # کل صندوق = 30M پوز + 4M واریزی + 3M نقدی + 2M وجه مانده − 0.7M پرداختی وجه مانده + 0.5M مرجوعی
         self.assertEqual(a["total_register"], 38800000)
         self.assertEqual(a["total_after_returns"], 38800000 - 500000)      # − فیش مرجوعی (once)
-        self.assertEqual(a["over_short"], 38300000 - 36000000)             # unchanged figure: after returns − کل فیش
+        self.assertEqual(a["over_short"], 38800000 - 36000000)  # T-037 (D-047): کل صندوق − کل فیش, مرجوعی not taken out
         self.assertEqual(t["sales"], 38300000)                              # sales = after returns
         self.assertEqual(services.day_summary(self.shahin, self.today).sales, 38300000)
 
@@ -491,19 +491,19 @@ class CashCalculationTests(TestCase):
         a = services.closing_amounts(c)
         self.assertEqual(a["total_register"], 38200000)     # returns added to کل صندوق
         self.assertEqual(a["total_after_returns"], 37000000)  # ... and removed exactly once
-        self.assertEqual(a["over_short"], 1000000)          # unchanged by returns
+        self.assertEqual(a["over_short"], 2200000)  # T-037 (D-047): کل صندوق − کل فیش, مرجوعی not taken out
         self.assertEqual(services.closing_sales(c), 37000000)  # returns never deducted twice
 
     def test_over_short_sign(self):
-        self.assertEqual(services.closing_amounts(self.post(1, f_total_receipts="37000000"))["over_short"], 0)
-        self.assertEqual(services.closing_amounts(self.post(2, f_total_receipts="40000000"))["over_short"], -3000000)
+        self.assertEqual(services.closing_amounts(self.post(1, f_total_receipts="37500000"))["over_short"], 0)  # T-037 (D-047): کل صندوق − کل فیش, مرجوعی not taken out
+        self.assertEqual(services.closing_amounts(self.post(2, f_total_receipts="40000000"))["over_short"], -2500000)  # T-037 (D-047)
         page = self.client.get(f"/branch/shahin/closings/{CashClosing.objects.get(shift=2).pk}/").content.decode()
         self.assertIn("کسری", page)
 
     def test_calculated_fields_cannot_be_entered(self):
         c = self.post(1, f_total_register="999", f_total_after_returns="999", f_over_short="999")
         a = services.closing_amounts(c)
-        self.assertEqual((a["total_register"], a["total_after_returns"], a["over_short"]), (37500000, 37000000, 1000000))
+        self.assertEqual((a["total_register"], a["total_after_returns"], a["over_short"]), (37500000, 37000000, 1500000))  # T-037 (D-047): کل صندوق − کل فیش, مرجوعی not taken out
         self.assertFalse(c.values.filter(field__kind="computed").exists())
         form = self.client.get("/branch/shahin/closings/new/?shift=2").content.decode()
         for code in ("total_register", "total_after_returns", "over_short"):
@@ -521,7 +521,7 @@ class CashCalculationTests(TestCase):
                 ("j", F.Role.OVER_SHORT, "computed")]
         fields = [F(location=loc, code=c, label=c, sort_order=i, role=r, kind=k) for i, (c, r, k) in enumerate(spec)]
         t = services.compute_totals(fields, {"a": 100, "b": 20, "c": 3, "d": 50, "e": 10, "f": 5, "g": 150})
-        self.assertEqual(t, {"total_register": 168, "total_after_returns": 163, "over_short": 13, "sales": 163})
+        self.assertEqual(t, {"total_register": 168, "total_after_returns": 163, "over_short": 18, "sales": 163})  # T-037 (D-047): کل صندوق − کل فیش, مرجوعی not taken out
         self.assertIsNone(services.compute_totals(fields, {"a": 100})["sales"])   # missing input -> no figure
 
 
@@ -556,7 +556,7 @@ class BranchDashboardChangesTests(TestCase):
         self.assertEqual(a["person_accounts"], 3500000)
         # 30M POS + 3M deposits + 3.5M persons + 3M cash + 0.5M returns
         self.assertEqual(a["total_register"], 40000000)
-        self.assertEqual(a["over_short"], 39500000 - 36000000)
+        self.assertEqual(a["over_short"], 40000000 - 36000000)  # T-037 (D-047): کل صندوق − کل فیش, مرجوعی not taken out
 
     def test_no_person_rows_is_zero_rows(self):
         r = self.post(1, pl_person=[""], pl_amount=[""])
@@ -600,7 +600,7 @@ class BranchDashboardChangesTests(TestCase):
         c = CashClosing.objects.get(shift=1)
         a = services.closing_amounts(c)
         self.assertEqual((a["total_register"], a["returned_receipts"], a["total_after_returns"], a["over_short"]),
-                         (38200000, 1200000, 37000000, 1000000))
+                         (38200000, 1200000, 37000000, 2200000))  # T-037 (D-047)
         self.assertEqual(services.closing_sales(c), 37000000)
         page = self.client.get(f"/branch/shahin/closings/{c.pk}/").content.decode()
         self.assertIn("۳۸٬۲۰۰٬۰۰۰", page)     # کل صندوق, returns added
@@ -858,7 +858,7 @@ class ShahinRequest1405_09_21Tests(TestCase):
             self.assertEqual(a["total_register"], 37000000 + ret)
             self.assertEqual(a["total_after_returns"], 37000000)
             self.assertEqual(t["sales"], 37000000)
-            self.assertEqual(a["over_short"], 37000000 - 36000000)
+            self.assertEqual(a["over_short"], 37000000 + ret - 36000000)  # T-037 (D-047): کل صندوق − کل فیش, مرجوعی not taken out
 
     # --- dates -------------------------------------------------------------------------
     def test_date_inputs_are_picker_only(self):

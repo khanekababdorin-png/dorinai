@@ -66,8 +66,16 @@ def dashboard(request):
 
 # ------------------------------------------------------------------ T-028: «گزارش صندوق» (one box per day)
 
-def _cash_url(loc, day, anchor=""):
-    return f"{_url('branch:cash', loc)}?date={jalali.format_input(day)}" + (f"#{anchor}" if anchor else "")
+def _cash_url(loc, day, anchor="", col=None):
+    return (f"{_url('branch:cash', loc)}?date={jalali.format_input(day)}" + (f"&col={col}" if col else "")
+            + (f"#{anchor}" if anchor else ""))
+
+
+def _show_col(request, grid):
+    """T-037 (owner): the column shown on a phone stays the one the user was on (after a save, ?col=); else the
+    grid's default."""
+    raw = request.POST.get("show_col") or request.GET.get("col") or ""
+    return int(raw) if raw in ("1", "2", "3") else grid.default_col
 
 
 def _render_cash(request, day, post=None, errors=None):
@@ -90,7 +98,7 @@ def _render_cash(request, day, post=None, errors=None):
     editing |= {r.key for r in grid.rows if any(c.error for c in r.cells)}
     return render(request, "branch/cash.html", {
         "day": day, "prev_day": day - timedelta(days=1), "next_day": day + timedelta(days=1),
-        "is_today": day >= today, "grid": grid, "editing": editing,
+        "is_today": day >= today, "grid": grid, "editing": editing, "show_col": _show_col(request, grid),
         "rc_entries": rc, "rp_entries": rp, "final": mark, "changed_after_final": changed_after,
         "log": cash.edit_log(loc, day),
         "days": cash.past_days(loc, upto), "upto": upto, "upto_is_today": upto == today,
@@ -147,7 +155,8 @@ def cash_save(request):
         messages.success(request, "گزارش صندوق ذخیره و «ثبت نهایی» شد. ویرایش همچنان ممکن است و در سابقه ثبت می‌شود.")
     else:
         messages.success(request, "گزارش صندوق ذخیره شد." if result["__saved__"] else "تغییری برای ذخیره نبود.")
-    return redirect(_cash_url(loc, day, "cash"))
+    col = request.POST.get("show_col", "")
+    return redirect(_cash_url(loc, day, "cash", col if col in ("1", "2", "3") else None))
 
 
 # ------------------------------------------------------------------ expenses
@@ -285,6 +294,30 @@ def expense_void(request, pk):
         "form": form, "title": "ابطال هزینه",
         "what": f"{e.description} — {format_amount(e.amount)} ریال",
         "back_url": f"{_url('branch:expense_list', loc)}?date={jalali.format_input(e.expense_date)}"})
+
+
+@follow_next
+@branch_access(write=True)
+def expense_delete(request, pk):
+    """T-037 (owner, D-047): delete an expense FOR GOOD (owner or this branch's manager), after a confirm page that
+    lists the linked central payments / barats that go with it. One audit entry; balances follow on read."""
+    loc = request.location
+    e = _own_expense(request, pk)
+    back = f"{_url('branch:expense_list', loc)}?date={jalali.format_input(e.expense_date)}"
+    if not services.can_edit_day(request.user, loc, e.expense_date):
+        return _window_denied(request, back)
+    if request.method == "POST" and request.POST.get("confirm") == "1":
+        amount, desc = e.amount, e.description
+        try:
+            services.hard_delete_expense(request, e, request.POST.get("reason", ""))
+        except services.BusinessError as err:
+            messages.error(request, str(err))
+            return redirect(back)
+        messages.success(request, f"هزینه‌ی {format_amount(amount)} ریال («{desc}») به‌طور کامل حذف شد؛ "
+                                  "موجودی‌ها دوباره حساب شدند.")
+        return redirect(back)
+    return render(request, "branch/expense_delete.html", {
+        "e": e, "preview": services.expense_delete_preview(e), "back_url": back})
 
 
 # ------------------------------------------------------------------ cash closing

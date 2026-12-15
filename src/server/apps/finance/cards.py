@@ -43,6 +43,7 @@ class Entry:
     badge: str = ""
     edit_url: str = ""
     void_url: str = ""
+    delete_url: str = ""  # T-037: hard delete (confirm page) — expenses only
     owner_key: str = ""   # owner pencil (record_edit key)
     obj: object = None
     by: str = ""          # T-036: who recorded it (shown on every row)
@@ -71,12 +72,14 @@ def entries(location, source, day, back):
             out.append(Entry("expense", e.category or "پرداخت به تأمین‌کننده", e.description, e.amount, e.source_note,
                              badge=f"برات {b.number}",
                              edit_url=_with_next(reverse("parties:barat_detail", args=[code, b.pk]), back), obj=e,
+                             delete_url=_with_next(reverse("branch:expense_delete", args=[code, e.pk]), back),
                              by=e.created_by.label))
             continue
         out.append(Entry("expense", e.category, e.description, e.amount, e.source_note,
                          badge="پرداخت به مرکزی" if e.pk in auto else "",
                          edit_url=_with_next(reverse("branch:expense_edit", args=[code, e.pk]), back),
                          void_url=_with_next(reverse("branch:expense_void", args=[code, e.pk]), back),
+                         delete_url=_with_next(reverse("branch:expense_delete", args=[code, e.pk]), back),
                          owner_key="expense", obj=e, by=e.created_by.label))
     for x in (SourceExit.objects.filter(source=source, exit_date=day, is_void=False)
               .select_related("created_by", "review").order_by("id")):
@@ -130,14 +133,12 @@ def past_days(source, day, n=PAST_DAYS):
 
 def create_expense(request, location, *, source, day, amount, category, description, note=""):
     """The same steps as branch.views.expense_create (no new rule): edit window, employee link, audit, owner review.
-    T-029: the category is mandatory here."""
+    T-037 (owner, D-047): the category is OPTIONAL for now (T-029 made it mandatory); suggestions stay."""
     from apps.branch import review
     from apps.personnel import services as personnel_services
     category, description = category.strip()[:80], description.strip()[:300]
-    if not category:
-        raise branch_services.BusinessError("دسته‌ی هزینه را بنویسید (اجباری است).")
     if not description:
-        description = category
+        description = category or f"هزینه از {source.card_label}"
     branch_services.check_edit_day(request.user, location, day)
     if not source.is_active:
         branch_services.soft("این کارت غیرفعال است.")

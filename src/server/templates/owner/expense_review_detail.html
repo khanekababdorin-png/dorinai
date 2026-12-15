@@ -17,6 +17,7 @@
   </dl>
   {% if central_payments %}<p class="muted">از این خرج {% for p in central_payments %}{{ p.amount|rial }} ریال{% if p.is_void %} (باطل‌شده){% endif %}{% if not forloop.last %}، {% endif %}{% endfor %} بابت پرداخت به مرکزی استفاده شده است (فقط یک بار از منبع کم شده است).</p>{% endif %}
   {% if rv and rv.status != "not_required" %}{% include "owner/_review_actions.html" %}{% endif %}
+  <p><a class="btn btn--ghost btn--sm link--danger" href="{% url 'branch:expense_delete' e.location.code e.pk %}?next={% url 'owner:expense_reviews' %}">🗑 حذف کامل این هزینه</a></p>{# T-037 #}
 </section>
 <section class="card">
   <h2>سوابق ثبت و تغییر وضعیت</h2>

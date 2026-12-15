@@ -144,12 +144,10 @@
         });
         return t;
       }
-      function lines(prefix) {      // new «وجه مانده» / «پرداختی» lines chosen for this column
+      function lines(prefix) {      // T-037: new «وجه مانده» / «پرداختی» rows of the table, this column's amounts
         var t = 0;
-        form.querySelectorAll('select[name="' + prefix + '_col"]').forEach(function (sel) {
-          if (sel.value !== String(col)) return;
-          var a = sel.closest(".line").querySelector('input[name="' + prefix + '_amount"]');
-          var n = a ? parseAmount(a.value) : null;
+        grid.querySelectorAll('input.dg-line[data-line="' + prefix + '"][data-dcol="' + col + '"]').forEach(function (a) {
+          var n = parseAmount(a.value);
           if (n !== null && !isNaN(n)) t += n;
         });
         return t;
@@ -164,7 +162,7 @@
       var reg = sum("pos") + sum("deposit") + sum("cash") + (recv.receivable_created || 0)
         - (recv.receivable_paid || 0) + sum("returned");
       var after = reg - sum("returned");
-      var vals = { total_register: reg, total_after_returns: after, over_short: after - sum("total_slips") };
+      var vals = { total_register: reg, total_after_returns: after, over_short: reg - sum("total_slips") };   // D-047
       grid.querySelectorAll('output[data-dformula][data-dcol="' + col + '"]').forEach(function (o) {
         var v = vals[o.getAttribute("data-dformula")];
         if (!ok) { o.textContent = "مبلغ نامعتبر"; return; }
@@ -204,6 +202,49 @@
     var input = (col && tr.querySelector('input.dg-in[data-dcol="' + col + '"]')) || tr.querySelector("input.dg-in");
     if (input) input.focus();
   });
+  // T-037 (owner): «+» on «وجه مانده» / «پرداختی وجه مانده» adds one more entry row of that kind to the table.
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("[data-dg-add]");
+    if (!b) return;
+    e.preventDefault();
+    var kind = b.getAttribute("data-dg-add");
+    var rows = document.querySelectorAll('table.daygrid tr[data-new="' + kind + '"]');
+    if (!rows.length) return;
+    var last = rows[rows.length - 1], clone = last.cloneNode(true);
+    clone.querySelectorAll('input:not([type="hidden"])').forEach(function (i) { i.value = ""; i.removeAttribute("placeholder-hint"); });
+    clone.querySelectorAll("select").forEach(function (s) { s.selectedIndex = 0; });
+    clone.querySelectorAll(".amount-preview").forEach(function (p) { p.textContent = ""; });
+    clone.querySelectorAll(".suggest").forEach(function (u) { u.remove(); });
+    last.parentNode.insertBefore(clone, last.nextSibling);
+    var first = clone.querySelector("input:not([type=hidden]), select");
+    if (first) first.focus();
+  });
+  // T-037 (owner): ناهار + شام = جمع — when two columns of a row are typed, the third column's empty box shows the
+  // calculated figure as a hint (display only; the server calculates the third column itself).
+  function dgHint(tr) {
+    var box = {};
+    tr.querySelectorAll("input.dg-in[data-dcol]").forEach(function (i) { box[i.getAttribute("data-dcol")] = i; });
+    var v = {};
+    ["1", "2", "3"].forEach(function (c) {
+      if (!box[c]) return;
+      var n = parseAmount(box[c].value);
+      v[c] = (n === null || isNaN(n)) ? null : n;
+      if (box[c].hasAttribute("data-hint")) { box[c].removeAttribute("placeholder"); box[c].removeAttribute("data-hint"); }
+    });
+    function hint(c, n) {
+      if (!box[c] || box[c].value.trim() !== "") return;
+      box[c].setAttribute("placeholder", "خودکار: " + toFa(formatAmount(n)));
+      box[c].setAttribute("data-hint", "1");
+    }
+    if (v["1"] != null && v["2"] != null) hint("3", v["1"] + v["2"]);
+    else if (v["3"] != null && v["1"] != null) hint("2", v["3"] - v["1"]);
+    else if (v["3"] != null && v["2"] != null) hint("1", v["3"] - v["2"]);
+  }
+  document.addEventListener("input", function (e) {
+    var t = e.target;
+    if (t.classList && t.classList.contains("dg-in") && !t.classList.contains("dg-line")) dgHint(t.closest("tr"));
+  });
+
   // T-036 (owner): «پوز طرف‌حساب شعبه / مرکزی» — a searchable picker adds a counterparty's row; «✕ حذف» hides it again
   // and empties its amounts (saved only with «ذخیره»: an emptied amount = no row, exactly as typing it empty).
   function posOption(group, label) {
@@ -273,6 +314,8 @@
     var grid = document.querySelector("table.daygrid");
     if (grid) grid.setAttribute("data-show", b.getAttribute("data-dg-show"));
     b.parentElement.querySelectorAll("[data-dg-show]").forEach(function (x) { x.classList.toggle("is-active", x === b); });
+    var keep = document.querySelector("[data-dg-showcol]");      // T-037: the same column after saving
+    if (keep) keep.value = b.getAttribute("data-dg-show");
   });
 
   // ---- live preview of the calculated cash-closing fields (display only; the server recalculates on save)
@@ -301,7 +344,7 @@
     var vals = {
       total_register: reg,
       total_after_returns: after,
-      over_short: (after !== null && slips !== null) ? after - slips : null
+      over_short: (reg !== null && slips !== null) ? reg - slips : null       // D-047: کل صندوق − کل فیش
     };
     outs.forEach(function (o) {
       var v = vals[o.getAttribute("data-formula")];
@@ -605,10 +648,11 @@
     box.innerHTML = '<span class="date-banner__label"></span>' +
       '<strong class="date-banner__date"></strong><span class="date-banner__note"></span>';
     box.querySelector(".date-banner__label").textContent = form._dateLabel;
-    box.querySelector(".date-banner__date").textContent =
-      J_WEEK_LONG[wd] + " " + toFa(j[2]) + " " + J_MONTHS[j[1] - 1] + " " + toFa(j[0]);
+    // T-037 (owner, D-047): dates in warning boxes only as numbers (۱۴۰۵/۰۹/۲۵), never written out
+    function num(x) { return toFa(x[0] + "/" + ("0" + x[1]).slice(-2) + "/" + ("0" + x[2]).slice(-2)); }
+    box.querySelector(".date-banner__date").textContent = num(j);
     box.querySelector(".date-banner__note").textContent = cmp === 0 ? "✓ " + note : "⚠ " + note +
-      " (امروز: " + toFa(t[2]) + " " + J_MONTHS[t[1] - 1] + ")";
+      " (امروز: " + num(t) + ")";
   }
   function enhanceDateBanners() {
     document.querySelectorAll('form[method="post"], form[method="POST"]').forEach(function (form) {

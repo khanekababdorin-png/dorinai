@@ -53,7 +53,7 @@
           <span class="cf__label"><bdi>{{ f.label }}</bdi></span>
           <div class="cf__input">
             <output class="computed" data-formula="{{ f.role }}">—</output>
-            <div class="field__help">{% if f.role == "total_register" %}خودکار: جمع پوزها + جمع واریزی‌ها (با اشخاص) + دریافتی نقدی + وجه مانده − پرداختی وجه مانده + فیش مرجوعی.{% elif f.role == "total_after_returns" %}خودکار: کل صندوق − فیش مرجوعی (مرجوعی فقط یک بار کم می‌شود).{% elif f.role == "over_short" %}خودکار: صندوق بعد از مرجوعی − کل فیش (مثبت = اضافه، منفی = کسری){% endif %}</div>
+            <div class="field__help">{% if f.role == "total_register" %}خودکار: جمع پوزها + جمع واریزی‌ها (با اشخاص) + دریافتی نقدی + وجه مانده − پرداختی وجه مانده + فیش مرجوعی.{% elif f.role == "total_after_returns" %}خودکار: کل صندوق − فیش مرجوعی (مرجوعی فقط یک بار کم می‌شود).{% elif f.role == "over_short" %}خودکار: کل صندوق − کل فیش (مثبت = اضافه، منفی = کسری؛ مرجوعی کم نمی‌شود){% endif %}</div>
           </div>
         {% elif f.kind == "person_lines" %}
           <span class="cf__label"><bdi>{{ f.label }}</bdi></span>

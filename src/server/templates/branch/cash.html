@@ -26,10 +26,11 @@
   <form method="post" action="{% url 'branch:cash_save' request.location.code %}" class="form" novalidate data-no-date-banner>
     {% csrf_token %}
     <input type="hidden" name="date" value="{{ day|jinput }}">
+    <input type="hidden" name="show_col" value="{{ show_col }}" data-dg-showcol>
     <div class="dg-switch" role="tablist" aria-label="ستون">
-      {% for c in grid.columns %}<button type="button" class="btn btn--ghost btn--sm{% if c.col == grid.default_col %} is-active{% endif %}" data-dg-show="{{ c.col }}">{{ c.label }}{% if c.calc %} (خودکار){% endif %}</button>{% endfor %}
+      {% for c in grid.columns %}<button type="button" class="btn btn--ghost btn--sm{% if c.col == show_col %} is-active{% endif %}" data-dg-show="{{ c.col }}">{{ c.label }}{% if c.calc %} (خودکار){% endif %}</button>{% endfor %}
     </div>
-    <table class="daygrid" data-show="{{ grid.default_col }}">
+    <table class="daygrid" data-show="{{ show_col }}">
       <thead><tr><th scope="col">موضوع</th>{% for c in grid.columns %}<th scope="col" class="c{{ c.col }}{% if c.calc %} is-calc{% endif %}">{{ c.label }}{% if c.calc %} <small>(خودکار)</small>{% endif %}{% if c.closing %} <a class="dg-open" href="{% url 'branch:closing_detail' request.location.code c.closing.pk %}" title="جزئیات این ستون">⋯</a>{% endif %}</th>{% endfor %}</tr></thead>
       <tbody>
       {% for row in grid.rows %}
@@ -49,6 +50,7 @@
         {% else %}
         <tr id="row-{{ row.key }}" data-row="{{ row.key }}"{% if row.group %} data-group="{{ row.group }}"{% endif %} class="dg dg--{{ row.kind }}{% if not row.shown %} is-hidden{% endif %}{% if row.role == 'total_register' or row.role == 'total_slips' or row.role == 'over_short' %} dg--key{% endif %}{% if row.kind == 'field' or row.kind == 'person' %}{% if can_edit_day and grid.editable_cols %}{% if grid.empty or row.key in editing %} is-editing{% endif %}{% endif %}{% endif %}">
           <th scope="row"><bdi>{{ row.label }}</bdi>
+            {% if row.kind == "recv" and can_edit_day and grid.editable_cols %}{% if row.role == "receivable_created" or row.role == "receivable_paid" %}<button type="button" class="dg-plus" data-dg-add="{% if row.role == 'receivable_created' %}rc{% else %}rp{% endif %}" title="افزودن ردیف {{ row.label }}" aria-label="افزودن ردیف {{ row.label }}">+</button>{% endif %}{% endif %}
             {% if can_edit_day and grid.editable_cols and not grid.empty %}{% if row.kind == "field" or row.kind == "person" %}
               <a class="dg-edit" href="?date={{ day|jinput }}&amp;edit={{ row.key }}#row-{{ row.key }}" data-dg-edit="{{ row.key }}" title="ویرایش این ردیف" aria-label="ویرایش {{ row.label }}">✎ ویرایش</a>
               {% if row.key in editing %}<input type="hidden" name="open_row" value="{{ row.key }}">{% endif %}
@@ -56,7 +58,7 @@
             {% if row.kind == "person" and row.removable and can_edit_day and grid.editable_cols %}<button type="button" class="dg-remove" data-pos-remove="{{ row.key }}" title="حذف این ردیف (با «ذخیره» مبلغ آن صفر می‌شود)" aria-label="حذف {{ row.label }}">✕ حذف</button>{% endif %}
           </th>
           {% for c in row.cells %}
-          <td class="c{{ c.col }}{% if c.error %} has-error{% endif %}">
+          <td class="c{{ c.col }}{% if c.error %} has-error{% endif %}{% if c.open and can_edit_day and row.kind != 'info' %} is-open{% endif %}">
             {% if c.editable and c.name and can_edit_day %}
               <span class="dg-val">{% if c.value is not None and c.raw %}{{ c.value|rial }}{% elif c.raw %}{{ c.raw }}{% else %}<span class="muted">—</span>{% endif %}</span>
               <input type="text" name="{{ c.name }}" value="{{ c.raw }}" class="amount dg-in" dir="ltr" autocomplete="off"
@@ -81,53 +83,34 @@
         {% if row.role == "receivable_created" %}{% for r in rc_entries %}
         <tr class="dg dg--entry"><th scope="row"><bdi>· {{ r.customer_label }}</bdi> <a class="dg-edit" href="{% url 'branch:receivable_detail' request.location.code r.pk %}" title="ویرایش / ابطال">✎ ویرایش</a></th>
           {% for c in grid.columns %}<td class="c{{ c.col }}">{% if c.col == r.closing.shift %}{{ r.amount|rial }}{% endif %}</td>{% endfor %}</tr>
-        {% endfor %}{% endif %}
+        {% endfor %}
+        {% if can_edit_day and grid.editable_cols %}{% for l in grid.rc_lines %}
+        {# T-037 (owner): a new «وجه مانده» is a row of the table: name / phone + one amount per column #}
+        <tr class="dg dg--new dg--new-rc is-editing" data-new="rc">
+          <th scope="row"><input type="text" name="rc_name" value="{{ l.name }}" placeholder="نام مشتری (اختیاری)" aria-label="نام مشتری" autocomplete="off" data-suggest="receivable.customer_name">
+            <input type="text" name="rc_phone" value="{{ l.phone }}" placeholder="شماره تماس (اختیاری)" aria-label="شماره تماس" dir="ltr" inputmode="tel" autocomplete="off"></th>
+          {% for c in l.cells %}<td class="c{{ c.col }}">{% if c.editable %}<input type="text" name="{{ c.name }}" value="{{ c.raw }}" class="amount dg-in dg-line" dir="ltr" inputmode="numeric" autocomplete="off" data-dcol="{{ c.col }}" data-line="rc" aria-label="مبلغ وجه مانده — {% if c.col == 1 %}ناهار{% elif c.col == 2 %}شام{% else %}جمع{% endif %}"><div class="amount-preview" aria-live="polite"></div>{% else %}<input type="hidden" name="{{ c.name }}" value=""><span class="muted">—</span>{% endif %}</td>{% endfor %}
+        </tr>
+        {% endfor %}{% endif %}{% endif %}
         {% if row.role == "receivable_paid" %}{% for p in rp_entries %}
         <tr class="dg dg--entry"><th scope="row"><bdi>· {{ p.receivable.customer_label }}</bdi> <a class="dg-edit" href="{% url 'branch:receivable_detail' request.location.code p.receivable_id %}" title="ویرایش / ابطال">✎ ویرایش</a></th>
           {% for c in grid.columns %}<td class="c{{ c.col }}">{% if c.col == p.closing.shift %}{{ p.amount|rial }}{% endif %}</td>{% endfor %}</tr>
-        {% endfor %}{% endif %}
+        {% endfor %}
+        {% if can_edit_day and grid.editable_cols and grid.open_receivables %}{% for l in grid.rp_lines %}
+        {# T-037 (owner): a new «پرداختی وجه مانده» is a row of the table: the customer debt + one amount per column #}
+        <tr class="dg dg--new dg--new-rp is-editing" data-new="rp">
+          <th scope="row"><select name="rp_receivable" aria-label="طلب مشتری">
+              <option value="">— انتخاب طلب مشتری —</option>
+              {% for r in grid.open_receivables %}<option value="{{ r.pk }}"{% if l.receivable == r.pk|stringformat:"d" %} selected{% endif %}>{{ r.customer_label }} | {{ r.created_on|jinput }} | مانده: {{ r.remaining|amount_text }} ریال</option>{% endfor %}
+            </select></th>
+          {% for c in l.cells %}<td class="c{{ c.col }}">{% if c.editable %}<input type="text" name="{{ c.name }}" value="{{ c.raw }}" class="amount dg-in dg-line" dir="ltr" inputmode="numeric" autocomplete="off" data-dcol="{{ c.col }}" data-line="rp" aria-label="مبلغ پرداختی — {% if c.col == 1 %}ناهار{% elif c.col == 2 %}شام{% else %}جمع{% endif %}"><div class="amount-preview" aria-live="polite"></div>{% else %}<input type="hidden" name="{{ c.name }}" value=""><span class="muted">—</span>{% endif %}</td>{% endfor %}
+        </tr>
+        {% endfor %}{% endif %}{% endif %}
       {% endfor %}
       </tbody>
     </table>
 
     {% if can_edit_day and grid.editable_cols %}
-    <details class="dg-lines"{% if grid.errors %} open{% endif %}>
-      <summary>+ وجه مانده (طلب جدید مشتری) یا پرداختی وجه مانده</summary>
-      <div class="sub-title">وجه مانده <small class="muted">(نام و شماره اختیاری است)</small></div>
-      <div class="lines" data-lines="rc">
-        {% for l in grid.rc_lines %}
-        <div class="line line--rc">
-          <select name="rc_col" aria-label="ستون">
-            <option value="">— ستون —</option>
-            {% for c in grid.editable_cols %}<option value="{{ c.col }}"{% if l.col == c.col|stringformat:"d" %} selected{% endif %}>{{ c.label }}</option>{% endfor %}
-          </select>
-          <input type="text" name="rc_name" value="{{ l.name }}" placeholder="نام مشتری" aria-label="نام مشتری" autocomplete="off" data-suggest="receivable.customer_name">
-          <input type="text" name="rc_phone" value="{{ l.phone }}" placeholder="شماره تماس" aria-label="شماره تماس" dir="ltr" inputmode="tel" autocomplete="off">
-          <div class="amount-wrap"><input type="text" name="rc_amount" value="{{ l.amount }}" placeholder="مبلغ (ریال)" aria-label="مبلغ طلب" class="amount" dir="ltr" inputmode="numeric" autocomplete="off"><div class="amount-preview" aria-live="polite"></div></div>
-        </div>
-        {% endfor %}
-      </div>
-      <button type="button" class="btn btn--ghost btn--sm" data-add-line="rc">+ ردیف</button>
-      <div class="sub-title">پرداختی وجه مانده</div>
-      {% if grid.open_receivables %}
-      <div class="lines" data-lines="rp">
-        {% for l in grid.rp_lines %}
-        <div class="line line--rp">
-          <select name="rp_col" aria-label="ستون">
-            <option value="">— ستون —</option>
-            {% for c in grid.editable_cols %}<option value="{{ c.col }}"{% if l.col == c.col|stringformat:"d" %} selected{% endif %}>{{ c.label }}</option>{% endfor %}
-          </select>
-          <select name="rp_receivable" aria-label="طلب مشتری">
-            <option value="">— انتخاب طلب مشتری —</option>
-            {% for r in grid.open_receivables %}<option value="{{ r.pk }}"{% if l.receivable == r.pk|stringformat:"d" %} selected{% endif %}>{{ r.customer_label }} | {{ r.created_on|jdate }} | مانده: {{ r.remaining|amount_text }} ریال</option>{% endfor %}
-          </select>
-          <div class="amount-wrap"><input type="text" name="rp_amount" value="{{ l.amount }}" placeholder="مبلغ (ریال)" aria-label="مبلغ پرداختی" class="amount" dir="ltr" inputmode="numeric" autocomplete="off"><div class="amount-preview" aria-live="polite"></div></div>
-        </div>
-        {% endfor %}
-      </div>
-      <button type="button" class="btn btn--ghost btn--sm" data-add-line="rp">+ ردیف</button>
-      {% else %}<p class="muted">طلب بازی ثبت نشده است.</p>{% endif %}
-    </details>
     <div class="form__actions form__actions--bar">
       <button type="submit" class="btn btn--primary">ذخیره</button>
       <button type="submit" name="final" value="1" class="btn btn--ghost" title="فقط نمایشی؛ بعد از آن هم ویرایش ممکن است">ثبت نهایی</button>

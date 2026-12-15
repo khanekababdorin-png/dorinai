@@ -31,6 +31,7 @@ ACTION_LABELS = {
     "expense.create": "ثبت هزینه",
     "expense.update": "ویرایش هزینه",
     "expense.void": "ابطال هزینه",
+    "expense.hard_delete": "حذف کامل هزینه",
     "closing.create": "ثبت گزارش صندوق",
     "cash.final": "ثبت نهایی گزارش صندوق (فقط نمایشی)",
     "closing.update": "ویرایش گزارش صندوق",

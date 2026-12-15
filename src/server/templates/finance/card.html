@@ -29,8 +29,8 @@
       <form method="post" action="{% url 'finance:card_save' request.location.code source.pk %}" class="form form--row" novalidate>
         {% csrf_token %}<input type="hidden" name="action" value="expense"><input type="hidden" name="date" value="{{ day|jinput }}">
         {% if open_form == "expense" %}{% include "branch/_duplicate_warning.html" %}{% endif %}
-        <div class="field{% if errors.category %} has-error{% endif %}"><label for="cx-cat">دسته‌ی هزینه <span class="req">*</span></label>
-          <input id="cx-cat" type="text" name="category" maxlength="80" required autocomplete="off" data-suggest="expense.category" value="{% if open_form == 'expense' %}{{ post.category }}{% endif %}" placeholder="مثلاً نان، گوشت، حمل">
+        <div class="field{% if errors.category %} has-error{% endif %}"><label for="cx-cat">دسته‌ی هزینه <small class="muted">(اختیاری)</small></label>
+          <input id="cx-cat" type="text" name="category" maxlength="80" autocomplete="off" data-suggest="expense.category" value="{% if open_form == 'expense' %}{{ post.category }}{% endif %}" placeholder="مثلاً نان، گوشت، حمل">
           {% if errors.category %}<div class="field__error">{{ errors.category }}</div>{% endif %}</div>
         <div class="field"><label for="cx-desc">موضوع</label>
           <input id="cx-desc" type="text" name="description" maxlength="300" autocomplete="off" data-suggest="expense.description" value="{% if open_form == 'expense' %}{{ post.description }}{% endif %}"></div>
@@ -45,7 +45,7 @@
 
     {% if pay_form %}
     <details class="entry-form"{% if open_form == "supplier" %} open{% endif %}>
-      <summary>+ پرداخت به تأمین‌کننده</summary>
+      <summary>+ پرداخت به مرکزی</summary>{# T-037 (owner): label only, logic unchanged #}
       <form method="post" action="{% url 'finance:card_save' request.location.code source.pk %}" class="form form--row" novalidate>
         {% csrf_token %}<input type="hidden" name="action" value="supplier"><input type="hidden" name="date" value="{{ day|jinput }}">
         {% for field in pay_form %}{% if field.is_hidden %}{{ field }}{% elif field.name == "day" %}{% elif field.name == "amount" %}<div class="field{% if field.errors %} has-error{% endif %}"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}
@@ -86,7 +86,7 @@
           {% if x.review %}<span class="pill pill--{{ x.review_kind }}">{{ x.review }}</span>{% endif %}
           {% if x.by %}<small class="entry-row__by muted" title="ثبت‌کننده">{{ x.by }}</small>{% endif %}</span>
         <span class="entry-row__amt num-col">{{ x.amount|rial }}</span>
-        <span class="entry-row__act">{% if can_edit_day and x.edit_url %}<a class="icon-btn" href="{{ x.edit_url }}" title="ویرایش" aria-label="ویرایش {{ x.subject|default:x.category }}">✎</a>{% endif %}{% owner_pencil x.obj %}</span>
+        <span class="entry-row__act">{% if can_edit_day and x.edit_url %}<a class="icon-btn" href="{{ x.edit_url }}" title="ویرایش" aria-label="ویرایش {{ x.subject|default:x.category }}">✎</a>{% endif %}{% if can_edit_day and x.delete_url %}<a class="icon-btn icon-btn--danger" href="{{ x.delete_url }}" title="حذف کامل" aria-label="حذف کامل {{ x.subject|default:x.category }}">🗑</a>{% endif %}{% owner_pencil x.obj %}</span>
       </li>
     {% empty %}<li class="empty-row muted">برای این روز خرج‌کردی ثبت نشده است.</li>{% endfor %}
     </ul>

@@ -97,7 +97,7 @@ All amounts are integer rial. «→ fn» = the single function that implements t
 
 **Cash closing** (CLAUDE.md §14 «Cash-closing calculations»; D-numbers of 1405/09/20–21)
 - `کل صندوق = Σ پوز + Σ واریزی + نقدی + وجه مانده − پرداختی وجه مانده + فیش مرجوعی`;
-  `صندوق بعد از مرجوعی = کل صندوق − فیش مرجوعی`; `کسر و اضافه = بعد از مرجوعی − کل فیش`. Formulas work on field
+  `صندوق بعد از مرجوعی = کل صندوق − فیش مرجوعی`; `کسر و اضافه = بعد از مرجوعی − کل فیش` (Superseded 1405/09/25 (2026-12-16), D-047: `کسر و اضافه = کل صندوق − کل فیش`). Formulas work on field
   ROLES (`CashFieldDef.role`). → `branch.services.compute_totals` / `closing_figures`.
 - Day sales = Σ shifts («کل شیفت» alone, or shift 1 + 2; never both → `shift_conflict`). Missing shift = «ناقص».
   → `day_summary`, `month_sales`.
@@ -155,6 +155,10 @@ A restart is just a new opening version with a start date; nothing is deleted.
 date + payment source + amount, any user, not void. Used by `branch.views.expense_create` and `finance.views.card_save`;
 the form asks «باز هم ثبت شود» (`confirm_duplicate=1`) and never blocks. Exit review (control only): every new exit is
 PENDING, also the owner's (`finance.services.on_exit_saved`, T-036).
+
+**Hard delete of an expense** (T-037, D-047, «for now») → `branch.services.hard_delete_expense` (preview:
+`expense_delete_preview`): owner or the branch's manager; linked central payments and barats go with it; audit
+`expense.hard_delete`. **کسر و اضافه** = کل صندوق − کل فیش (`branch.services.compute_totals`, D-047).
 
 **Personnel salary** (display only, D-028, D-029) → `personnel.services.month_salary` / `worked_days` /
 `final_settlement`: 30 pay days per month, `روزانه = حقوق ÷ ۳۰`, allowance ⌊days/15⌋, advances by payment month,

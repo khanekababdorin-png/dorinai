@@ -58,15 +58,15 @@ class CardPageTests(Base):
             src, _ = self.bank_source(loc)
             self.login(self.mgr[code])
             save = f"/branch/{code}/cards/{src.pk}/save/"
+            # T-037 (D-047, supersedes the T-029 mandatory category): the category is optional for now
             r = self.client.post(save, {"action": "expense", "date": DI, "category": "", "description": "نان",
-                                        "amount": "1,000,000"})
-            self.assertEqual(r.status_code, 200)
-            self.assertContains(r, "دسته‌ی هزینه را بنویسید")
-            self.assertFalse(Expense.objects.filter(location=loc).exists())     # nothing saved
+                                        "amount": "900,000"})
+            self.assertEqual(r.status_code, 302)
+            self.assertEqual(Expense.objects.get(location=loc, description="نان").category, "")
             r = self.client.post(save, {"action": "expense", "date": DI, "category": "نان", "description": "نان سنگک",
                                         "amount": "1,000,000"})
             self.assertEqual(r.status_code, 302)
-            e = Expense.objects.get(location=loc)
+            e = Expense.objects.get(location=loc, description="نان سنگک")
             self.assertEqual((e.category, e.description, e.amount, e.expense_date, e.payment_source), ("نان", "نان سنگک", 1_000_000, D, src))
             page = self.client.get(card_url(loc, src)).content.decode()
             self.assertIn("نان سنگک", page)

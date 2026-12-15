@@ -116,6 +116,7 @@ class Cell:
     value: int | None = None
     error: str = ""
     closing_pk: int = 0         # the saved report of this column (owner pencil on calculated figures)
+    open: bool = False          # T-037: input shown directly (editable column with no saved report yet)
 
 
 @dataclass
@@ -157,6 +158,11 @@ class CashGrid:
     @property
     def editable_cols(self):
         return [c for c in self.columns if c["editable"]]
+
+    def open_col(self, col):
+        """T-037 (owner): an editable column with no saved report stays open for entry, so saving one shift never
+        changes the other columns (no switch to edit mode)."""
+        return any(c["col"] == col and c["editable"] for c in self.columns) and col not in self.closings
 
     @property
     def default_col(self):
@@ -206,7 +212,8 @@ def cash_grid(loc, day, post=None, errors=None) -> CashGrid:
     errors = errors or {}
 
     def input_cell(col, name, stored, show_zero):
-        c = Cell(col=col, editable=editable(col), name=name if editable(col) else "")
+        c = Cell(col=col, editable=editable(col), name=name if editable(col) else "",
+                 open=editable(col) and col not in closings)
         if post is not None and editable(col):
             c.raw = post.get(name, "")
         elif stored is not None and (stored or show_zero):
@@ -236,9 +243,9 @@ def cash_grid(loc, day, post=None, errors=None) -> CashGrid:
                 # T-036 (owner): only rows with a saved amount, a typed amount or opened by the picker are listed
                 row.shown = (any(c.value for c in row.cells) or any(c.raw.strip() for c in row.cells)
                              or row.key in opened or any(c.error for c in row.cells))
-                # «✕ حذف» only when every amount of the row is in an editable column (a calculated/locked column's
-                # amount would otherwise be hidden while it stays saved)
-                row.removable = not any(c.value and not c.editable for c in row.cells)
+                # «✕ حذف» unless a SAVED column that cannot be edited holds an amount (T-036 WARN, refined in T-037:
+                # a calculated column holds no saved amount — it follows the others — so it never blocks removal)
+                row.removable = not any(c.value and not c.editable and c.col in closings for c in row.cells)
                 person_rows.append(row)
         person_rows = _grouped(person_rows)
 
@@ -275,14 +282,40 @@ def cash_grid(loc, day, post=None, errors=None) -> CashGrid:
                     persons=people, both=both, open_receivables=services.open_receivables(loc),
                     errors=[v for k, v in errors.items() if k.startswith(("rc", "rp", "__"))])
     if post is not None:
-        grid.rc_lines = [{"col": c, "name": n, "phone": ph, "amount": a} for c, n, ph, a in
-                         zip(post.getlist("rc_col"), post.getlist("rc_name"), post.getlist("rc_phone"),
-                             post.getlist("rc_amount"))]
-        grid.rp_lines = [{"col": c, "receivable": r, "amount": a} for c, r, a in
-                         zip(post.getlist("rp_col"), post.getlist("rp_receivable"), post.getlist("rp_amount"))]
-    grid.rc_lines = grid.rc_lines or [{"col": "", "name": "", "phone": "", "amount": ""}]
-    grid.rp_lines = grid.rp_lines or [{"col": "", "receivable": "", "amount": ""}]
+        grid.rc_lines = [{"name": n, "phone": ph, "cells": _line_cells(grid, post, "rc", i)}
+                         for i, (n, ph) in enumerate(zip(post.getlist("rc_name"), post.getlist("rc_phone")))]
+        grid.rp_lines = [{"receivable": r, "cells": _line_cells(grid, post, "rp", i)}
+                         for i, r in enumerate(post.getlist("rp_receivable"))]
+    grid.rc_lines = grid.rc_lines or [{"name": "", "phone": "", "cells": _line_cells(grid, None, "rc", 0)}]
+    grid.rp_lines = grid.rp_lines or [{"receivable": "", "cells": _line_cells(grid, None, "rp", 0)}]
     return grid
+
+
+def _line_cells(grid, post, prefix, i):
+    """T-037 (owner): «وجه مانده» / «پرداختی وجه مانده» are rows of the table — one amount per column
+    (`rc_a1` … `rc_a3`, aligned by row). A column that cannot take entries posts an empty hidden value."""
+    out = []
+    for c in grid.columns:
+        vals = post.getlist(f"{prefix}_a{c['col']}") if post is not None else []
+        out.append({"col": c["col"], "name": f"{prefix}_a{c['col']}", "editable": c["editable"],
+                    "raw": vals[i] if i < len(vals) else ""})
+    return out
+
+
+def _posted_lines(post, prefix, keys):
+    """[(row index, {key: value}, col, raw amount)] of the posted rc / rp table rows: one item per filled column."""
+    cols = {col: post.getlist(f"{prefix}_a{col}") for col in COLS}
+    heads = list(zip(*[post.getlist(f"{prefix}_{k}") for k in keys])) if keys else []
+    out = []
+    for i, head in enumerate(heads):
+        head = dict(zip(keys, head))
+        filled = [(col, (cols[col][i] if i < len(cols[col]) else "").strip()) for col in COLS]
+        filled = [(col, raw) for col, raw in filled if raw]
+        if not filled:
+            out.append((i, head, None, ""))
+        for col, raw in filled:
+            out.append((i, head, col, raw))
+    return out
 
 
 def _amount(raw, allow_negative=False):
@@ -326,31 +359,30 @@ def save_cash_grid(request, loc, day, post):
         plans[col] = {"closing": closing, "manual": manual, "persons": persons, "typed": typed, "rc": [], "rp": []}
 
     open_ids = {r.pk for r in grid.open_receivables}
-    for i, (col, name, phone, amount) in enumerate(zip(post.getlist("rc_col"), post.getlist("rc_name"),
-                                                       post.getlist("rc_phone"), post.getlist("rc_amount"))):
-        name, phone, amount = name.strip()[:120], phone.strip()[:30], amount.strip()
-        if not (name or phone or amount):
-            continue
+    # T-037 (owner): each «وجه مانده» / «پرداختی وجه مانده» row of the table has one amount per column
+    for i, head, col, amount in _posted_lines(post, "rc", ("name", "phone")):
+        name, phone = head["name"].strip()[:120], head["phone"].strip()[:30]
         n = jalali.to_fa_digits(i + 1)
-        try:
-            plan = plans[int(col)]
-        except (ValueError, KeyError):
-            errors[f"rc_{i}"] = f"وجه مانده، ردیف {n}: ستون (ناهار / شام / جمع) را انتخاب کنید."
+        if col is None:
+            if name or phone:
+                errors[f"rc_{i}"] = f"وجه مانده، ردیف {n}: مبلغ را در ستون ناهار، شام یا جمع بنویسید."
+            continue
+        plan = plans.get(col)
+        if plan is None:
+            errors[f"rc_{i}"] = f"وجه مانده، ردیف {n}: این ستون خودکار است؛ مبلغ را در ستون دیگری بنویسید."
             continue
         try:
             plan["rc"].append(services.NewReceivableLine(name, phone, parse_amount(amount, allow_zero=False)))
         except ValueError as e:
             errors[f"rc_{i}"] = f"وجه مانده، ردیف {n}: {e}"
-    for i, (col, rid, amount) in enumerate(zip(post.getlist("rp_col"), post.getlist("rp_receivable"),
-                                               post.getlist("rp_amount"))):
-        rid, amount = rid.strip(), amount.strip()
-        if not amount or _is_zero(amount):
+    for i, head, col, amount in _posted_lines(post, "rp", ("receivable",)):
+        rid = head["receivable"].strip()
+        if col is None or _is_zero(amount):
             continue
         n = jalali.to_fa_digits(i + 1)
-        try:
-            plan = plans[int(col)]
-        except (ValueError, KeyError):
-            errors[f"rp_{i}"] = f"پرداختی وجه مانده، ردیف {n}: ستون (ناهار / شام / جمع) را انتخاب کنید."
+        plan = plans.get(col)
+        if plan is None:
+            errors[f"rp_{i}"] = f"پرداختی وجه مانده، ردیف {n}: این ستون خودکار است؛ مبلغ را در ستون دیگری بنویسید."
             continue
         if not rid.isdigit() or int(rid) not in open_ids:
             errors[f"rp_{i}"] = f"پرداختی وجه مانده، ردیف {n}: طلب مشتری را انتخاب کنید."
@@ -365,6 +397,12 @@ def save_cash_grid(request, loc, day, post):
             merged[p.receivable_id] = merged.get(p.receivable_id, 0) + p.amount
         plan["rp"] = [services.PaymentLine(k, v) for k, v in merged.items()]
     full_live = FULL in grid.closings or (FULL in plans and plans[FULL]["typed"])
+    live = {col for col in COLS if col in grid.closings or (col in plans and plans[col]["typed"])}
+    # T-037 (owner): ناهار + شام = جمع — any two are entered, the third is calculated. A legacy day that already has all
+    # three reports (T-024: the shift reports covered by «کل شیفت») stays editable (finance-reviewer W1).
+    if len(live) == 3 and not set(COLS) <= set(grid.closings):
+        errors["__three"] = ("از سه ستون ناهار، شام و جمع فقط دو ستون را وارد کنید؛ ستون سوم خودکار حساب می‌شود "
+                             "(ناهار + شام = جمع).")
     for col, plan in plans.items():
         if (plan["rc"] or plan["rp"]) and col in SPLIT and full_live:
             errors["__covered"] = ("وقتی ستون «جمع» ثبت شده، ستون‌های ناهار و شام داخل آن حساب می‌شوند؛ وجه مانده / "

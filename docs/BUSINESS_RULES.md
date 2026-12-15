@@ -65,10 +65,10 @@ Cash-closing calculations (owner decisions 1405/09/20 and 1405/09/21; implemente
 
       کل صندوق            = Σ پوزها + Σ واریزی‌ها + دریافتی نقدی + وجه مانده − پرداختی وجه مانده + فیش مرجوعی
       صندوق بعد از مرجوعی = کل صندوق − فیش مرجوعی
-      کسر و اضافه         = صندوق بعد از مرجوعی − کل فیش   (positive = اضافه، negative = کسری، zero = برابر)
+      کسر و اضافه         = صندوق بعد از مرجوعی − کل فیش   (positive = اضافه، negative = کسری، zero = برابر)   (Superseded 1405/09/25 (2026-12-16), D-047: = کل صندوق − کل فیش; see end of file)
 
 * 1405/09/21: «فیش مرجوعی» is added into «کل صندوق» and taken out exactly once in «صندوق بعد از مرجوعی» (field label renamed from «کل صندوق بعد از مرجوعی»). It is never deducted twice from sales.
-* «کسر و اضافه» keeps the same figure as before 1405/09/21 (entered money − کل فیش); the owner confirmed the earlier over/short logic is correct.
+* «کسر و اضافه» keeps the same figure as before 1405/09/21 (entered money − کل فیش); the owner confirmed the earlier over/short logic is correct. (Superseded 1405/09/25 (2026-12-16), D-047: کسر و اضافه = کل صندوق − کل فیش, مرجوعی not taken out.)
 * Empty amount inputs count as ZERO (1405/09/21) and never block saving. A «اشخاص» or payment row with an empty/zero amount is ignored. Exception: a new-debt row with a customer name/phone but no amount is still an error, so a debt is not lost silently.
 * «فیش مرجوعی» may be 0 when the POS already deducted it; otherwise it is entered.
 * Formulas work on field ROLES (`CashFieldDef.role`: pos, deposit, cash, receivable_created, receivable_paid, returned, total_slips, total_register, total_after_returns, over_short, info), so every branch reuses them with its own field list.
@@ -287,3 +287,13 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   them, «باز هم ثبت شود» saves anyway; never blocks. The recorder's name is shown on each expense row. (d) Cards pages:
   saved rows on one line (title + amount + small ✎); details on the edit page. Implemented [DONE-REVIEW] —
   `branch.services.likely_duplicate_expenses`, `finance.services.on_exit_saved`, `branch.cash.cash_grid` (groups).
+* [DECIDED] (owner 1405/09/25 (2026-12-16), D-047, T-037) (a) **کسر و اضافه = کل صندوق − کل فیش** (positive «اضافه»,
+  negative «کسری»); «فیش مرجوعی» is NOT taken out in this figure. (Superseded 1405/09/25: «کسر و اضافه = صندوق بعد از
+  مرجوعی − کل فیش».) «صندوق بعد از مرجوعی» and sales are unchanged. Computed on read: past days show the new figure.
+  (b) Cash report: ناهار / شام / جمع columns fixed; ناهار + شام = جمع — any two are entered, the third is calculated;
+  all three typed = refused. «وجه مانده» / «پرداختی وجه مانده» are rows of the table with «+». (c) Expense category
+  optional for now (supersedes the T-029 mandatory category, D-044 (1)). (d) **For now the owner and the branch's
+  manager may HARD-delete an expense** (exception to «records are never deleted», like D-044) after a confirm page;
+  its linked central payments («پرداخت به مرکزی») and supplier barats are deleted with it; one audit entry
+  `expense.hard_delete` keeps the full before-snapshot; balances follow on read. Implemented [DONE-REVIEW] —
+  `branch.services.compute_totals`, `branch.cash.save_cash_grid`, `branch.services.hard_delete_expense`.

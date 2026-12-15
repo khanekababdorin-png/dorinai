@@ -11,6 +11,8 @@
 #        commit differs from the copy in /usr/local/bin, it is installed there (install -m 750 -o root -g root);
 #        if dorin-update itself changed, the NEW dorin-update is re-exec'd ONCE for the same commit
 #        (env flag DORIN_UPDATE_REEXEC=1 stops a loop; the lock and the step (a) backup are handed over).
+# T-030: (a) also saves the uploads folder (pre-update-<time>-uploads.tar.gz); (b2) also installs dorin-backup and,
+#        when /etc/systemd/system/dorin-backup.timer is missing, installs + enables the nightly 03:00 backup timer.
 # No secrets, IPs or passwords in this file: the database name is read from the app's .env.
 set -Eeuo pipefail
 
@@ -28,6 +30,7 @@ SERVICE=dorin
 APP_USER=dorin
 HEALTH_URL=https://app.khanekababdorin.ir/
 KEEP_BACKUPS=10
+SYSTEMD=/etc/systemd/system  # T-030: dorin-backup.service / dorin-backup.timer
 
 STEP="شروع"
 fail() {
@@ -39,6 +42,7 @@ fail() {
         echo "   کد برنامه تغییری نکرده است؛ نسخهٔ قبلی هنوز در حال اجراست."
     fi
     [[ -n "${BACKUP_FILE:-}" ]] && echo "   پشتیبان دیتابیس پیش از به‌روزرسانی: ${BACKUP_FILE}"
+    [[ -n "${UPLOADS_BACKUP:-}" ]] && echo "   پشتیبان فایل‌های بارگذاری‌شده: ${UPLOADS_BACKUP}"
     exit 1
 }
 trap fail ERR
@@ -56,7 +60,7 @@ if [[ "${DORIN_UPDATE_REEXEC:-}" == "1" ]] && { true >&9; } 2>/dev/null; then
 else
     exec 9>/run/dorin-deploy.lock
 fi
-flock -n 9 || { echo "❌ یک به‌روزرسانی یا برگشت دیگر در حال اجراست."; exit 1; }
+flock -n 9 || { echo "❌ یک به‌روزرسانی، برگشت یا پشتیبان شبانهٔ دیگر در حال اجراست. چند دقیقهٔ دیگر دوباره اجرا کنید."; exit 1; }
 
 mkdir -p "$BACKUPS" "$STATE"
 chmod 700 "$BACKUPS" "$STATE"
@@ -66,6 +70,10 @@ manage() { (cd "$APP" && "$VENV/bin/python" manage.py "$@"); }
 # Database name from .env (DORIN_DB_NAME, default "dorin"), same rule as settings.py.
 DB_NAME=$(sed -n 's/^[[:space:]]*DORIN_DB_NAME[[:space:]]*=[[:space:]]*//p' "$APP/.env" | tail -n1 | tr -d "\"'\r")
 DB_NAME=${DB_NAME:-dorin}
+# T-030: uploads folder, same rule as settings.py (DORIN_UPLOAD_DIR, default PROJECT_ROOT/data/live/uploads = /opt/data/live/uploads).
+UPLOAD_DIR=$(sed -n 's/^[[:space:]]*DORIN_UPLOAD_DIR[[:space:]]*=[[:space:]]*//p' "$APP/.env" | tail -n1 | tr -d "\"'\r")
+UPLOAD_DIR=${UPLOAD_DIR:-$(dirname "$(dirname "$APP")")/data/live/uploads}
+UPLOAD_DIR=${UPLOAD_DIR%/}
 
 # ---------------------------------------------------------------- (a) database backup
 STEP="(a) پشتیبان دیتابیس"
@@ -88,6 +96,27 @@ echo "$BACKUP_FILE" > "$STATE/last_backup"
 # keep only the newest $KEEP_BACKUPS pre-update dumps
 ls -1t "$BACKUPS"/pre-update-*.sql.gz 2>/dev/null | tail -n +$((KEEP_BACKUPS + 1)) | xargs -r rm -f --
 
+# T-030: uploads folder next to the dump (same time stamp); reused in a re-exec when already made and readable.
+STEP="(a) پشتیبان فایل‌های بارگذاری‌شده"
+echo "==> $STEP: $UPLOAD_DIR"
+UPLOADS_FILE="${BACKUP_FILE%.sql.gz}-uploads.tar.gz"
+if [[ -s "$UPLOADS_FILE" ]] && tar -tzf "$UPLOADS_FILE" > /dev/null 2>&1; then
+    UPLOADS_BACKUP="$UPLOADS_FILE"
+    echo "    پشتیبان همین اجرا: $UPLOADS_BACKUP"
+elif [[ -d "$UPLOAD_DIR" ]]; then
+    rc=0
+    ( umask 077; tar -czf "$UPLOADS_FILE.part" --warning=no-file-changed \
+        -C "$(dirname "$UPLOAD_DIR")" "$(basename "$UPLOAD_DIR")" ) || rc=$?
+    [[ $rc -le 1 ]] || { echo "    tar خطا داد (کد $rc)."; false; }   # 1 = a file changed while read; archive usable
+    tar -tzf "$UPLOADS_FILE.part" > /dev/null
+    mv "$UPLOADS_FILE.part" "$UPLOADS_FILE"
+    UPLOADS_BACKUP="$UPLOADS_FILE"
+    echo "    $UPLOADS_BACKUP ($(du -h "$UPLOADS_BACKUP" | cut -f1))"
+else
+    echo "    هشدار: پوشهٔ $UPLOAD_DIR وجود ندارد (هنوز فایلی بارگذاری نشده؟) — فقط دیتابیس ذخیره شد."
+fi
+ls -1t "$BACKUPS"/pre-update-*-uploads.tar.gz 2>/dev/null | tail -n +$((KEEP_BACKUPS + 1)) | xargs -r rm -f --
+
 # ---------------------------------------------------------------- (b) fetch + checkout
 STEP="(b) دریافت کد از GitHub"
 echo "==> $STEP: $REF"
@@ -99,7 +128,7 @@ echo "    $(git -C "$REPO" log --oneline -1 "$NEW_COMMIT")"
 # ---------------------------------------------------------------- (b2) self-update of the two commands (T-029b)
 STEP="(b2) به‌روزرسانی خودِ دستورها"
 SELF_CHANGED=""
-for name in dorin-update dorin-rollback; do
+for name in dorin-update dorin-rollback dorin-backup; do
     src="$REPO/scripts/server/$name.sh"
     dst="$BIN/$name"
     [[ -f "$src" ]] || { echo "    هشدار: $src در این نسخه نیست؛ $dst دست نخورد."; continue; }
@@ -116,6 +145,20 @@ if [[ -n "$SELF_CHANGED" ]]; then
         echo "==> اجرای دوبارهٔ dorin-update جدید برای همین نسخه (${NEW_COMMIT:0:7})"
         trap - ERR
         DORIN_UPDATE_REEXEC=1 DORIN_UPDATE_BACKUP_FILE="$BACKUP_FILE" exec "$BIN/dorin-update" "$NEW_COMMIT"
+    fi
+fi
+
+# T-030: nightly backup timer — installed and enabled only when missing (an existing timer is never changed).
+STEP="(b2) نصب زمان‌بندی پشتیبان شبانه"
+if [[ ! -e "$SYSTEMD/dorin-backup.timer" ]]; then
+    if [[ -x "$BIN/dorin-backup" && -f "$REPO/scripts/server/systemd/dorin-backup.timer" ]]; then
+        install -m 644 -o root -g root "$REPO/scripts/server/systemd/dorin-backup.service" "$SYSTEMD/dorin-backup.service"
+        install -m 644 -o root -g root "$REPO/scripts/server/systemd/dorin-backup.timer" "$SYSTEMD/dorin-backup.timer"
+        systemctl daemon-reload
+        systemctl enable --now dorin-backup.timer
+        echo "    پشتیبان شبانه فعال شد (هر شب ساعت ۰۳:۰۰ تهران): $(systemctl show -p NextElapseUSecRealtime --value dorin-backup.timer)"
+    else
+        echo "    هشدار: dorin-backup یا فایل زمان‌بندی در این نسخه نیست؛ پشتیبان شبانه نصب نشد."
     fi
 fi
 
@@ -184,3 +227,4 @@ systemctl is-active --quiet "$SERVICE" || { echo "    سرویس $SERVICE فعا
 trap - ERR
 echo
 echo "✅ به‌روزرسانی موفق بود — نسخه ${NEW_COMMIT:0:7} اجرا می‌شود (پاسخ سایت: $CODE). پشتیبان: $BACKUP_FILE"
+if [[ -n "${UPLOADS_BACKUP:-}" ]]; then echo "   پشتیبان فایل‌های بارگذاری‌شده: $UPLOADS_BACKUP"; fi

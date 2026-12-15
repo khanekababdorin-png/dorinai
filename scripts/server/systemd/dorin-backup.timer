@@ -1,0 +1,12 @@
+# DORIN AI — run dorin-backup every night at 03:00 Tehran time (T-030). Installed and enabled by dorin-update when missing.
+# Persistent=true: if the server was off at 03:00, the backup runs right after the next boot.
+[Unit]
+Description=DORIN nightly backup at 03:00 Asia/Tehran
+
+[Timer]
+OnCalendar=*-*-* 03:00:00 Asia/Tehran
+Persistent=true
+RandomizedDelaySec=0
+
+[Install]
+WantedBy=timers.target

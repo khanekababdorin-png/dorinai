@@ -4,11 +4,11 @@ Pointer only. Details live in the task file.
 
 | Field | Value |
 |---|---|
-| Active task | [T-029b — `dorin-update` installs its own new version](tasks/T-029b-self-updating-dorin-update.md) |
+| Active task | [T-030 — Nightly server backup (`dorin-backup` + systemd timer)](tasks/T-030-nightly-server-backup.md) |
 | Status | review |
-| Next step owner | Owner (one time on the server: `dorin-update`, then the two install lines of docs/deploy/update-setup.md §6) / PM (T-030) |
+| Next step owner | Owner (on the server: `dorin-update`, then once `systemctl start dorin-backup && tail -n 20 /var/log/dorin-backup.log`) |
 | Branch | feature/shahin-central-account-files |
-| Updated | 1405/09/24 (2026-12-15) by Claude Code (T-029b) |
+| Updated | 1405/09/24 (2026-12-15) by Claude Code (T-030) |
 
 ## Queue (not approved unless marked)
 
@@ -45,7 +45,8 @@ Pointer only. Details live in the task file.
 | T-029 | «کارت‌ها» pages + owner feedback on T-028 (D-044) | review |
 | T-029a | T-029 WARNs: POS-created day «ناقص», direct-payment double submit, rows keep their account | review |
 | T-029b | `dorin-update` self-updating (installs new dorin-update/dorin-rollback, re-execs once) | review |
-| T-030…T-034 | UI redesign v2, one task per menu item (see T-027 §7) | approved by owner (D-043), not started |
+| T-030 | Nightly server backup: `dorin-backup` + 03:00 timer, installed by `dorin-update`; pre-update backup includes uploads | review — owner runs `dorin-update` and one test backup on the server |
+| T-030…T-034 | UI redesign v2, one task per menu item (see T-027 §7) — ID T-030 now used by the backup task; PM to renumber | approved by owner (D-043), not started |
 | (queued) | Cleanup item 3 of the T-015 report: expense create/void logic into branch services (R2) | queued — deferred by the owner, not approved |
 | — | Next Phase 1 step: depends on owner decisions in CLAUDE.md §17 (deployment, website release path, legacy receivables, …) | waiting for owner |
 

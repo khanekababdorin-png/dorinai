@@ -29,7 +29,7 @@ trap fail ERR
 
 [[ $EUID -eq 0 ]] || { echo "❌ این دستور را با root اجرا کنید (sudo dorin-rollback)."; exit 1; }
 exec 9>/run/dorin-deploy.lock
-flock -n 9 || { echo "❌ یک به‌روزرسانی یا برگشت دیگر در حال اجراست."; exit 1; }
+flock -n 9 || { echo "❌ یک به‌روزرسانی، برگشت یا پشتیبان شبانهٔ دیگر در حال اجراست. چند دقیقهٔ دیگر دوباره اجرا کنید."; exit 1; }
 
 TARGET="${1:-}"
 if [[ -z "$TARGET" ]]; then

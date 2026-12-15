@@ -1,0 +1,10 @@
+# DORIN AI — nightly server backup (T-030). Installed by dorin-update to /etc/systemd/system/ when missing.
+[Unit]
+Description=DORIN nightly backup (database + uploads)
+After=postgresql.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/dorin-backup
+Nice=10
+IOSchedulingClass=idle

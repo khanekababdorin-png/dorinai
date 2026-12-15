@@ -129,4 +129,69 @@ dorin-update
   systemctl start dorin
   ```
 - پشتیبان `pre-update` فقط دیتابیس است؛ فایل‌های بارگذاری‌شده (`DORIN_UPLOAD_DIR`، پیش‌فرض `/opt/data/live/uploads`) در آن نیست. پشتیبان روزانهٔ کامل سرور جداست (T-002، D-021).
+  (Superseded 1405/09/24 (2026-12-15) by T-030: پشتیبان `pre-update` حالا پوشهٔ فایل‌های بارگذاری‌شده را هم در `pre-update-<زمان>-uploads.tar.gz` کنار همان دیتابیس دارد؛ پشتیبان شبانه پایین است.)
 - اسکریپت‌ها هیچ رمز یا IP ندارند؛ نام دیتابیس از `DORIN_DB_NAME` در `/opt/dorin/server/.env` خوانده می‌شود (پیش‌فرض `dorin`) و `pg_dump` با کاربر سیستمی `postgres` اجرا می‌شود.
+
+---
+
+## پشتیبان شبانه (T-030)
+
+وضعیت: [DONE-REVIEW] — هنوز روی سرور اجرا نشده است.
+اسکریپت: `scripts/server/dorin-backup.sh` · زمان‌بندی: `scripts/server/systemd/dorin-backup.service` و `dorin-backup.timer`
+
+**نصب:** کار جداگانه‌ای لازم نیست؛ همان `dorin-update` کافی است. `dorin-update` فایل `dorin-backup` را در
+`/usr/local/bin` نصب می‌کند و اگر زمان‌بندی وجود نداشت، `dorin-backup.timer` را نصب و فعال می‌کند (هر شب ساعت
+۰۳:۰۰ به وقت تهران؛ اگر سرور آن ساعت خاموش بود، بعد از روشن شدن اجرا می‌شود — `Persistent=true`).
+
+**چه چیزی ذخیره می‌شود:** هر شب یک پوشه `/opt/dorin/backups/nightly/<تاریخ میلادی>/` (مثلاً `2026-12-15`) با:
+- `db.sql.gz` — کل دیتابیس (`pg_dump`، فشرده)
+- `uploads.tar.gz` — پوشهٔ فایل‌های بارگذاری‌شده (`DORIN_UPLOAD_DIR` از `.env`، پیش‌فرض `/opt/data/live/uploads`)
+- `SHA256SUMS` — برای کنترل سالم بودن فایل‌ها
+
+هر فایل پیش از ذخیره آزمایش می‌شود (`gzip -t` / `tar -t`). نگه‌داری (D-021): ۳۰ پشتیبان روزانهٔ آخر + آخرین
+پشتیبان هر ماه برای ۱۲ ماه؛ قدیمی‌ترها خودکار پاک می‌شوند. هم‌زمان با `dorin-update` / `dorin-rollback` اجرا نمی‌شود
+(قفل مشترک؛ اگر به‌روزرسانی در حال اجرا باشد، تا ۲ ساعت صبر می‌کند). گزارش: `/var/log/dorin-backup.log`.
+پشتیبان خارج از سرور (فضای ابری ایرانی + هارد مالک، D-021) جداست و هنوز انجام نشده است.
+
+| کار | دستور |
+|---|---|
+| یک بار اجرای آزمایشی همین حالا | `systemctl start dorin-backup && tail -n 20 /var/log/dorin-backup.log` |
+| زمان اجرای بعدی | `systemctl list-timers dorin-backup.timer` |
+| فهرست پشتیبان‌ها | `ls -l /opt/dorin/backups/nightly/` |
+| کنترل سالم بودن یک پشتیبان | `cd /opt/dorin/backups/nightly/2026-12-15 && sha256sum -c SHA256SUMS` |
+
+### برگرداندن یک پشتیبان شبانه
+
+⚠ هر چیزی که **بعد از** آن پشتیبان ثبت شده از بین می‌رود. اول با مدیر پروژه هماهنگ کنید. همه با **root**، به ترتیب؛
+اگر مرحله‌ای خطا داد، ادامه ندهید. به‌جای `2026-12-15` تاریخ پشتیبان دلخواه را بنویسید. نام دیتابیس اگر در `.env`
+چیز دیگری است (`DORIN_DB_NAME`)، به‌جای `dorin` همان را بنویسید.
+
+```bash
+# ۱. انتخاب پشتیبان و کنترل سالم بودن
+B=/opt/dorin/backups/nightly/2026-12-15
+cd $B && sha256sum -c SHA256SUMS
+
+# ۲. توقف برنامه و یک پشتیبان از وضع فعلی (برای احتیاط)
+systemctl stop dorin
+NOW=$(date +%Y%m%d-%H%M%S)
+runuser -u postgres -- pg_dump dorin | gzip > /opt/dorin/backups/before-restore-$NOW.sql.gz
+
+# ۳. برگرداندن دیتابیس
+runuser -u postgres -- dropdb dorin
+runuser -u postgres -- createdb -O dorin dorin
+gzip -dc $B/db.sql.gz | runuser -u postgres -- psql --quiet --set ON_ERROR_STOP=1 dorin
+
+# ۴. برگرداندن فایل‌های بارگذاری‌شده (پوشهٔ فعلی کنار گذاشته می‌شود، پاک نمی‌شود)
+mv /opt/data/live/uploads /opt/data/live/uploads.before-restore-$NOW
+tar -xzf $B/uploads.tar.gz -C /opt/data/live
+chown -R dorin:dorin /opt/data/live/uploads
+
+# ۵. راه‌اندازی دوباره
+systemctl start dorin
+systemctl status dorin --no-pager
+```
+
+اگر `DORIN_UPLOAD_DIR` در `.env` مسیر دیگری است، در مرحلهٔ ۴ به‌جای `/opt/data/live/uploads` همان مسیر و به‌جای
+`/opt/data/live` پوشهٔ بالاتر آن را بنویسید. اگر پشتیبان فایل `uploads-MISSING.txt` به‌جای `uploads.tar.gz` دارد،
+آن شب پوشهٔ بارگذاری وجود نداشته؛ مرحلهٔ ۴ را اجرا نکنید. پشتیبان‌های `pre-update-<زمان>.sql.gz` و
+`pre-update-<زمان>-uploads.tar.gz` (پیش از هر به‌روزرسانی) هم با همین دستورها برمی‌گردند.

@@ -62,7 +62,23 @@ install -m 750 -o root -g root /opt/dorin/repo/scripts/server/dorin-update.sh   
 install -m 750 -o root -g root /opt/dorin/repo/scripts/server/dorin-rollback.sh /usr/local/bin/dorin-rollback
 ```
 
-(اگر بعداً خود اسکریپت‌ها در Git تغییر کردند، همین دو خط را بعد از `dorin-update` دوباره اجرا کنید.)
+(Superseded 1405/09/24 (2026-12-15) by T-029b — از این به بعد خودکار است، پایین را ببینید: اگر بعداً خود اسکریپت‌ها در Git تغییر کردند، همین دو خط را بعد از `dorin-update` دوباره اجرا کنید.)
+
+**به‌روزرسانی خودکار خودِ دستورها (T-029b):** از نسخه‌ای که T-029b را دارد، `dorin-update` بعد از دریافت کد (مرحلهٔ b)
+فایل‌های `scripts/server/dorin-update.sh` و `dorin-rollback.sh` همان نسخه را با `/usr/local/bin/dorin-update` و
+`/usr/local/bin/dorin-rollback` مقایسه می‌کند؛ اگر فرق داشتند، با `install -m 750 -o root -g root` نصبشان می‌کند. اگر
+خودِ `dorin-update` عوض شده بود، **یک بار** نسخهٔ جدید را برای همان کامیت دوباره اجرا می‌کند (پرچم
+`DORIN_UPDATE_REEXEC=1` جلوی حلقه را می‌گیرد؛ قفل و پشتیبان مرحلهٔ a همان اجرای اول است و پشتیبان دوم گرفته نمی‌شود).
+**فقط یک بار** لازم است این دو خط بالا را دستی اجرا کنید تا نسخهٔ دارای T-029b روی سرور نصب شود (نسخهٔ قدیمی نصب‌شده
+این قابلیت را ندارد):
+
+```bash
+dorin-update
+install -m 750 -o root -g root /opt/dorin/repo/scripts/server/dorin-update.sh   /usr/local/bin/dorin-update
+install -m 750 -o root -g root /opt/dorin/repo/scripts/server/dorin-rollback.sh /usr/local/bin/dorin-rollback
+```
+
+از آن به بعد فقط `dorin-update` کافی است.
 
 ## ۷. پیش از اولین اجرا: نسخهٔ امن از کد فعلی و دیدن تغییرات
 
@@ -99,7 +115,7 @@ dorin-update
 | نسخهٔ نصب‌شدهٔ فعلی / قبلی | `cat /opt/dorin/state/current_commit /opt/dorin/state/previous_commit` |
 | پشتیبان‌های پیش از به‌روزرسانی | `ls -lt /opt/dorin/backups/` |
 
-کار `dorin-update` به ترتیب: (a) پشتیبان `pg_dump` در `/opt/dorin/backups/pre-update-<زمان>.sql.gz` (اگر نشد، هیچ کاری انجام نمی‌شود؛ ۱۰ پشتیبان آخر نگه داشته می‌شود) · (b) `git fetch` و رفتن به نسخهٔ خواسته‌شده · (c) ثبت نسخهٔ قبلی برای برگشت · (d) کپی `src/server` به `/opt/dorin/server` (بدون `.env`، `data`، `__pycache__`) · (e) `pip install` · (f) `migrate`، `collectstatic`، `check --deploy` · (g) مالکیت فایل‌ها برای کاربر `dorin`، راه‌اندازی دوبارهٔ سرویس و بررسی `https://app.khanekababdorin.ir/` (۲۰۰ یا ۳۰۲).
+کار `dorin-update` به ترتیب: (a) پشتیبان `pg_dump` در `/opt/dorin/backups/pre-update-<زمان>.sql.gz` (اگر نشد، هیچ کاری انجام نمی‌شود؛ ۱۰ پشتیبان آخر نگه داشته می‌شود) · (b) `git fetch` و رفتن به نسخهٔ خواسته‌شده · (b2، T-029b) نصب نسخهٔ تازهٔ `dorin-update`/`dorin-rollback` در `/usr/local/bin` اگر فرق داشتند و یک بار اجرای دوبارهٔ `dorin-update` جدید · (c) ثبت نسخهٔ قبلی برای برگشت · (d) کپی `src/server` به `/opt/dorin/server` (بدون `.env`، `data`، `__pycache__`) · (e) `pip install` · (f) `migrate`، `collectstatic`، `check --deploy` · (g) مالکیت فایل‌ها برای کاربر `dorin`، راه‌اندازی دوبارهٔ سرویس و بررسی `https://app.khanekababdorin.ir/` (۲۰۰ یا ۳۰۲).
 
 `dorin-rollback` فقط **کد** را برمی‌گرداند و به دیتابیس دست نمی‌زند. اگر مایگریشن نسخهٔ خراب داده‌ها را به هم زده باشد، خودش دستورهای برگرداندن پشتیبان دیتابیس را چاپ می‌کند (هر چیزی که بعد از آن پشتیبان ثبت شده از بین می‌رود؛ اول با مدیر پروژه هماهنگ کنید).
 

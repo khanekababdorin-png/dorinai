@@ -7,12 +7,17 @@
 # Steps: (a) pg_dump backup (stop on failure) -> (b) git fetch + checkout REF in the read-only clone
 #        -> (c) remember the previously deployed commit for rollback -> (d) rsync code (keeps .env, data)
 #        -> (e) pip install -> (f) migrate, collectstatic, check --deploy -> (g) chown, restart, health check.
+# T-029b self-update: right after (b), if scripts/server/dorin-update.sh or dorin-rollback.sh in the checked-out
+#        commit differs from the copy in /usr/local/bin, it is installed there (install -m 750 -o root -g root);
+#        if dorin-update itself changed, the NEW dorin-update is re-exec'd ONCE for the same commit
+#        (env flag DORIN_UPDATE_REEXEC=1 stops a loop; the lock and the step (a) backup are handed over).
 # No secrets, IPs or passwords in this file: the database name is read from the app's .env.
 set -Eeuo pipefail
 
 REF="${1:-origin/feature/shahin-central-account-files}"
 
 REPO=/opt/dorin/repo
+BIN=/usr/local/bin           # T-029b: installed commands dorin-update / dorin-rollback
 APP=/opt/dorin/server
 WEBSITE=/opt/dorin/website   # T-029: public-site source for the owner's website pages (settings: WEBSITE_SOURCE_DIR = APP/../website)
 VENV=/opt/dorin/venv
@@ -45,7 +50,12 @@ done
 [[ -f "$APP/.env" ]] || { echo "❌ فایل $APP/.env پیدا نشد."; exit 1; }
 
 # Only one update/rollback at a time.
-exec 9>/run/dorin-deploy.lock
+# T-029b: after a self-update re-exec, fd 9 (already locked by the previous run) is inherited; keep it.
+if [[ "${DORIN_UPDATE_REEXEC:-}" == "1" ]] && { true >&9; } 2>/dev/null; then
+    :
+else
+    exec 9>/run/dorin-deploy.lock
+fi
 flock -n 9 || { echo "❌ یک به‌روزرسانی یا برگشت دیگر در حال اجراست."; exit 1; }
 
 mkdir -p "$BACKUPS" "$STATE"
@@ -60,13 +70,20 @@ DB_NAME=${DB_NAME:-dorin}
 # ---------------------------------------------------------------- (a) database backup
 STEP="(a) پشتیبان دیتابیس"
 echo "==> $STEP: $DB_NAME"
-STAMP=$(date +%Y%m%d-%H%M%S)
-BACKUP_FILE="$BACKUPS/pre-update-$STAMP.sql.gz"
-( umask 077; cd / && runuser -u postgres -- pg_dump --no-password "$DB_NAME" | gzip -9 > "$BACKUP_FILE.part" )
-gzip -t "$BACKUP_FILE.part"
-[[ $(gzip -dc "$BACKUP_FILE.part" | head -c 4096 | wc -c) -gt 0 ]] || { echo "پشتیبان خالی است."; false; }
-mv "$BACKUP_FILE.part" "$BACKUP_FILE"
-echo "    $BACKUP_FILE ($(du -h "$BACKUP_FILE" | cut -f1))"
+PREV_BACKUP="${DORIN_UPDATE_BACKUP_FILE:-}"
+if [[ "${DORIN_UPDATE_REEXEC:-}" == "1" && "$PREV_BACKUP" == "$BACKUPS"/pre-update-*.sql.gz && -s "$PREV_BACKUP" ]]         && gzip -t "$PREV_BACKUP"; then
+    # T-029b: re-exec after a self-update — the backup taken seconds ago by the previous run is reused.
+    BACKUP_FILE="$PREV_BACKUP"
+    echo "    پشتیبان همین اجرا (پیش از نصب اسکریپت جدید): $BACKUP_FILE"
+else
+    STAMP=$(date +%Y%m%d-%H%M%S)
+    BACKUP_FILE="$BACKUPS/pre-update-$STAMP.sql.gz"
+    ( umask 077; cd / && runuser -u postgres -- pg_dump --no-password "$DB_NAME" | gzip -9 > "$BACKUP_FILE.part" )
+    gzip -t "$BACKUP_FILE.part"
+    [[ $(gzip -dc "$BACKUP_FILE.part" | head -c 4096 | wc -c) -gt 0 ]] || { echo "پشتیبان خالی است."; false; }
+    mv "$BACKUP_FILE.part" "$BACKUP_FILE"
+    echo "    $BACKUP_FILE ($(du -h "$BACKUP_FILE" | cut -f1))"
+fi
 echo "$BACKUP_FILE" > "$STATE/last_backup"
 # keep only the newest $KEEP_BACKUPS pre-update dumps
 ls -1t "$BACKUPS"/pre-update-*.sql.gz 2>/dev/null | tail -n +$((KEEP_BACKUPS + 1)) | xargs -r rm -f --
@@ -78,6 +95,29 @@ git -C "$REPO" fetch --prune --tags origin
 NEW_COMMIT=$(git -C "$REPO" rev-parse --verify "${REF}^{commit}")
 git -C "$REPO" checkout --quiet --force --detach "$NEW_COMMIT"
 echo "    $(git -C "$REPO" log --oneline -1 "$NEW_COMMIT")"
+
+# ---------------------------------------------------------------- (b2) self-update of the two commands (T-029b)
+STEP="(b2) به‌روزرسانی خودِ دستورها"
+SELF_CHANGED=""
+for name in dorin-update dorin-rollback; do
+    src="$REPO/scripts/server/$name.sh"
+    dst="$BIN/$name"
+    [[ -f "$src" ]] || { echo "    هشدار: $src در این نسخه نیست؛ $dst دست نخورد."; continue; }
+    if ! cmp -s "$src" "$dst"; then
+        install -m 750 -o root -g root "$src" "$dst"
+        echo "    $dst از نسخهٔ ${NEW_COMMIT:0:7} نصب شد."
+        [[ "$name" == "dorin-update" ]] && SELF_CHANGED=1
+    fi
+done
+if [[ -n "$SELF_CHANGED" ]]; then
+    if [[ "${DORIN_UPDATE_REEXEC:-}" == "1" ]]; then
+        echo "    هشدار: dorin-update پس از اجرای دوباره هم تغییر کرد؛ برای جلوگیری از حلقه، ادامه با همین اجرا."
+    else
+        echo "==> اجرای دوبارهٔ dorin-update جدید برای همین نسخه (${NEW_COMMIT:0:7})"
+        trap - ERR
+        DORIN_UPDATE_REEXEC=1 DORIN_UPDATE_BACKUP_FILE="$BACKUP_FILE" exec "$BIN/dorin-update" "$NEW_COMMIT"
+    fi
+fi
 
 # ---------------------------------------------------------------- (c) remember previous commit
 STEP="(c) ثبت نسخهٔ قبلی"

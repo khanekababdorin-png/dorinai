@@ -4,11 +4,11 @@ Pointer only. Details live in the task file.
 
 | Field | Value |
 |---|---|
-| Active task | [T-029a — POS-created day «ناقص», no double direct payment, rows keep their account](tasks/T-029a-pos-day-double-submit-accounts.md) |
+| Active task | [T-029b — `dorin-update` installs its own new version](tasks/T-029b-self-updating-dorin-update.md) |
 | Status | review |
-| Next step owner | Owner (run the dorin-update reinstall commands on the server, check a POS-created day) / PM (T-030) |
+| Next step owner | Owner (one time on the server: `dorin-update`, then the two install lines of docs/deploy/update-setup.md §6) / PM (T-030) |
 | Branch | feature/shahin-central-account-files |
-| Updated | 1405/09/24 (2026-12-15) by Claude Code (T-029a) |
+| Updated | 1405/09/24 (2026-12-15) by Claude Code (T-029b) |
 
 ## Queue (not approved unless marked)
 
@@ -44,6 +44,7 @@ Pointer only. Details live in the task file.
 | T-028 | «گزارش صندوق» page + 6-item branch menu + owner «گزارش صندوق» → branch | review |
 | T-029 | «کارت‌ها» pages + owner feedback on T-028 (D-044) | review |
 | T-029a | T-029 WARNs: POS-created day «ناقص», direct-payment double submit, rows keep their account | review |
+| T-029b | `dorin-update` self-updating (installs new dorin-update/dorin-rollback, re-execs once) | review |
 | T-030…T-034 | UI redesign v2, one task per menu item (see T-027 §7) | approved by owner (D-043), not started |
 | (queued) | Cleanup item 3 of the T-015 report: expense create/void logic into branch services (R2) | queued — deferred by the owner, not approved |
 | — | Next Phase 1 step: depends on owner decisions in CLAUDE.md §17 (deployment, website release path, legacy receivables, …) | waiting for owner |

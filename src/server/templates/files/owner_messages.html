@@ -15,7 +15,6 @@
     <option value="">همه‌ی پیام‌ها</option>
     <option value="unread"{% if status == "unread" %} selected{% endif %}>فقط خوانده‌نشده</option>
   </select>
-  <button type="submit" class="btn btn--ghost btn--sm">نمایش</button>
   <span class="muted">{% if unread %}{{ unread|fa }} پیام خوانده‌نشده{% else %}همه‌ی پیام‌ها خوانده شده‌اند{% endif %}</span>
 </form>
 <section class="card">

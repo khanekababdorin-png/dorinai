@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load fa %}
+{% load fa branch_tags %}
 {% block title %}{{ source.card_label }} — شعبه {{ request.location.name }}{% endblock %}
 {% block content %}
 {# T-029 (owner): like docs/forms/card-gf.jpg / card-bh-ah.jpg. Entry forms at the TOP of the box, every saved entry #}
@@ -86,7 +86,7 @@
           {% if x.review %}<span class="pill pill--{{ x.review_kind }}">{{ x.review }}</span>{% endif %}
           {% if x.by %}<small class="entry-row__by muted" title="ثبت‌کننده">{{ x.by }}</small>{% endif %}</span>
         <span class="entry-row__amt num-col">{{ x.amount|rial }}</span>
-        <span class="entry-row__act">{% if can_edit_day and x.edit_url %}<a class="icon-btn" href="{{ x.edit_url }}" title="ویرایش" aria-label="ویرایش {{ x.subject|default:x.category }}">✎</a>{% endif %}{% if can_edit_day and x.delete_url %}<a class="icon-btn icon-btn--danger" href="{{ x.delete_url }}" title="حذف کامل" aria-label="حذف کامل {{ x.subject|default:x.category }}">🗑</a>{% endif %}{% owner_pencil x.obj %}</span>
+        <span class="entry-row__act">{% if can_edit_day and x.edit_url %}<a class="icon-btn" href="{{ x.edit_url }}" title="ویرایش" aria-label="ویرایش {{ x.subject|default:x.category }}">✎</a>{% endif %}{% if can_edit_day and x.delete_url and x.obj.expense_date|deletable:request %}<a class="icon-btn icon-btn--danger" href="{{ x.delete_url }}" title="حذف کامل" aria-label="حذف کامل {{ x.subject|default:x.category }}">🗑</a>{% endif %}{% owner_pencil x.obj %}</span>
       </li>
     {% empty %}<li class="empty-row muted">برای این روز خرج‌کردی ثبت نشده است.</li>{% endfor %}
     </ul>

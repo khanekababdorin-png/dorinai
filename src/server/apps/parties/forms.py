@@ -1,9 +1,7 @@
-import uuid
 
 from django import forms
 
 from apps.core.fields import AmountField, JalaliDateField
-from apps.core.money import format_amount
 from .models import CounterpartyEntry, CounterpartyOpening
 
 REASON = dict(label="دلیل / توضیح تغییر", max_length=300, widget=forms.TextInput(attrs={"autocomplete": "off"}))
@@ -105,29 +103,6 @@ class EntryForm(forms.Form):
         if d.get("kind") == "payment" and not d.get("payment_source"):
             self.add_error("payment_source", "برای پرداخت، منبع پرداخت را انتخاب کنید.")
         return d
-
-
-class BaratForm(forms.Form):
-    source = forms.ChoiceField(label="پرداخت واقعی (منبع)")
-    account = forms.ModelChoiceField(label="تأمین‌کننده‌ی مرکزی", queryset=None, required=False,
-                                     empty_label="— فقط برای پرداخت از هزینه —",
-                                     help_text="برای پوز X، تأمین‌کننده همان صاحب پوز است و لازم نیست انتخاب شود.")
-    amount = AmountField(label="مبلغ برات (ریال)", allow_zero=False)
-    description = forms.CharField(label="شرح و توضیحات", max_length=300, required=False, widget=forms.TextInput(
-        attrs={"autocomplete": "off", "data-suggest": "barat.description"}))
-    client_token = forms.CharField(widget=forms.HiddenInput, max_length=64)
-
-    def __init__(self, *args, sources=(), accounts=None, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.fields["source"].choices = [("", "— انتخاب کنید —")] + [
-            (s.key, f"{s.label} (قابل استفاده: {format_amount(s.src.remaining)} ریال)") for s in sources]
-        self.fields["account"].queryset = accounts
-        if not self.is_bound:
-            self.initial.setdefault("client_token", uuid.uuid4().hex)
-
-
-class BaratEditForm(forms.Form):
-    description = forms.CharField(label="شرح و توضیحات", max_length=300, required=False)
 
 
 class LedgerFilterForm(forms.Form):

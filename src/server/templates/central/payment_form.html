@@ -19,7 +19,7 @@
   <section class="card">
     <h2>ردیف‌های پرداخت — {{ day|jdate }}</h2>
     {% if sources %}
-    <p class="muted">فقط هزینه‌هایی که برای همین روز ثبت شده و مانده‌ی قابل استفاده دارند در فهرست هستند. پرداخت از «پوز X» تأمین‌کننده‌ی مرکزی فقط با <a href="{% url 'parties:barat_new' request.location.code %}">برات</a> ثبت می‌شود.</p>
+    <p class="muted">فقط هزینه‌هایی که برای همین روز ثبت شده و مانده‌ی قابل استفاده دارند در فهرست هستند. پرداخت از «پوز X» تأمین‌کننده‌ی مرکزی خودکار از گزارش صندوق ثبت می‌شود.</p>
     <div class="lines" data-lines="pay">
       {% for r in rows %}
       <div class="line line--pay">
@@ -44,7 +44,7 @@
     <div class="pay-total">جمع پرداخت‌ها: <output class="computed" data-total-of="pay_amount">—</output></div>
     <p class="hint">مانده‌ی فعلی: {{ balance.amount_abs|rial }} ریال — {{ balance.status_label }}. مبلغ پرداخت‌ها از بدهی شعبه کم می‌شود.</p>
     {% else %}
-    <p class="msg msg--warning">برای این روز هیچ هزینه‌ی قابل استفاده‌ای ثبت نشده است. پرداخت از «پوز X» فقط با برات ثبت می‌شود.</p>
+    <p class="msg msg--warning">برای این روز هیچ هزینه‌ی قابل استفاده‌ای ثبت نشده است. پرداخت از «پوز X» خودکار از گزارش صندوق ثبت می‌شود.</p>
     {% endif %}
   </section>
   {% if sources %}

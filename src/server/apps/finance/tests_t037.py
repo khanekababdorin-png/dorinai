@@ -102,9 +102,9 @@ class CashTableTests(Base):
         self.login(self.mgr["fatemi"])
         pos = field_code(loc, R.POS)
         r = self.client.post("/branch/fatemi/cash/save/", grid_post(loc, D, **{
-            f"c1_f_{pos}": "1,000,000", f"c2_f_{pos}": "2,000,000", f"c3_f_{pos}": "3,000,000"}))
-        self.assertEqual(r.status_code, 200)
-        self.assertContains(r, "فقط دو ستون را وارد کنید")
+            f"c1_f_{pos}": "1,000,000", f"c2_f_{pos}": "2,000,000", f"c3_f_{pos}": "4,000,000"}))
+        self.assertEqual(r.status_code, 200)                 # T-038 (D-048): refused only when ناهار + شام ≠ جمع
+        self.assertContains(r, "ناهار + شام با جمع برابر نیست")
         self.assertFalse(CashClosing.objects.filter(location=loc).exists())   # nothing saved
         r = self.client.post("/branch/fatemi/cash/save/", grid_post(loc, D, **{
             f"c1_f_{pos}": "1,000,000", f"c3_f_{pos}": "3,000,000"}))
@@ -144,6 +144,11 @@ class CardFormTests(Base):
 
 class HardDeleteTests(Base):
     def test_manager_deletes_plain_expense_card_balance_follows_audit_kept_every_branch(self):
+        from unittest import mock
+        with mock.patch("django.utils.timezone.localdate", return_value=D):   # T-038: managers delete only today/yesterday
+            self._manager_deletes()
+
+    def _manager_deletes(self):
         for code in BRANCHES:
             loc = self.locs[code]
             src, _ = self.bank_source(loc)
@@ -204,7 +209,9 @@ class HardDeleteTests(Base):
         e, cp_id = b.expense, b.central_payment_id
         self.assertEqual(self.branch_debt(loc), debt0 - 2_000_000)
         self.login(self.mgr["fatemi"])
-        r = self.client.post(reverse("branch:expense_delete", args=["fatemi", e.pk]), {"confirm": "1"})
+        from unittest import mock
+        with mock.patch("django.utils.timezone.localdate", return_value=D):   # T-038: managers delete only today/yesterday
+            r = self.client.post(reverse("branch:expense_delete", args=["fatemi", e.pk]), {"confirm": "1"})
         self.assertEqual(r.status_code, 302)
         self.assertFalse(Barat.objects.filter(pk=b.pk).exists())
         self.assertFalse(CentralPayment.objects.filter(pk=cp_id).exists())

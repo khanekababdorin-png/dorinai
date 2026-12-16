@@ -109,7 +109,7 @@ def supplier_payment(request, pk):
     except BusinessError as e:
         messages.error(request, str(e))
         return redirect(_sources_url(loc, d["day"]))
-    where = f"برات {doc.number}، بابت حساب مرکزی" if kind == "central" else "بابت حساب شعبه"
+    where = "بابت حساب مرکزی" if kind == "central" else "بابت حساب شعبه"
     messages.success(request, f"پرداخت {format_amount(doc.amount)} ریال به «{d['counterparty'].name}» ثبت شد ({where}).")
     _warn(request, services.source_balance_warning(src, d["day"], "پرداخت"))
     return redirect(_sources_url(loc, d["day"]))
@@ -504,7 +504,7 @@ def card_save(request, pk):
             kind, doc = parties_services.pay_supplier(
                 request, location=loc, source=source, counterparty=d["counterparty"], target=d["target"], day=day,
                 amount=d["amount"], note=d["note"], client_token=d["client_token"])
-            where = f"برات {doc.number}، بابت حساب مرکزی" if kind == "central" else "بابت حساب شعبه"
+            where = "بابت حساب مرکزی" if kind == "central" else "بابت حساب شعبه"
             messages.success(request, f"پرداخت {format_amount(doc.amount)} ریال به «{d['counterparty'].name}» ثبت شد ({where}).")
             _warn(request, services.source_balance_warning(source, day, "پرداخت"))
         elif action == "exit":

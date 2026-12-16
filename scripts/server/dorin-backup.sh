@@ -72,7 +72,8 @@ STEP="(1) پشتیبان دیتابیس $DB_NAME"
 log "$STEP"
 ( cd / && runuser -u postgres -- pg_dump --no-password "$DB_NAME" ) | gzip -9 > "$WORK/db.sql.gz"
 gzip -t "$WORK/db.sql.gz"
-[[ $(gzip -dc "$WORK/db.sql.gz" | head -c 4096 | wc -c) -gt 0 ]] || { log "    فایل دیتابیس خالی است."; false; }
+# T-038: gzip's harmless "stdout: Broken pipe" (head stops reading after 4 KB) is silenced; gzip -t above is the check.
+[[ $(gzip -dc "$WORK/db.sql.gz" 2>/dev/null | head -c 4096 | wc -c) -gt 0 ]] || { log "    فایل دیتابیس خالی است."; false; }
 log "    db.sql.gz ($(du -h "$WORK/db.sql.gz" | cut -f1)) — gzip -t سالم"
 
 # ---------------------------------------------------------------- uploads
@@ -92,6 +93,7 @@ else
 fi
 
 STEP="(3) ثبت checksum و جایگزینی"
+log "$STEP"     # T-038: step 3 is logged too (the log went from (2) to (4))
 ( cd "$WORK" && sha256sum -- *.gz > SHA256SUMS )
 # A re-run on the same day replaces that day's folder only after the new one is complete and verified.
 if [[ -d "$DEST" ]]; then

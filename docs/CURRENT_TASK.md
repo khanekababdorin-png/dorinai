@@ -4,11 +4,11 @@ Pointer only. Details live in the task file.
 
 | Field | Value |
 |---|---|
-| Active task | [T-037 — Owner feedback: cash table rows and columns, کسر/اضافه formula, optional category, hard delete of expenses](tasks/T-037-owner-feedback-cash-table-delete.md) |
+| Active task | [T-038 — Owner feedback: delete window, three shift columns, no «برات» in the UI, no «نمایش», phone layout, backup log](tasks/T-038-owner-feedback-delete-window-barat-ui.md) |
 | Status | review |
-| Next step owner | Owner (check on a phone and desktop; on the server: `dorin-update`; T-030 test backup still pending) |
+| Next step owner | Owner (check on a phone (390px) and desktop; on the server: `dorin-update`; T-030 test backup still pending) |
 | Branch | feature/shahin-central-account-files |
-| Updated | 1405/09/25 (2026-12-16) by Claude Code (T-037) |
+| Updated | 1405/09/25 (2026-12-16) by Claude Code (T-038) |
 
 ## Queue (not approved unless marked)
 
@@ -49,6 +49,7 @@ Pointer only. Details live in the task file.
 | T-035 | HTTPS deploy settings, login lockout per user + IP (D-045), cleanup, slimmer CLAUDE.md | review — owner runs `dorin-update` |
 | T-036 | Owner feedback (D-046): cash-report POS groups + picker, «تصمیم نامعتبر» fix, every exit pending, duplicate-expense warning, compact card rows | review — owner checks on a phone (390px) and desktop |
 | T-037 | Owner feedback (D-047): rc/rp rows in the cash table, کسر/اضافه = کل صندوق − کل فیش, fixed shift columns, optional category, «پرداخت به مرکزی» label, numeric warning dates, hard delete of expenses | review — owner checks on a phone (390px) and desktop |
+| T-038 | Owner feedback (D-048): manager expense delete only today/yesterday, three shift columns when ناهار + شام = جمع, «برات» out of the UI (accounting kept), no «نمایش», phone layout, dorin-backup log | review — owner checks on a phone (390px) and desktop |
 | T-030…T-034 | UI redesign v2, one task per menu item (see T-027 §7) — ID T-030 now used by the backup task; PM to renumber | approved by owner (D-043), not started |
 | (queued) | Cleanup item 3 of the T-015 report: expense create/void logic into branch services (R2) | queued — deferred by the owner, not approved |
 | — | Next Phase 1 step: depends on owner decisions in CLAUDE.md §17 (deployment, website release path, legacy receivables, …) | waiting for owner |

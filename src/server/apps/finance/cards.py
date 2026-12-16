@@ -70,8 +70,7 @@ def entries(location, source, day, back):
         b = barats.get(e.pk)
         if b is not None:      # «پرداخت به تأمین‌کننده‌ی مرکزی»: expense + barat = one document, edited on the barat
             out.append(Entry("expense", e.category or "پرداخت به تأمین‌کننده", e.description, e.amount, e.source_note,
-                             badge=f"برات {b.number}",
-                             edit_url=_with_next(reverse("parties:barat_detail", args=[code, b.pk]), back), obj=e,
+                             badge="تسویه مرکزی", obj=e,   # T-038: barat page removed; 🗑 deletes the whole document
                              delete_url=_with_next(reverse("branch:expense_delete", args=[code, e.pk]), back),
                              by=e.created_by.label))
             continue

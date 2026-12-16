@@ -1,8 +1,9 @@
-"""Supplier / counterparty accounts and barats.
+"""Supplier / counterparty accounts.
 
-Owner pages (owner_required, /owner/parties/...): every identity, central account, branch account and barat.
-Branch pages (branch_access, /branch/<b>/suppliers/... and /branch/<b>/barats/...): ONLY that branch's supplier accounts
-and barats. A central account is never reachable through a branch URL (404). Every operation is ALSO checked in
+Owner pages (owner_required, /owner/parties/...): every identity, central account and branch account.
+Branch pages (branch_access, /branch/<b>/suppliers/...): ONLY that branch's supplier accounts.
+T-038 (owner, D-048): the barat pages (branch and owner) are removed from the UI; barats are still made automatically
+(cash report «پوز X» of a central supplier, «بابت حساب مرکزی» on the cards page) by apps/parties/services.py. A central account is never reachable through a branch URL (404). Every operation is ALSO checked in
 apps/parties/services.py. Both sides use the same helpers and templates.
 """
 from django.contrib import messages
@@ -16,15 +17,13 @@ from apps.branch.forms import VoidForm
 from apps.branch.models import PaymentSource, PersonAccount
 from apps.branch.services import BusinessError, can_edit_day
 from apps.core.nexturl import follow_next
-from apps.central import services as central_services
 from apps.core import jalali
 from apps.core.models import AuditLog, Location
 from apps.core.money import format_amount
-from apps.files import services as file_services
 from . import services
-from .forms import (BaratEditForm, BaratForm, BranchAccountForm, CounterpartyEditForm, CounterpartyForm, EntryForm,
+from .forms import (BranchAccountForm, CounterpartyEditForm, CounterpartyForm, EntryForm,
                     LedgerFilterForm, OpeningForm, ReasonForm)
-from .models import Barat, Counterparty, CounterpartyEntry, CounterpartyOpening, PartyAccount
+from .models import Counterparty, CounterpartyEntry, CounterpartyOpening, PartyAccount
 
 
 def _branches():
@@ -149,7 +148,7 @@ def _entry_page(request, acc, urls, entry=None):
     return _form(request, form, title, "فاکتور بدهی دُرین را زیاد و پرداخت آن را کم می‌کند. هر پرداخت باید منبع داشته "
                  "باشد و از موجودی همان منبع شعبه کم می‌شود. اصلاح‌ها با مقدار قبلی و جدید در سوابق عملیات ثبت می‌شوند. "
                  "پرداخت از پوز X لازم نیست اینجا ثبت شود؛ از گزارش صندوق خودکار می‌آید." if not acc.is_central else
-                 "در حساب مرکزی فقط فاکتور ثبت می‌شود؛ پرداخت به تأمین‌کننده‌ی مرکزی از پوز X او یا با برات شعبه ثبت می‌شود.",
+                 "در حساب مرکزی فقط فاکتور ثبت می‌شود؛ پرداخت به تأمین‌کننده‌ی مرکزی از پوز X او (گزارش صندوق) یا «بابت حساب مرکزی» در کارت شعبه ثبت می‌شود.",
                  act, urls.ledger(acc))
 
 
@@ -186,7 +185,7 @@ def party_list(request):
     rows = [{"ov": services.overview(cp),
              "pos": list(PersonAccount.objects.filter(counterparty=cp).select_related("location", "account"))}
             for cp in Counterparty.objects.all()]
-    return render(request, "parties/list.html", {"rows": rows, "pending": len(services.pending_barat_lines())})
+    return render(request, "parties/list.html", {"rows": rows})
 
 
 @owner_required
@@ -376,19 +375,6 @@ def owner_balances(request):
         "accounts": [services.account(a) for a in qs], "branches": branches, "branch": code})
 
 
-@owner_required
-def owner_barats(request):
-    branches = list(_branches())
-    code = request.GET.get("branch", "")
-    loc = next((b for b in branches if b.code == code), None)
-    qs = Barat.objects.select_related("location", "account__counterparty", "central_payment", "created_by")
-    if loc:
-        qs = qs.filter(location=loc)
-    return render(request, "parties/barats.html", {
-        "barats": qs[:300], "pending": services.pending_barat_lines(loc), "branches": branches, "branch": code,
-        "is_owner_page": True})
-
-
 # ------------------------------------------------------------------ branch pages (own branch only)
 
 def _branch_acc(request, pk):
@@ -412,7 +398,7 @@ def suppliers(request):
                              owner_scope=request.user.is_owner, sources=None)   # sources=None: invoice fields only
         rows.append({"a": a, "form": form})
     return render(request, "parties/branch_list.html", {
-        "accounts": accounts, "rows": rows, "urls": Urls(loc), "pending": len(services.pending_barat_lines(loc))})
+        "accounts": accounts, "rows": rows, "urls": Urls(loc)})
 
 
 def _owner_only(request):
@@ -476,95 +462,3 @@ def supplier_toggle(request, pk):
     acc = _branch_acc(request, pk)      # a central / other branch's account -> 404 first
     _owner_only(request)
     return _toggle_page(request, acc, Urls(request.location))
-
-
-@branch_access()
-def barats(request):
-    loc = request.location
-    qs = Barat.objects.filter(location=loc).select_related("account__counterparty", "created_by", "central_payment")
-    return render(request, "parties/barats.html", {"barats": qs[:300], "pending": services.pending_barat_lines(loc)})
-
-
-def _parse_day(request):
-    raw = request.GET.get("date") or request.POST.get("date")
-    if raw:
-        try:
-            return jalali.parse(raw)
-        except ValueError:
-            messages.error(request, "تاریخ نامعتبر بود؛ امروز نمایش داده می‌شود.")
-    return timezone.localdate()
-
-
-@branch_access(write=True)
-def barat_new(request):
-    loc = request.location
-    token = request.POST.get("client_token", "")
-    if request.method == "POST" and token:
-        done = Barat.objects.filter(client_token=token, location=loc).first()
-        if done:                 # the same form sent again: show the document already recorded, never a second one
-            messages.info(request, f"این فرم قبلاً ثبت شده بود (برات {done.number})؛ سند دوم ساخته نشد.")
-            return redirect("parties:barat_detail", loc.code, done.pk)
-    day = _parse_day(request)
-    sources = services.barat_sources(loc, day)
-    form = BaratForm(request.POST or None, sources=sources, accounts=services.central_supplier_accounts())
-    if request.method == "POST" and form.is_valid():
-        d = form.cleaned_data
-        try:
-            barat, created = services.create_barat(
-                request, location=loc, day=day, source_key=d["source"], amount=d["amount"], account=d["account"],
-                description=d["description"], client_token=d["client_token"])
-        except BusinessError as e:
-            form.add_error(None, str(e))
-        else:
-            if created:
-                messages.success(request, f"برات {barat.number} ثبت شد: هم بدهی مرکزی به تأمین‌کننده و هم بدهی شعبه به "
-                                          f"مرکزی به مبلغ {format_amount(barat.amount)} ریال کم شد.")
-            else:
-                messages.info(request, f"این فرم قبلاً ثبت شده بود (برات {barat.number}); سند دوم ساخته نشد.")
-            return redirect("parties:barat_detail", loc.code, barat.pk)
-    return render(request, "parties/barat_form.html", {
-        "form": form, "day": day, "sources": sources, "can_edit_day": can_edit_day(request.user, loc, day),
-        "warnings": central_services.day_warnings(loc, day)})
-
-
-@branch_access()
-def barat_detail(request, pk):
-    loc = request.location
-    b = get_object_or_404(Barat.objects.select_related("account__counterparty", "central_payment", "closing", "person",
-                                                       "expense__payment_source", "created_by", "voided_by"),
-                          pk=pk, location=loc)
-    can_change = not b.is_void and request.can_write and can_edit_day(request.user, loc, b.barat_date)
-    return render(request, "parties/barat_detail.html", {
-        "b": b, "can_change": can_change, "history": _history(b),
-        "files": file_services.attachments_for(b.central_payment), "link": file_services.link_key(b.central_payment)})
-
-
-@branch_access(write=True)
-def barat_edit(request, pk):
-    b = get_object_or_404(Barat, pk=pk, location=request.location)
-    back = reverse("parties:barat_detail", args=[request.location.code, b.pk])
-
-    def act(d):
-        services.update_barat(request, b, description=d["description"])
-        messages.success(request, "شرح برات اصلاح شد.")
-    return _form(request, BaratEditForm(request.POST or None, initial={"description": b.description}),
-                 f"اصلاح شرح برات {b.number}", "مبلغ، منبع یا تأمین‌کننده اصلاح نمی‌شود؛ برای آن برات را باطل و دوباره ثبت کنید.",
-                 act, back)
-
-
-@branch_access(write=True)
-def barat_void(request, pk):
-    b = get_object_or_404(Barat, pk=pk, location=request.location)
-    back = reverse("parties:barat_detail", args=[request.location.code, b.pk])
-    form = VoidForm(request.POST or None)
-    if request.method == "POST" and form.is_valid():
-        try:
-            services.void_barat(request, b, form.cleaned_data["reason"])
-        except BusinessError as e:
-            messages.error(request, str(e))
-        else:
-            messages.success(request, f"برات {b.number} و پرداخت به مرکزی آن باطل شد؛ منبع دوباره آزاد است.")
-        return redirect(back)
-    return render(request, "branch/void_confirm.html", {
-        "form": form, "title": f"ابطال برات {b.number}", "back_url": back,
-        "what": f"{b.account.counterparty.name} — {format_amount(b.amount)} ریال. هر دو اثر حسابداری برات برداشته می‌شود."})

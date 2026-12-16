@@ -5,7 +5,7 @@
 <div class="page-head"><h1>گردش حساب و سوابق پرداختی — <bdi>{{ cp.name }}</bdi>{% owner_pencil cp %} <small class="muted">({{ acc.scope_label }})</small></h1>
   {% include "branch/_back.html" with url=back_url %}</div>
 {% if not acc.is_active or not cp.is_active %}<div class="msg msg--warning">این حساب غیرفعال است؛ سوابق و مانده‌ی آن باقی است و ثبت جدید نمی‌گیرد.</div>{% endif %}
-{% if acc.is_central %}<p class="muted">حساب مرکزی: بدهی آشپزخانه / انبار مرکزی به این تأمین‌کننده. پرداخت از پوز X او در هر شعبه و برات‌ها اینجا اثر می‌گذارند؛ این حساب فقط برای مالک قابل مشاهده است.</p>
+{% if acc.is_central %}<p class="muted">حساب مرکزی: بدهی آشپزخانه / انبار مرکزی به این تأمین‌کننده. پرداخت از پوز X او در هر شعبه و پرداخت‌های شعبه‌ها «بابت حساب مرکزی» اینجا اثر می‌گذارند؛ این حساب فقط برای مالک قابل مشاهده است.</p>
 {% else %}<p class="muted">حساب این تأمین‌کننده با شعبه {{ acc.location.name }}؛ مستقل از حساب مرکزی و حساب شعب دیگر.</p>{% endif %}
 
 <section class="card">
@@ -28,7 +28,6 @@
   {% if acc.is_central %}{{ form.branch }}{% endif %}
   {{ form.date_from }}
   {{ form.date_to }}
-  <button type="submit" class="btn btn--ghost btn--sm">نمایش</button>
   {% if filtered %}<a class="btn btn--ghost btn--sm" href="?">پاک‌کردن فیلتر</a>{% endif %}
 </form>
 {% for e in form.non_field_errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
@@ -44,7 +43,7 @@
     {% for r in led.rows %}<tr{% if r.before_opening or r.is_void %} class="is-void"{% endif %}>
       <td data-label="تاریخ">{{ r.day|jdate }}</td>
       <td data-label="شعبه">{% if r.location %}<span class="pill pill--muted">شعبه {{ r.location.name }}</span>{% else %}<span class="muted">مرکزی</span>{% endif %}</td>
-      <td data-label="نوع">{{ r.kind_label }}{% for b in r.barats %}<div><span class="pill pill--good">برات {{ b.number }}</span></div>{% endfor %}{% if r.before_opening %}<div class="muted">پیش از افتتاحیه — داخل مبلغ افتتاحیه</div>{% endif %}</td>
+      <td data-label="نوع">{{ r.kind_label }}{% for b in r.barats %}<div><span class="pill pill--good">تسویه مرکزی</span></div>{% endfor %}{% if r.before_opening %}<div class="muted">پیش از افتتاحیه — داخل مبلغ افتتاحیه</div>{% endif %}</td>
       <td data-label="شرح"><bdi>{{ r.description|default:"—" }}</bdi>{% if r.editable %}<div class="btn-row"><a href="{{ r.edit_url }}">اصلاح</a> <a class="link--danger" href="{{ r.void_url }}">ابطال</a></div>{% endif %}</td>
       <td data-label="پرداخت" class="num-col">{% if r.is_payment %}{{ r.amount|rial }}{% endif %}</td>
       <td data-label="فاکتور" class="num-col">{% if not r.is_payment %}{{ r.amount|rial }}{% endif %}</td>

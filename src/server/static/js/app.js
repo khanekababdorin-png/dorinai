@@ -609,6 +609,13 @@
     var f = input.form;   // a day-navigation form (GET) shows the chosen day at once
     if (f && (f.getAttribute("method") || "get").toLowerCase() === "get") f.submit();
   }
+  // T-038 (owner): no «نمایش» button — a filter select in a GET form (branch, status, account) shows the result at once
+  document.addEventListener("change", function (e) {
+    var t = e.target;
+    if (!t.matches || !t.matches("select")) return;
+    var f = t.form;
+    if (f && (f.getAttribute("method") || "").toLowerCase() === "get") f.submit();
+  });
   function enhanceDateInputs() {
     document.querySelectorAll("input.jdate").forEach(function (input) {
       if (input.dataset.jdp) return;

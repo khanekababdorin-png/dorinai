@@ -7,7 +7,7 @@
   {% url 'central:home' request.location.code as back_url %}{% include "branch/_back.html" with url=back_url label="حساب با مرکزی" %}
 </div>
 <section class="card">
-  <p class="hint">این سند بدهی شعبه به مرکزی را بدون پرداخت کم می‌کند؛ پرداخت نقدی یا برات نیست و از هیچ منبعی پول خارج نمی‌کند.</p>
+  <p class="hint">این سند بدهی شعبه به مرکزی را بدون پرداخت کم می‌کند؛ پرداخت نقدی نیست و از هیچ منبعی پول خارج نمی‌کند.</p>
   <dl class="kv">
     <div><dt>شماره‌ی سند</dt><dd><bdi>{{ ret.number }}</bdi></dd></div>
     <div><dt>تاریخ</dt><dd>{{ ret.return_date|jdate:"weekday" }}</dd></div>

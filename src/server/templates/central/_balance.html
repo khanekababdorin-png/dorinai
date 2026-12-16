@@ -8,7 +8,7 @@
   <dl class="kv">
     <div><dt>مانده افتتاحیه{% if balance.opening_obj %} (از {{ balance.opening_obj.start_date|jdate }}){% endif %}</dt><dd>{% if balance.opening_obj %}{{ balance.opening_obj.amount|rial }} — {{ balance.opening_obj.get_direction_display }}{% else %}<span class="missing">ثبت نشده (صفر فرض شده)</span>{% endif %}</dd></div>
     <div><dt>جمع فاکتورهای ورودی از مرکزی</dt><dd>{{ balance.invoices|rial }}</dd></div>
-    <div><dt>جمع پرداخت‌های شعبه به مرکزی (شامل برات)</dt><dd>{{ balance.payments|rial }}</dd></div>
+    <div><dt>جمع پرداخت‌های شعبه به مرکزی</dt><dd>{{ balance.payments|rial }}</dd></div>
     <div><dt>جمع برگشت کالا به مرکزی</dt><dd>{{ balance.returns|rial }}</dd></div>
     {% if balance.central_expenses %}<div><dt>هزینه‌های مرکزی پرداخت‌شده از منابع شعبه («خروج مرکزی»)</dt><dd>{{ balance.central_expenses|rial }}</dd></div>{% endif %}
   </dl>

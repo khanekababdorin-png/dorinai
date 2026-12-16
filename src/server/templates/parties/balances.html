@@ -12,7 +12,6 @@
     <option value="central"{% if branch == "central" %} selected{% endif %}>فقط حساب‌های مرکزی</option>
     {% for b in branches %}<option value="{{ b.code }}"{% if b.code == branch %} selected{% endif %}>حساب‌های شعبه {{ b.name }}</option>{% endfor %}
   </select>
-  <button type="submit" class="btn btn--ghost btn--sm">نمایش</button>
 </form>
 
 <section class="card">

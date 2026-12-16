@@ -400,9 +400,14 @@ def save_cash_grid(request, loc, day, post):
     live = {col for col in COLS if col in grid.closings or (col in plans and plans[col]["typed"])}
     # T-037 (owner): ناهار + شام = جمع — any two are entered, the third is calculated. A legacy day that already has all
     # three reports (T-024: the shift reports covered by «کل شیفت») stays editable (finance-reviewer W1).
+    # T-038 (owner, D-048): all three typed AND ناهار + شام = جمع (every field and «پوز X» row) = accepted; the matching
+    # shift column is then not stored (it equals جمع − the other shift, T-024 derived), so nothing is counted twice.
     if len(live) == 3 and not set(COLS) <= set(grid.closings):
-        errors["__three"] = ("از سه ستون ناهار، شام و جمع فقط دو ستون را وارد کنید؛ ستون سوم خودکار حساب می‌شود "
-                             "(ناهار + شام = جمع).")
+        drop, message = _three_columns_match(plans, {f.code: f.label for f in active_manual})
+        if drop is not None:
+            del plans[drop]
+        else:
+            errors["__three"] = message
     for col, plan in plans.items():
         if (plan["rc"] or plan["rp"]) and col in SPLIT and full_live:
             errors["__covered"] = ("وقتی ستون «جمع» ثبت شده، ستون‌های ناهار و شام داخل آن حساب می‌شوند؛ وجه مانده / "
@@ -439,6 +444,30 @@ def save_cash_grid(request, loc, day, post):
     except services.BusinessError as e:
         return {"__all__": str(e)}
     return {"__saved__": saved}
+
+
+def _three_columns_match(plans, labels):
+    """T-038 (owner, D-048): (shift column to leave unstored, None) when ناهار, شام and جمع are all in this form, the
+    shift to drop has no saved report and no «وجه مانده» rows, and ناهار + شام = جمع for every manual field and every
+    «پوز X» row; else (None, the Persian error)."""
+    def mismatch(where=""):
+        return None, ("ناهار + شام با جمع برابر نیست" + (f" (در «{where}»)" if where else "")
+                      + "؛ یا اعداد را اصلاح کنید یا فقط دو ستون را وارد کنید تا ستون سوم خودکار حساب شود.")
+    first, second = SPLIT
+    if not all(c in plans for c in COLS):
+        return mismatch()
+    p1, p2, pf = plans[first], plans[second], plans[FULL]
+    for code in set(p1["manual"]) | set(p2["manual"]) | set(pf["manual"]):
+        if p1["manual"].get(code, 0) + p2["manual"].get(code, 0) != pf["manual"].get(code, 0):
+            return mismatch(labels.get(code, ""))
+    for key in set(p1["persons"]) | set(p2["persons"]) | set(pf["persons"]):
+        if p1["persons"].get(key, 0) + p2["persons"].get(key, 0) != pf["persons"].get(key, 0):
+            return mismatch("پوز X")
+    for col in (second, first):              # leave the shift that has no saved report (dinner first)
+        if plans[col]["closing"] is None and not plans[col]["rc"] and not plans[col]["rp"]:
+            return col, None
+    return None, ("ناهار + شام با جمع برابر است، ولی ستون ناهار و شام هر دو گزارش ثبت‌شده یا وجه مانده دارند؛ یکی از "
+                  "آن دو را خالی بگذارید تا خودکار از جمع حساب شود.")
 
 
 def _is_zero(raw):

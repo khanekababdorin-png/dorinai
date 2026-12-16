@@ -21,7 +21,7 @@
   {% if p.note %}<p><strong>توضیحات:</strong> <bdi>{{ p.note }}</bdi></p>{% endif %}
   {% if direct and can_void %}<p><a class="btn btn--primary btn--sm" href="{% url 'central:payment_edit' request.location.code p.pk %}">✎ اصلاح مبلغ{% if direct == "card" %} / تاریخ{% endif %}</a></p>
   <p class="hint">{% if direct == "card" %}این پرداخت با هزینه‌ی همان روز روی کارت «<bdi>{{ p.expense.payment_source.card_label }}</bdi>» یک سند است؛ اصلاح یا ابطال هر طرف، طرف دیگر را هم عوض می‌کند.{% else %}این پرداخت از ردیف «پوز» گزارش صندوق همان روز است؛ اصلاح یا ابطال اینجا همان ردیف را هم عوض می‌کند.{% endif %}</p>
-  {% elif barat %}<p class="hint">این پرداخت بخشی از <a href="{% url 'parties:barat_detail' request.location.code barat.pk %}">برات {{ barat.number }}</a> است و فقط همراه با همان برات باطل می‌شود.</p>{% endif %}
+  {% elif barat %}<p class="hint">این پرداخت به تأمین‌کننده‌ی مرکزی است و از همان‌جا (گزارش صندوق یا کارت) اصلاح می‌شود.{% if user.is_owner and barat.origin != "closing" %} مالک: اصلاح یا ابطال {% owner_pencil barat "اصلاح / ابطال مالک" %}{% endif %}</p>{% endif %}{# T-038: the barat page is gone; the owner's ✎ is the correction path #}
   {% if can_void %}<p><a class="btn btn--ghost btn--sm" href="{% url 'central:payment_void' request.location.code p.pk %}">ابطال این پرداخت</a></p>
   {% if not direct %}<p class="hint">پرداخت ثبت‌شده ویرایش نمی‌شود؛ برای اصلاح، آن را باطل و دوباره ثبت کنید. با ابطال، مبلغ منبع آزاد می‌شود.</p>{% endif %}{% endif %}
 </section>

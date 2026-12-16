@@ -688,8 +688,8 @@ def check_no_manual_payments(closings, what):
     uncounted (deleted / inside «کل شیفت»), else the full report would pay central a second time."""
     n = _manual_central_payments(closings).count()
     if n:
-        raise BusinessError(f"از «پوز X» این گزارش {jalali.to_fa_digits(n)} پرداخت / برات دستی به مرکزی ثبت شده است؛ "
-                            f"{what} آن را دو بار حساب می‌کند. اول آن پرداخت‌ها را در «حساب با مرکزی» باطل کنید.")
+        raise BusinessError(f"از «پوز X» این گزارش {jalali.to_fa_digits(n)} پرداخت دستی به مرکزی ثبت شده است؛ "
+                            f"{what} آن را دو بار حساب می‌کند. اول آن پرداخت‌ها را در «حساب با مرکزی» باطل کنید (پرداخت به تأمین‌کننده‌ی مرکزی: مالک با ✎ همان پرداخت).")
 
 
 def void_closing(request, closing: CashClosing, reason: str):
@@ -764,6 +764,24 @@ def set_override(request, closing: CashClosing, field: CashFieldDef, amount, rea
 
 # ------------------------------------------------------------------ T-037: hard delete of an expense (owner decision)
 
+EXPENSE_DELETE_DAYS = 1   # T-038 (owner, D-048): a manager may hard-delete only today's and yesterday's expenses
+
+
+def can_hard_delete_expense(user, location, day) -> bool:
+    """T-038 (owner decision D-048) — THE ONE rule for the expense hard delete: the owner may delete any date; a
+    manager of the branch only an expense dated today or yesterday (Asia/Tehran). BLOCKING, also during the pilot
+    (D-040 soft rules do not apply to a permanent delete)."""
+    if not user.can_write_location(location):
+        return False
+    if user.is_owner:
+        return True
+    today = timezone.localdate()
+    return today - timedelta(days=EXPENSE_DELETE_DAYS) <= day <= today
+
+
+def expense_delete_message():
+    return "مدیر شعبه فقط هزینه‌های امروز و دیروز را می‌تواند کامل حذف کند. برای تاریخ‌های قبل‌تر با مالک هماهنگ کنید."
+
 def expense_delete_preview(expense):
     """T-037 (owner, D-047): everything that leaves accounting with `expense`: the central payments made from it
     («پرداخت به مرکزی», plain or created by the payment) and the supplier barats of the expense or of those payments
@@ -797,7 +815,8 @@ def hard_delete_expense(request, expense, reason=""):
     loc = expense.location
     if not user.can_write_location(loc):
         raise BusinessError("دسترسی حذف در این شعبه را ندارید.")
-    check_edit_day(user, loc, expense.expense_date)
+    if not can_hard_delete_expense(user, loc, expense.expense_date):     # T-038 (D-048): blocking
+        raise BusinessError(expense_delete_message())
     lock_location(loc)
     pv = expense_delete_preview(expense)
     payments, barats = pv["payments"], pv["barats"]
@@ -825,7 +844,7 @@ def hard_delete_expense(request, expense, reason=""):
     if payments:
         extra.append(f"{jalali.to_fa_digits(len(payments))} پرداخت به مرکزی")
     if barats:
-        extra.append(f"{jalali.to_fa_digits(len(barats))} برات")
+        extra.append(f"{jalali.to_fa_digits(len(barats))} تسویه مرکزی")
     audit.log(request, "expense.hard_delete", obj=expense, location=loc, before=before,
               summary=f"حذف کامل هزینه {format_amount(amount)} ریال — {desc} ({jalali.format_input(expense.expense_date)})"
                       + (f" همراه با {' و '.join(extra)}" if extra else "")

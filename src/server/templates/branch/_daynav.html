@@ -2,6 +2,5 @@
 <form method="get" class="daynav">
   <a class="btn btn--ghost btn--sm" href="?date={{ prev_day|jinput }}">→ روز قبل</a>
   <input type="text" name="date" value="{{ day|jinput }}" class="jdate" dir="ltr" aria-label="تاریخ" readonly autocomplete="off">
-  <button type="submit" class="btn btn--ghost btn--sm">نمایش</button>
   {% if not is_today %}<a class="btn btn--ghost btn--sm" href="?date={{ next_day|jinput }}">روز بعد ←</a>{% endif %}
 </form>

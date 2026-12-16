@@ -89,7 +89,7 @@ class MultiBranchTests(Base):
 
     def test_every_branch_page_works_and_access_is_separate(self):
         pages = ["", "expenses/", "expenses/new/", "closings/", "closings/new/?shift=1", "receivables/", "sources/",
-                 "pos-x/", "central/", "central/returns/new/", "files/", "suppliers/", "barats/"]
+                 "pos-x/", "central/", "central/returns/new/", "files/", "suppliers/"]
         for user, code in ((self.shahrara_mgr, "shahrara"), (self.fatemi_mgr, "fatemi")):
             self.login(user)
             for p in pages:

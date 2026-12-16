@@ -247,7 +247,7 @@ def _all_rows(acc, op):
                         amount=e.amount, signed=e.signed_amount, by=e.created_by.username, obj=e, is_void=e.is_void))
     for b in _expense_barats(acc):
         rows.append(Row(day=b.barat_date, recorded_at=b.created_at, location=b.location, kind="barat",
-                        kind_label=f"برات {b.number} (پرداخت شعبه)",
+                        kind_label=f"پرداخت شعبه {b.location.name} (تسویه مرکزی)",
                         description=" — ".join(x for x in (f"هزینه: {b.expense.description}", b.description) if x),
                         amount=b.amount, signed=-b.amount, by=b.created_by.username, obj=b, barats=[b]))
     rows.sort(key=lambda r: (r.day, r.recorded_at))
@@ -495,7 +495,7 @@ def hard_delete_counterparty(request, *, cp, reason, confirm_name):
     acc_ids = [a.pk for a in pv["accounts"]]
     other = _CP.objects.filter(expense__in=expenses).exclude(pk__in=[p.pk for p in payments])
     if other.exists():         # finance-reviewer: never a 500 — the expense is also used by another payment
-        raise BusinessError("هزینه‌ی یکی از برات‌های این طرف‌حساب در پرداخت دیگری به مرکزی هم استفاده شده است؛ "
+        raise BusinessError("هزینه‌ی یکی از تسویه‌های مرکزی این طرف‌حساب در پرداخت دیگری به مرکزی هم استفاده شده است؛ "
                             "اول آن پرداخت را در «حساب با مرکزی» باطل کنید.")
 
     def unlink_files(objs):
@@ -519,7 +519,7 @@ def hard_delete_counterparty(request, *, cp, reason, confirm_name):
     cp.pk = pk
     audit.log(request, "counterparty.hard_delete", obj=cp, before=before,
               summary=f"حذف کامل طرف‌حساب «{name}» با {len(before['entries'])} فاکتور/پرداخت، "
-                      f"{len(barats)} برات، {len(expenses)} هزینه‌ی کارت و {len(pv['openings'])} افتتاحیه. دلیل: {reason}")
+                      f"{len(barats)} تسویه مرکزی، {len(expenses)} هزینه‌ی کارت و {len(pv['openings'])} افتتاحیه. دلیل: {reason}")
     return before
 
 
@@ -611,7 +611,7 @@ def _check_payment_source(acc, source, day, amount, exclude_entry=None):
     accounts have no branch source: their payments are the «پوز X» rows and barats only. D-034 (T-016a): the
     source's balance never blocks the payment; the view shows finance.services.source_balance_warning."""
     if acc.is_central:
-        raise BusinessError("پرداخت به تأمین‌کننده‌ی مرکزی فقط از راه پوز X (گزارش صندوق) یا برات ثبت می‌شود؛ "
+        raise BusinessError("پرداخت به تأمین‌کننده‌ی مرکزی فقط از راه پوز X (گزارش صندوق) یا «بابت حساب مرکزی» در کارت ثبت می‌شود؛ "
                             "مرکزی هنوز منبع مالی ثبت‌شده‌ای ندارد.")
     if source is None:
         raise BusinessError("منبع پرداخت را انتخاب کنید؛ پرداخت بدون منبع ثبت نمی‌شود.")
@@ -717,7 +717,7 @@ def central_supplier_accounts():
 
 def _check_barat_write(user, location, *days):
     if not (user.is_owner or (user.is_branch_manager and user.location_id == location.pk)):
-        raise BusinessError("ثبت برات فقط برای شعبه‌ی خود مجاز است.")
+        raise BusinessError("ثبت پرداخت به تأمین‌کننده‌ی مرکزی فقط برای شعبه‌ی خود مجاز است.")
     for d in days:
         check_edit_day(user, location, d)
 
@@ -726,7 +726,7 @@ def _make_barat(request, *, location, account, day, amount, src, client_token, d
                 origin=Barat.Origin.MANUAL):
     """Creates the barat AND its central payment (the two effects). Callers have checked access, cap and lock."""
     pay = CentralPayment.objects.create(
-        location=location, paid_on=day, amount=amount, note=f"برات — {account.counterparty.name}"[:300],
+        location=location, paid_on=day, amount=amount, note=f"تسویه مرکزی — {account.counterparty.name}"[:300],
         source_kind=src.kind, closing_id=src.closing_id, person_id=src.person_id,
         expense_id=src.expense_id, created_by=request.user)
     try:
@@ -738,13 +738,13 @@ def _make_barat(request, *, location, account, day, amount, src, client_token, d
                 created_by=request.user)
     except IntegrityError:            # the same form submitted twice at the same moment
         transaction.set_rollback(True)
-        raise BusinessError("این برات قبلاً ثبت شده است.")
-    pay.note = f"برات {barat.number} — {account.counterparty.name}"[:300]
+        raise BusinessError("این تسویه‌ی مرکزی قبلاً ثبت شده است.")
+    pay.note = f"تسویه مرکزی {barat.number} — {account.counterparty.name}"[:300]   # T-038: no «برات» in the UI
     pay.save(update_fields=["note"])
     audit.log(request, "central_payment.create", obj=pay, location=location, after=pay.snapshot(),
-              summary=f"پرداخت به مرکزی {format_amount(amount)} ریال با برات {barat.number}")
+              summary=f"پرداخت به مرکزی {format_amount(amount)} ریال با تسویه مرکزی {barat.number}")
     audit.log(request, "barat.create", obj=barat, location=location, after=barat.snapshot(),
-              summary=f"برات {barat.number}: شعبه {location.name} ← {account.counterparty.name} (مرکزی) "
+              summary=f"تسویه مرکزی {barat.number}: شعبه {location.name} ← {account.counterparty.name} (مرکزی) "
                       f"{format_amount(amount)} ریال از «{src.label}» ({barat.get_origin_display()})")
     return barat
 
@@ -936,13 +936,13 @@ def pay_central_supplier(request, *, location, source, account, day, amount, not
 def update_barat(request, barat, *, description):
     """Only the description is corrected; amount, source or supplier: void and record again."""
     if barat.is_void:
-        raise BusinessError("این برات باطل شده است.")
+        raise BusinessError("این تسویه‌ی مرکزی باطل شده است.")
     _check_barat_write(request.user, barat.location, barat.barat_date)
     before = barat.snapshot()
     barat.description, barat.updated_by, barat.updated_at = description.strip()[:300], request.user, timezone.now()
     barat.save(update_fields=["description", "updated_by", "updated_at"])
     audit.log(request, "barat.update", obj=barat, location=barat.location, before=before, after=barat.snapshot(),
-              summary=f"اصلاح شرح برات {barat.number}")
+              summary=f"اصلاح شرح تسویه مرکزی {barat.number}")
 
 
 def supplier_choices(location):
@@ -987,15 +987,15 @@ def _void_barat_record(request, barat, reason):
     now, reason = timezone.now(), reason.strip()[:300]
     pay = barat.central_payment
     pb = pay.snapshot()
-    pay.is_void, pay.voided_by, pay.voided_at, pay.void_reason = True, request.user, now, f"ابطال برات {barat.number}: {reason}"[:300]
+    pay.is_void, pay.voided_by, pay.voided_at, pay.void_reason = True, request.user, now, f"ابطال تسویه مرکزی {barat.number}: {reason}"[:300]
     pay.save()
     before = barat.snapshot()
     barat.is_void, barat.voided_by, barat.voided_at, barat.void_reason = True, request.user, now, reason
     barat.save()
     audit.log(request, "central_payment.void", obj=pay, location=barat.location, before=pb, after=pay.snapshot(),
-              summary=f"ابطال پرداخت به مرکزی همراه با برات {barat.number}")
+              summary=f"ابطال پرداخت به مرکزی همراه با تسویه مرکزی {barat.number}")
     audit.log(request, "barat.void", obj=barat, location=barat.location, before=before, after=barat.snapshot(),
-              summary=f"ابطال برات {barat.number}. دلیل: {reason}")
+              summary=f"ابطال تسویه مرکزی {barat.number}. دلیل: {reason}")
 
 
 @transaction.atomic
@@ -1003,11 +1003,11 @@ def void_barat(request, barat, reason):
     """Voids the barat AND its central payment together. T-014: an automatic barat of a cash closing follows the
     closing (edit the «اشخاص» row instead); a «پرداخت به تأمین‌کننده مرکزی» also voids its expense (one document)."""
     if barat.is_void:
-        raise BusinessError("این برات قبلاً باطل شده است.")
+        raise BusinessError("این تسویه‌ی مرکزی قبلاً باطل شده است.")
     if not reason.strip():
         raise BusinessError("دلیل ابطال را بنویسید.")
     if barat.origin == Barat.Origin.CLOSING:
-        raise BusinessError("این برات خودکار از گزارش صندوق ساخته شده است؛ برای تغییر یا حذف آن، ردیف «اشخاص» همان "
+        raise BusinessError("این تسویه‌ی مرکزی خودکار از گزارش صندوق ساخته شده است؛ برای تغییر یا حذف آن، ردیف «اشخاص» همان "
                             "گزارش صندوق را ویرایش کنید.")
     _check_barat_write(request.user, barat.location, barat.barat_date)
     _void_barat_record(request, barat, reason)
@@ -1016,10 +1016,10 @@ def void_barat(request, barat, reason):
         if not e.is_void:
             before = e.snapshot()
             e.is_void, e.voided_by, e.voided_at = True, request.user, timezone.now()
-            e.void_reason = f"ابطال برات {barat.number}: {reason.strip()}"[:300]
+            e.void_reason = f"ابطال تسویه مرکزی {barat.number}: {reason.strip()}"[:300]
             e.save()
             audit.log(request, "expense.void", obj=e, location=e.location, before=before, after=e.snapshot(),
-                      summary=f"ابطال هزینه {format_amount(e.amount)} ریال همراه با برات {barat.number}")
+                      summary=f"ابطال هزینه {format_amount(e.amount)} ریال همراه با تسویه مرکزی {barat.number}")
 
 
 def pending_barat_lines(location=None):

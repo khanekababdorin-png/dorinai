@@ -21,7 +21,7 @@
     <strong>این موارد مرتبط هم با این هزینه حذف می‌شوند:</strong>
     <ul>
       {% for p in preview.payments %}<li>پرداخت به مرکزی {{ p.amount|rial }} ریال — {{ p.paid_on|jinput }}</li>{% endfor %}
-      {% for b in preview.barats %}<li>برات {{ b.number }} — {{ b.amount|rial }} ریال ({{ b.account }})</li>{% endfor %}
+      {% for b in preview.barats %}<li>تسویه مرکزی {{ b.number }} — {{ b.amount|rial }} ریال ({{ b.account }})</li>{% endfor %}
     </ul>
     مانده‌ی حساب با مرکزی و حساب تأمین‌کننده دوباره حساب می‌شود.
   </div>

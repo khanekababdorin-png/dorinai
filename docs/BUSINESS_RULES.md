@@ -297,3 +297,15 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   its linked central payments («پرداخت به مرکزی») and supplier barats are deleted with it; one audit entry
   `expense.hard_delete` keeps the full before-snapshot; balances follow on read. Implemented [DONE-REVIEW] —
   `branch.services.compute_totals`, `branch.cash.save_cash_grid`, `branch.services.hard_delete_expense`.
+* [DECIDED] (owner 1405/09/25 (2026-12-16), D-048, T-038) (a) **Expense hard delete: a branch manager may delete only an
+  expense dated TODAY or YESTERDAY (Asia/Tehran); the owner may delete any date.** The 🗑 is hidden for managers on
+  older rows and the server refuses it (blocking, also during the D-040 pilot — a permanent delete is not a warning).
+  (Refines D-047(d): «owner and the branch's manager may hard-delete an expense».) (b) Shift table: when ناهار, شام and
+  جمع are all entered and ناهار + شام = جمع (every field and «پوز X» row), the form is accepted and saved (the matching
+  shift is stored once, as جمع − the other shift, so nothing is counted twice); an error only when they do not match.
+  (Supersedes D-047(b) «all three typed = refused».) (c) **«برات» is removed from the UI** (branch and owner pages,
+  buttons, labels, messages). The accounting stays: a payment to a central supplier recorded in a cash report («پوز X»
+  of a central supplier) or with «بابت حساب مرکزی» on a card still lowers the branch's debt to central AND central's
+  debt to that supplier, automatically, once. Shown as «تسویه مرکزی» where a label is needed. Implemented
+  [DONE-REVIEW] — `branch.services.can_hard_delete_expense`, `branch.cash._three_columns_match`,
+  `parties.services.sync_closing_barats` / `pay_supplier` (unchanged).

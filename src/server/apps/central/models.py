@@ -173,7 +173,7 @@ class CentralPayment(VoidableModel):
         else:
             label = f"هزینه: {self.expense.description} ({self.expense.payment_source.name})"
         b = self.barat_obj
-        return f"برات {b.number}: {label}" if b else label
+        return f"تسویه با تأمین‌کننده‌ی مرکزی: {label}" if b else label   # T-038: no «برات» in the UI
 
     def snapshot(self):
         return {"paid_on": self.paid_on.isoformat(), "amount": self.amount, "note": self.note,

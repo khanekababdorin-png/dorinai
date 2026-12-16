@@ -189,7 +189,7 @@ def return_form(request, pk=None):
         "form": form, "back_url": back,
         "title": f"ویرایش برگشت کالا {ret.number}" if ret else "ثبت برگشت کالا به مرکزی",
         "what": "برای کالایی که شعبه به مرکزی پس می‌دهد. بدهی شعبه به مرکزی را بدون هیچ پرداختی کم می‌کند؛ "
-                "پرداخت یا برات نیست و از هیچ منبعی پول خارج نمی‌کند."})
+                "پرداخت نیست و از هیچ منبعی پول خارج نمی‌کند."})
 
 
 @branch_access()
@@ -373,7 +373,7 @@ def payment_edit(request, pk):
     kind = services.direct_kind(p)
     back = reverse("central:payment_detail", kwargs={"location_code": loc.code, "pk": p.pk})
     if not kind:
-        messages.error(request, "این پرداخت از صفحه‌ی خودش (هزینه یا برات) اصلاح می‌شود.")
+        messages.error(request, "این پرداخت از صفحه‌ی خودش (هزینه، کارت یا گزارش صندوق) اصلاح می‌شود.")
         return redirect(back)
     error = None
     if request.method == "POST":

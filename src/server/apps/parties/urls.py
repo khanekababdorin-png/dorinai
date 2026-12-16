@@ -13,9 +13,6 @@ urlpatterns = [
     path(p + "suppliers/<int:pk>/toggle/", views.supplier_toggle, name="supplier_toggle"),
     path(p + "suppliers/entries/<int:pk>/edit/", views.supplier_entry_edit, name="supplier_entry_edit"),
     path(p + "suppliers/entries/<int:pk>/void/", views.supplier_entry_void, name="supplier_entry_void"),
-    path(p + "barats/", views.barats, name="barats"),
-    path(p + "barats/new/", views.barat_new, name="barat_new"),
-    path(p + "barats/<int:pk>/", views.barat_detail, name="barat_detail"),
-    path(p + "barats/<int:pk>/edit/", views.barat_edit, name="barat_edit"),
-    path(p + "barats/<int:pk>/void/", views.barat_void, name="barat_void"),
+    # T-038 (owner, D-048): the barat pages are gone from the UI; the barat accounting (automatic from the cash
+    # report, «بابت حساب مرکزی» on the cards page) stays in parties.services.
 ]

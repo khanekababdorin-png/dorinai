@@ -45,7 +45,6 @@ urlpatterns = [
     path("parties/account/<int:pk>/toggle/", party_views.party_account_toggle, name="party_account_toggle"),
     path("parties/entries/<int:pk>/edit/", party_views.party_entry_edit, name="party_entry_edit"),
     path("parties/entries/<int:pk>/void/", party_views.party_entry_void, name="party_entry_void"),
-    path("parties/barats/", party_views.owner_barats, name="party_barats"),
     path("parties/balances/", party_views.owner_balances, name="party_balances"),
     path("parties/<int:pk>/edit/", party_views.party_edit, name="party_edit"),
     path("parties/<int:pk>/opening/", party_views.party_opening, name="party_opening"),

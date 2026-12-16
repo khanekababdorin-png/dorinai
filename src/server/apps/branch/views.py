@@ -304,8 +304,9 @@ def expense_delete(request, pk):
     loc = request.location
     e = _own_expense(request, pk)
     back = f"{_url('branch:expense_list', loc)}?date={jalali.format_input(e.expense_date)}"
-    if not services.can_edit_day(request.user, loc, e.expense_date):
-        return _window_denied(request, back)
+    if not services.can_hard_delete_expense(request.user, loc, e.expense_date):     # T-038 (D-048)
+        messages.error(request, services.expense_delete_message())
+        return redirect(back)
     if request.method == "POST" and request.POST.get("confirm") == "1":
         amount, desc = e.amount, e.description
         try:

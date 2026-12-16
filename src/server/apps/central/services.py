@@ -290,7 +290,7 @@ def void_payment(request, payment: CentralPayment, reason: str):
         raise BusinessError("این پرداخت قبلاً باطل شده است.")
     b = payment.barat_obj
     if b is not None:      # both effects of a barat are voided together (apps/parties.services.void_barat)
-        raise BusinessError(f"این پرداخت بخشی از برات {b.number} است؛ آن را از صفحه‌ی همان برات باطل کنید.")
+        raise BusinessError("این پرداخت خودکار از پرداخت به تأمین‌کننده‌ی مرکزی ساخته شده است؛ آن را از گزارش صندوق یا کارت همان روز اصلاح کنید؛ مالک با ✎ همین پرداخت ابطال می‌کند.")
     check_edit_day(request.user, payment.location, payment.paid_on)
     before = payment.snapshot()
     payment.is_void, payment.voided_by, payment.voided_at, payment.void_reason = True, request.user, timezone.now(), reason
@@ -774,7 +774,7 @@ def edit_direct(request, payment, *, amount, day=None, note=None):
         closing = _save_pos_row(request, location=loc, day=closing.business_date, shift=closing.shift,
                                 person_id=b.person_id, new_total=max(total, 0))
         return _auto_barat_payment(closing, b.person_id)
-    raise BusinessError("این پرداخت از صفحه‌ی خودش (هزینه یا برات) اصلاح می‌شود.")
+    raise BusinessError("این پرداخت از صفحه‌ی خودش (هزینه، کارت یا گزارش صندوق) اصلاح می‌شود.")
 
 
 @transaction.atomic

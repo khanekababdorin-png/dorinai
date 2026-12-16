@@ -119,7 +119,7 @@ def save_edit(request, obj, form):
     from apps.parties.models import Barat
     if (isinstance(old, Barat) and old.origin == Barat.Origin.CLOSING) or             (model._meta.label_lower == "central.centralpayment" and
              Barat.objects.filter(central_payment_id=old.pk, origin=Barat.Origin.CLOSING).exists()):
-        raise BusinessError("این برات خودکار از گزارش صندوق ساخته شده است؛ آن را از ردیف «اشخاص» همان گزارش "
+        raise BusinessError("این تسویه‌ی مرکزی خودکار از گزارش صندوق ساخته شده است؛ آن را از ردیف «اشخاص» همان گزارش "
                             "(✎ کنار ردیف) تغییر دهید تا دو بار حساب نشود.")
     new = form.save(commit=False)
     if model._meta.label_lower == "branch.expense":
@@ -174,7 +174,7 @@ def _after_edit(request, old, new):
         type(cp).objects.filter(pk=cp.pk).update(amount=new.amount, paid_on=new.barat_date)
         cp.refresh_from_db()
         audit.log(request, "owner.record_edit", obj=cp, location=location_of(cp), before=before, after=snapshot(cp),
-                  summary=f"هم‌گام با برات {new.number}: پرداخت مرکزی #{cp.pk}")
+                  summary=f"هم‌گام با تسویه مرکزی {new.number}: پرداخت مرکزی #{cp.pk}")
     elif label == "central.centralpayment":
         from apps.parties.models import Barat
         b = Barat.objects.filter(central_payment=new).first()
@@ -183,7 +183,7 @@ def _after_edit(request, old, new):
             Barat.objects.filter(pk=b.pk).update(amount=new.amount, barat_date=new.paid_on)
             b.refresh_from_db()
             audit.log(request, "owner.record_edit", obj=b, location=location_of(b), before=before, after=snapshot(b),
-                      summary=f"هم‌گام با پرداخت مرکزی #{new.pk}: برات {b.number}")
+                      summary=f"هم‌گام با پرداخت مرکزی #{new.pk}: تسویه مرکزی {b.number}")
 
 
 def _check_uncounted(location, days):

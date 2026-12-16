@@ -272,10 +272,14 @@ class BaratTests(Base):
         self.key = f"p:{self.c.pk}:{shahin_person('آقای قاسمی').pk}"
 
     def post_barat(self, amount="100000", token="t-1", key=None, account=""):
-        d = jalali.format_input(self.today)
-        return self.client.post(f"/branch/shahin/barats/new/?date={d}", {
-            "date": d, "source": key or self.key, "account": account, "amount": amount, "description": "تسویه گوشت",
-            "client_token": token})
+        """T-038 (D-048): the barat page is gone; the same service records it (returns the error text or None)."""
+        acc = PartyAccount.objects.get(pk=account) if account else None
+        try:
+            services.create_barat(req(self.mgr), location=self.shahin, day=self.today, source_key=key or self.key,
+                                  amount=int(amount), account=acc, description="تسویه گوشت", client_token=token)
+        except services.BusinessError as e:
+            return str(e)
+        return None
 
     def test_barat_reduces_both_debts_once(self):
         self.assertEqual(services.account(self.gc).balance, 900_000)                 # the real payment (POS row)
@@ -283,8 +287,7 @@ class BaratTests(Base):
         gp = shahin_person("آقای قاسمی").pk
         self.assertEqual([p["remaining"] for p in services.pending_barat_lines(self.shahin) if p["person_id"] == gp],
                          [100_000])                                                   # paid, not yet settled with central
-        r = self.post_barat()
-        self.assertEqual(r.status_code, 302)
+        self.assertIsNone(self.post_barat())
         b = Barat.objects.get()
         self.assertEqual(services.account(self.gc).balance, 900_000)                 # NOT reduced a second time
         self.assertEqual(central_services.balance(self.shahin).balance, 900_000)      # branch -> central reduced
@@ -292,17 +295,15 @@ class BaratTests(Base):
         self.assertEqual([p for p in services.pending_barat_lines(self.shahin) if p["person_id"] == gp], [])
         led = services.ledger(self.gc)
         self.assertEqual([x.number for x in led.rows[0].barats], [b.number])          # link shown on the supplier side
-        self.assertIn(b.number, b.central_payment.source_label)                       # and on the central side
+        self.assertIn("تسویه با تأمین‌کننده‌ی مرکزی", b.central_payment.source_label)   # central side (T-038: no «برات N»)
         for action in ("barat.create", "central_payment.create"):
             self.assertTrue(AuditLog.objects.filter(action=action).exists())
 
     def test_no_duplicate_and_no_double_use_of_the_payment(self):
         self.post_barat(token="same")
-        r = self.post_barat(token="same")                     # resubmitted form: same document
-        self.assertEqual(r.status_code, 302)
+        self.assertIsNone(self.post_barat(token="same"))     # resubmitted form: same document
         self.assertEqual((Barat.objects.count(), CentralPayment.objects.count()), (1, 1))
-        r = self.post_barat(amount="1", token="other")       # the POS row is fully used: not even offered
-        self.assertEqual(r.status_code, 200)
+        self.assertIn("بیشتر است", self.post_barat(amount="1", token="other"))   # the POS row is fully used
         self.assertEqual(Barat.objects.count(), 1)
         with self.assertRaises(services.BusinessError):
             services.create_barat(req(self.mgr), location=self.shahin, day=self.today, source_key=self.key,
@@ -322,45 +323,43 @@ class BaratTests(Base):
         b = Barat.objects.get()
         with self.assertRaises(services.BusinessError):     # the central payment alone cannot be voided
             central_services.void_payment(req(self.mgr), b.central_payment, "x")
-        self.client.post(f"/branch/shahin/barats/{b.pk}/void/", {"reason": "اشتباه ثبت شد"})
+        services.void_barat(req(self.mgr), b, "اشتباه ثبت شد")
         b.refresh_from_db()
         self.assertTrue(b.is_void and b.central_payment.is_void)
         self.assertEqual(central_services.balance(self.shahin).balance, 1_000_000)
         self.assertEqual(services.account(self.gc).balance, 900_000)                 # the POS payment stays real
-        self.assertEqual(self.post_barat(token="t-2").status_code, 302)              # source free again
+        self.assertIsNone(self.post_barat(token="t-2"))                              # source free again
         self.assertTrue(AuditLog.objects.filter(action="barat.void").exists())
 
     def test_barat_paid_from_an_expense(self):
         cash = PaymentSource.objects.get(location=self.shahin, code="cash")
         e = Expense.objects.create(location=self.shahin, expense_date=self.today, expense_time=datetime.time(9),
                                    amount=50_000, description="واریز به تأمین‌کننده", payment_source=cash, created_by=self.mgr)
-        r = self.post_barat(amount="30000", key=f"e:{e.pk}", account=str(self.gc.pk), token="exp")
-        self.assertEqual(r.status_code, 302)
+        self.assertIsNone(self.post_barat(amount="30000", key=f"e:{e.pk}", account=str(self.gc.pk), token="exp"))
         self.assertEqual(services.account(self.gc).balance, 870_000)                 # barat row = the payment
         self.assertEqual(central_services.balance(self.shahin).balance, 970_000)
         self.assertEqual([r.kind for r in services.ledger(self.gc).rows], ["pos", "barat"])
         r = self.post_barat(amount="1000", key=f"e:{e.pk}", account="", token="exp2")   # expense needs a supplier
-        self.assertContains(r, "تأمین‌کننده‌ی مرکزی را انتخاب کنید")
+        self.assertIn("تأمین‌کننده‌ی مرکزی را انتخاب کنید", r)
         r = self.post_barat(amount="30000", key=f"e:{e.pk}", account=str(self.gc.pk), token="exp3")
-        self.assertContains(r, "بیشتر است")                                            # 20,000 left
+        self.assertIn("بیشتر است", r)                                                    # 20,000 left
 
-    def test_access_and_no_balances_for_manager(self):
+    def test_barat_pages_removed_but_rules_kept(self):
+        """T-038 (owner, D-048): no barat page (branch or owner) and no «برات» word on the related pages; the
+        service still refuses another branch's manager."""
         self.post_barat()
         b = Barat.objects.get()
-        page = self.client.get(f"/branch/shahin/barats/{b.pk}/").content.decode()
-        self.assertIn(b.number, page)
-        self.assertNotIn(f"/owner/parties/account/{self.gc.pk}/", page)
         for url in ("/branch/shahin/barats/", "/branch/shahin/barats/new/", f"/branch/shahin/barats/{b.pk}/"):
-            self.assertNotIn("مانده فعلی", self.client.get(url).content.decode())
-        self.login(self.other)
-        self.assertEqual(self.client.get(f"/branch/shahin/barats/{b.pk}/").status_code, 404)
+            self.assertEqual(self.client.get(url).status_code, 404, url)
+        for url in ("/branch/shahin/suppliers/", "/branch/shahin/central/"):
+            self.assertNotIn("برات", self.client.get(url).content.decode(), url)
         with self.assertRaises(services.BusinessError):
             services.create_barat(req(self.other), location=self.shahin, day=self.today, source_key=self.key,
                                   amount=1, client_token="x")
         self.login(self.owner)
-        page = self.client.get("/owner/parties/barats/").content.decode()
-        self.assertIn(b.number, page)
-        self.assertContains(self.client.get(f"/branch/shahin/barats/{b.pk}/"), f"/owner/parties/account/{self.gc.pk}/")
+        self.assertEqual(self.client.get("/owner/parties/barats/").status_code, 404)
+        for url in ("/owner/parties/", f"/owner/parties/account/{self.gc.pk}/"):
+            self.assertNotIn("برات", self.client.get(url).content.decode(), url)
 
 
 # ------------------------------------------------------------------ access
@@ -380,7 +379,7 @@ class AccessTests(Base):
         for user in (self.mgr, self.other, cm):
             self.login(user)
             for url in ("/owner/parties/", f"/owner/parties/{self.ghasemi.pk}/", f"/owner/parties/account/{self.gc.pk}/",
-                        f"/owner/parties/{self.ghasemi.pk}/accounts/", "/owner/parties/barats/", "/owner/parties/new/",
+                        f"/owner/parties/{self.ghasemi.pk}/accounts/", "/owner/parties/new/",
                         f"/owner/parties/account/{sa.pk}/"):
                 expected = 404 if user is cm else 403        # T-012: central manager sees only its dashboard
                 self.assertEqual(self.client.get(url).status_code, expected, (user.username, url))
@@ -455,7 +454,7 @@ class OwnerManagementTests(Base):
         sa = self.branch_acc(self.shahin)
         self.login(self.owner)
         page = self.client.get("/owner/parties/").content.decode()
-        for text in ("آقای قاسمی", "ناقص — افتتاحیه ثبت نشده", "حساب‌ها و گردش حساب", "شعبه شاهین", "برات‌ها"):
+        for text in ("آقای قاسمی", "ناقص — افتتاحیه ثبت نشده", "حساب‌ها و گردش حساب", "شعبه شاهین"):          # T-038: «برات‌ها» button removed
             self.assertIn(text, page)
         page = self.client.get(f"/owner/parties/{self.ghasemi.pk}/accounts/").content.decode()
         self.assertIn("حساب مرکزی", page)
@@ -540,7 +539,7 @@ class CentralReturnTests(Base):
         page = self.client.get("/branch/shahin/central/").content.decode()
         self.assertIn("برگشت کالا به مرکزی", page)
         self.assertIn(ret.number, page)
-        self.assertContains(self.client.get(f"/branch/shahin/central/returns/{ret.pk}/"), "پرداخت نقدی یا برات نیست")
+        self.assertContains(self.client.get(f"/branch/shahin/central/returns/{ret.pk}/"), "پرداخت نقدی نیست")
         self.client.post(f"/branch/shahin/central/returns/{ret.pk}/void/", {"reason": "اشتباه ثبت شد"})
         self.assertEqual(central_services.balance(self.shahin).balance, 2_000_000)
         self.assertTrue(CentralReturn.objects.filter(pk=ret.pk, is_void=True).exists())

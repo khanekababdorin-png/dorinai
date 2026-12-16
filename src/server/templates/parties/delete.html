@@ -28,13 +28,13 @@
       <td data-label="از کجا">{% if e.payment_source %}{{ e.payment_source.card_label }}{% else %}{{ e.get_kind_display }}{% endif %}{% if e.description %} — <bdi>{{ e.description }}</bdi>{% endif %}{% if e.is_void %} <span class="pill pill--bad">باطل‌شده</span>{% endif %}</td>
       <td data-label="مبلغ" class="num-col">{{ e.amount|rial }}</td></tr>{% endfor %}
     {% for b in pv.barats %}<tr{% if b.is_void %} class="is-void"{% endif %}>
-      <td data-label="تاریخ">{{ b.barat_date|jdate }}</td><td data-label="حساب">مرکزی — برات {{ b.number }} (شعبه {{ b.location.name }})</td>
+      <td data-label="تاریخ">{{ b.barat_date|jdate }}</td><td data-label="حساب">مرکزی — تسویه {{ b.number }} (شعبه {{ b.location.name }})</td>
       <td data-label="از کجا"><bdi>{{ b.where }}</bdi>{% if b.deletes_expense %} <span class="pill pill--warn">هزینه‌ی کارت هم حذف می‌شود</span>{% endif %}{% if b.is_void %} <span class="pill pill--bad">باطل‌شده</span>{% endif %}</td>
       <td data-label="مبلغ" class="num-col">{{ b.amount|rial }}</td></tr>{% endfor %}
     {% if not pv.payments and not pv.barats %}<tr><td colspan="4" class="empty-row">پرداختی نیست.</td></tr>{% endif %}
     </tbody>
   </table></div>
-  {% if pv.barats %}<p class="muted">برات‌ها پرداخت بدهی شعبه به مرکزی هم بوده‌اند؛ با حذف، بدهی آن شعبه به مرکزی به اندازه‌ی برات‌های باطل‌نشده بالا می‌رود.</p>{% endif %}
+  {% if pv.barats %}<p class="muted">این تسویه‌ها پرداخت بدهی شعبه به مرکزی هم بوده‌اند؛ با حذف، بدهی آن شعبه به مرکزی به اندازه‌ی تسویه‌های باطل‌نشده بالا می‌رود.</p>{% endif %}
 </section>
 
 {% if pv.openings or pv.persons %}

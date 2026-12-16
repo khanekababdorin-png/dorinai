@@ -705,3 +705,23 @@ input[type=radio] { width: auto; min-height: 0; }
   margin-inline-start: 6px; border: 1px solid var(--gold-300); border-radius: 8px; background: var(--gold-100);
   color: var(--burgundy-800); font-weight: 900; font-size: 1.05rem; cursor: pointer; line-height: 1; }
 @media (max-width: 640px) { .dg-plus { min-width: 40px; min-height: 40px; } }
+
+/* ---- T-038 (owner, phones ≈390px, every branch / page): label ABOVE its value, nothing overlaps; amount boxes wide
+   enough for a full rial amount (e.g. ۱٬۲۵۰٬۰۰۰٬۰۰۰). Desktop unchanged. ---- */
+.kv dd { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 720px) {
+  .kv > div { display: block; }
+  .kv dt { font-size: .82rem; color: var(--ink-3); margin-bottom: 2px; }
+  .kv dd { text-align: right; }
+  .kv dd[dir="ltr"] { text-align: left; }
+  .bcard__rows > div { flex-wrap: wrap; }
+  .bcard__rows dd { min-width: 0; overflow-wrap: anywhere; }
+  /* cash table: narrower label column, the visible shift column gets the rest */
+  .daygrid tbody th { width: 38%; font-size: .85rem; overflow-wrap: anywhere; }
+  .daygrid th, .daygrid td { padding: 4px; }
+  .daygrid input.dg-in { min-width: 0; padding-inline: 6px; font-size: 1rem; letter-spacing: 0; }
+  .daygrid tr.dg--new th input, .daygrid tr.dg--new th select { font-size: .85rem; }
+  /* amount boxes in two-per-row lines (اشخاص، پرداخت‌ها) never shrink below a full rial amount */
+  .line .amount-wrap { min-width: 0; }
+  .line input.amount { width: 100%; min-width: 0; }
+}

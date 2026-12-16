@@ -78,13 +78,13 @@ hidden from menus, URLs kept; new/edit of a cash report only on `cash/`.
 |---|---|---|
 | گزارش صندوق | `/branch/<b>/` (+ `closings/…`, `receivables/…`) | `branch.views.dashboard` → `branch/dashboard.html`; closing form `closing_form.html` |
 | خرج‌کردها و موجودی کارت‌ها | `/branch/<b>/sources/` (+ `expenses/…`, `exits/…`) | `finance.views.sources_home` → `finance/sources.html` (per-source card: expense form, exit, real balance, «پرداخت به تأمین‌کننده») |
-| طرف‌حساب‌ها | `/branch/<b>/suppliers/`, `barats/`, `pos-x/` | `parties.views.*` → `parties/*.html`; `finance.views.persons` |
+| طرف‌حساب‌ها | `/branch/<b>/suppliers/`, `pos-x/` (`barats/` removed in T-038) | `parties.views.*` → `parties/*.html`; `finance.views.persons` |
 | حساب {branch} با مرکزی | `/branch/<b>/central/` | `central.views.home` → `central/home.html` |
 | ارسال عکس و فایل | `/branch/<b>/files/` | `files.views.branch_files` → `files/branch_list.html` |
 | پرسنل | `/branch/<b>/personnel/` | `personnel.views.employee_list` → `personnel/list.html` |
 
 Owner: `/owner/` dashboard (`owner/dashboard.html`: sales + expenses per branch, partner exits, central expenses),
-`/owner/central/`, `/owner/sources/`, `/owner/parties/` (+ `balances/`, `barats/`), `/owner/pos-x/`,
+`/owner/central/`, `/owner/sources/`, `/owner/parties/` (+ `balances/`; `barats/` removed in T-038), `/owner/pos-x/`,
 `/owner/personnel/`, `/owner/files/`, `/owner/messages/`, `/owner/expense-reviews/`, `/owner/exit-reviews/`,
 `/owner/audit/`, `/owner/website/`, `/accounts/users/`.
 Central manager: `/central-office/` and `/central-office/<b>/` (`central/office_views.py`, `central/office_branch.html`).
@@ -158,7 +158,11 @@ PENDING, also the owner's (`finance.services.on_exit_saved`, T-036).
 
 **Hard delete of an expense** (T-037, D-047, «for now») → `branch.services.hard_delete_expense` (preview:
 `expense_delete_preview`): owner or the branch's manager; linked central payments and barats go with it; audit
-`expense.hard_delete`. **کسر و اضافه** = کل صندوق − کل فیش (`branch.services.compute_totals`, D-047).
+`expense.hard_delete`. Who/which date (T-038, D-048) → `branch.services.can_hard_delete_expense`: owner any date,
+manager only today / yesterday (Asia/Tehran), blocking; template filter `deletable` hides the 🗑. Three shift columns
+(T-038) → `branch.cash._three_columns_match`: accepted when ناهار + شام = جمع (the matching shift is not stored).
+«برات» has no page any more (T-038): barats are made only by `sync_closing_barats` (cash report) and `pay_supplier`
+(«بابت حساب مرکزی»); label in the UI «تسویه مرکزی». **کسر و اضافه** = کل صندوق − کل فیش (`branch.services.compute_totals`, D-047).
 
 **Personnel salary** (display only, D-028, D-029) → `personnel.services.month_salary` / `worked_days` /
 `final_settlement`: 30 pay days per month, `روزانه = حقوق ÷ ۳۰`, allowance ⌊days/15⌋, advances by payment month,

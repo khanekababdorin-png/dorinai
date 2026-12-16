@@ -14,6 +14,7 @@ from django.views.decorators.http import require_POST
 from django.views.decorators.debug import sensitive_post_parameters
 
 from apps.core import audit
+from apps.core.daily import today_sentence
 from apps.core.models import AuditLog
 from .forms import LoginForm, OwnPasswordChangeForm, PasswordResetByOwnerForm, UserCreateForm, UserEditForm
 from .models import LoginAttempt, Role, User
@@ -56,7 +57,8 @@ def login_view(request):
                 if nxt.startswith("/") and not nxt.startswith("//"):
                     return redirect(nxt)
                 return redirect("core:home")
-    return render(request, "accounts/login.html", {"form": form, "error": error})
+    return render(request, "accounts/login.html", {"form": form, "error": error,
+                                                   "daily_sentence": today_sentence()})   # T-041
 
 
 @require_POST

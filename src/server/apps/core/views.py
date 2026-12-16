@@ -4,6 +4,8 @@ from django.shortcuts import redirect, render
 from django.templatetags.static import static
 from django.views.decorators.cache import cache_control
 from django.views.decorators.http import require_GET
+
+from apps.core.assets import assets_version
 import json
 
 
@@ -23,7 +25,7 @@ def home(request):
 @cache_control(max_age=3600)
 def manifest(request):
     data = {
-        "name": "خانه کباب دُرین — DORIN AI",
+        "name": "خانه کباب دُرین — سامانه مدیریت",   # T-041: «DORIN AI» removed (owner)
         "short_name": "دُرین",
         "lang": "fa", "dir": "rtl",
         "start_url": "/", "scope": "/", "display": "standalone",
@@ -42,7 +44,8 @@ def service_worker(request):
     # Served from the site root so its scope covers the whole app.
     with open(__import__("pathlib").Path(__file__).resolve().parent.parent.parent / "static" / "js" / "sw.js",
               encoding="utf-8") as f:
-        resp = HttpResponse(f.read(), content_type="application/javascript; charset=utf-8")
+        body = f.read().replace("__ASSETS__", assets_version())    # T-041: new static files → new worker
+        resp = HttpResponse(body, content_type="application/javascript; charset=utf-8")
     resp["Cache-Control"] = "no-cache"
     return resp
 

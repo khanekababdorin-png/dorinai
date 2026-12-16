@@ -1,7 +1,8 @@
 /* DORIN AI service worker.
    Security rule: business pages and data are NEVER cached on the device.
    Only static files (CSS, JS, font, icons) and the offline page are cached. */
-var CACHE = "dorin-static-v14";   // T-039: staff payment form JS
+var CACHE = "dorin-static-v15-__ASSETS__";   // T-041: __ASSETS__ = hash of app.css + app.js, filled in by the view
+                                              // (apps/core/views.service_worker) so every deploy installs a new worker
 var PRECACHE = ["/offline/"];
 
 self.addEventListener("install", function (e) {

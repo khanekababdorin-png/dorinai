@@ -728,3 +728,65 @@ input[type=radio] { width: auto; min-height: 0; }
 
 /* T-039 (owner, D-049): the app version, small, at the bottom of every page */
 .app-footer { text-align: center; color: var(--ink-3); font-size: .75rem; padding: 12px 0 calc(12px + env(safe-area-inset-bottom)); }
+
+/* ---- T-041 (owner, phones 360–390px; checked in a real browser at both widths). The real causes of the T-038 report:
+   1) cash table: rows with colspan="4" kept all four column tracks, and in a fixed-layout table the widths come from
+      the header row (no widths) → each column 25%, the visible amount box ≈77px. Explicit <col>s: the hidden shift
+      columns get width 0, the label column 40%, the chosen shift column 60% (explicit: Chrome otherwise
+      splits the rest three ways before dropping the hidden columns).
+   2) stacked card tables: a cell with dir="ltr" (کد ملی، کارت، شبا، تلفن) flipped the logical «inline-start» side, so
+      the floated label sat ON the value. Physical right-side properties now (the app is always RTL).
+   3) cards page totals: values were nowrap and the label column auto → labels wrapped word by word. Now each row is
+      label | value, and the «موجودی واقعی» form row uses the full width. Desktop unchanged. ---- */
+@media (max-width: 720px) {
+  .daygrid col.c0 { width: 40%; }
+  .daygrid[data-show="1"] col.c2, .daygrid[data-show="1"] col.c3,
+  .daygrid[data-show="2"] col.c1, .daygrid[data-show="2"] col.c3,
+  .daygrid[data-show="3"] col.c1, .daygrid[data-show="3"] col.c2 { width: 0; }
+  .daygrid[data-show="1"] col.c1, .daygrid[data-show="2"] col.c2, .daygrid[data-show="3"] col.c3 { width: 60%; }
+  .daygrid tbody th { width: auto; }
+  .daygrid tr.dg--new th input, .daygrid tr.dg--new th select { min-width: 0; }
+
+  .table--cards td { padding-inline-start: 0; padding-inline-end: 0; padding-right: 84px; padding-left: 0; }
+  .table--cards td::before { float: right; margin-inline-start: 0; margin-right: -84px; direction: rtl; text-align: right; }
+  .table--cards.sources-table td { padding-inline-start: 0; padding-right: 132px; }
+  .table--cards.sources-table td::before { margin-inline-start: 0; margin-right: -132px; }
+  .table--cards td.actions, .table--cards td.empty-row { padding-right: 0; }
+
+  .sum-table, .sum-table tbody { display: block; width: 100%; }
+  .sum-table tr { display: grid; grid-template-columns: minmax(40%, 1fr) auto; align-items: center; column-gap: 10px;
+    border-bottom: 1px solid var(--gold-300); }
+  .sum-table tr.sum-table__diff { border-bottom: 0; }
+  .sum-table th, .sum-table td { width: auto; border-bottom: 0; }
+  .sum-table td { white-space: normal; text-align: left; }
+  .sum-table td:has(.real-form) { grid-column: 1 / -1; padding-top: 0; }
+  .sum-table .real-form { flex-wrap: nowrap; }
+  .sum-table .real-form input { flex: 1 1 auto; width: auto; min-width: 0; max-width: none; }
+}
+
+/* ---- T-041 (owner): header and login brand — the logo (static/img/logo.jpg), the public website's gold Nastaliq
+   wordmark (same image and glow as src/website .hdr-name), «سامانه مدیریت», and the version a bit larger ---- */
+.brand__logo, .login__logo { display: block; border-radius: 50%; overflow: hidden; flex: none; background: #000; }
+.brand__logo img, .login__logo img { display: block; width: 100%; height: 100%; transform: scale(1.3); }
+.brand__logo { width: 44px; height: 44px; border: 1.5px solid var(--gold-300); box-shadow: 0 0 0 2px rgba(0,0,0,.15); }
+.brand__word { display: block; height: 36px; width: auto;
+  filter: drop-shadow(0 2px 4px rgba(0,0,0,.6)) drop-shadow(0 0 12px rgba(242,216,153,.22)); }
+.brand__text .brand__sub { font-size: .82rem; color: var(--gold-300); margin-top: 1px; }
+.topbar__meta { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+.topbar__ctx { font-size: .8rem; color: var(--cream-100); opacity: .9; }
+.ver-badge { display: inline-block; font-size: .9rem; font-weight: 800; color: var(--burgundy-900);
+  background: linear-gradient(180deg, var(--gold-300), var(--gold-500)); border-radius: 999px; padding: 2px 12px;
+  white-space: nowrap; }
+.login__brand { background: linear-gradient(135deg, var(--burgundy-900), var(--burgundy-700)); color: var(--cream-100);
+  border-radius: 18px; border-bottom: 3px solid var(--gold-500); padding: 20px 16px 16px; }
+.login__logo { width: 88px; height: 88px; margin: 0 auto 8px; border: 2px solid var(--gold-500); }
+.login__brand h1 { margin: 0; line-height: 0; }
+.login__word { height: 64px; width: auto; max-width: 100%;
+  filter: drop-shadow(0 2px 4px rgba(0,0,0,.6)) drop-shadow(0 0 12px rgba(242,216,153,.22)); }
+.login__sub { margin: 6px 0 10px; color: var(--gold-300); font-weight: 700; }
+.login__daily { margin: 0 auto 12px; max-width: 32ch; font-size: .98rem; line-height: 1.9; color: var(--cream-100); }
+@media (max-width: 720px) {
+  .brand__word { height: 30px; }
+  .brand__logo { width: 40px; height: 40px; }
+  .topbar__meta { order: 3; flex-direction: row; align-items: center; gap: 8px; }
+}

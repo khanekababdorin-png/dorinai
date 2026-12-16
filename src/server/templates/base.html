@@ -1,28 +1,33 @@
-{% load static %}<!doctype html>
+{% load static assets %}<!doctype html>
 <html lang="fa" dir="rtl">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#4a0f20">
   <meta name="robots" content="noindex, nofollow">
-  <title>{% block title %}خانه کباب دُرین{% endblock %} — DORIN AI</title>
+  <title>{% block title %}خانه کباب دُرین{% endblock %} — سامانه مدیریت</title>
   <link rel="manifest" href="{% url 'core:manifest' %}">
   <link rel="icon" href="{% static 'icons/icon-192.png' %}">
   <link rel="apple-touch-icon" href="{% static 'icons/icon-192.png' %}">
   <link rel="preload" href="{% static 'fonts/Vazirmatn-wght.woff2' %}" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  <link rel="stylesheet" href="{% asset 'css/app.css' %}">
 </head>
 <body class="{% block body_class %}{% endblock %}"{% if request.location %} data-suggest-branch="/branch/{{ request.location.code }}/suggest/"{% endif %}{% if user.is_owner %} data-suggest-owner="/owner/suggest/"{% endif %}>
   {% if user.is_authenticated %}
   <div class="bismillah" lang="fa">به نام خدا</div>
   <header class="topbar">
     <a class="brand" href="{% url 'core:home' %}">
-      <span class="brand__mark" aria-hidden="true">د</span>
+      {# T-041 (owner): the logo, the website's gold Nastaliq wordmark, «سامانه مدیریت» only #}
+      <span class="brand__logo"><img src="{% static 'img/logo.jpg' %}" width="44" height="44" alt=""></span>
       <span class="brand__text">
-        <span class="brand__name">خانه کباب دُرین</span>
-        <span class="brand__sub">{% block context_label %}{% if user.is_owner %}داشبورد مالک{% elif user.is_central_manager %}داشبورد مرکزی{% elif user.location %}شعبه {{ user.location.name }}{% endif %}{% endblock %}</span>
+        <img class="brand__word" src="{% static 'img/logo-nastaliq.png' %}" width="728" height="287" alt="خانه کباب دُرین">
+        <span class="brand__sub">سامانه مدیریت</span>
       </span>
     </a>
+    <div class="topbar__meta">
+      {% if app_version %}<span class="ver-badge">{{ app_version }}</span>{% endif %}{# T-041: larger, so updates are noticed #}
+      <span class="topbar__ctx">{% block context_label %}{% if user.is_owner %}داشبورد مالک{% elif user.is_central_manager %}داشبورد مرکزی{% elif user.location %}شعبه {{ user.location.name }}{% endif %}{% endblock %}</span>
+    </div>
     <div class="topbar__clock" data-clock data-now="{{ clock_now_ms }}" aria-label="تاریخ و ساعت ایران">
       <span class="topbar__date" data-clock-date>{{ clock_date }}</span>
       <span class="topbar__time num" data-clock-time>{{ clock_time }}</span>
@@ -61,6 +66,6 @@
     {% block content %}{% endblock %}
   </main>
   {% if app_version %}<footer class="app-footer"><small>{{ app_version }}</small></footer>{% endif %}{# T-039 (D-049) #}
-  <script src="{% static 'js/app.js' %}" defer></script>
+  <script src="{% asset 'js/app.js' %}" defer></script>
 </body>
 </html>

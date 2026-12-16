@@ -275,9 +275,23 @@ def owner_sources(request):
         vals = [getattr(d, attr) for d in live]
         return None if not vals or any(v is None for v in vals) else sum(vals)
     totals = {k: total(k) for k in ("inflow", "expenses", "exits", "supplier", "computed", "real")}
+    # T-041 (owner): sources and POS split by sub-tabs — one per active branch (shared Location order), then «مرکزی»
+    # (central cards come later; the tab is empty until then). Display only: the figures above are unchanged.
+    tabs = [{"code": b["location"].code, "label": b["location"].name, "branch": b} for b in branches]
+    kitchen = Location.objects.filter(kind=Location.Kind.KITCHEN, is_active=True).first()
+    if kitchen:
+        tabs.append({"code": kitchen.code, "label": "مرکزی", "branch": None})
+    code = request.GET.get("loc", "")
+    current = next((t for t in tabs if t["code"] == code), tabs[0] if tabs else None)
+    for t in tabs:
+        t["active"] = t is current
+    if current and current["branch"]:
+        current["branch"]["people"] = PersonAccount.objects.filter(location=current["branch"]["location"]).select_related(
+            "counterparty").order_by("-is_active", "sort_order", "id")
     return render(request, "finance/owner_sources.html", {
         "branches": branches, "totals": totals, "live_count": len(live), "day": day, "is_today": day >= today, "prev_day": day - timedelta(days=1),
-        "next_day": day + timedelta(days=1)})
+        "next_day": day + timedelta(days=1), "tabs": tabs, "current": current,
+        "daynav_loc": current["code"] if current else ""})
 
 
 def _owner_back():

@@ -4,11 +4,11 @@ Pointer only. Details live in the task file.
 
 | Field | Value |
 |---|---|
-| Active task | [T-040 — Future dates owner only; «پرداختی وجه مانده» without an earlier «وجه مانده»](tasks/T-040-future-dates-receivable-payments.md) |
+| Active task | [T-041 — Phone layout (real cause), cache-busting, logo + gold wordmark header, daily sentence, version badge, owner sources tabs](tasks/T-041-phone-layout-brand-header-sources-tabs.md) |
 | Status | review |
-| Next step owner | Owner (check on a phone (390px) and desktop; on the server: `dorin-update`; T-030 test backup still pending) |
+| Next step owner | Owner (on the server: `dorin-update`; then check the cash report, a card and «پرسنل شعب» on the phone; answer the tab-order question in the task file; T-030 test backup still pending) |
 | Branch | feature/shahin-central-account-files |
-| Updated | 1405/09/25 (2026-12-16) by Claude Code (T-040) |
+| Updated | 1405/09/25 (2026-12-16) by Claude Code (T-041) |
 
 ## Queue (not approved unless marked)
 
@@ -52,6 +52,7 @@ Pointer only. Details live in the task file.
 | T-038 | Owner feedback (D-048): manager expense delete only today/yesterday, three shift columns when ناهار + شام = جمع, «برات» out of the UI (accounting kept), no «نمایش», phone layout, dorin-backup log | review — owner checks on a phone (390px) and desktop |
 | T-039 | Staff payments (D-049): «پرسنل» tab on the cards page + form on the person's page (one expense, counted once; left staff: final settlement only; overpay = warning); app version 1.0 pilot in the footer, CHANGELOG, tag v1.0-pilot | review — owner checks on a phone and desktop; `dorin-update` prints the version |
 | T-040 | Pilot (D-050): future dates = owner only (managers refused on the server); «پرداختی وجه مانده» saved without an earlier «وجه مانده» (warning) | review — owner checks a test day |
+| T-041 | Phone layout real cause (cash-table columns, LTR cells in stacked cards, cards totals; checked at 360/390 px), CSS/JS cache-busting + sw v15, logo + gold Nastaliq wordmark + «سامانه مدیریت», daily login sentence, version badge, owner sources/POS sub-tabs | review — owner runs `dorin-update`, checks on the phone; tab-order question |
 | T-030…T-034 | UI redesign v2, one task per menu item (see T-027 §7) — ID T-030 now used by the backup task; PM to renumber | approved by owner (D-043), not started |
 | (queued) | Cleanup item 3 of the T-015 report: expense create/void logic into branch services (R2) | queued — deferred by the owner, not approved |
 | — | Next Phase 1 step: depends on owner decisions in CLAUDE.md §17 (deployment, website release path, legacy receivables, …) | waiting for owner |

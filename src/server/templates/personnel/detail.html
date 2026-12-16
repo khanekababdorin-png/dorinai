@@ -18,7 +18,7 @@
     <div><dt>مانده</dt><dd>{% if final.remaining is not None %}<strong>{{ final.remaining|rial }}</strong>{% else %}<span class="missing">ناقص</span>{% endif %}</dd></div>
   </dl>
   {% if final.incomplete_months %}<div class="msg msg--warning">حضور و غیاب این ماه‌ها که مساعده یا تسویه دارند ثبت نشده است: {{ final.incomplete_months|join:"، " }}</div>{% endif %}
-  <p class="muted">برای پرداخت، خرج «تسویه حقوق {{ e.full_name }}» را با ماه حقوق {{ final.final.label }} ثبت کنید. این محاسبه فقط نمایش است و سندی ثبت نمی‌کند.</p>
+  <p class="muted">برای پرداخت، از فرم «ثبت مساعده / تسویه حقوق» پایین همین صفحه (یا زبانهٔ «پرسنل» در کارت‌ها) استفاده کنید؛ ماه حقوق خودکار {{ final.final.label }} است. این محاسبه فقط نمایش است و سندی ثبت نمی‌کند.</p>
 </section>
 {% endif %}
 
@@ -53,6 +53,34 @@
   <p class="formula">قابل پرداخت = پایه + (سهم مرخصی − مرخصی استفاده‌شده، حداقل صفر) × روزانه − غیبت × روزانه − مساعده‌های همین ماه. «پرداخت‌شده» = تسویه‌هایی که برای همین ماه حقوق ثبت شده‌اند. سررسید = ۱۰ ماه بعد. {{ describe }} این محاسبه فقط نمایش است و هیچ سندی ثبت نمی‌کند.</p>
   {% endif %}
 </section>
+
+{% if pay %}{# T-039 (owner, D-049): same record as the cards page «پرسنل» — one expense, counted once #}
+<section class="card">
+  <h2>ثبت مساعده / تسویه حقوق</h2>
+  <form method="post" action="{% url 'personnel:pay' request.location.code e.pk %}" class="form form--row" novalidate data-staff-form>
+    {% csrf_token %}
+    {% if pay.left %}<input type="hidden" name="kind" value="settlement">
+    <p class="muted">ترک کار کرده است: فقط تسویه‌ی نهایی، با ماه حقوق {{ pay.final_label }}.</p>
+    {% else %}
+    <div class="field"><label for="pp-kind">نوع</label>
+      <select id="pp-kind" name="kind" data-staff-kind><option value="advance">مساعده</option><option value="settlement">تسویه حقوق</option></select></div>
+    <div class="field" data-staff-month><label for="pp-sm">ماه حقوق <small class="muted">(فقط تسویه حقوق)</small></label>
+      <select id="pp-sm" name="salary_month">{% for v, l in pay.months %}<option value="{{ v }}"{% if v == pay.month_default %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+    {% endif %}
+    <div class="field"><label for="pp-src">از کدام منبع (کارت / نقد)</label>
+      <select id="pp-src" name="source"><option value="">— انتخاب —</option>{% for s in pay.sources %}<option value="{{ s.pk }}">{{ s.card_label }}</option>{% endfor %}</select></div>
+    <div class="field"><label for="pp-date">تاریخ پرداخت</label>
+      <input id="pp-date" type="text" name="date" value="{{ pay.today|jinput }}" class="jdate" dir="ltr" readonly autocomplete="off"></div>
+    <div class="field"><label for="pp-amt">مبلغ (ریال)</label>
+      <input id="pp-amt" type="text" name="amount" class="amount" dir="ltr" inputmode="numeric" autocomplete="off">
+      <div class="amount-preview" data-for="pp-amt" aria-live="polite"></div></div>
+    <div class="field"><label for="pp-note">توضیح <small class="muted">(برای کارت‌هایی که توضیح می‌خواهند)</small></label>
+      <input id="pp-note" type="text" name="note" maxlength="150" autocomplete="off"></div>
+    <button type="submit" class="btn btn--primary">ثبت پرداخت</button>
+  </form>
+  <p class="muted">یک سند ثبت می‌شود: هزینه‌ی «مساعده / تسویه حقوق {{ e.full_name }}» روی همان کارت (از موجودی آن کم می‌شود) و همین‌جا در حساب حقوق می‌آید — یک بار شمرده می‌شود.</p>
+</section>
+{% endif %}
 
 {% if not sal.out_of_period %}
 <section class="card">

@@ -188,6 +188,10 @@ rsync -a --delete \
 mkdir -p "$WEBSITE"
 rsync -a --delete "$REPO/src/website/" "$WEBSITE/"   # T-029: without it the owner website menu gave Server Error 500
 echo "$NEW_COMMIT" > "$STATE/current_commit"
+# T-039 (D-049): the app version that is being installed (src/server/VERSION: version=…, pilot=true/false)
+app_version() { local v p; v=$(sed -n 's/^version=//p' "$APP/VERSION" 2>/dev/null | tr -d '\r'); p=$(sed -n 's/^pilot=//p' "$APP/VERSION" 2>/dev/null | tr -d '\r')
+    [[ -n "$v" ]] && printf '%s%s' "$v" "$([[ "$p" == "true" ]] && echo ' (آزمایشی)')" || printf 'نامشخص (فایل VERSION نیست)'; }
+echo "    نسخه‌ی برنامه: $(app_version)"
 
 # ---------------------------------------------------------------- (e) dependencies
 STEP="(e) نصب کتابخانه‌ها"
@@ -226,5 +230,5 @@ systemctl is-active --quiet "$SERVICE" || { echo "    سرویس $SERVICE فعا
 
 trap - ERR
 echo
-echo "✅ به‌روزرسانی موفق بود — نسخه ${NEW_COMMIT:0:7} اجرا می‌شود (پاسخ سایت: $CODE). پشتیبان: $BACKUP_FILE"
+echo "✅ به‌روزرسانی موفق بود — نسخه‌ی برنامه $(app_version)، کامیت ${NEW_COMMIT:0:7} اجرا می‌شود (پاسخ سایت: $CODE). پشتیبان: $BACKUP_FILE"
 if [[ -n "${UPLOADS_BACKUP:-}" ]]; then echo "   پشتیبان فایل‌های بارگذاری‌شده: $UPLOADS_BACKUP"; fi

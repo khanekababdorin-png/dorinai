@@ -609,6 +609,24 @@
     var f = input.form;   // a day-navigation form (GET) shows the chosen day at once
     if (f && (f.getAttribute("method") || "get").toLowerCase() === "get") f.submit();
   }
+  // T-039 (owner): «پرسنل» payment form — the salary month only for «تسویه حقوق»; a person who left («ترک کار») gets
+  // only the final settlement (its month is set by the server).
+  function staffForm(f) {
+    var kind = f.querySelector("[data-staff-kind]"), month = f.querySelector("[data-staff-month]");
+    var emp = f.querySelector('select[name="employee"]'), opt = emp && emp.selectedOptions && emp.selectedOptions[0];
+    var left = !!(opt && opt.getAttribute("data-left"));
+    if (kind) {
+      if (left) kind.value = "settlement";
+      var adv = kind.querySelector('option[value="advance"]');
+      if (adv) adv.disabled = left;
+    }
+    if (month) month.hidden = left || !kind || kind.value !== "settlement";
+  }
+  document.querySelectorAll("form[data-staff-form]").forEach(staffForm);
+  document.addEventListener("change", function (e) {
+    var f = e.target.closest && e.target.closest("form[data-staff-form]");
+    if (f) staffForm(f);
+  });
   // T-038 (owner): no «نمایش» button — a filter select in a GET form (branch, status, account) shows the result at once
   document.addEventListener("change", function (e) {
     var t = e.target;

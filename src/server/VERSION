@@ -1,0 +1,4 @@
+# DORIN AI app version (T-039, owner D-049). Changed ONLY when the owner deploys to the server (not per task).
+# pilot=true shows «آزمایشی» in the footer; set to false only with the owner's approval.
+version=1.0
+pilot=true

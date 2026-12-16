@@ -130,7 +130,8 @@ def past_days(source, day, n=PAST_DAYS):
 
 # ------------------------------------------------------------------ writing
 
-def create_expense(request, location, *, source, day, amount, category, description, note=""):
+def create_expense(request, location, *, source, day, amount, category, description, note="", employee=None,
+                   salary_month=None):
     """The same steps as branch.views.expense_create (no new rule): edit window, employee link, audit, owner review.
     T-037 (owner, D-047): the category is OPTIONAL for now (T-029 made it mandatory); suggestions stay."""
     from apps.branch import review
@@ -147,7 +148,8 @@ def create_expense(request, location, *, source, day, amount, category, descript
                 expense_time=timezone.localtime().time().replace(second=0, microsecond=0),
                 amount=amount, category=category, description=description, payment_source=source,
                 source_note=note.strip()[:150] if source.requires_note else "", created_by=request.user)
-    personnel_services.link_expense(e, None)
+    e.employee = employee      # T-039: the «پرسنل» form names the person (also one who left, for the final settlement)
+    personnel_services.link_expense(e, salary_month)
     e.save()
     audit.log(request, "expense.create", obj=e, location=location, after=e.snapshot(),
               summary=f"هزینه {format_amount(e.amount)} ریال — {e.category}: {e.description}")

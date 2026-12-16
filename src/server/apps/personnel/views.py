@@ -188,12 +188,70 @@ def employee_detail(request, pk):
     py, pm = services.shift_month(jy, jm, -1)
     ny, nm = services.shift_month(jy, jm, 1)
     cur = services.month_of(timezone.localdate())
+    departed = services.departed_period(e)        # T-039: the same rule as the service (last period = «ترک کار»)
+    pay = _pay_context(request, e, departed) if request.can_write and (e.is_active or departed) else None
     return render(request, "personnel/detail.html", {
-        "e": e, "sal": sal, "att_form": att_form, "periods": periods, "final": final,
+        "e": e, "sal": sal, "pay": pay, "att_form": att_form, "periods": periods, "final": final,
         "final_month": "%d/%02d" % services.month_of(final.period.end_date) if final else "", "describe": services.describe(sal),
         "att_url": _url("attendance", request, e.pk, jy, jm),
         "prev_month": f"{py}/{pm:02d}", "next_month": f"{ny}/{nm:02d}" if (ny, nm) <= cur else "",
         "history": AuditLog.objects.filter(object_type="Employee", object_id=str(e.pk)).select_related("actor")})
+
+
+def _pay_context(request, e, departed, post=None):
+    """T-039 (D-049): the «ثبت مساعده / تسویه حقوق» form of the person's page (the paying card is chosen here)."""
+    from apps.finance import cards
+    today = timezone.localdate()
+    return {"sources": [s for s in cards.card_sources(request.location) if s.is_active],
+            "months": services.salary_month_choices(today),
+            "month_default": "%d/%02d" % services.default_salary_month(today),
+            "left": departed is not None,
+            "final_label": services.month_label(*services.month_of(departed.end_date)) if departed else "",
+            "post": post or {}, "today": today}
+
+
+@branch_access(write=True)
+def employee_pay(request, pk):
+    """T-039 (owner, D-049): «مساعده» / «تسویه حقوق» from the person's page — the same service as the cards page
+    («پرسنل»): ONE expense on the chosen card, linked to this person."""
+    from apps.branch.models import PaymentSource
+    from apps.core.money import format_amount, parse_amount
+    e = _emp(request, pk)
+    back = _url("detail", request, e.pk)
+    if request.method != "POST":
+        return redirect(back)
+    p = request.POST
+    try:
+        try:
+            day = jalali.parse(p.get("date") or "")
+        except ValueError:
+            raise BusinessError("تاریخ پرداخت را انتخاب کنید.")
+        if day > timezone.localdate():
+            raise BusinessError("تاریخ آینده مجاز نیست.")
+        try:
+            amount = parse_amount(p.get("amount", ""))
+        except ValueError as err:
+            raise BusinessError(f"مبلغ: {err}")
+        src = PaymentSource.objects.filter(location=request.location, pk=p.get("source") or 0).first() \
+            if (p.get("source") or "").isdigit() else None
+        if src is None:
+            raise BusinessError("منبع پرداخت (کارت / نقد) را انتخاب کنید.")
+        x, warn = services.record_staff_payment(
+            request, location=request.location, employee=e, kind=p.get("kind", ""), source=src, day=day,
+            amount=amount, salary_month=services.parse_month(p.get("salary_month")), note=p.get("note", ""))
+    except BusinessError as err:
+        messages.error(request, f"{err} چیزی ذخیره نشد.")
+        return redirect(back)
+    messages.success(request, f"{x.description}: {format_amount(x.amount)} ریال ثبت شد — از «{src.card_label}» کم شد و "
+                              "در حساب حقوق آمد.")
+    if warn:
+        messages.warning(request, warn)
+    from apps.finance import services as finance_services
+    bw = finance_services.expense_balance_warning(x)
+    if bw:
+        messages.warning(request, bw)
+    month = (x.salary_jyear, x.salary_jmonth) if x.salary_jyear else services.month_of(x.expense_date)
+    return redirect(f"{back}?month={month[0]}/{month[1]:02d}")
 
 
 @branch_access(write=True)

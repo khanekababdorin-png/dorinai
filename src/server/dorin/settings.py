@@ -109,6 +109,7 @@ TEMPLATES = [
                 "django.contrib.messages.context_processors.messages",
                 "apps.core.context_processors.nav",
                 "apps.core.context_processors.clock",
+                "apps.core.context_processors.app_version",   # T-039
             ],
         },
     },

@@ -56,6 +56,29 @@
     </details>
     {% endif %}
 
+    {% if staff_people %}{# T-039 (owner, D-049): «مساعده» / «تسویه حقوق» — one expense, also on the person's salary account #}
+    <details class="entry-form"{% if open_form == "staff" %} open{% endif %}>
+      <summary>+ پرسنل</summary>
+      <form method="post" action="{% url 'finance:card_save' request.location.code source.pk %}" class="form form--row" novalidate data-staff-form>
+        {% csrf_token %}<input type="hidden" name="action" value="staff"><input type="hidden" name="date" value="{{ day|jinput }}">
+        <div class="field{% if errors.employee %} has-error{% endif %}"><label for="cx-emp">کارمند</label>
+          <select id="cx-emp" name="employee"><option value="">— انتخاب —</option>{% for emp, left in staff_people %}<option value="{{ emp.pk }}"{% if left %} data-left="1"{% endif %}{% if open_form == 'staff' and post.employee == emp.pk|stringformat:"d" %} selected{% endif %}>{{ emp.full_name }}{% if left %} (ترک کار — فقط تسویه‌ی نهایی){% endif %}</option>{% endfor %}</select>
+          {% if errors.employee %}<div class="field__error">{{ errors.employee }}</div>{% endif %}</div>
+        <div class="field{% if errors.kind %} has-error{% endif %}"><label for="cx-kind">نوع</label>
+          <select id="cx-kind" name="kind" data-staff-kind><option value="advance"{% if open_form == 'staff' and post.kind == 'advance' %} selected{% endif %}>مساعده</option><option value="settlement"{% if open_form == 'staff' and post.kind == 'settlement' %} selected{% endif %}>تسویه حقوق</option></select>
+          {% if errors.kind %}<div class="field__error">{{ errors.kind }}</div>{% endif %}</div>
+        <div class="field" data-staff-month><label for="cx-sm">ماه حقوق <small class="muted">(فقط تسویه حقوق)</small></label>
+          <select id="cx-sm" name="salary_month">{% for v, l in staff_months %}<option value="{{ v }}"{% if open_form == 'staff' and post.salary_month %}{% if post.salary_month == v %} selected{% endif %}{% elif v == staff_month_default %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+        <div class="field{% if errors.amount and open_form == 'staff' %} has-error{% endif %}"><label for="cx-samt">مبلغ (ریال)</label>
+          <input id="cx-samt" type="text" name="amount" class="amount" dir="ltr" inputmode="numeric" autocomplete="off" value="{% if open_form == 'staff' %}{{ post.amount }}{% endif %}">
+          <div class="amount-preview" data-for="cx-samt" aria-live="polite"></div>
+          {% if errors.amount and open_form == 'staff' %}<div class="field__error">{{ errors.amount }}</div>{% endif %}</div>
+        {% if source.requires_note %}<div class="field"><label for="cx-snote">توضیح</label><input id="cx-snote" type="text" name="note" maxlength="150" autocomplete="off" value="{% if open_form == 'staff' %}{{ post.note }}{% endif %}"></div>{% endif %}
+        <button type="submit" class="btn btn--primary">ثبت پرداخت پرسنل</button>
+      </form>
+    </details>
+    {% endif %}
+
     {% if exit_titles %}
     <details class="entry-form"{% if open_form == "exit" %} open{% endif %}>
       <summary>+ خروج</summary>

@@ -309,3 +309,14 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   debt to that supplier, automatically, once. Shown as «تسویه مرکزی» where a label is needed. Implemented
   [DONE-REVIEW] — `branch.services.can_hard_delete_expense`, `branch.cash._three_columns_match`,
   `parties.services.sync_closing_barats` / `pay_supplier` (unchanged).
+* [DECIDED] (owner 1405/09/25 (2026-12-16), D-049, T-039) (a) **Staff payments from either side**: «مساعده» and
+  «تسویه حقوق» are recorded from the 4th tab «پرسنل» of the cards page or from the person's page (person, amount,
+  paying card / cash; a settlement also its salary month, default the previous month, T-011a). Both create ONE record:
+  an expense «مساعده {نام}» / «تسویه حقوق {نام}» on the chosen source, linked to the person — it lowers that source's
+  balance and the person's salary account, counted ONCE. The salary rules of T-011 / T-011a are unchanged. (b) A person
+  who left («ترک کار») can be picked ONLY for «تسویه حقوق», whose salary month is always the final month (it lowers the
+  final settlement); a person deactivated by mistake is not offered. (c) Paying more than the remaining salary is
+  saved with a Persian warning, never blocked. (d) **App version**: `src/server/VERSION` (starts at 1.0, pilot), shown
+  small in the footer as «نسخه ۱.۰ آزمایشی»; «آزمایشی» is removed only with the owner's approval; the version is
+  raised ONLY when the owner deploys to the server (not per task), with a `docs/CHANGELOG.md` section and a git tag
+  (`vX.Y-pilot`). Implemented [DONE-REVIEW] — `personnel.services.record_staff_payment`, `apps.core.version`.

@@ -166,7 +166,10 @@ manager only today / yesterday (Asia/Tehran), blocking; template filter `deletab
 
 **Personnel salary** (display only, D-028, D-029) → `personnel.services.month_salary` / `worked_days` /
 `final_settlement`: 30 pay days per month, `روزانه = حقوق ÷ ۳۰`, allowance ⌊days/15⌋, advances by payment month,
-settlements by chosen salary month. Advances/settlements are ordinary expenses linked by description.
+settlements by chosen salary month. Advances/settlements are ordinary expenses linked by description. Recording one from the cards
+page «پرسنل» or the person's page (T-039, D-049) → `personnel.services.record_staff_payment` (person who left: only
+«تسویه حقوق» in the final month; overpay → `overpay_warning`, never blocks). App version (D-049) → `apps.core.version`
+(`src/server/VERSION`), footer via context processor `app_version`.
 
 ---
 

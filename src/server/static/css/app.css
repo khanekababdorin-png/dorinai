@@ -725,3 +725,6 @@ input[type=radio] { width: auto; min-height: 0; }
   .line .amount-wrap { min-width: 0; }
   .line input.amount { width: 100%; min-width: 0; }
 }
+
+/* T-039 (owner, D-049): the app version, small, at the bottom of every page */
+.app-footer { text-align: center; color: var(--ink-3); font-size: .75rem; padding: 12px 0 calc(12px + env(safe-area-inset-bottom)); }

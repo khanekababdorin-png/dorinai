@@ -434,8 +434,17 @@ def _render_card(request, source, day, post=None, errors=None, open_form="", dup
         "fig": services.card_day(source, day), "entries": cards.entries(loc, source, day, back),
         "past": cards.past_days(source, day), "can_edit_day": edit_day,
         "exit_titles": services.exit_titles(loc, source=source) if edit_day else [],
+        **(_staff_context(loc, day) if edit_day and source.is_active else {}),
         "pay_form": pay_form, "post": post or {}, "errors": errors or {}, "open_form": open_form,
         "real_obj": services.current_real(source, day), "duplicates": duplicates or []})
+
+
+def _staff_context(loc, day):
+    """T-039 (D-049): the «پرسنل» tab — people who can be paid and the salary months of a «تسویه حقوق»."""
+    from apps.personnel import services as personnel
+    return {"staff_people": personnel.staff_payment_people(loc),
+            "staff_months": personnel.salary_month_choices(day),
+            "staff_month_default": "%d/%02d" % personnel.default_salary_month(day)}
 
 
 @branch_access()
@@ -507,6 +516,24 @@ def card_save(request, pk):
             where = "بابت حساب مرکزی" if kind == "central" else "بابت حساب شعبه"
             messages.success(request, f"پرداخت {format_amount(doc.amount)} ریال به «{d['counterparty'].name}» ثبت شد ({where}).")
             _warn(request, services.source_balance_warning(source, day, "پرداخت"))
+        elif action == "staff":       # T-039 (D-049): «مساعده» / «تسویه حقوق» = one expense linked to the person
+            from apps.personnel import services as personnel
+            from apps.personnel.models import Employee
+            amount = amount_of()
+            emp = Employee.objects.filter(location=loc, pk=p.get("employee") or 0).first()                 if (p.get("employee") or "").isdigit() else None
+            if emp is None:
+                errors["employee"] = "کارمند را انتخاب کنید."
+            if p.get("kind") not in personnel.STAFF_KINDS:
+                errors["kind"] = "نوع پرداخت را انتخاب کنید."
+            if errors:
+                raise BusinessError("موارد قرمز را اصلاح کنید؛ چیزی ذخیره نشد.")
+            e, warn = personnel.record_staff_payment(
+                request, location=loc, employee=emp, kind=p["kind"], source=source, day=day, amount=amount,
+                salary_month=personnel.parse_month(p.get("salary_month")), note=p.get("note", ""))
+            messages.success(request, f"{e.description}: {format_amount(e.amount)} ریال ثبت شد — از «{source.card_label}» "
+                                      "کم شد و در حساب حقوق او آمد.")
+            _warn(request, warn)
+            _warn(request, services.expense_balance_warning(e))
         elif action == "exit":
             amount = amount_of()
             title = p.get("title", "")

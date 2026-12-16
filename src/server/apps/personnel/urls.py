@@ -12,5 +12,6 @@ urlpatterns = [
     path(p + "<int:pk>/deactivate/", views.employee_deactivate, name="deactivate"),
     path(p + "<int:pk>/resign/", views.employee_resign, name="resign"),
     path(p + "<int:pk>/reactivate/", views.employee_reactivate, name="reactivate"),
+    path(p + "<int:pk>/pay/", views.employee_pay, name="pay"),          # T-039 (D-049)
     path(p + "<int:pk>/attendance/<int:jy>/<int:jm>/", views.attendance_edit, name="attendance"),
 ]

@@ -243,6 +243,9 @@ def link_expense(expense, salary_month=None):
                                                             current=expense.employee)
     if expense.employee_kind == Expense.EmployeeKind.SETTLEMENT:
         jy, jm = salary_month or default_salary_month(expense.expense_date)
+        left = departed_period(expense.employee) if expense.employee is not None else None
+        if left is not None and expense.expense_date > left.end_date:   # T-039 (D-049): paid after leaving = final month
+            jy, jm = month_of(left.end_date)
         if (jy, jm) > month_of(expense.expense_date):
             soft("ماه حقوق نمی‌تواند بعد از ماه پرداخت باشد.")
         expense.salary_jyear, expense.salary_jmonth = jy, jm
@@ -401,6 +404,82 @@ def reactivate_employee(request, *, employee, start_date, reason=""):
               summary=f"شروع دوباره‌ی کار «{employee.full_name}» از {jalali.format_date(start_date)}"
                       + (f". {reason}" if reason else ""))
     return p
+
+
+# ------------------------------------------------------------------ T-039: «مساعده» / «تسویه حقوق» from either side
+
+STAFF_KINDS = {"advance": (ADVANCE_PREFIX, Expense.EmployeeKind.ADVANCE),
+               "settlement": (SETTLEMENT_PREFIX, Expense.EmployeeKind.SETTLEMENT)}
+STAFF_CATEGORY = "پرسنل"
+
+
+def departed_period(employee):
+    """The period ended by «ترک کار» when the employee has left (inactive, last period = resign), else None."""
+    if employee.is_active:
+        return None
+    last = employee.periods.order_by("-start_date").first()
+    return last if last is not None and last.end_kind == EmploymentPeriod.EndKind.RESIGN else None
+
+
+def staff_payment_people(location):
+    """[(employee, departed_period or None)] who can get a payment: every active employee of THIS branch, and (owner
+    D-049) one who left by «ترک کار» — for «تسویه حقوق» only."""
+    out = [(e, None) for e in Employee.objects.filter(location=location, is_active=True).order_by("first_name", "last_name")]
+    for e in Employee.objects.filter(location=location, is_active=False).order_by("first_name", "last_name"):
+        p = departed_period(e)
+        if p is not None:
+            out.append((e, p))
+    return out
+
+
+@transaction.atomic
+def record_staff_payment(request, *, location, employee, kind, source, day, amount, salary_month=None, note=""):
+    """T-039 (owner, D-049) — THE ONE way to record «مساعده» / «تسویه حقوق» from the cards page («پرسنل») or from the
+    person's page. ONE record: an ordinary expense of `source` named «مساعده {نام}» / «تسویه حقوق {نام}», linked to the
+    employee (T-011): it lowers the source's balance AND the person's salary account — counted once.
+    A person who left («ترک کار») gets only «تسویه حقوق», always in the final month (it lowers the final settlement).
+    Paying more than what is left = saved with a warning (returned), never blocked. Returns (expense, warning)."""
+    from apps.finance import cards
+    if employee.location_id != location.pk or source.location_id != location.pk:
+        raise BusinessError("کارمند یا منبع پرداخت متعلق به این شعبه نیست.")
+    if kind not in STAFF_KINDS:
+        raise BusinessError("نوع پرداخت را انتخاب کنید (مساعده یا تسویه حقوق).")
+    if not amount or amount <= 0:
+        raise BusinessError("مبلغ باید بیشتر از صفر باشد.")
+    final = None
+    if not employee.is_active:
+        final = departed_period(employee)
+        if final is None:
+            raise BusinessError("این کارمند فعال نیست.")
+        if kind != "settlement":
+            raise BusinessError("برای کسی که ترک کار کرده فقط «تسویه حقوق» (تسویه‌ی نهایی) ثبت می‌شود.")
+        salary_month = month_of(final.end_date)
+    prefix, emp_kind = STAFF_KINDS[kind]
+    e = cards.create_expense(request, location, source=source, day=day, amount=amount, category=STAFF_CATEGORY,
+                             description=f"{prefix} {employee.full_name}", note=note, employee=employee,
+                             salary_month=salary_month if kind == "settlement" else None)
+    if e.employee_id != employee.pk or e.employee_kind != emp_kind:     # never a payment that is not on the person
+        raise BusinessError("پرداخت به حساب این کارمند وصل نشد؛ نام کارمند را بررسی کنید.")
+    return e, overpay_warning(employee, e, final)
+
+
+def overpay_warning(employee, expense, final=None):
+    """D-049: a Persian warning when the person's balance goes below zero after this payment; "" otherwise (or when the
+    month is «ناقص» — attendance missing — so the remainder is unknown)."""
+    if final is not None:
+        fs = final_settlement(employee, final)
+        if fs.remaining is not None and fs.remaining < 0:
+            return (f"هشدار: پرداخت‌ها {format_amount(-fs.remaining)} ریال بیشتر از تسویه‌ی نهایی «{employee.full_name}» "
+                    "است. ذخیره شد.")
+        return ""
+    if expense.employee_kind == Expense.EmployeeKind.SETTLEMENT:
+        r = month_salary(employee, expense.salary_jyear, expense.salary_jmonth)
+    else:
+        r = month_salary(employee, *month_of(expense.expense_date))
+    if r.remaining is not None and r.remaining < 0:
+        return (f"هشدار: پرداخت‌های «{employee.full_name}» در {r.label} {format_amount(-r.remaining)} ریال بیشتر از "
+                "حقوق قابل پرداخت است (منفی به تسویه‌ی بعدی می‌رود). ذخیره شد.")
+    return ""
 
 
 # ------------------------------------------------------------------ monthly salary (display only)

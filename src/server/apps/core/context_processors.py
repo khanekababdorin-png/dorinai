@@ -157,3 +157,9 @@ def clock(request):
     return {"clock_now_ms": int(now.timestamp() * 1000),
             "clock_date": jalali.format_date(now.date(), with_weekday=True),
             "clock_time": jalali.to_fa_digits(now.strftime("%H:%M"))}
+
+
+def app_version(request):
+    """T-039 (D-049): «نسخه ۱.۰ آزمایشی» for the small footer of every page."""
+    from apps.core.version import app_version_label
+    return {"app_version": app_version_label()}

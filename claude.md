@@ -53,4 +53,5 @@ function that implements each: [docs/DEVELOPER_GUIDE.md](docs/DEVELOPER_GUIDE.md
 ## 7. Documentation rules
 * Status tags: [DONE-VERIFIED] [DONE-REVIEW] [DECIDED] [PROPOSED]. A plan is never written as done.
 * History is never deleted or rewritten; outdated text gets `(Superseded <date>: …)`. Never guess dates or facts.
-* A new owner decision → WORKLOG D-entry + docs/BUSINESS_RULES.md (and DEVELOPER_GUIDE). Keep this file under ~8 KB: add details to docs/, not here.
+* A new owner decision → WORKLOG D-entry + docs/BUSINESS_RULES.md (and DEVELOPER_GUIDE).
+* Every permission/limit relaxed for the pilot → a row in [docs/PILOT_RELAXATIONS.md](docs/PILOT_RELAXATIONS.md) «موارد پایلوت» (same commit); restricting it again needs owner approval. Keep this file under ~8 KB: add details to docs/, not here.

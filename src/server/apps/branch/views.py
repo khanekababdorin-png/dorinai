@@ -53,8 +53,8 @@ def dashboard(request):
     loc = request.location
     today = _today()
     day = _day_from_query(request)
-    if day > today:
-        messages.error(request, "تاریخ آینده قابل نمایش نیست؛ امروز نمایش داده می‌شود.")
+    if not services.future_allowed(request.user, day):          # T-040 (D-050): a future day = owner only
+        messages.error(request, "تاریخ آینده فقط برای مالک قابل نمایش است؛ امروز نمایش داده می‌شود.")
         day = today
     closings = {c.shift: c for c in CashClosing.objects.filter(location=loc, business_date=today, is_void=False)}
     return render(request, "branch/dashboard.html", {
@@ -113,8 +113,8 @@ def cash_report(request):
     its own edit button (also after «ثبت نهایی»), the edit log, and the past days below. Read: every user of the
     branch; manager and owner edit any day as can_edit_day allows (pilot: any day, owner: always)."""
     day = _day_from_query(request)
-    if day > _today():
-        messages.error(request, "تاریخ آینده قابل نمایش نیست؛ امروز نمایش داده می‌شود.")
+    if not services.future_allowed(request.user, day):        # T-040 (D-050): a future day = owner only
+        messages.error(request, "تاریخ آینده فقط برای مالک قابل نمایش و ثبت است؛ امروز نمایش داده می‌شود.")
         day = _today()
     return _render_cash(request, day)
 
@@ -124,7 +124,7 @@ def _cash_post_day(request):
         day = jalali.parse(request.POST.get("date") or "")
     except ValueError:
         return None
-    return day if day <= _today() else None
+    return day if services.future_allowed(request.user, day) else None     # T-040 (D-050)
 
 
 @require_POST
@@ -386,24 +386,23 @@ def _parse_closing_post(request, loc, fields, closing=None):
             errors[f"rc_{i}"] = f"ردیف {jalali.to_fa_digits(i + 1)}: {e}"
 
     payments = []
-    valid_ids = {r.pk for r in services.open_receivables(loc)}
     for i, (rid, amount) in enumerate(zip(P.getlist("rp_receivable"), P.getlist("rp_amount"))):
         rid, amount = rid.strip(), amount.strip()
         raw["rp"].append({"receivable": rid, "amount": amount})
         if not amount or _is_zero(amount):      # empty amount = 0 = no payment row
             continue
-        if not rid.isdigit() or int(rid) not in valid_ids:
-            errors[f"rp_{i}"] = f"ردیف {jalali.to_fa_digits(i + 1)}: طلب مشتری را انتخاب کنید."
-            continue
+        # T-040 (owner, D-050): no earlier «وجه مانده» chosen = still saved (warning); the service makes a «طلب قبلی»
         try:
-            payments.append(services.PaymentLine(int(rid), parse_amount(amount, allow_zero=False)))
+            payments.append(services.PaymentLine(int(rid) if rid.isdigit() else None,
+                                                 parse_amount(amount, allow_zero=False)))
         except ValueError as e:
             errors[f"rp_{i}"] = f"ردیف {jalali.to_fa_digits(i + 1)}: {e}"
     # Two lines paying the same receivable are merged so the remaining-balance check sees the total.
     merged = {}
     for p in payments:
-        merged[p.receivable_id] = merged.get(p.receivable_id, 0) + p.amount
-    payments = [services.PaymentLine(k, v) for k, v in merged.items()]
+        if p.receivable_id is not None:
+            merged[p.receivable_id] = merged.get(p.receivable_id, 0) + p.amount
+    payments = [services.PaymentLine(k, v) for k, v in merged.items()] + [p for p in payments if p.receivable_id is None]
 
     person_lines = []
     person_ids = {p.pk for p in services.active_persons(loc)}
@@ -565,7 +564,7 @@ def receivable_list(request):
     for r in qs:
         paid = sum(p.amount for p in r.payments.all()
                    if not p.is_void and (p.closing is None or p.closing.counted))
-        r.paid_cached, r.remaining_cached = paid, r.amount - paid
+        r.paid_cached, r.remaining_cached = paid, (0 if r.auto_from_payment else r.amount - paid)   # T-040: never a debt
         is_open = not r.is_void and r.remaining_cached > 0
         if (show == "open" and is_open) or show == "all":
             items.append(r)
@@ -585,6 +584,8 @@ def receivable_detail(request, pk):
 def receivable_create(request):
     loc = request.location
     form = LegacyReceivableForm(request.POST or None, initial={"created_on": _today()})
+    if request.method == "POST" and form.is_valid() and not services.future_allowed(request.user, form.cleaned_data["created_on"]):
+        form.add_error("created_on", services.FUTURE_MESSAGE)            # T-040 (D-050): future = owner only
     if request.method == "POST" and form.is_valid():
         d = form.cleaned_data
         with transaction.atomic():

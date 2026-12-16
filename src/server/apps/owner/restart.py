@@ -129,8 +129,8 @@ def restart(request, t: Target, *, start_date, amount=0, direction="settled", re
         raise BusinessError(f"برای تأیید، عبارت «{CONFIRM_RESTART}» را دقیقاً بنویسید.")
     if not start_date:
         raise BusinessError("تاریخ شروع را انتخاب کنید.")
-    if start_date > timezone.localdate():
-        raise BusinessError("تاریخ شروع نمی‌تواند در آینده باشد.")
+    from apps.branch.services import check_future_day
+    check_future_day(request.user, start_date)       # T-040 (D-050): owner only page -> a warning, never a block
     reason = (reason or "").strip()
     if not reason:
         raise BusinessError("دلیل شروع از صفر را بنویسید.")

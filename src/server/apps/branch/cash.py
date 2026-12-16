@@ -284,10 +284,12 @@ def cash_grid(loc, day, post=None, errors=None) -> CashGrid:
     if post is not None:
         grid.rc_lines = [{"name": n, "phone": ph, "cells": _line_cells(grid, post, "rc", i)}
                          for i, (n, ph) in enumerate(zip(post.getlist("rc_name"), post.getlist("rc_phone")))]
-        grid.rp_lines = [{"receivable": r, "cells": _line_cells(grid, post, "rp", i)}
+        names = post.getlist("rp_name")
+        grid.rp_lines = [{"receivable": r, "name": names[i] if i < len(names) else "",
+                          "cells": _line_cells(grid, post, "rp", i)}
                          for i, r in enumerate(post.getlist("rp_receivable"))]
     grid.rc_lines = grid.rc_lines or [{"name": "", "phone": "", "cells": _line_cells(grid, None, "rc", 0)}]
-    grid.rp_lines = grid.rp_lines or [{"receivable": "", "cells": _line_cells(grid, None, "rp", 0)}]
+    grid.rp_lines = grid.rp_lines or [{"receivable": "", "name": "", "cells": _line_cells(grid, None, "rp", 0)}]
     return grid
 
 
@@ -358,7 +360,6 @@ def save_cash_grid(request, loc, day, post):
                 typed = True
         plans[col] = {"closing": closing, "manual": manual, "persons": persons, "typed": typed, "rc": [], "rp": []}
 
-    open_ids = {r.pk for r in grid.open_receivables}
     # T-037 (owner): each «وجه مانده» / «پرداختی وجه مانده» row of the table has one amount per column
     for i, head, col, amount in _posted_lines(post, "rc", ("name", "phone")):
         name, phone = head["name"].strip()[:120], head["phone"].strip()[:30]
@@ -375,6 +376,7 @@ def save_cash_grid(request, loc, day, post):
             plan["rc"].append(services.NewReceivableLine(name, phone, parse_amount(amount, allow_zero=False)))
         except ValueError as e:
             errors[f"rc_{i}"] = f"وجه مانده، ردیف {n}: {e}"
+    rp_names = post.getlist("rp_name")          # T-040: name of a customer with no earlier «وجه مانده» (optional)
     for i, head, col, amount in _posted_lines(post, "rp", ("receivable",)):
         rid = head["receivable"].strip()
         if col is None or _is_zero(amount):
@@ -384,18 +386,21 @@ def save_cash_grid(request, loc, day, post):
         if plan is None:
             errors[f"rp_{i}"] = f"پرداختی وجه مانده، ردیف {n}: این ستون خودکار است؛ مبلغ را در ستون دیگری بنویسید."
             continue
-        if not rid.isdigit() or int(rid) not in open_ids:
-            errors[f"rp_{i}"] = f"پرداختی وجه مانده، ردیف {n}: طلب مشتری را انتخاب کنید."
-            continue
+        # T-040 (owner, D-050): no earlier «وجه مانده» chosen = still saved (a warning only); the service makes the
+        # matching «طلب قبلی». A chosen debt that is already settled is accepted too (over-payment warning).
+        name = rp_names[i].strip() if i < len(rp_names) else ""
         try:
-            plan["rp"].append(services.PaymentLine(int(rid), parse_amount(amount, allow_zero=False)))
+            plan["rp"].append(services.PaymentLine(int(rid) if rid.isdigit() else None,
+                                                   parse_amount(amount, allow_zero=False), name))
         except ValueError as e:
             errors[f"rp_{i}"] = f"پرداختی وجه مانده، ردیف {n}: {e}"
     for plan in plans.values():
         merged = {}
         for p in plan["rp"]:
-            merged[p.receivable_id] = merged.get(p.receivable_id, 0) + p.amount
-        plan["rp"] = [services.PaymentLine(k, v) for k, v in merged.items()]
+            if p.receivable_id is not None:
+                merged[p.receivable_id] = merged.get(p.receivable_id, 0) + p.amount
+        plan["rp"] = [services.PaymentLine(k, v) for k, v in merged.items()] + \
+                     [p for p in plan["rp"] if p.receivable_id is None]     # T-040: each new customer its own row
     full_live = FULL in grid.closings or (FULL in plans and plans[FULL]["typed"])
     live = {col for col in COLS if col in grid.closings or (col in plans and plans[col]["typed"])}
     # T-037 (owner): ناهار + شام = جمع — any two are entered, the third is calculated. A legacy day that already has all

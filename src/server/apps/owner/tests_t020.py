@@ -173,9 +173,9 @@ class RestartTests(Base):
             self.assertIn(self.client.get("/owner/restart/").status_code, (403, 404))
             with self.assertRaises(svc.BusinessError):
                 svc.restart(req(user), t, start_date=R, reason="x", confirm=svc.CONFIRM_RESTART)
-        with self.assertRaises(svc.BusinessError):
-            svc.restart(self.o, t, start_date=datetime.date.today() + datetime.timedelta(days=2), reason="x",
-                        confirm=svc.CONFIRM_RESTART)
+        # T-040 (owner, D-050): a future date is never a block for the owner (a warning only)
+        svc.restart(self.o, t, start_date=datetime.date.today() + datetime.timedelta(days=2), reason="x",
+                    confirm=svc.CONFIRM_RESTART)
         self.login(self.owner)
         page = self.client.get("/owner/restart/").content.decode()
         self.assertIn("شروع از صفر حساب‌ها", page)

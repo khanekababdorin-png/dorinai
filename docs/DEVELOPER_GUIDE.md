@@ -156,6 +156,11 @@ date + payment source + amount, any user, not void. Used by `branch.views.expens
 the form asks «باز هم ثبت شود» (`confirm_duplicate=1`) and never blocks. Exit review (control only): every new exit is
 PENDING, also the owner's (`finance.services.on_exit_saved`, T-036).
 
+**Future dates** (T-040, D-050) → `branch.services.future_allowed` / `check_future_day`: owner only (warning),
+managers refused; used by `can_edit_day`, `check_edit_day`, central `_check_day` / `can_edit_invoice_day`, personnel
+and the day pages. **«پرداختی وجه مانده» without a «وجه مانده»** (T-040) → `PaymentLine(None, amount, name)` →
+`save_closing` makes a `Receivable(origin=legacy, auto_from_payment=True)`; `open_receivables` skips those.
+
 **Hard delete of an expense** (T-037, D-047, «for now») → `branch.services.hard_delete_expense` (preview:
 `expense_delete_preview`): owner or the branch's manager; linked central payments and barats go with it; audit
 `expense.hard_delete`. Who/which date (T-038, D-048) → `branch.services.can_hard_delete_expense`: owner any date,

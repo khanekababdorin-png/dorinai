@@ -89,6 +89,24 @@ def edit_window_start(user, location):
     return start
 
 
+FUTURE_MESSAGE = "ثبت یا ویرایش با تاریخ آینده فقط برای مالک مجاز است."
+
+
+def future_allowed(user, day) -> bool:
+    """T-040 (owner, D-050) — THE ONE future-date rule, whole app: only the OWNER may record / edit anything dated after
+    today (Asia/Tehran); branch and central managers never (blocking, also during the D-040 pilot)."""
+    return day is None or day <= timezone.localdate() or bool(getattr(user, "is_owner", False))
+
+
+def check_future_day(user, day):
+    """T-040 (D-050): managers -> BusinessError; the owner -> saved, with one small warning."""
+    if not future_allowed(user, day):
+        raise BusinessError(FUTURE_MESSAGE)
+    if day is not None and day > timezone.localdate():
+        from apps.core import pilot
+        pilot.warn("توجه: تاریخ در آینده است (فقط مالک مجاز است).")
+
+
 def in_edit_window(user, location, day) -> bool:
     """The normal rule (before the T-024 pilot): today + BRANCH_EDIT_WINDOW_DAYS earlier (+ backfill), no future."""
     start = edit_window_start(user, location)
@@ -99,6 +117,8 @@ def can_edit_day(user, location, day) -> bool:
     """T-024 pilot: every writer of the branch may create/edit any date (outside the normal window = a warning,
     check_edit_day). With PILOT_SOFT_RULES off the normal window applies again. Owner: never limited."""
     if not user.can_write_location(location):
+        return False
+    if not future_allowed(user, day):          # T-040 (D-050): future = owner only, blocking
         return False
     from apps.core import pilot
     return user.is_owner or pilot.soft_rules() or in_edit_window(user, location, day)
@@ -117,8 +137,9 @@ def edit_window_message():
 def check_edit_day(user, location, day):
     if not user.can_write_location(location):
         raise BusinessError("دسترسی ثبت در این شعبه را ندارید.")
+    check_future_day(user, day)                # T-040 (D-050): managers refused, owner warned
     if not in_edit_window(user, location, day):
-        soft(("تاریخ در آینده است. " if day > timezone.localdate() else "") + edit_window_message(), user=user)
+        soft(edit_window_message(), user=user)
 
 
 def likely_duplicate_expenses(location, day, source, amount, exclude_pk=None):
@@ -464,8 +485,9 @@ class NewReceivableLine:
 
 @dataclass
 class PaymentLine:
-    receivable_id: int
+    receivable_id: int | None      # T-040 (D-050): None = no earlier «وجه مانده» for this customer
     amount: int
+    customer_name: str = ""
 
 
 @dataclass
@@ -497,7 +519,8 @@ def current_person_lines(closing: CashClosing):
 def open_receivables(location):
     """Non-void receivables of this branch that still have a remaining balance."""
     items = []
-    for r in (Receivable.objects.filter(counted_q(), location=location, is_void=False)   # T-024: once per row
+    for r in (Receivable.objects.filter(counted_q(), location=location, is_void=False,
+                                        auto_from_payment=False)       # T-024: once per row; T-040: never an open debt
               .order_by("created_on", "id")):
         if r.remaining > 0:
             items.append(r)
@@ -592,15 +615,28 @@ def save_closing(request, *, location, closing, business_date, shift, manual_val
         audit.log(request, "receivable.create", obj=r, location=location, after=r.snapshot(),
                   summary=f"طلب جدید {format_amount(r.amount)} ریال ({r.customer_label}) در گزارش صندوق.")
 
+    from apps.core import pilot
     for line in payments:
-        # Lock the receivable row so two simultaneous payments cannot overdraw it.
-        r = (Receivable.objects.select_for_update()
-             .filter(pk=line.receivable_id, location=location, is_void=False).first())
-        if r is None:
-            raise BusinessError("طلب انتخاب‌شده پیدا نشد یا باطل شده است.")
-        if line.amount > r.remaining:      # T-024 pilot: saved with a warning (was blocking)
-            soft(f"مبلغ پرداختی برای «{r.customer_label}» بیشتر از مانده‌ی بدهی "
-                 f"({format_amount(r.remaining)} ریال) است.", user=user)
+        if line.receivable_id is None:
+            # T-040 (owner, D-050): no earlier «وجه مانده» — never blocked. A «طلب قبلی» of exactly this amount carries the
+            # payment (same accounting effect: the report's «پرداختی وجه مانده» grows); it is never an open debt.
+            r = Receivable.objects.create(location=location, customer_name=(line.customer_name or "").strip()[:120],
+                                          amount=line.amount, created_on=closing.business_date,
+                                          origin=Receivable.Origin.LEGACY, auto_from_payment=True, created_by=user,
+                                          note="ساخته‌شده برای پرداختی بدون وجه مانده‌ی ثبت‌شده (T-040)")
+            audit.log(request, "receivable.create", obj=r, location=location, after=r.snapshot(),
+                      summary=f"طلب قبلی {format_amount(r.amount)} ریال ({r.customer_label}) برای پرداختی بدون وجه "
+                              "مانده‌ی ثبت‌شده.")
+            pilot.warn(f"برای «{r.customer_label}» وجه مانده‌ی قبلی ثبت نشده بود؛ پرداختی ذخیره شد.")
+        else:
+            # Lock the receivable row so two simultaneous payments cannot overdraw it.
+            r = (Receivable.objects.select_for_update()
+                 .filter(pk=line.receivable_id, location=location, is_void=False).first())
+            if r is None:
+                raise BusinessError("طلب انتخاب‌شده پیدا نشد یا باطل شده است.")
+            if line.amount > r.remaining:  # T-040 (D-050): a warning only, never a block (was soft, T-024)
+                pilot.warn(f"مبلغ پرداختی برای «{r.customer_label}» بیشتر از مانده‌ی بدهی "
+                           f"({format_amount(r.remaining)} ریال) است؛ ذخیره شد.")
         p = ReceivablePayment.objects.create(receivable=r, amount=line.amount, paid_on=closing.business_date,
                                              closing=closing, created_by=user)
         audit.log(request, "receivable_payment.create", obj=p, location=location, after=p.snapshot(),

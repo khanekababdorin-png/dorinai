@@ -292,14 +292,16 @@ class FlowTests(TestCase):
         self.assertEqual(s.sales, 40000000 + 36600000)
         self.assertTrue(s.sales_complete)
 
-        # Overpayment is rejected and nothing is saved.
+        # Overpayment: T-040 (owner, D-050) — saved with a warning, never refused (was: rejected).
         tomorrow = jalali.format_input(self.today - datetime.timedelta(days=1))   # yesterday: inside the edit window
         data = closing_post(tomorrow, 1)
         data.update({"rp_receivable": [str(ali.pk)], "rp_amount": ["700000"]})
-        r = self.client.post("/branch/shahin/closings/new/?shift=1", data)
+        r = self.client.post("/branch/shahin/closings/new/?shift=1", data, follow=True)
         self.assertContains(r, "بیشتر از مانده")
-        self.assertEqual(CashClosing.objects.count(), 2)
-        self.assertEqual(ali.remaining, 600000)
+        self.assertEqual(CashClosing.objects.count(), 3)
+        self.assertEqual(ali.remaining, -100000)
+        CashClosing.objects.filter(business_date=self.today - datetime.timedelta(days=1)).update(is_void=True)
+        self.assertEqual(ali.remaining, 600000)                       # that report removed: back as before
 
         # Full settlement closes the receivable; it stays in the records.
         data = closing_post(tomorrow, 1)

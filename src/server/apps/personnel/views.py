@@ -7,7 +7,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.accounts.permissions import branch_access, owner_required
-from apps.branch.services import BusinessError
+from apps.branch.services import BusinessError, future_allowed as branch_future_allowed
 from apps.core import jalali
 from apps.core.models import AuditLog
 from . import services
@@ -226,8 +226,8 @@ def employee_pay(request, pk):
             day = jalali.parse(p.get("date") or "")
         except ValueError:
             raise BusinessError("تاریخ پرداخت را انتخاب کنید.")
-        if day > timezone.localdate():
-            raise BusinessError("تاریخ آینده مجاز نیست.")
+        if not branch_future_allowed(request.user, day):         # T-040 (D-050): future = owner only
+            raise BusinessError("ثبت با تاریخ آینده فقط برای مالک مجاز است.")
         try:
             amount = parse_amount(p.get("amount", ""))
         except ValueError as err:

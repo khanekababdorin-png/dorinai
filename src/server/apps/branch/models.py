@@ -298,6 +298,9 @@ class Receivable(VoidableModel):
     closing = models.ForeignKey(CashClosing, null=True, blank=True, on_delete=models.PROTECT,
                                 related_name="receivables_created")
     note = models.CharField("توضیحات", max_length=300, blank=True)
+    # T-040 (owner, D-050): made automatically for a «پرداختی وجه مانده» that had no earlier «وجه مانده» — a «طلب قبلی»
+    # of exactly the paid amount; never listed as an open debt (it never was one), so nothing is counted twice.
+    auto_from_payment = models.BooleanField("ساخته‌شده برای پرداختی بدون وجه مانده", default=False)
 
     class Meta:
         ordering = ["-created_on", "-id"]
@@ -311,6 +314,8 @@ class Receivable(VoidableModel):
 
     @property
     def remaining(self):
+        if self.auto_from_payment:     # T-040 (D-050): never a debt — also when its payment's report is voided / covered
+            return 0
         return self.amount - self.paid_total
 
     @property
@@ -321,7 +326,8 @@ class Receivable(VoidableModel):
     def snapshot(self):
         return {"customer_name": self.customer_name, "customer_phone": self.customer_phone,
                 "amount": self.amount, "created_on": self.created_on.isoformat(), "origin": self.origin,
-                "closing_id": self.closing_id, "is_void": self.is_void, "void_reason": self.void_reason}
+                "closing_id": self.closing_id, "is_void": self.is_void, "void_reason": self.void_reason,
+                "auto_from_payment": self.auto_from_payment}
 
 
 class ReceivablePayment(VoidableModel):

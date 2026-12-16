@@ -162,10 +162,15 @@ class T028CashReportTests(TestCase):
         self.assertFalse(Receivable.objects.exists())
 
     def test_future_date_refused(self):
+        """T-040 (owner, D-050): a future day = owner only — the manager is refused, the owner saves."""
         b = self.branches[0]
-        self.login(self.owner)
-        self.client.post(self.url("cash_save", b), self.cash_post(b, 1, day=self.today + timedelta(days=1)))
+        future = self.today + timedelta(days=1)
+        self.login(self.mgr[b.code])
+        self.client.post(self.url("cash_save", b), self.cash_post(b, 1, day=future))
         self.assertFalse(CashClosing.objects.exists())
+        self.login(self.owner)
+        self.client.post(self.url("cash_save", b), self.cash_post(b, 1, day=future))
+        self.assertTrue(CashClosing.objects.filter(business_date=future).exists())
 
     # ------------------------------------------------------------------ per-row edit, «ثبت نهایی», edit log
 

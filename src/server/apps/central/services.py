@@ -395,12 +395,15 @@ def can_edit_invoice_day(user, location, day) -> bool:
     manager by the same window (today + BRANCH_EDIT_WINDOW_DAYS earlier, plus the backfill period); owner unlimited."""
     if user.is_central_manager:
         from apps.core import pilot
+        if not branch_services.future_allowed(user, day):        # T-040 (D-050): future = owner only
+            return False
         start = branch_services.edit_window_start(user, location)
         return pilot.soft_rules() or start <= day <= timezone.localdate()     # T-024 pilot: warning only
     return branch_services.can_edit_day(user, location, day)
 
 
 def _check_day(user, location, day):
+    branch_services.check_future_day(user, day)                  # T-040 (D-050)
     if not can_edit_invoice_day(user, location, day):
         raise BusinessError(branch_services.edit_window_message())
     if not user.is_owner and not branch_services.in_edit_window(user, location, day):

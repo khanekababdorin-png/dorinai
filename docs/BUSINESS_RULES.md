@@ -320,3 +320,13 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   small in the footer as «نسخه ۱.۰ آزمایشی»; «آزمایشی» is removed only with the owner's approval; the version is
   raised ONLY when the owner deploys to the server (not per task), with a `docs/CHANGELOG.md` section and a git tag
   (`vX.Y-pilot`). Implemented [DONE-REVIEW] — `personnel.services.record_staff_payment`, `apps.core.version`.
+* [DECIDED] (owner 1405/09/25 (2026-12-16), D-050, T-040, pilot = minimal restrictions) (a) **Future dates (whole
+  app): only the OWNER may record or edit anything dated after today** (Asia/Tehran) — saved, with at most a small
+  warning. Branch managers and the central manager are refused, on the server too, also during the D-040 pilot.
+  (Supersedes T-039's refusal of future-dated staff payments for the owner, and the «تاریخ آینده مجاز نیست» blocks
+  for the owner on the cards / cash pages; older wording «future dates stay forbidden» for managers stays true.)
+  (b) **«پرداختی وجه مانده» without an earlier «وجه مانده»**: saved, with a small warning. The payment is carried by a
+  «طلب قبلی» of exactly that amount (marked automatic, never listed as an open debt); the accounting effect is the
+  same as any «پرداختی وجه مانده» (the report's figure grows, no «وجه مانده» is created). Paying more than an existing
+  debt's remainder = warning only (was a pilot soft rule). All three branches. Implemented [DONE-REVIEW] —
+  `branch.services.future_allowed` / `check_future_day`, `branch.services.save_closing` (payments).

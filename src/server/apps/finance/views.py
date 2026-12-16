@@ -452,8 +452,8 @@ def card_page(request, pk):
     loc = request.location
     source = get_object_or_404(PaymentSource, pk=pk, location=loc)
     day = _day(request)
-    if day > timezone.localdate():
-        messages.error(request, "تاریخ آینده قابل نمایش نیست؛ امروز نمایش داده می‌شود.")
+    if not branch_services.future_allowed(request.user, day):   # T-040 (D-050): a future day = owner only
+        messages.error(request, "تاریخ آینده فقط برای مالک قابل نمایش و ثبت است؛ امروز نمایش داده می‌شود.")
         day = timezone.localdate()
     return _render_card(request, source, day)
 
@@ -474,8 +474,8 @@ def card_save(request, pk):
     except ValueError:
         messages.error(request, "تاریخ نامعتبر است.")
         return redirect(_card_url(loc, source))
-    if day > timezone.localdate():
-        messages.error(request, "تاریخ آینده مجاز نیست.")
+    if not branch_services.future_allowed(request.user, day):   # T-040 (D-050): future = owner only
+        messages.error(request, branch_services.FUTURE_MESSAGE)
         return redirect(_card_url(loc, source))
     p = request.POST
     errors = {}

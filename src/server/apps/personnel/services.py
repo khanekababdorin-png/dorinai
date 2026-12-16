@@ -28,7 +28,8 @@ from django.db.models import Q, Sum
 from django.utils import timezone
 
 from apps.branch.models import Expense
-from apps.branch.services import BusinessError, soft, can_edit_day, edit_window_message
+from apps.branch.services import (BusinessError, soft, can_edit_day, check_future_day, edit_window_message,
+                                  future_allowed)
 from apps.core import audit, jalali
 from apps.core.money import format_amount
 from apps.core.suggest import normalize
@@ -64,7 +65,7 @@ def mask(value: str) -> str:
     return f"•••• {value[-4:]}" if len(value) > 4 else value
 
 
-def clean_employee_data(data: dict) -> dict:
+def clean_employee_data(data: dict, user=None) -> dict:
     """Normalises and validates the employee fields. Raises BusinessError listing what is wrong.
     «ایرانی»: EVERY field is required (T-011). «اتباع» (T-011b): only name, hire date and salary are required; the
     other fields are optional and their format is checked only when entered; no national ID is asked (stored empty)."""
@@ -110,8 +111,8 @@ def clean_employee_data(data: dict) -> dict:
     hire = d.get("hire_date")
     if not hire:
         errors["hire_date"] = "تاریخ شروع به کار را انتخاب کنید."
-    elif hire > timezone.localdate():
-        errors["hire_date"] = "تاریخ شروع به کار نمی‌تواند در آینده باشد."
+    elif not future_allowed(user, hire):             # T-040 (D-050): future hire date = owner only
+        errors["hire_date"] = "تاریخ شروع به کار در آینده فقط برای مالک مجاز است."
     salary = d.get("monthly_salary")
     if not salary or salary <= 0:
         errors["monthly_salary"] = "حقوق ماهانه را وارد کنید (بیشتر از صفر)."
@@ -146,7 +147,7 @@ def _check_write(user, location):
 @transaction.atomic
 def create_employee(request, *, location, data):
     _check_write(request.user, location)
-    d = clean_employee_data(data)
+    d = clean_employee_data(data, request.user)
     _check_unique_name(location, d["first_name"], d["last_name"])
     e = Employee.objects.create(location=location, created_by=request.user, **{k: d[k] for k in FIELDS})
     EmploymentPeriod.objects.create(employee=e, start_date=e.hire_date, created_by=request.user)
@@ -158,7 +159,7 @@ def create_employee(request, *, location, data):
 @transaction.atomic
 def update_employee(request, *, employee, data):
     _check_write(request.user, employee.location)
-    d = clean_employee_data(data)
+    d = clean_employee_data(data, request.user)
     if employee.is_active:
         _check_unique_name(employee.location, d["first_name"], d["last_name"], exclude=employee)
     first = employee.periods.order_by("start_date").first()
@@ -187,8 +188,7 @@ def deactivate_employee(request, *, employee, day, reason):
     reason = (reason or "").strip()
     if not day or not reason:
         raise BusinessError("تاریخ و دلیل غیرفعال‌سازی را وارد کنید.")
-    if day > timezone.localdate():
-        soft("تاریخ غیرفعال‌سازی نمی‌تواند در آینده باشد.")
+    check_future_day(request.user, day)                                  # T-040 (D-050)
     if day < employee.hire_date:
         soft("تاریخ غیرفعال‌سازی نمی‌تواند پیش از تاریخ شروع به کار باشد.")
     period = current_period(employee)
@@ -307,7 +307,7 @@ def can_edit_month(user, location, jy, jm) -> bool:
     start, end = month_bounds(jy, jm)
     today = timezone.localdate()
     if start > today:
-        return False
+        return user.is_owner and user.can_write_location(location)     # T-040 (D-050): future = owner only
     return can_edit_day(user, location, min(end, today))
 
 
@@ -365,8 +365,7 @@ def resign_employee(request, *, employee, last_day, reason=""):
         raise BusinessError("این کارمند فعال نیست.")
     if not last_day:
         raise BusinessError("آخرین روز کار را انتخاب کنید.")
-    if last_day > timezone.localdate():
-        soft("آخرین روز کار نمی‌تواند در آینده باشد.")
+    check_future_day(request.user, last_day)                             # T-040 (D-050)
     if last_day < period.start_date:
         soft("آخرین روز کار نمی‌تواند پیش از شروع دوره‌ی فعلی کار باشد.")
     before = employee.snapshot()
@@ -389,8 +388,7 @@ def reactivate_employee(request, *, employee, start_date, reason=""):
         raise BusinessError("این کارمند فعال است.")
     if not start_date:
         raise BusinessError("تاریخ شروع دوباره را انتخاب کنید.")
-    if start_date > timezone.localdate():
-        soft("تاریخ شروع نمی‌تواند در آینده باشد.")
+    check_future_day(request.user, start_date)                           # T-040 (D-050)
     last = employee.periods.order_by("-start_date").first()
     if last is not None and (last.end_date is None or start_date <= last.end_date):
         soft("تاریخ شروع دوباره باید بعد از آخرین روز دوره‌ی قبلی باشد.")

@@ -96,13 +96,14 @@
         <tr class="dg dg--entry"><th scope="row"><bdi>· {{ p.receivable.customer_label }}</bdi> <a class="dg-edit" href="{% url 'branch:receivable_detail' request.location.code p.receivable_id %}" title="ویرایش / ابطال">✎ ویرایش</a></th>
           {% for c in grid.columns %}<td class="c{{ c.col }}">{% if c.col == p.closing.shift %}{{ p.amount|rial }}{% endif %}</td>{% endfor %}</tr>
         {% endfor %}
-        {% if can_edit_day and grid.editable_cols and grid.open_receivables %}{% for l in grid.rp_lines %}
+        {% if can_edit_day and grid.editable_cols %}{% for l in grid.rp_lines %}{# T-040: also without an earlier «وجه مانده» #}
         {# T-037 (owner): a new «پرداختی وجه مانده» is a row of the table: the customer debt + one amount per column #}
         <tr class="dg dg--new dg--new-rp is-editing" data-new="rp">
           <th scope="row"><select name="rp_receivable" aria-label="طلب مشتری">
               <option value="">— انتخاب طلب مشتری —</option>
               {% for r in grid.open_receivables %}<option value="{{ r.pk }}"{% if l.receivable == r.pk|stringformat:"d" %} selected{% endif %}>{{ r.customer_label }} | {{ r.created_on|jinput }} | مانده: {{ r.remaining|amount_text }} ریال</option>{% endfor %}
-            </select></th>
+            </select>
+            <input type="text" name="rp_name" value="{{ l.name }}" maxlength="120" autocomplete="off" placeholder="یا نام مشتری (اگر در فهرست نیست)" aria-label="نام مشتری بدون وجه مانده‌ی قبلی"></th>
           {% for c in l.cells %}<td class="c{{ c.col }}">{% if c.editable %}<input type="text" name="{{ c.name }}" value="{{ c.raw }}" class="amount dg-in dg-line" dir="ltr" inputmode="numeric" autocomplete="off" data-dcol="{{ c.col }}" data-line="rp" aria-label="مبلغ پرداختی — {% if c.col == 1 %}ناهار{% elif c.col == 2 %}شام{% else %}جمع{% endif %}"><div class="amount-preview" aria-live="polite"></div>{% else %}<input type="hidden" name="{{ c.name }}" value=""><span class="muted">—</span>{% endif %}</td>{% endfor %}
         </tr>
         {% endfor %}{% endif %}{% endif %}

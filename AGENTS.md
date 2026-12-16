@@ -48,6 +48,9 @@ Who writes what in a task file: PM = header, Goal, Acceptance criteria, Constrai
 - No unapproved change to business rules, financial/accounting logic, permissions, security, server, DNS, hosting or the production database. No destructive operation.
 - Tests (from `src\server`): `..\..\.venv\Scripts\python.exe manage.py test`, `manage.py check`, `manage.py makemigrations --check --dry-run`. Report exact numbers (passed / failed / not run + reason). Never report a result that was not produced.
 - Reports to the owner: short, simple Persian.
+- Pilot relaxations (T-043): any task that relaxes a permission, a limit or a check for the pilot adds a row to
+  `docs/PILOT_RELAXATIONS.md` «موارد پایلوت» in the same commit (decision id, code, how it is switched back). Restricting
+  a row again only with the owner's approval; the row is marked, never deleted.
 
 ## 5. Documentation rules
 

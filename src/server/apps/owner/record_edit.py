@@ -22,7 +22,8 @@ from apps.core import audit
 
 SKIP = {"id", "created_at", "created_by", "updated_at", "updated_by", "voided_at", "voided_by", "is_void",
         "void_reason", "superseded_at", "superseded_by", "password", "client_token", "origin", "created_side",
-        "status", "position"}
+        "status", "position",
+        "auto_expense", "staff_split"}   # T-043: link markers (a payment↔expense pair, a split staff payment)
 
 # key -> (app label, model name)
 REGISTRY = {
@@ -204,6 +205,9 @@ def save_edit(request, obj, form):
         raise BusinessError("این تغییر با یک رکورد فعال دیگر تکراری می‌شود (مثلاً همان روز و شیفت)؛ "
                             "اول آن رکورد را حذف کنید.")
     _check_new_values(request, new)
+    if model._meta.label_lower == "central.centralpayment":
+        from apps.central.services import check_payment_caps
+        check_payment_caps(new)        # T-043: the same double-use cap as creating a payment (rolls back the edit)
     if model._meta.label_lower == "central.centralinvoice" and not request.user.is_owner:
         # T-042 (finance-reviewer): a branch manager's change goes back to central for confirmation (as save_invoice)
         from apps.central.models import CentralInvoice
@@ -244,6 +248,8 @@ def _after_edit(request, old, new):
         audit.log(request, "owner.record_edit", obj=cp, location=location_of(cp), before=before, after=snapshot(cp),
                   summary=f"هم‌گام با تسویه مرکزی {new.number}: پرداخت مرکزی #{cp.pk}")
     elif label == "central.centralpayment":
+        if new.closing_id:          # T-043: the report's automatic settlement follows the changed manual payment
+            bs.refresh_day(request, new.closing.location, new.closing.business_date)
         from apps.parties.models import Barat
         b = Barat.objects.filter(central_payment=new).first()
         if b is not None:

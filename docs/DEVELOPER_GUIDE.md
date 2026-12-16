@@ -180,7 +180,8 @@ not settled → its settlement, split above the remaining; «تسویه حقوق
 settled → `MonthSalary.settled`; 5-day advance warning → `low_advance_warning` (block after the pilot); half days and
 leave deduction → `month_salary` / `half_day_pay`; missing attendance = full month. **Manager ✎ edit / delete**
 (T-042) → `owner.record_edit.can_edit_record` (`/record/<key>/<pk>/`; owner keeps `/owner/record/…`), expense hard
-delete date → `branch.services.can_hard_delete_expense`.
+delete date → `branch.services.can_hard_delete_expense`. Owner ✎ on a central payment (T-043) →
+`central.services.check_payment_caps` (same cap as creating). Pilot relaxations checklist → `docs/PILOT_RELAXATIONS.md`.
 
 ---
 

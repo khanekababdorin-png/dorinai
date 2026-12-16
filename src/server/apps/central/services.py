@@ -541,6 +541,38 @@ def check_closing_person_amounts(closing):
                                 f"ابتدا پرداخت مربوط را در «حساب با مرکزی» باطل کنید.")
 
 
+def check_payment_caps(payment):
+    """T-043 (finance-reviewer T-042): THE ONE double-use guard for an EDITED central payment (owner ✎), the same cap
+    as creating one (save_payments / barats): all live payments of one «پوز X» row of a report may not exceed that row,
+    and all live payments from one expense may not exceed the expense (a payment that CREATED its expense follows it —
+    sync_auto_expense — and is not capped). Blocking, also for the owner (D-040: double-use guards stay)."""
+    if payment.is_void:
+        return
+    if payment.closing_id and payment.person_id:
+        # the SAME row as creation (sources_for_day): current «اشخاص» rows of this person on a CENTRAL account only —
+        # rows on the branch's own supplier account are already counted there (finance-reviewer T-043)
+        row = (CashClosingPersonLine.objects
+               .filter(closing_id=payment.closing_id, person_id=payment.person_id, superseded_at__isnull=True,
+                       account__isnull=False, account__location__isnull=True)
+               .aggregate(s=Sum("amount"))["s"] or 0)
+        used = person_pos_used(payment.closing_id, payment.person_id)
+        if used > row:
+            raise BusinessError(f"جمع پرداخت‌های به مرکزی از این «پوز» ({format_amount(used)} ریال) از ردیف «بابت حساب "
+                                f"مرکزی» همان گزارش ({format_amount(row)} ریال) بیشتر می‌شود؛ یک پول دو بار حساب "
+                                "نمی‌شود. چیزی ذخیره نشد.")
+        if payment.paid_on != payment.closing.business_date:
+            raise BusinessError("تاریخ این پرداخت همان روز گزارش صندوقِ منبع آن است و جدا عوض نمی‌شود. چیزی ذخیره نشد.")
+    if payment.expense_id and not payment.auto_expense:
+        e = Expense.objects.get(pk=payment.expense_id)
+        used = expense_used(e.pk)
+        if payment.paid_on != e.expense_date:
+            raise BusinessError("تاریخ این پرداخت همان روز هزینه‌ی منبع آن است و جدا عوض نمی‌شود. چیزی ذخیره نشد.")
+        if e.is_void or used > e.amount:
+            raise BusinessError(f"جمع پرداخت‌های به مرکزی از این هزینه ({format_amount(used)} ریال) از مبلغ خود هزینه "
+                                f"({format_amount(e.amount)} ریال) بیشتر می‌شود؛ یک پول دو بار حساب نمی‌شود. "
+                                "چیزی ذخیره نشد.")
+
+
 def check_expense_change(expense, new_amount=None, new_date=None, voiding=False):
     """An expense used as a payment source cannot be voided, moved to another day, or reduced below the
     amount already used. T-029: a payment that CREATED the expense (auto_expense) is not a blocker — the two are one

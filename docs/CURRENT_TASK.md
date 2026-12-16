@@ -4,11 +4,11 @@ Pointer only. Details live in the task file.
 
 | Field | Value |
 |---|---|
-| Active task | [T-042 — Monthly salary cycle, three payment types, half days, pilot edit/delete, branch on pending invoices, version 1.1](tasks/T-042-salary-cycle-payment-types-half-days.md) |
+| Active task | [T-043 — «موارد پایلوت» list + double-use cap on the owner's ✎ for central payments](tasks/T-043-pilot-relaxations-central-payment-cap.md) |
 | Status | review |
-| Next step owner | Owner (on the server: `dorin-update` → «نسخه ۱.۱ آزمایشی»; check a person's page, the «پرسنل» tab and the owner dashboard; confirm the +2-day leave bonus question in the T-042 file) |
+| Next step owner | Owner (read docs/PILOT_RELAXATIONS.md; T-042 checks on the server after `dorin-update`; T-042 questions in its task file) |
 | Branch | feature/shahin-central-account-files |
-| Updated | 1405/09/25 (2026-12-16) by Claude Code (T-042) |
+| Updated | 1405/09/25 (2026-12-16) by Claude Code (T-043) |
 
 ## Queue (not approved unless marked)
 
@@ -54,6 +54,7 @@ Pointer only. Details live in the task file.
 | T-040 | Pilot (D-050): future dates = owner only (managers refused on the server); «پرداختی وجه مانده» saved without an earlier «وجه مانده» (warning) | review — owner checks a test day |
 | T-041 | Phone layout real cause (cash-table columns, LTR cells in stacked cards, cards totals; checked at 360/390 px), CSS/JS cache-busting + sw v15, logo + gold Nastaliq wordmark + «سامانه مدیریت», daily login sentence, version badge, owner sources/POS sub-tabs | review — owner runs `dorin-update`, checks on the phone; tab-order question |
 | T-042 | Owner (D-051): monthly salary cycle (last month unsettled → payments settle it; split above its remaining), «مساعده» / «تسویه حقوق» / «تسویه حقوق کامل», 5-day advance warning (block after pilot), half-day آف / مرخصی, leave without cap (deducted above allowance), no attendance = full month, managers ✎ edit/delete own branch (pilot), branch on pending invoices, version 1.1 | review — owner checks on phone and desktop |
+| T-043 | Owner (D-052): docs/PILOT_RELAXATIONS.md «موارد پایلوت» (every pilot relaxation, restricted later only with owner approval; linked from CLAUDE.md / AGENTS.md) + owner ✎ on central payments keeps the double-use cap | review |
 | T-030…T-034 | UI redesign v2, one task per menu item (see T-027 §7) — ID T-030 now used by the backup task; PM to renumber | approved by owner (D-043), not started |
 | (queued) | Cleanup item 3 of the T-015 report: expense create/void logic into branch services (R2) | queued — deferred by the owner, not approved |
 | — | Next Phase 1 step: depends on owner decisions in CLAUDE.md §17 (deployment, website release path, legacy receivables, …) | waiting for owner |

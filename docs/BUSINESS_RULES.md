@@ -369,3 +369,14 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   branches. Implemented [DONE-REVIEW] — `personnel.services.plan_staff_payment` / `record_staff_payment` /
   `month_salary`, `owner.record_edit.can_edit_record`, `branch.services.can_hard_delete_expense`,
   `central.services.pending_invoices`.
+
+* [DECIDED] (owner 1405/09/25 (2026-12-16), D-052, T-043) (a) **Pilot relaxations list**: every permission, limit or
+  check relaxed for the pilot is listed in `docs/PILOT_RELAXATIONS.md` «موارد پایلوت» (what, since, code, proposal after
+  the pilot, switch). After the pilot each one is restricted again ONLY with the owner's approval; a task that relaxes
+  something adds its row in the same commit. Proposed by the owner for later [PROPOSED]: login sessions at most 30 days
+  and an owner button «خروج از همه‌ی دستگاه‌ها». (b) **The owner's ✎ on a central payment keeps the same double-use
+  protection as creating one**: all live payments of one «پوز X» row may not exceed that person's rows «بابت حساب
+  مرکزی» in the report (rows on the branch's own account never count), all live payments from one expense may not exceed
+  the expense (a payment that created its own expense follows it), and the payment stays on its source's day. Blocking, also for
+  the owner (D-040 kept guard). Implemented [DONE-REVIEW] — `central.services.check_payment_caps` (called by
+  `owner.record_edit.save_edit`).

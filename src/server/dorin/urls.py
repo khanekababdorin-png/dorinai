@@ -1,5 +1,7 @@
 from django.urls import include, path
 
+from apps.owner import views as owner_views
+
 urlpatterns = [
     path("", include("apps.core.urls")),
     path("accounts/", include("apps.accounts.urls")),
@@ -11,6 +13,7 @@ urlpatterns = [
     path("branch/", include("apps.personnel.urls")),
     path("owner/website/", include("apps.website.urls")),
     path("owner/", include("apps.owner.urls")),
+    path("record/<slug:key>/<int:pk>/", owner_views.record_edit, name="record_edit"),   # T-042: managers' ✎ (own branch)
     path("central-office/", include("apps.central.office_urls")),   # T-012
 ]
 

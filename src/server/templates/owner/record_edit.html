@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% block title %}ویرایش مالک — {{ label }}{% endblock %}
+{% block title %}ویرایش — {{ label }}{% endblock %}
 {% block content %}
-<div class="page-head"><h1>✎ ویرایش مالک — {{ label }} #{{ obj.pk }}</h1>
+<div class="page-head"><h1>✎ ویرایش{% if user.is_owner %} مالک{% endif %} — {{ label }} #{{ obj.pk }}</h1>
   {% include "branch/_back.html" with url=back %}
 </div>
-<p class="muted">فقط مالک این صفحه را می‌بیند. هر تغییر یا حذف با مقدار قبلی و جدید در «سوابق عملیات» ثبت می‌شود. حذف، نرم است: رکورد باطل یا غیرفعال می‌شود و پاک نمی‌شود. عددهای محاسبه‌ای (کل صندوق، فروش، مانده‌ها) ذخیره نمی‌شوند؛ با ویرایش ورودی‌هایشان خودکار عوض می‌شوند.</p>
+<p class="muted">{% if user.is_owner %}مالک همه‌ی رکوردها را اینجا ویرایش می‌کند.{% else %}مدیر شعبه رکوردهای شعبه‌ی خودش را اینجا ویرایش یا حذف می‌کند (دوره‌ی آزمایشی؛ تاریخ آینده فقط برای مالک).{% endif %} هر تغییر یا حذف با مقدار قبلی و جدید در «سوابق عملیات» ثبت می‌شود. حذف، نرم است: رکورد باطل یا غیرفعال می‌شود و پاک نمی‌شود. عددهای محاسبه‌ای (کل صندوق، فروش، مانده‌ها) ذخیره نمی‌شوند؛ با ویرایش ورودی‌هایشان خودکار عوض می‌شوند.</p>
 <form method="post" class="card form narrow" novalidate data-dirty-watch>
   {% csrf_token %}
   <input type="hidden" name="next" value="{{ back }}">

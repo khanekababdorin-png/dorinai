@@ -110,6 +110,7 @@ class SettlementMonthTests(Base):
         self.assertEqual(Expense.objects.count(), 2)
 
     def test_advance_stays_in_payment_month_and_has_no_salary_month(self):
+        self.e.periods.update(start_date=ps.month_bounds(*ps.month_of(self.today))[0])   # T-042: no open last month
         self.login(self.mgr["fatemi"])
         prev = ps.shift_month(*ps.month_of(self.today), -1)
         self.post("مساعده رضا آزمایشی", f"{prev[0]}/{prev[1]:02d}", amount="500,000")

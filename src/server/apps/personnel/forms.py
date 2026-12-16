@@ -67,8 +67,38 @@ class DaysField(forms.IntegerField):
         return super().to_python(jalali.to_ascii_digits(value or "").strip())
 
 
+class HalfDaysField(forms.DecimalField):
+    """T-042 (owner, D-051): off / leave days in half-day steps (۰٫۵); Persian digits and «٫» or «/» accepted."""
+
+    def __init__(self, **kw):
+        kw.setdefault("min_value", 0)
+        kw.setdefault("max_value", 31)
+        kw.setdefault("decimal_places", 1)
+        kw.setdefault("max_digits", 4)
+        kw.setdefault("initial", 0)
+        kw.setdefault("widget", forms.TextInput(attrs={"inputmode": "decimal", "dir": "ltr", "autocomplete": "off"}))
+        super().__init__(**kw)
+
+    def to_python(self, value):
+        raw = jalali.to_ascii_digits(str(value if value is not None else "")).strip()
+        return super().to_python(raw.replace("٫", ".").replace("/", ".").replace(",", "."))
+
+    def validate(self, value):
+        super().validate(value)
+        if value is not None and (value * 2) % 1:
+            raise forms.ValidationError("با گام نیم‌روز وارد کنید (مثل ۱ یا ۱٫۵).")
+
+    def prepare_value(self, value):
+        if value is None or value == "":
+            return value
+        t = str(value)
+        return t[:-2] if t.endswith(".0") else t
+
+
 class AttendanceForm(forms.Form):
-    off_days = DaysField(label="روز off استفاده‌شده (باید ۲ روز باشد)")
-    leave_days = DaysField(label="مرخصی اختیاری استفاده‌شده (سقف ۲ روز)")
+    """T-042: leave has NO monthly cap (above the allowance it is deducted day for day); off never changes the pay.
+    Empty month = full month without leave / absence (only exceptions are entered)."""
+    off_days = HalfDaysField(label="روز آف استفاده‌شده (نیم‌روز = ۰٫۵؛ در حقوق اثری ندارد)")
+    leave_days = HalfDaysField(label="مرخصی استفاده‌شده (نیم‌روز = ۰٫۵؛ بیشتر از سهم از حقوق کم می‌شود)")
     absence_days = DaysField(label="غیبت بدون مجوز (روز)")
     note = forms.CharField(label="توضیحات (اختیاری)", max_length=300, required=False, widget=forms.TextInput(attrs=_TXT))

@@ -2,6 +2,7 @@
 from datetime import timedelta
 
 from django.contrib import messages
+from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
@@ -38,7 +39,7 @@ def dashboard(request):
     from apps.finance.services import central_expense_exits, partner_exits, pending_exit_count
     live = [b["location"] for b in branches if b["summary"] is not None]
     pe_start, pe_boxes, pe_total = partner_exits(day, live)
-    from apps.central.services import branches_debt
+    from apps.central.services import branches_debt, pending_invoices
     from apps.parties.services import central_supplier_debts
     return render(request, "owner/dashboard.html", {
         # T-025: debt cards (display only, THE ONE balance calculations, as of the shown day)
@@ -46,6 +47,7 @@ def dashboard(request):
         "pe_start": pe_start, "pe_boxes": pe_boxes, "pe_total": pe_total,
         "ce_boxes": central_expense_exits(day, live),     # T-010a: separate, never summed with partners
         "pending_reviews": pending_count(), "pending_exits": pending_exit_count(),
+        "pending_invoices": pending_invoices(),         # T-042: each with its branch
         "day": day, "is_today": day == today, "prev_day": day - timedelta(days=1),
         "next_day": day + timedelta(days=1), "branches": branches,
         "total_sales": total("sales"), "total_expenses": total("expenses"),
@@ -201,9 +203,11 @@ def exit_review_decide(request, pk):
 
 # ------------------------------------------------------------------ T-024: owner edits / soft-deletes any record
 
-@owner_required
+@login_required
 def record_edit(request, key, pk):
-    """The page behind the small pencil «✎» (owner only). Edit every stored field, or soft-delete with a reason."""
+    """The page behind the small pencil «✎». Edit every stored field, or soft-delete with a reason. T-042 (owner,
+    D-051, pilot): the owner — every record; a branch manager — records of their own branch (record_edit.can_edit_record;
+    anything else -> 404, so another branch's record is never confirmed)."""
     from django.http import Http404
     from django.shortcuts import get_object_or_404
     from apps.branch.services import BusinessError
@@ -213,10 +217,12 @@ def record_edit(request, key, pk):
     except LookupError:
         raise Http404
     obj = get_object_or_404(model, pk=pk)
+    if not re_.can_edit_record(request.user, obj):
+        raise Http404
     back = request.GET.get("next") or request.POST.get("next") or ""
     from django.utils.http import url_has_allowed_host_and_scheme
     if not url_has_allowed_host_and_scheme(back, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
-        back = "/owner/"
+        back = "/owner/" if request.user.is_owner else "/"
     form_cls = re_.form_class(model)
     form = form_cls(request.POST if request.method == "POST" and "save" in request.POST else None, instance=obj)
     if request.method == "POST":

@@ -457,7 +457,8 @@ def _staff_context(loc, day):
     """T-039 (D-049): the «پرسنل» tab — people who can be paid and the salary months of a «تسویه حقوق»."""
     from apps.personnel import services as personnel
     return {"staff_people": personnel.staff_payment_people(loc),
-            "staff_months": personnel.salary_month_choices(day),
+            "staff_months": personnel.salary_month_choices(day, closed_only=True),
+            "staff_kinds": personnel.STAFF_KIND_CHOICES,
             "staff_month_default": "%d/%02d" % personnel.default_salary_month(day)}
 
 
@@ -533,7 +534,7 @@ def card_save(request, pk):
         elif action == "staff":       # T-039 (D-049): «مساعده» / «تسویه حقوق» = one expense linked to the person
             from apps.personnel import services as personnel
             from apps.personnel.models import Employee
-            amount = amount_of()
+            amount = amount_of() if p.get("kind") != "settlement_full" else None   # T-042: full = computed
             emp = Employee.objects.filter(location=loc, pk=p.get("employee") or 0).first()                 if (p.get("employee") or "").isdigit() else None
             if emp is None:
                 errors["employee"] = "کارمند را انتخاب کنید."
@@ -541,13 +542,14 @@ def card_save(request, pk):
                 errors["kind"] = "نوع پرداخت را انتخاب کنید."
             if errors:
                 raise BusinessError("موارد قرمز را اصلاح کنید؛ چیزی ذخیره نشد.")
-            e, warn = personnel.record_staff_payment(
+            parts, msgs = personnel.record_staff_payment(
                 request, location=loc, employee=emp, kind=p["kind"], source=source, day=day, amount=amount,
                 salary_month=personnel.parse_month(p.get("salary_month")), note=p.get("note", ""))
-            messages.success(request, f"{e.description}: {format_amount(e.amount)} ریال ثبت شد — از «{source.card_label}» "
-                                      "کم شد و در حساب حقوق او آمد.")
-            _warn(request, warn)
-            _warn(request, services.expense_balance_warning(e))
+            messages.success(request, "؛ ".join(f"{e.description}: {format_amount(e.amount)} ریال" for e in parts) +
+                             f" ثبت شد — از «{source.card_label}» کم شد و در حساب حقوق او آمد.")
+            for m in msgs:
+                (messages.warning if m.startswith("هشدار") else messages.info)(request, m)
+            _warn(request, services.expense_balance_warning(parts[-1]))
         elif action == "exit":
             amount = amount_of()
             title = p.get("title", "")

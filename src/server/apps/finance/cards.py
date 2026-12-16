@@ -131,7 +131,7 @@ def past_days(source, day, n=PAST_DAYS):
 # ------------------------------------------------------------------ writing
 
 def create_expense(request, location, *, source, day, amount, category, description, note="", employee=None,
-                   salary_month=None):
+                   salary_month=None, staff_split=""):
     """The same steps as branch.views.expense_create (no new rule): edit window, employee link, audit, owner review.
     T-037 (owner, D-047): the category is OPTIONAL for now (T-029 made it mandatory); suggestions stay."""
     from apps.branch import review
@@ -148,6 +148,7 @@ def create_expense(request, location, *, source, day, amount, category, descript
                 expense_time=timezone.localtime().time().replace(second=0, microsecond=0),
                 amount=amount, category=category, description=description, payment_source=source,
                 source_note=note.strip()[:150] if source.requires_note else "", created_by=request.user)
+    e.staff_split = staff_split    # T-042: the two rows of one split staff payment share this token
     e.employee = employee      # T-039: the «پرسنل» form names the person (also one who left, for the final settlement)
     personnel_services.link_expense(e, salary_month)
     e.save()

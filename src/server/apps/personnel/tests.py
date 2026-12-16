@@ -192,6 +192,7 @@ class ExpenseLinkTests(Base):
         self.assertNotIn("مساعده رضا آزمایشی", self.suggest("fatemi", "مساعده"))
 
     def test_expense_linked_with_normal_source_and_review(self):
+        self.e.periods.update(start_date=ps.month_bounds(*ps.month_of(self.today))[0])   # T-042: no open last month
         self.login(self.mgr["fatemi"])
         self.assertEqual(self.post_expense("مساعده رضا آزمايشي").status_code, 302)   # Arabic ی/ي still matches
         x = Expense.objects.get()
@@ -242,7 +243,9 @@ class SalaryTests(Base):
         self.expense(e, "settlement", 10_000_000)
         self.expense(e, "advance", 7, day=self.end + datetime.timedelta(days=1))   # next month
         r = ps.month_salary(e, self.JY, self.JM)
-        self.assertIsNone(r.payable)                                        # no attendance -> incomplete, not zero
+        # T-042 (D-051): no attendance = full month without leave / absence: 30M + 2 unused leave days − 3M advances
+        self.assertEqual(r.payable, 29_000_000)
+        self.assertTrue(r.notes)
         self.att(e, off=2, leave=0, absence=1)
         r = ps.month_salary(e, self.JY, self.JM)
         self.assertEqual(r.daily, 1_000_000)
@@ -256,8 +259,9 @@ class SalaryTests(Base):
         e = self.emp(hire_date=self.start - datetime.timedelta(days=100))
         self.att(e, off=3, leave=4, absence=0)
         r = ps.month_salary(e, self.JY, self.JM)
-        self.assertEqual((r.leave_bonus, r.payable), (0, 30_000_000))
-        self.assertEqual(len(r.warnings), 1)                                # off ≠ 2: warning, not blocked
+        # T-042 (D-051): no leave cap — 2 days above the allowance are deducted; off never changes the pay
+        self.assertEqual((r.leave_bonus, r.leave_deduction, r.payable), (0, 2_000_000, 28_000_000))
+        self.assertEqual(len(r.warnings), 1)                                # off above allowance: warning only
         self.att(e, off=2, leave=1, absence=0)
         self.assertEqual(ps.month_salary(e, self.JY, self.JM).payable, 31_000_000)
 
@@ -270,7 +274,8 @@ class SalaryTests(Base):
         e = self.emp(hire_date=hire)
         self.att(e, off=0, leave=2, absence=0)
         r = ps.month_salary(e, self.JY, self.JM)
-        self.assertEqual((r.partial, r.worked_days, r.base, r.payable), (True, 10, 10_000_000, 10_000_000))
+        # T-042 (D-051): allowance 0 in a 10-day month -> 2 leave days deducted
+        self.assertEqual((r.partial, r.worked_days, r.base, r.payable), (True, 10, 10_000_000, 8_000_000))
         prev = ps.shift_month(self.JY, self.JM, -1)
         self.assertTrue(ps.month_salary(e, *prev).before_hire)
         with self.assertRaises(BusinessError):

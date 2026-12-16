@@ -190,12 +190,32 @@ def employee_detail(request, pk):
     cur = services.month_of(timezone.localdate())
     departed = services.departed_period(e)        # T-039: the same rule as the service (last period = «ترک کار»)
     pay = _pay_context(request, e, departed) if request.can_write and (e.is_active or departed) else None
+    # T-042 (D-051): last month's computed remaining (settled in the next month, by the 10th) — shown at the top
+    lm = services.shift_month(*cur, -1)
+    last = services.month_salary(e, *lm) if e.is_active else None
+
     return render(request, "personnel/detail.html", {
-        "e": e, "sal": sal, "pay": pay, "att_form": att_form, "periods": periods, "final": final,
+        "e": e, "sal": sal, "pay": pay, "last": last if last is not None and not last.out_of_period else None,
+        "split_rows": _split_partners(sal.expenses), "att_form": att_form, "periods": periods, "final": final,
         "final_month": "%d/%02d" % services.month_of(final.period.end_date) if final else "", "describe": services.describe(sal),
         "att_url": _url("attendance", request, e.pk, jy, jm),
         "prev_month": f"{py}/{pm:02d}", "next_month": f"{ny}/{nm:02d}" if (ny, nm) <= cur else "",
         "history": AuditLog.objects.filter(object_type="Employee", object_id=str(e.pk)).select_related("actor")})
+
+
+def _split_partners(rows):
+    """T-042: for each row of a split payment, its partner row (maybe in another salary month) — {expense pk: partner}."""
+    from apps.branch.models import Expense
+    tokens = {x.staff_split for x in rows if x.staff_split}
+    out = {}
+    if tokens:
+        allx = list(Expense.objects.filter(staff_split__in=tokens))
+        for x in rows:
+            if x.staff_split:
+                out[x.pk] = [y for y in allx if y.staff_split == x.staff_split and y.pk != x.pk]
+    for x in rows:
+        x.split_partners = out.get(x.pk, [])
+    return out
 
 
 def _pay_context(request, e, departed, post=None):
@@ -203,7 +223,8 @@ def _pay_context(request, e, departed, post=None):
     from apps.finance import cards
     today = timezone.localdate()
     return {"sources": [s for s in cards.card_sources(request.location) if s.is_active],
-            "months": services.salary_month_choices(today),
+            "months": services.salary_month_choices(today, closed_only=True),
+            "kinds": services.STAFF_KIND_CHOICES,
             "month_default": "%d/%02d" % services.default_salary_month(today),
             "left": departed is not None,
             "final_label": services.month_label(*services.month_of(departed.end_date)) if departed else "",
@@ -228,26 +249,29 @@ def employee_pay(request, pk):
             raise BusinessError("تاریخ پرداخت را انتخاب کنید.")
         if not branch_future_allowed(request.user, day):         # T-040 (D-050): future = owner only
             raise BusinessError("ثبت با تاریخ آینده فقط برای مالک مجاز است.")
-        try:
-            amount = parse_amount(p.get("amount", ""))
-        except ValueError as err:
-            raise BusinessError(f"مبلغ: {err}")
+        amount = None
+        if p.get("kind") != "settlement_full":          # T-042: «تسویه حقوق کامل» = the month's remaining (computed)
+            try:
+                amount = parse_amount(p.get("amount", ""))
+            except ValueError as err:
+                raise BusinessError(f"مبلغ: {err}")
         src = PaymentSource.objects.filter(location=request.location, pk=p.get("source") or 0).first() \
             if (p.get("source") or "").isdigit() else None
         if src is None:
             raise BusinessError("منبع پرداخت (کارت / نقد) را انتخاب کنید.")
-        x, warn = services.record_staff_payment(
+        parts, msgs = services.record_staff_payment(
             request, location=request.location, employee=e, kind=p.get("kind", ""), source=src, day=day,
             amount=amount, salary_month=services.parse_month(p.get("salary_month")), note=p.get("note", ""))
     except BusinessError as err:
         messages.error(request, f"{err} چیزی ذخیره نشد.")
         return redirect(back)
-    messages.success(request, f"{x.description}: {format_amount(x.amount)} ریال ثبت شد — از «{src.card_label}» کم شد و "
-                              "در حساب حقوق آمد.")
-    if warn:
-        messages.warning(request, warn)
+    messages.success(request, "؛ ".join(f"{x.description}: {format_amount(x.amount)} ریال" for x in parts) +
+                     f" ثبت شد — از «{src.card_label}» کم شد و در حساب حقوق آمد.")
+    for m in msgs:
+        (messages.warning if m.startswith("هشدار") else messages.info)(request, m)
+    x = parts[0]
     from apps.finance import services as finance_services
-    bw = finance_services.expense_balance_warning(x)
+    bw = finance_services.expense_balance_warning(parts[-1])
     if bw:
         messages.warning(request, bw)
     month = (x.salary_jyear, x.salary_jmonth) if x.salary_jyear else services.month_of(x.expense_date)

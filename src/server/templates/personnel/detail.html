@@ -6,6 +6,21 @@
   {% url 'personnel:list' request.location.code as back_url %}{% include "branch/_back.html" with url=back_url label="پرسنل" %}</div>
 {% if not e.is_active %}<div class="msg msg--warning">غیرفعال از {{ e.deactivated_on|jdate }}{% if e.deactivation_reason %} — دلیل: <bdi>{{ e.deactivation_reason }}</bdi>{% endif %}. سوابق او باقی است.</div>{% endif %}
 
+{% if last %}{# T-042 (owner, D-051): last month's computed remaining — settled in this month by the 10th #}
+<section class="card">
+  <div class="card__head"><h2>حقوق {{ last.label }} (ماه قبل)</h2>
+    {% if last.settled %}<span class="pill pill--good">تسویه‌شده</span>{% else %}<span class="pill pill--warn">تسویه‌نشده</span>{% endif %}</div>
+  <dl class="kv">
+    <div><dt>قابل پرداخت (بعد از کسر مساعده‌ها)</dt><dd>{{ last.payable|rial }}</dd></div>
+    <div><dt>تسویه‌شده تا امروز</dt><dd>{{ last.settlements|rial }}</dd></div>
+    <div><dt>مانده</dt><dd><strong>{{ last.remaining|rial }}</strong></dd></div>
+    <div><dt>سررسید پرداخت</dt><dd>{{ last.due|jdate }}{% if last.overdue %} <span class="pill pill--bad">سررسید گذشته</span>{% endif %}</dd></div>
+  </dl>
+  {% if not last.settled %}<p class="muted">تا وقتی حقوق {{ last.label }} تسویه نشده، هر پرداختی در این ماه (حتی اگر «مساعده» انتخاب شود) از همین مانده کم می‌شود؛ مبلغ اضافه بر مانده، جدا به‌عنوان «مساعده»ی این ماه ثبت می‌شود. «تسویه حقوق کامل» کل مانده را می‌پردازد و ماه را تسویه‌شده می‌کند.</p>{% endif %}
+  <a class="btn btn--ghost btn--sm" href="?month={{ last.jy }}/{{ last.jm|stringformat:"02d" }}">جزئیات {{ last.label }}</a>
+</section>
+{% endif %}
+
 {% if final %}
 <section class="card">
   <h2>تسویه‌ی نهایی (ترک کار — آخرین روز {{ final.period.end_date|jdate }})</h2>
@@ -33,37 +48,41 @@
   {% else %}
   {% if sal.overdue %}<div class="msg msg--error">سررسید گذشته — سررسید {{ sal.due|jdate }}؛ حقوق این ماه کامل پرداخت نشده است.</div>{% endif %}
   {% for w in sal.warnings %}<div class="msg msg--warning">{{ w }}</div>{% endfor %}
+  {% for n in sal.notes %}<div class="msg msg--info">{{ n }}</div>{% endfor %}
+  {% if sal.settled %}<p><span class="pill pill--good">تسویه‌شده</span>{% if sal.full_paid %} <span class="muted">(تسویه حقوق کامل)</span>{% endif %}</p>{% endif %}
   <dl class="kv">
     <div><dt>حقوق ماهانه</dt><dd>{{ e.monthly_salary|rial }}</dd></div>
     <div><dt>حقوق روزانه (÷ ۳۰)</dt><dd>{{ sal.daily|rial }}</dd></div>
     <div><dt>روزهای کارکرد (از ۳۰)</dt><dd>{{ sal.worked_days|fa }} روز{% if sal.partial %} <span class="pill pill--muted">ماه ناقص</span>{% endif %}</dd></div>
     <div><dt>پایه‌ی این ماه</dt><dd>{{ sal.base|rial }}</dd></div>
-    <div><dt>سهم off / مرخصی اختیاری این ماه</dt><dd>{{ sal.off_allowed|fa }} / {{ sal.leave_allowed|fa }} روز</dd></div>
-    {% if sal.attendance %}
-    <div><dt>روز off استفاده‌شده</dt><dd>{{ sal.attendance.off_days|fa }} روز</dd></div>
-    <div><dt>مرخصی استفاده‌نشده (+ {{ sal.leave_bonus_days|fa }} روز)</dt><dd>+ {{ sal.leave_bonus|rial }}</dd></div>
-    <div><dt>غیبت ({{ sal.attendance.absence_days|fa }} روز)</dt><dd>− {{ sal.absence_deduction|rial }}</dd></div>
-    {% endif %}
+    <div><dt>سهم آف / مرخصی این ماه</dt><dd>{{ sal.off_allowed|fa }} / {{ sal.leave_allowed|fa }} روز</dd></div>
+    <div><dt>روز آف استفاده‌شده (در حقوق اثری ندارد)</dt><dd>{{ sal.off_used|days }} روز</dd></div>
+    <div><dt>مرخصی استفاده‌شده</dt><dd>{{ sal.leave_used|days }} روز</dd></div>
+    <div><dt>مرخصی استفاده‌نشده (+ {{ sal.leave_bonus_days|days }} روز)</dt><dd>+ {{ sal.leave_bonus|rial }}</dd></div>
+    {% if sal.leave_deduction %}<div><dt>مرخصی بیشتر از سهم (− {{ sal.leave_extra_days|days }} روز)</dt><dd>− {{ sal.leave_deduction|rial }}</dd></div>{% endif %}
+    <div><dt>غیبت ({{ sal.absence_days|fa }} روز)</dt><dd>− {{ sal.absence_deduction|rial }}</dd></div>
     <div><dt>مساعده‌های این ماه</dt><dd>− {{ sal.advances|rial }}</dd></div>
     <div><dt>قابل پرداخت</dt><dd>{% if sal.payable is not None %}<strong>{{ sal.payable|rial }}</strong>{% else %}<span class="missing">ناقص — حضور و غیاب ثبت نشده</span>{% endif %}</dd></div>
     <div><dt>پرداخت‌شده (تسویه حقوق)</dt><dd>{{ sal.settlements|rial }}</dd></div>
     <div><dt>مانده</dt><dd>{% if sal.remaining is not None %}<strong>{{ sal.remaining|rial }}</strong>{% else %}<span class="missing">ناقص</span>{% endif %}</dd></div>
     <div><dt>سررسید پرداخت</dt><dd>{{ sal.due|jdate }}</dd></div>
   </dl>
-  <p class="formula">قابل پرداخت = پایه + (سهم مرخصی − مرخصی استفاده‌شده، حداقل صفر) × روزانه − غیبت × روزانه − مساعده‌های همین ماه. «پرداخت‌شده» = تسویه‌هایی که برای همین ماه حقوق ثبت شده‌اند. سررسید = ۱۰ ماه بعد. {{ describe }} این محاسبه فقط نمایش است و هیچ سندی ثبت نمی‌کند.</p>
+  <p class="formula">قابل پرداخت = پایه + (سهم مرخصی − مرخصی استفاده‌شده، حداقل صفر) × روزانه − (مرخصی استفاده‌شده − سهم مرخصی، حداقل صفر) × روزانه − غیبت × روزانه − مساعده‌های همین ماه. نیم‌روز = ۰٫۵ روز. «پرداخت‌شده» = تسویه‌هایی که برای همین ماه حقوق ثبت شده‌اند. سررسید = ۱۰ ماه بعد. {{ describe }} این محاسبه فقط نمایش است و هیچ سندی ثبت نمی‌کند.</p>
   {% endif %}
 </section>
 
 {% if pay %}{# T-039 (owner, D-049): same record as the cards page «پرسنل» — one expense, counted once #}
 <section class="card">
-  <h2>ثبت مساعده / تسویه حقوق</h2>
+  <h2>ثبت پرداخت: مساعده / تسویه حقوق / تسویه حقوق کامل</h2>
   <form method="post" action="{% url 'personnel:pay' request.location.code e.pk %}" class="form form--row" novalidate data-staff-form>
     {% csrf_token %}
-    {% if pay.left %}<input type="hidden" name="kind" value="settlement">
+    {% if pay.left %}
+    <div class="field"><label for="pp-kind">نوع</label>
+      <select id="pp-kind" name="kind" data-staff-kind><option value="settlement">تسویه حقوق</option><option value="settlement_full">تسویه حقوق کامل</option></select></div>
     <p class="muted">ترک کار کرده است: فقط تسویه‌ی نهایی، با ماه حقوق {{ pay.final_label }}.</p>
     {% else %}
     <div class="field"><label for="pp-kind">نوع</label>
-      <select id="pp-kind" name="kind" data-staff-kind><option value="advance">مساعده</option><option value="settlement">تسویه حقوق</option></select></div>
+      <select id="pp-kind" name="kind" data-staff-kind>{% for v, l in pay.kinds %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div>
     <div class="field" data-staff-month><label for="pp-sm">ماه حقوق <small class="muted">(فقط تسویه حقوق)</small></label>
       <select id="pp-sm" name="salary_month">{% for v, l in pay.months %}<option value="{{ v }}"{% if v == pay.month_default %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
     {% endif %}
@@ -71,14 +90,14 @@
       <select id="pp-src" name="source"><option value="">— انتخاب —</option>{% for s in pay.sources %}<option value="{{ s.pk }}">{{ s.card_label }}</option>{% endfor %}</select></div>
     <div class="field"><label for="pp-date">تاریخ پرداخت</label>
       <input id="pp-date" type="text" name="date" value="{{ pay.today|jinput }}" class="jdate" dir="ltr" readonly autocomplete="off"></div>
-    <div class="field"><label for="pp-amt">مبلغ (ریال)</label>
+    <div class="field" data-staff-amount><label for="pp-amt">مبلغ (ریال) <small class="muted" data-staff-full-hint hidden>— «کامل»: خودکار = کل مانده‌ی آن ماه</small></label>
       <input id="pp-amt" type="text" name="amount" class="amount" dir="ltr" inputmode="numeric" autocomplete="off">
       <div class="amount-preview" data-for="pp-amt" aria-live="polite"></div></div>
     <div class="field"><label for="pp-note">توضیح <small class="muted">(برای کارت‌هایی که توضیح می‌خواهند)</small></label>
       <input id="pp-note" type="text" name="note" maxlength="150" autocomplete="off"></div>
     <button type="submit" class="btn btn--primary">ثبت پرداخت</button>
   </form>
-  <p class="muted">یک سند ثبت می‌شود: هزینه‌ی «مساعده / تسویه حقوق {{ e.full_name }}» روی همان کارت (از موجودی آن کم می‌شود) و همین‌جا در حساب حقوق می‌آید — یک بار شمرده می‌شود.</p>
+  <p class="muted">هر پرداخت یک هزینه روی همان کارت است (از موجودی آن کم می‌شود) و همین‌جا در حساب حقوق می‌آید — یک بار شمرده می‌شود. اگر پرداخت از مانده‌ی ماه قبل بیشتر باشد، دو ردیف ثبت می‌شود: «تسویه حقوق» ماه قبل به اندازه‌ی مانده و «مساعده»ی این ماه برای بقیه.</p>
 </section>
 {% endif %}
 
@@ -92,7 +111,7 @@
     <button type="submit" class="btn btn--primary btn--block">ذخیره‌ی حضور و غیاب</button>
   </form>
   {% elif sal.attendance %}
-  <p>off: {{ sal.attendance.off_days|fa }} — مرخصی: {{ sal.attendance.leave_days|fa }} — غیبت: {{ sal.attendance.absence_days|fa }}{% if sal.attendance.note %} — <bdi>{{ sal.attendance.note }}</bdi>{% endif %}</p>
+  <p>آف: {{ sal.attendance.off_days|days }} — مرخصی: {{ sal.attendance.leave_days|days }} — غیبت: {{ sal.attendance.absence_days|fa }}{% if sal.attendance.note %} — <bdi>{{ sal.attendance.note }}</bdi>{% endif %}</p>
   <p class="muted">این ماه خارج از بازه‌ی مجاز ویرایش است.</p>
   {% else %}<p class="missing">ثبت نشده — این ماه خارج از بازه‌ی مجاز ویرایش است.</p>{% endif %}
 </section>
@@ -104,8 +123,8 @@
     <tbody>
     {% for x in sal.expenses %}<tr{% if x.is_void %} class="is-void"{% endif %}>
       <td data-label="تاریخ">{{ x.expense_date|jdate }}</td>
-      <td data-label="نوع">{{ x.get_employee_kind_display }}{% if x.salary_jyear %} <span class="muted">(ماه حقوق {{ x.salary_jyear|fa }}/{{ x.salary_jmonth|fa }})</span>{% endif %}{% if x.is_void %} <span class="pill pill--bad">باطل‌شده</span>{% endif %}</td>
-      <td data-label="شرح"><bdi>{{ x.description }}</bdi></td>
+      <td data-label="نوع">{{ x.staff_kind_label }}{% if x.salary_jyear %} <span class="muted">(ماه حقوق {{ x.salary_jyear|fa }}/{{ x.salary_jmonth|fa }})</span>{% endif %}{% if x.is_void %} <span class="pill pill--bad">باطل‌شده</span>{% endif %}</td>
+      <td data-label="شرح"><bdi>{{ x.description }}</bdi>{% for y in x.split_partners %}<div class="muted">بخشی از یک پرداخت؛ بخش دیگر: {{ y.staff_kind_label }} {{ y.amount|rial }}{% if y.salary_jyear %} (ماه حقوق {{ y.salary_jyear|fa }}/{{ y.salary_jmonth|fa }}){% endif %}</div>{% endfor %}</td>
       <td data-label="منبع">{{ x.payment_source.name }}</td>
       <td data-label="مبلغ" class="num-col">{{ x.amount|rial }}{% owner_pencil x %}</td>
     </tr>{% empty %}<tr><td colspan="5" class="empty-row muted">در این ماه مساعده یا تسویه‌ای ثبت نشده است.</td></tr>{% endfor %}

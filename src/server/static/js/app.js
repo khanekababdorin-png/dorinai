@@ -620,7 +620,13 @@
       var adv = kind.querySelector('option[value="advance"]');
       if (adv) adv.disabled = left;
     }
-    if (month) month.hidden = left || !kind || kind.value !== "settlement";
+    var settle = !!kind && (kind.value === "settlement" || kind.value === "settlement_full");
+    if (month) month.hidden = left || !settle;
+    // T-042: «تسویه حقوق کامل» = the whole remaining of that month, computed by the server (no amount typed)
+    var full = !!kind && kind.value === "settlement_full";
+    var amt = f.querySelector("[data-staff-amount] input"), hint = f.querySelector("[data-staff-full-hint]");
+    if (amt) { amt.disabled = full; if (full) amt.value = ""; }
+    if (hint) hint.hidden = !full;
   }
   document.querySelectorAll("form[data-staff-form]").forEach(staffForm);
   document.addEventListener("change", function (e) {

@@ -103,6 +103,11 @@ class Expense(VoidableModel):
     # T-011a: the salary month a «تسویه حقوق» belongs to (Jalali; chosen by the manager, default previous month).
     salary_jyear = models.PositiveSmallIntegerField("سال ماه حقوق", null=True, blank=True)
     salary_jmonth = models.PositiveSmallIntegerField("ماه حقوق", null=True, blank=True)
+    # T-042 (owner, D-051): «تسویه حقوق کامل» = paid the whole remaining of its salary month and marks it settled (set
+    # from the description «تسویه حقوق کامل {نام}» by link_expense); staff_split = the same token on the two rows of ONE
+    # payment split into «تسویه حقوق» of last month + «مساعده» of this month (shown together in the person's window).
+    salary_full = models.BooleanField("تسویه حقوق کامل", default=False)
+    staff_split = models.CharField("پرداخت دوبخشی", max_length=32, blank=True, default="")
 
     class Meta:
         ordering = ["-expense_date", "-expense_time", "-id"]
@@ -114,7 +119,15 @@ class Expense(VoidableModel):
                 "payment_source": self.payment_source.name, "source_note": self.source_note,
                 "is_void": self.is_void, "void_reason": self.void_reason,
                 "employee": self.employee_id, "employee_kind": self.employee_kind,
-                "salary_month": f"{self.salary_jyear}/{self.salary_jmonth:02d}" if self.salary_jyear else None}
+                "salary_month": f"{self.salary_jyear}/{self.salary_jmonth:02d}" if self.salary_jyear else None,
+                "salary_full": self.salary_full, "staff_split": self.staff_split}
+
+    @property
+    def staff_kind_label(self):
+        """T-042: «مساعده» / «تسویه حقوق» / «تسویه حقوق کامل» ("" when the expense is not a staff payment)."""
+        if self.employee_kind == self.EmployeeKind.SETTLEMENT and self.salary_full:
+            return "تسویه حقوق کامل"
+        return self.get_employee_kind_display() if self.employee_kind else ""
 
 
 class CashFieldDef(models.Model):

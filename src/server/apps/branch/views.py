@@ -194,7 +194,8 @@ def expense_create(request):
                         amount=d["amount"], description=d["description"].strip(),
                         payment_source=d["payment_source"], source_note=d["source_note"].strip(),
                         created_by=request.user)
-            personnel_services.link_expense(e, personnel_services.parse_month(d.get("salary_month")))   # T-011/T-011a
+            personnel_services.link_expense(e, personnel_services.parse_month(d.get("salary_month")),   # T-011/T-011a
+                                            divert=True)        # T-042: last month not settled -> its settlement
             e.save()
             audit.log(request, "expense.create", obj=e, location=loc, after=e.snapshot(),
                       summary=f"هزینه {format_amount(e.amount)} ریال — {e.description}")

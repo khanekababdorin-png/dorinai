@@ -25,6 +25,7 @@ class StaffPaymentTests(Base):
     def test_cards_tab_one_record_on_source_and_salary_every_branch(self):
         for i, code in enumerate(BRANCHES):
             e = self.emp(code, first=f"کارمند{i}", national_id=nid(f"12345678{i}"))
+            e.periods.update(start_date=ps.month_bounds(*ps.month_of(self.today))[0])   # T-042: no open last month
             src = self.cash(code)
             bal0 = finance.computed_balance(src, self.today)
             self.login(self.mgr[code])
@@ -74,7 +75,7 @@ class StaffPaymentTests(Base):
             ps.record_staff_payment(req(self.mgr[code]), location=self.locs[code], employee=e, kind="advance",
                                     source=src, day=self.today, amount=1_000)
         before = ps.final_settlement(e, period).final.settlements
-        x, _ = ps.record_staff_payment(req(self.mgr[code]), location=self.locs[code], employee=e, kind="settlement",
+        (x,), _ = ps.record_staff_payment(req(self.mgr[code]), location=self.locs[code], employee=e, kind="settlement",
                                        source=src, day=self.today, amount=1_000_000,
                                        salary_month=ps.month_of(self.today - timedelta(days=60)))
         self.assertEqual((x.salary_jyear, x.salary_jmonth), ps.month_of(last))                  # forced final month
@@ -104,6 +105,7 @@ class StaffPaymentTests(Base):
     def test_overpay_saved_with_warning(self):
         code = "shahrara"
         e = self.emp(code)
+        e.periods.update(start_date=ps.month_bounds(*ps.month_of(self.today))[0])   # T-042: no open last month
         src = self.cash(code)
         y, m = ps.month_of(self.today)
         ps.save_attendance(req(self.owner), employee=e, jy=y, jm=m, off_days=0, leave_days=0, absence_days=0)
@@ -131,8 +133,8 @@ class StaffPaymentTests(Base):
 class VersionTests(Base):
     def test_version_file_and_footer(self):
         v, pilot = read_version()
-        self.assertEqual((v, pilot), ("1.0", True))
-        self.assertEqual(version_label(v, pilot), "نسخه ۱.۰ آزمایشی")
+        self.assertEqual((v, pilot), ("1.1", True))
+        self.assertEqual(version_label(v, pilot), "نسخه ۱.۱ آزمایشی")
         self.assertEqual(version_label("1.1", False), "نسخه ۱.۱")
         self.login(self.mgr["fatemi"])
-        self.assertContains(self.client.get("/branch/fatemi/personnel/"), "نسخه ۱.۰ آزمایشی")
+        self.assertContains(self.client.get("/branch/fatemi/personnel/"), "نسخه ۱.۱ آزمایشی")

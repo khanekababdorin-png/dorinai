@@ -104,18 +104,80 @@ def location_of(obj):
     return None
 
 
-def _require_owner(request):
-    if not request.user.is_owner:
+# T-042 (owner, D-051, pilot): a branch manager may use the same editor for these records of their OWN branch.
+# Not offered to managers: counterparties / their entries / barats / POS accounts (owner-only accounts, D-025 / D-048),
+# central payments (double-use guards live on their own pages: payment_edit / void, finance-reviewer T-042), a central
+# invoice recorded by the CENTRAL side and a return recorded by the owner. A manager's edit of the branch's own central
+# invoice sends it back to «در انتظار تأیید» of central (two-sided confirmation, T-012) — save_edit.
+MANAGER_KEYS = {"expense", "closing", "closing_value", "person_line", "receivable", "receivable_payment",
+                "central_invoice", "central_return", "exit", "real_balance", "employee", "attendance", "attachment"}
+
+
+def record_date(obj):
+    """The business date of a record (for the edit-window / future-date rule), or None."""
+    for path in ("expense_date", "business_date", "paid_on", "invoice_date", "return_date", "exit_date", "day",
+                 "payment_date", "opened_on", "closing.business_date", "receivable.opened_on"):
+        cur = obj
+        for part in path.split("."):
+            cur = getattr(cur, part, None)
+            if cur is None:
+                break
+        if cur is not None and hasattr(cur, "year"):
+            return cur
+    return None
+
+
+def can_edit_record(user, obj) -> bool:
+    """THE ONE permission of the generic ✎ editor: the owner — everything registered; a branch manager — MANAGER_KEYS
+    records of their own branch on a day they may edit (branch.services.can_edit_day: pilot = any past day, future =
+    owner only). The central manager: never (it keeps its own invoice pages)."""
+    if getattr(user, "is_owner", False):
+        return True
+    if not getattr(user, "is_branch_manager", False):
+        return False
+    key = key_for(obj)
+    if key not in MANAGER_KEYS:
+        return False
+    if key == "central_invoice" and obj.created_side != "branch":
+        return False
+    if key == "central_return" and getattr(obj.created_by, "is_owner", False):
+        return False
+    loc = location_of(obj)
+    if loc is None or not user.can_write_location(loc):
+        return False
+    day = record_date(obj)
+    if day is not None:
+        from apps.branch.services import can_edit_day
+        return can_edit_day(user, loc, day)
+    return True
+
+
+def _require_owner(request, obj=None):
+    if request.user.is_owner:
+        return
+    if obj is None or not can_edit_record(request.user, obj):
         raise PermissionDenied
+
+
+def _check_new_values(request, obj):
+    """T-042: a manager's edit may not move a record to a future day or out of their editable days (D-050)."""
+    if request.user.is_owner:
+        return
+    if not can_edit_record(request.user, obj):
+        raise BusinessError("این تغییر تاریخ را به روزی می‌برد که برای شما مجاز نیست (تاریخ آینده فقط برای مالک).")
+
+
+def _who(request):
+    return "مالک" if request.user.is_owner else "مدیر شعبه"
 
 
 @transaction.atomic
 def save_edit(request, obj, form):
     """Applies the owner's edit. Raises BusinessError when a guard refuses it (nothing is saved then)."""
-    _require_owner(request)
     model = type(obj)
-    before = snapshot(model.objects.get(pk=obj.pk))
     old = model.objects.get(pk=obj.pk)
+    _require_owner(request, old)          # the STORED record (the form already changed `obj` in memory)
+    before = snapshot(old)
     from apps.parties.models import Barat
     if (isinstance(old, Barat) and old.origin == Barat.Origin.CLOSING) or             (model._meta.label_lower == "central.centralpayment" and
              Barat.objects.filter(central_payment_id=old.pk, origin=Barat.Origin.CLOSING).exists()):
@@ -141,6 +203,12 @@ def save_edit(request, obj, form):
     except IntegrityError:
         raise BusinessError("این تغییر با یک رکورد فعال دیگر تکراری می‌شود (مثلاً همان روز و شیفت)؛ "
                             "اول آن رکورد را حذف کنید.")
+    _check_new_values(request, new)
+    if model._meta.label_lower == "central.centralinvoice" and not request.user.is_owner:
+        # T-042 (finance-reviewer): a branch manager's change goes back to central for confirmation (as save_invoice)
+        from apps.central.models import CentralInvoice
+        type(new).objects.filter(pk=new.pk).update(status=CentralInvoice.Status.PENDING, review_note="")
+        new.refresh_from_db()
     _after_edit(request, old, new)
     if model._meta.label_lower == "branch.expense":
         from apps.central.services import sync_auto_payment
@@ -150,7 +218,7 @@ def save_edit(request, obj, form):
         sync_auto_expense(request, new)                     # T-029: the linked card expense follows
     changed = {k: (before.get(k), v) for k, v in snapshot(new).items() if before.get(k) != v}
     audit.log(request, "owner.record_edit", obj=new, location=location_of(new), before=before, after=snapshot(new),
-              summary=f"ویرایش مالک: {model._meta.verbose_name} #{new.pk} — "
+              summary=f"ویرایش {_who(request)}: {model._meta.verbose_name} #{new.pk} — "
                       f"{'، '.join(changed) if changed else 'بدون تغییر'}")
     return new
 
@@ -212,8 +280,8 @@ def _generic_void(request, obj, reason):
 @transaction.atomic
 def soft_delete(request, obj, reason):
     """Soft delete: void (with reason) or deactivate. Never removes a row. Audited with the old values."""
-    _require_owner(request)
-    reason = reason.strip() or "بدون توضیح (مالک)"        # T-024: the owner is never blocked
+    _require_owner(request, obj)
+    reason = reason.strip() or f"بدون توضیح ({_who(request)})"        # T-024: never blocked for a missing reason
     label = obj._meta.label_lower
     before = snapshot(obj)
     if getattr(obj, "is_void", False) or (hasattr(obj, "is_active") and not hasattr(obj, "is_void")
@@ -260,5 +328,5 @@ def soft_delete(request, obj, reason):
         raise BusinessError("این نوع رکورد حذف نرم ندارد؛ مقدارهای آن را ویرایش کنید.")
     obj.refresh_from_db()
     audit.log(request, "owner.record_delete", obj=obj, location=location_of(obj), before=before,
-              after=snapshot(obj), summary=f"حذف (نرم) توسط مالک: {obj._meta.verbose_name} #{obj.pk}. دلیل: {reason}")
+              after=snapshot(obj), summary=f"حذف (نرم) توسط {_who(request)}: {obj._meta.verbose_name} #{obj.pk}. دلیل: {reason}")
     return obj

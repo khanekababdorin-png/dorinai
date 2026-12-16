@@ -35,13 +35,13 @@
 
 {% if awaiting %}
 <section class="card" id="awaiting">
-  <h2>فاکتورهای مرکزی در انتظار تأیید شما</h2>
+  <h2>فاکتورهای مرکزی شعبه {{ request.location.name }} در انتظار تأیید شما</h2>
   <p class="muted">این فاکتورها را مدیر مرکزی ثبت کرده است. با «تأیید»، مبلغ به بدهی شعبه به مرکزی اضافه می‌شود. اگر درست نیست، «درخواست اصلاح» را با دلیل بزنید.</p>
   <div class="table-wrap"><table class="table table--cards">
     <thead><tr><th>تاریخ</th><th>شرح</th><th class="num-col">مبلغ (ریال)</th><th></th></tr></thead>
     <tbody>{% for i in awaiting %}<tr>
       <td data-label="تاریخ">{{ i.invoice_date|jdate }}</td>
-      <td data-label="شرح"><a href="{% url 'central:invoice_detail' request.location.code i.pk %}"><bdi>{{ i.description }}</bdi></a>{% if i.note %}<div class="muted"><bdi>{{ i.note }}</bdi></div>{% endif %}</td>
+      <td data-label="شرح"><span class="pill">شعبه {{ request.location.name }}</span> <a href="{% url 'central:invoice_detail' request.location.code i.pk %}"><bdi>{{ i.description }}</bdi></a> <span class="pill pill--muted">{{ i.status_label }}</span>{% if i.note %}<div class="muted"><bdi>{{ i.note }}</bdi></div>{% endif %}</td>
       <td data-label="مبلغ" class="num-col">{{ i.amount|rial }}</td>
       <td class="actions"><form method="post" action="{% url 'central:invoice_confirm' request.location.code i.pk %}">{% csrf_token %}<button class="btn btn--primary btn--sm" type="submit">تأیید</button></form>
         <a class="btn btn--ghost btn--sm" href="{% url 'central:invoice_reject' request.location.code i.pk %}">درخواست اصلاح</a></td>

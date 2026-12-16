@@ -164,7 +164,7 @@ and the day pages. **«پرداختی وجه مانده» without a «وجه م�
 **Hard delete of an expense** (T-037, D-047, «for now») → `branch.services.hard_delete_expense` (preview:
 `expense_delete_preview`): owner or the branch's manager; linked central payments and barats go with it; audit
 `expense.hard_delete`. Who/which date (T-038, D-048) → `branch.services.can_hard_delete_expense`: owner any date,
-manager only today / yesterday (Asia/Tehran), blocking; template filter `deletable` hides the 🗑. Three shift columns
+manager only today / yesterday (Asia/Tehran), blocking (T-042 pilot: any past day, future = owner only); template filter `deletable` hides the 🗑. Three shift columns
 (T-038) → `branch.cash._three_columns_match`: accepted when ناهار + شام = جمع (the matching shift is not stored).
 «برات» has no page any more (T-038): barats are made only by `sync_closing_barats` (cash report) and `pay_supplier`
 («بابت حساب مرکزی»); label in the UI «تسویه مرکزی». **کسر و اضافه** = کل صندوق − کل فیش (`branch.services.compute_totals`, D-047).
@@ -175,6 +175,12 @@ settlements by chosen salary month. Advances/settlements are ordinary expenses l
 page «پرسنل» or the person's page (T-039, D-049) → `personnel.services.record_staff_payment` (person who left: only
 «تسویه حقوق» in the final month; overpay → `overpay_warning`, never blocks). App version (D-049) → `apps.core.version`
 (`src/server/VERSION`), footer via context processor `app_version`.
+**Salary cycle / three types / split** (T-042, D-051) → `personnel.services.plan_staff_payment` (THE ONE rule; last month
+not settled → its settlement, split above the remaining; «تسویه حقوق کامل» = remaining) + `record_staff_payment`;
+settled → `MonthSalary.settled`; 5-day advance warning → `low_advance_warning` (block after the pilot); half days and
+leave deduction → `month_salary` / `half_day_pay`; missing attendance = full month. **Manager ✎ edit / delete**
+(T-042) → `owner.record_edit.can_edit_record` (`/record/<key>/<pk>/`; owner keeps `/owner/record/…`), expense hard
+delete date → `branch.services.can_hard_delete_expense`.
 
 ---
 

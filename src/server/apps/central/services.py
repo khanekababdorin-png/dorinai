@@ -511,6 +511,13 @@ def void_invoice(request, invoice: CentralInvoice, reason: str):
               after=invoice.snapshot(), summary=f"ابطال فاکتور مرکزی {format_amount(invoice.amount)} ریال. دلیل: {reason}")
 
 
+def pending_invoices():
+    """T-042 (owner): every pending central invoice of every active branch, with its branch (owner dashboard)."""
+    return list(CentralInvoice.objects.filter(is_void=False, status=S.PENDING, location__is_active=True)
+                .select_related("location", "created_by").order_by("location__sort_order", "location_id",
+                                                                    "invoice_date", "id"))
+
+
 def awaiting(user, location):
     """Invoices of `location` waiting for THIS user's confirmation."""
     qs = CentralInvoice.objects.filter(location=location, is_void=False, status=S.PENDING).select_related("created_by")

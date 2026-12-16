@@ -11,17 +11,27 @@ MONTHLY SALARY (display only — nothing is posted, nothing is stored):
                                                         rounding remainder of ÷30 is never lost)
     سهم off = سهم مرخصی = ⌊روزهای کارکرد ÷ ۱۵⌋        (30 -> 2, 15–29 -> 1, <15 -> 0)
     پاداش مرخصی     = max(0, سهم مرخصی − مرخصی استفاده‌شده) × روزانه
-    قابل پرداخت     = پایه + پاداش مرخصی − غیبت × روزانه − Σ مساعده‌های ماه (by payment date)
+    کسر مرخصی       = max(0, مرخصی استفاده‌شده − سهم مرخصی) × روزانه      (T-042: no monthly leave cap)
+    قابل پرداخت     = پایه + پاداش مرخصی − کسر مرخصی − غیبت × روزانه − Σ مساعده‌های ماه (by payment date)
+    T-042 (owner, D-051): off / leave in half days (0.5); money of a half day = ⌊روزانه ÷ ۲⌋ per half (rounded
+    down). Off never changes the pay (warning only above the allowance). No attendance row = a full month with no
+    off / leave / absence (managers enter only exceptions) — never «ناقص» any more.
     پرداخت‌شده      = Σ «تسویه حقوق» whose SALARY MONTH is this month (chosen when saving; older ones without a
                       salary month count in the month of their date);  مانده = قابل پرداخت − پرداخت‌شده
     سررسید          = 10th of the next Jalali month; «سررسید گذشته» when unpaid after it
-  - No attendance row -> «ناقص», never zero.  Off used ≠ off allowed -> warning only.
+  - (Superseded 1405/09/25 (2026-12-16), T-042: no attendance row = full month, no leave/absence.) Off above allowance -> warning.
+SALARY CYCLE (T-042, owner D-051): a month is SETTLED when a «تسویه حقوق کامل» is recorded for it or its remaining
+is ≤ 0. A «مساعده» paid while LAST month is not settled is not an advance: it is saved as «تسویه حقوق» of last month;
+a part above last month's remaining becomes a second record «مساعده» of this month (split, same source, same
+staff_split token, counted once). See record_staff_payment.
   - «ترک کار» (final_settlement): final month by the rules above − all unsettled advances (negative balances of
     earlier months of the period + advances paid in months after the final month).
 """
 import re
+import uuid
 from dataclasses import dataclass, field
 from datetime import date, timedelta
+from decimal import Decimal
 
 from django.db import transaction
 from django.db.models import Q, Sum
@@ -40,6 +50,8 @@ ALLOWANCE_STEP = 15           # one off day and one optional leave day per 15 wo
 DUE_DAY = 10                  # salary due on the 10th of the next Jalali month
 ADVANCE_PREFIX = "مساعده"
 SETTLEMENT_PREFIX = "تسویه حقوق"
+FULL_PREFIX = "تسویه حقوق کامل"       # T-042: pays the whole remaining of its salary month and marks it settled
+LOW_ADVANCE_DAYS = 5          # T-042: an advance leaving less than 5 days' pay of the month = warning (pilot)
 
 
 # ------------------------------------------------------------------ validation helpers
@@ -208,7 +220,7 @@ def expense_suggestions(location) -> list[str]:
         return []
     out = []
     for e in Employee.objects.filter(location=location, is_active=True):
-        out += [f"{ADVANCE_PREFIX} {e.full_name}", f"{SETTLEMENT_PREFIX} {e.full_name}"]
+        out += [f"{ADVANCE_PREFIX} {e.full_name}", f"{SETTLEMENT_PREFIX} {e.full_name}", f"{FULL_PREFIX} {e.full_name}"]
     return out
 
 
@@ -217,7 +229,7 @@ def match_expense(location, description, current=None):
     same branch (Persian-normalised), else (None, ""). New links: active employees only; an expense already linked
     keeps its (possibly deactivated) employee while its description still names them."""
     text = normalize(description)
-    for prefix, kind in ((ADVANCE_PREFIX, Expense.EmployeeKind.ADVANCE),
+    for prefix, kind in ((FULL_PREFIX, Expense.EmployeeKind.SETTLEMENT), (ADVANCE_PREFIX, Expense.EmployeeKind.ADVANCE),
                          (SETTLEMENT_PREFIX, Expense.EmployeeKind.SETTLEMENT)):
         p = normalize(prefix) + " "
         if not text.startswith(p):
@@ -236,11 +248,33 @@ def default_salary_month(day):
     return shift_month(*month_of(day), -1)
 
 
-def link_expense(expense, salary_month=None):
+def is_full_description(description) -> bool:
+    """T-042: «تسویه حقوق کامل {نام}»."""
+    return normalize(description).startswith(normalize(FULL_PREFIX) + " ")
+
+
+def link_expense(expense, salary_month=None, divert=False):
     """Sets expense.employee / employee_kind from its description (called before save on create and edit) and, for a
-    «تسویه حقوق», its salary month (the chosen one, default = previous month; never after the payment's month)."""
+    «تسویه حقوق», its salary month (the chosen one, default = previous month; never after the payment's month).
+    T-042: salary_full from «تسویه حقوق کامل {نام}». divert=True (a NEW expense typed on the expense form): a
+    «مساعده» while last month is not settled is saved as «تسویه حقوق» of last month (one record here — a part above
+    last month's remaining is only warned; the «پرسنل» forms split it, record_staff_payment)."""
     expense.employee, expense.employee_kind = match_expense(expense.location, expense.description,
                                                             current=expense.employee)
+    expense.salary_full = (expense.employee_kind == Expense.EmployeeKind.SETTLEMENT
+                           and is_full_description(expense.description))
+    if divert and expense.employee_kind == Expense.EmployeeKind.ADVANCE and expense.employee.is_active:
+        op = open_previous_month(expense.employee, expense.expense_date)
+        if op is not None:
+            (py, pm), rem = op
+            expense.description = f"{SETTLEMENT_PREFIX} {expense.employee.full_name}"
+            expense.employee_kind, salary_month = Expense.EmployeeKind.SETTLEMENT, (py, pm)
+            _info(f"حقوق {month_label(py, pm)} «{expense.employee.full_name}» هنوز تسویه نشده است؛ این پرداخت مساعده "
+                  f"حساب نشد و به‌عنوان «تسویه حقوق» {month_label(py, pm)} ثبت شد.")
+            if expense.amount > rem:
+                from apps.core import pilot
+                pilot.warn(f"مبلغ {format_amount(expense.amount - rem)} ریال بیشتر از مانده‌ی حقوق {month_label(py, pm)} "
+                           "است. برای جدا شدن خودکار مازاد به «مساعده»ی این ماه، از فرم «پرسنل» ثبت کنید.")
     if expense.employee_kind == Expense.EmployeeKind.SETTLEMENT:
         jy, jm = salary_month or default_salary_month(expense.expense_date)
         left = departed_period(expense.employee) if expense.employee is not None else None
@@ -261,10 +295,11 @@ def check_salary_month(location, description, day, salary_month, current=None):
         soft("ماه حقوق نمی‌تواند بعد از ماه پرداخت باشد.")
 
 
-def salary_month_choices(day, n=13):
-    """[(value "YYYY/MM", label)] from the month of `day` back n−1 months, newest first."""
+def salary_month_choices(day, n=13, closed_only=False):
+    """[(value "YYYY/MM", label)] from the month of `day` back n−1 months, newest first. T-042: closed_only = start at
+    the previous month (a «تسویه حقوق» is for a CLOSED month)."""
     out, (jy, jm) = [], month_of(day)
-    for k in range(n):
+    for k in range(1 if closed_only else 0, n):
         y, m = shift_month(jy, jm, -k)
         out.append((f"{y}/{m:02d}", month_label(y, m)))
     return out
@@ -323,6 +358,9 @@ def save_attendance(request, *, employee, jy, jm, off_days, leave_days, absence_
     vals = (off_days, leave_days, absence_days)
     if any(v is None or v < 0 for v in vals):
         raise BusinessError("تعداد روزها را وارد کنید (صفر یا بیشتر).")
+    off_days, leave_days = Decimal(off_days), Decimal(leave_days)
+    if (off_days * 2) % 1 or (leave_days * 2) % 1:          # T-042: half days only (0.5 steps)
+        raise BusinessError("آف و مرخصی را با گام نیم‌روز وارد کنید (مثل ۱ یا ۱٫۵).")
     if sum(vals) > (end - start).days + 1:
         soft("جمع روزهای off، مرخصی و غیبت از تعداد روزهای ماه بیشتر است.")
     att = Attendance.objects.filter(employee=employee, jyear=jy, jmonth=jm).first()
@@ -407,8 +445,19 @@ def reactivate_employee(request, *, employee, start_date, reason=""):
 # ------------------------------------------------------------------ T-039: «مساعده» / «تسویه حقوق» from either side
 
 STAFF_KINDS = {"advance": (ADVANCE_PREFIX, Expense.EmployeeKind.ADVANCE),
-               "settlement": (SETTLEMENT_PREFIX, Expense.EmployeeKind.SETTLEMENT)}
+               "settlement": (SETTLEMENT_PREFIX, Expense.EmployeeKind.SETTLEMENT),
+               "settlement_full": (FULL_PREFIX, Expense.EmployeeKind.SETTLEMENT)}     # T-042
+STAFF_KIND_CHOICES = (("advance", "مساعده"), ("settlement", "تسویه حقوق"), ("settlement_full", "تسویه حقوق کامل"))
 STAFF_CATEGORY = "پرسنل"
+
+
+def _info(message):
+    """A plain information line on the next page of the current request (no-op outside a request)."""
+    from apps.core import pilot
+    request = pilot.current_request()
+    if request is not None and hasattr(request, "_messages"):
+        from django.contrib import messages
+        messages.info(request, message)
 
 
 def departed_period(employee):
@@ -430,35 +479,125 @@ def staff_payment_people(location):
     return out
 
 
-@transaction.atomic
-def record_staff_payment(request, *, location, employee, kind, source, day, amount, salary_month=None, note=""):
-    """T-039 (owner, D-049) — THE ONE way to record «مساعده» / «تسویه حقوق» from the cards page («پرسنل») or from the
-    person's page. ONE record: an ordinary expense of `source` named «مساعده {نام}» / «تسویه حقوق {نام}», linked to the
-    employee (T-011): it lowers the source's balance AND the person's salary account — counted once.
-    A person who left («ترک کار») gets only «تسویه حقوق», always in the final month (it lowers the final settlement).
-    Paying more than what is left = saved with a warning (returned), never blocked. Returns (expense, warning)."""
-    from apps.finance import cards
-    if employee.location_id != location.pk or source.location_id != location.pk:
-        raise BusinessError("کارمند یا منبع پرداخت متعلق به این شعبه نیست.")
-    if kind not in STAFF_KINDS:
-        raise BusinessError("نوع پرداخت را انتخاب کنید (مساعده یا تسویه حقوق).")
-    if not amount or amount <= 0:
-        raise BusinessError("مبلغ باید بیشتر از صفر باشد.")
-    final = None
+def open_previous_month(employee, day):
+    """T-042 (owner, D-051): ((jy, jm), remaining) of the month BEFORE `day`'s month when the employee worked in it and
+    it is NOT settled (no «تسویه حقوق کامل» and remaining > 0); else None."""
+    pm = shift_month(*month_of(day), -1)
+    r = month_salary(employee, *pm)
+    if r.out_of_period or r.settled or r.remaining is None or r.remaining <= 0:
+        return None
+    return pm, r.remaining
+
+
+def plan_staff_payment(employee, kind, day, amount, salary_month=None):
+    """T-042 (owner, D-051) — THE ONE rule that turns one staff payment into its record(s). Returns
+    ([(kind, amount, salary_month)], [info lines]). Never saves.
+    - «مساعده» while last month is not settled -> «تسویه حقوق» of last month; above its remaining -> split into
+      «تسویه حقوق» of exactly the remaining + «مساعده» of this month for the rest.
+    - «تسویه حقوق» (partial, a closed month): above that month's remaining -> split the same way.
+    - «تسویه حقوق کامل»: the amount IS that month's remaining (typed amount ignored); it marks the month settled.
+    - A person who left («ترک کار»): only «تسویه حقوق» / «تسویه حقوق کامل», always for the final month."""
     if not employee.is_active:
         final = departed_period(employee)
         if final is None:
             raise BusinessError("این کارمند فعال نیست.")
-        if kind != "settlement":
+        if kind == "advance":
             raise BusinessError("برای کسی که ترک کار کرده فقط «تسویه حقوق» (تسویه‌ی نهایی) ثبت می‌شود.")
-        salary_month = month_of(final.end_date)
-    prefix, emp_kind = STAFF_KINDS[kind]
-    e = cards.create_expense(request, location, source=source, day=day, amount=amount, category=STAFF_CATEGORY,
-                             description=f"{prefix} {employee.full_name}", note=note, employee=employee,
-                             salary_month=salary_month if kind == "settlement" else None)
-    if e.employee_id != employee.pk or e.employee_kind != emp_kind:     # never a payment that is not on the person
-        raise BusinessError("پرداخت به حساب این کارمند وصل نشد؛ نام کارمند را بررسی کنید.")
-    return e, overpay_warning(employee, e, final)
+        fm = month_of(final.end_date)
+        if kind == "settlement_full":
+            fs = final_settlement(employee, final)
+            if fs.remaining is None or fs.remaining <= 0:
+                raise BusinessError("از تسویه‌ی نهایی چیزی برای پرداخت نمانده است.")
+            return [(kind, fs.remaining, fm)], []
+        return [(kind, amount, fm)], []
+    name, info = employee.full_name, []
+    if kind == "advance":
+        op = open_previous_month(employee, day)
+        if op is None:
+            return [("advance", amount, None)], []
+        pm, rem = op
+        if amount <= rem:
+            return [("settlement", amount, pm)], [
+                f"حقوق {month_label(*pm)} «{name}» هنوز تسویه نشده است؛ این پرداخت مساعده حساب نشد و به‌عنوان "
+                f"«تسویه حقوق» {month_label(*pm)} ثبت شد."]
+        return [("settlement", rem, pm), ("advance", amount - rem, None)], [
+            f"حقوق {month_label(*pm)} «{name}» تسویه نشده بود: از این پرداخت {format_amount(rem)} ریال «تسویه حقوق» "
+            f"{month_label(*pm)} (مانده‌ی کامل آن ماه) و {format_amount(amount - rem)} ریال «مساعده»ی این ماه ثبت شد "
+            "(دو ردیف، یک پرداخت)."]
+    sm = salary_month or default_salary_month(day)
+    if sm >= month_of(day):
+        soft("«تسویه حقوق» برای ماهِ بسته‌شده است؛ ماه حقوق باید قبل از ماه پرداخت باشد.")
+    r = month_salary(employee, *sm)
+    if kind == "settlement_full":
+        if r.out_of_period:
+            raise BusinessError(f"کارمند در {r.label} در دوره‌ی کار نبوده است.")
+        if r.full_paid:
+            raise BusinessError(f"حقوق {r.label} قبلاً «تسویه حقوق کامل» شده است.")
+        if r.remaining is None or r.remaining <= 0:
+            raise BusinessError(f"از حقوق {r.label} چیزی برای پرداخت نمانده است.")
+        return [("settlement_full", r.remaining, sm)], []
+    rem = r.remaining
+    if r.out_of_period or rem is None or amount <= rem:
+        return [("settlement", amount, sm)], []
+    if rem <= 0:
+        return [("advance", amount, None)], [
+            f"از حقوق {r.label} چیزی نمانده بود؛ این پرداخت «مساعده»ی این ماه ثبت شد."]
+    return [("settlement", rem, sm), ("advance", amount - rem, None)], [
+        f"مبلغ بیشتر از مانده‌ی حقوق {r.label} بود: {format_amount(rem)} ریال «تسویه حقوق» {r.label} و "
+        f"{format_amount(amount - rem)} ریال «مساعده»ی این ماه ثبت شد (دو ردیف، یک پرداخت)."]
+
+
+@transaction.atomic
+def record_staff_payment(request, *, location, employee, kind, source, day, amount, salary_month=None, note=""):
+    """T-039 (owner, D-049) + T-042 (D-051) — THE ONE way to record «مساعده» / «تسویه حقوق» / «تسویه حقوق کامل» from
+    the cards page («پرسنل») or from the person's page. Each record is an ordinary expense of `source` named
+    «مساعده {نام}» / «تسویه حقوق {نام}» / «تسویه حقوق کامل {نام}», linked to the employee: it lowers the source's
+    balance AND the person's salary account — counted once. plan_staff_payment decides the record(s); a split payment
+    gives TWO expenses on the same source with one staff_split token (their sum = the paid amount).
+    Returns (expenses, messages): messages = info lines and warnings (never blocking: overpay, low advance)."""
+    from apps.finance import cards
+    if employee.location_id != location.pk or source.location_id != location.pk:
+        raise BusinessError("کارمند یا منبع پرداخت متعلق به این شعبه نیست.")
+    if kind not in STAFF_KINDS:
+        raise BusinessError("نوع پرداخت را انتخاب کنید (مساعده، تسویه حقوق یا تسویه حقوق کامل).")
+    if kind != "settlement_full" and (not amount or amount <= 0):
+        raise BusinessError("مبلغ باید بیشتر از صفر باشد.")
+    parts, notes = plan_staff_payment(employee, kind, day, amount, salary_month)
+    token = uuid.uuid4().hex if len(parts) > 1 else ""
+    out = []
+    for k, amt, sm in parts:
+        prefix, emp_kind = STAFF_KINDS[k]
+        e = cards.create_expense(request, location, source=source, day=day, amount=amt, category=STAFF_CATEGORY,
+                                 description=f"{prefix} {employee.full_name}", note=note, employee=employee,
+                                 salary_month=sm if emp_kind == Expense.EmployeeKind.SETTLEMENT else None,
+                                 staff_split=token)
+        if e.employee_id != employee.pk or e.employee_kind != emp_kind:     # never a payment that is not on the person
+            raise BusinessError("پرداخت به حساب این کارمند وصل نشد؛ نام کارمند را بررسی کنید.")
+        out.append(e)
+    final = departed_period(employee) if not employee.is_active else None
+    msgs = list(notes)
+    w = overpay_warning(employee, out[-1], final)
+    if w:
+        msgs.append(w)
+    if out[-1].employee_kind == Expense.EmployeeKind.ADVANCE:
+        w = low_advance_warning(employee, day)
+        if w:
+            msgs.append(w)
+    return out, msgs
+
+
+def low_advance_warning(employee, day):
+    """T-042 (owner, D-051): after an advance less than LOW_ADVANCE_DAYS days' pay of the month's computed salary is
+    left with the company -> a warning. Pilot: warning only (saved); after the pilot it becomes a block [DECIDED]."""
+    r = month_salary(employee, *month_of(day))
+    if r.out_of_period or r.remaining is None:
+        return ""
+    limit = LOW_ADVANCE_DAYS * r.daily
+    if r.remaining >= limit:
+        return ""
+    return (f"هشدار: بعد از این مساعده از حقوق {r.label} «{employee.full_name}» فقط {format_amount(r.remaining)} ریال "
+            f"نزد مجموعه می‌ماند؛ کمتر از حقوق {jalali.to_fa_digits(LOW_ADVANCE_DAYS)} روز ({format_amount(limit)} ریال). "
+            "در دوره‌ی آزمایشی ثبت شد؛ بعد از آن چنین مساعده‌ای ثبت نمی‌شود.")
 
 
 def overpay_warning(employee, expense, final=None):
@@ -520,16 +659,28 @@ class MonthSalary:
     base: int = 0
     off_allowed: int = 0
     leave_allowed: int = 0
-    leave_bonus_days: int = 0
+    leave_bonus_days: Decimal = Decimal(0)
     leave_bonus: int = 0
+    off_used: Decimal = Decimal(0)         # T-042: half days; no attendance row = 0 (full month)
+    leave_used: Decimal = Decimal(0)
+    absence_days: int = 0
+    leave_extra_days: Decimal = Decimal(0)  # T-042: leave above the allowance (deducted day for day)
+    leave_deduction: int = 0
     absence_deduction: int = 0
+    full_paid: bool = False           # T-042: a «تسویه حقوق کامل» is recorded for this month
     advances: int = 0
     settlements: int = 0
     payable: int | None = None        # None = incomplete (no attendance)
     due: date | None = None
     overdue: bool = False
     warnings: list = field(default_factory=list)
+    notes: list = field(default_factory=list)
     expenses: list = field(default_factory=list)
+
+    @property
+    def settled(self):
+        """T-042 (D-051): settled = «تسویه حقوق کامل» recorded, or nothing left to pay (remaining ≤ 0)."""
+        return self.full_paid or (self.remaining is not None and self.remaining <= 0)
 
     @property
     def remaining(self):
@@ -554,6 +705,11 @@ def _settlement_q(jy, jm, start, end):
                                                     expense_date__lte=end)
 
 
+def half_day_pay(days, daily) -> int:
+    """T-042: pay of `days` (steps of 0.5) at `daily`; each half day = daily ÷ 2 (integer rial, rounded down once)."""
+    return int(Decimal(days) * 2) * daily // 2
+
+
 def month_salary(employee, jy, jm, today=None) -> MonthSalary:
     start, end = month_bounds(jy, jm)
     r = MonthSalary(employee, jy, jm, start, end)
@@ -566,6 +722,7 @@ def month_salary(employee, jy, jm, today=None) -> MonthSalary:
                         key=lambda x: (x.expense_date, x.expense_time, x.pk))
     r.advances = adv.filter(is_void=False).aggregate(s=Sum("amount"))["s"] or 0
     r.settlements = sett.filter(is_void=False).aggregate(s=Sum("amount"))["s"] or 0
+    r.full_paid = sett.filter(is_void=False, salary_full=True).exists()
     r.worked_days = worked_days(employee, jy, jm)
     if r.worked_days == 0:
         r.out_of_period = True
@@ -574,20 +731,26 @@ def month_salary(employee, jy, jm, today=None) -> MonthSalary:
     r.base = employee.monthly_salary if not r.partial else r.worked_days * r.daily
     r.off_allowed = r.leave_allowed = r.worked_days // ALLOWANCE_STEP
     r.due = due_date(jy, jm)
-    r.attendance = Attendance.objects.filter(employee=employee, jyear=jy, jmonth=jm).first()
-    if r.attendance is None:
-        r.warnings.append("حضور و غیاب این ماه ثبت نشده است؛ مبلغ قابل پرداخت ناقص است.")
+    r.attendance = a = Attendance.objects.filter(employee=employee, jyear=jy, jmonth=jm).first()
+    if a is None:       # T-042 (owner): no attendance machine — managers enter only exceptions
+        r.notes.append("حضور و غیاب این ماه ثبت نشده است؛ ماه کامل و بدون مرخصی و غیبت حساب شد.")
     else:
-        a = r.attendance
-        r.leave_bonus_days = max(r.leave_allowed - a.leave_days, 0)
-        r.leave_bonus = r.leave_bonus_days * r.daily
-        r.absence_deduction = a.absence_days * r.daily
-        r.payable = r.base + r.leave_bonus - r.absence_deduction - r.advances
-        if a.off_days != r.off_allowed:
-            r.warnings.append(f"روز off استفاده‌شده {jalali.to_fa_digits(a.off_days)} روز است؛ سهم این ماه "
-                              f"{jalali.to_fa_digits(r.off_allowed)} روز است.")
+        r.off_used, r.leave_used, r.absence_days = Decimal(a.off_days), Decimal(a.leave_days), a.absence_days
+    allowed = Decimal(r.leave_allowed)
+    r.leave_bonus_days = max(allowed - r.leave_used, Decimal(0))
+    r.leave_extra_days = max(r.leave_used - allowed, Decimal(0))
+    r.leave_bonus = half_day_pay(r.leave_bonus_days, r.daily)
+    r.leave_deduction = half_day_pay(r.leave_extra_days, r.daily)
+    r.absence_deduction = r.absence_days * r.daily
+    r.payable = r.base + r.leave_bonus - r.leave_deduction - r.absence_deduction - r.advances
+    if r.off_used > r.off_allowed:
+        r.warnings.append(f"روز آف استفاده‌شده {days_label(r.off_used)} روز است؛ سهم این ماه "
+                          f"{jalali.to_fa_digits(r.off_allowed)} روز است (در حقوق اثری ندارد).")
+    if r.full_paid and r.remaining != 0:
+        r.warnings.append(f"بعد از «تسویه حقوق کامل» ارقام این ماه تغییر کرده است؛ مانده اکنون "
+                          f"{format_amount(r.remaining)} ریال است.")
     today = today or timezone.localdate()
-    r.overdue = today > r.due and (r.remaining is None or r.remaining > 0)
+    r.overdue = today > r.due and not r.settled
     return r
 
 
@@ -634,7 +797,15 @@ def final_settlement(employee, period) -> FinalSettlement:
     return fs
 
 
+def days_label(d) -> str:
+    """T-042: «۲» / «۱٫۵» for a day count (half days)."""
+    t = str(Decimal(d).quantize(Decimal("0.1")))
+    t = t[:-2] if t.endswith(".0") else t.replace(".", "٫")
+    return jalali.to_fa_digits(t)
+
+
 def describe(r: MonthSalary) -> str:
     """One-line explanation of the calculation (shown under the figures)."""
     return (f"روزانه = {format_amount(r.employee.monthly_salary)} ÷ ۳۰ = {format_amount(r.daily)} ریال (گرد به پایین). "
-            f"هر ماه ۳۰ روز کاری حساب می‌شود؛ سهم off و مرخصی = روزهای کارکرد ÷ ۱۵.")
+            f"هر ماه ۳۰ روز کاری حساب می‌شود؛ سهم آف و مرخصی = روزهای کارکرد ÷ ۱۵. نیم‌روز = ۰٫۵ روز. "
+            f"مرخصیِ بیشتر از سهم، روز به روز کم می‌شود؛ آف در حقوق اثری ندارد.")

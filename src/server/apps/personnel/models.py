@@ -121,8 +121,9 @@ class Attendance(models.Model):
     employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name="attendance")
     jyear = models.PositiveSmallIntegerField("سال شمسی")
     jmonth = models.PositiveSmallIntegerField("ماه شمسی")
-    off_days = models.PositiveSmallIntegerField("روز off استفاده‌شده")
-    leave_days = models.PositiveSmallIntegerField("مرخصی اختیاری استفاده‌شده")
+    # T-042 (owner, D-051): half days — off / leave in steps of 0.5 (a half day counts as 0.5 day everywhere).
+    off_days = models.DecimalField("روز آف استفاده‌شده", max_digits=4, decimal_places=1)
+    leave_days = models.DecimalField("مرخصی استفاده‌شده", max_digits=4, decimal_places=1)
     absence_days = models.PositiveSmallIntegerField("غیبت بدون مجوز (روز)")
     note = models.CharField("توضیحات", max_length=300, blank=True)
     created_by = models.ForeignKey(USER, on_delete=models.PROTECT, related_name="+")
@@ -138,5 +139,5 @@ class Attendance(models.Model):
         ]
 
     def snapshot(self):
-        return {"employee": self.employee_id, "month": f"{self.jyear}/{self.jmonth:02d}", "off_days": self.off_days,
-                "leave_days": self.leave_days, "absence_days": self.absence_days, "note": self.note}
+        return {"employee": self.employee_id, "month": f"{self.jyear}/{self.jmonth:02d}", "off_days": str(self.off_days),
+                "leave_days": str(self.leave_days), "absence_days": self.absence_days, "note": self.note}

@@ -712,6 +712,15 @@ def _owner_only(request):
         raise BusinessError("فقط مالک.")
 
 
+def _owner_or_branch_writer(request, closing):
+    """T-042 (owner, D-051, pilot): the owner, or the manager of the report's OWN branch for a day they may edit
+    (THE ONE edit-window rule; future days = owner only)."""
+    if request.user.is_owner:
+        return
+    if not can_edit_day(request.user, closing.location, closing.business_date):
+        raise BusinessError("دسترسی حذف یا بازگردانی این گزارش را ندارید.")
+
+
 @transaction.atomic
 def _manual_central_payments(closings):
     """Live central payments / barats made BY HAND from these reports' «پوز X» rows (not automatic barats)."""
@@ -730,14 +739,15 @@ def check_no_manual_payments(closings, what):
 
 def void_closing(request, closing: CashClosing, reason: str):
     """T-024 (3): OWNER soft delete of a whole cash report. Nothing is removed: the report and its rows stay, count
-    nowhere, and can be restored. Its automatic barats are voided by refresh_day (recreated on restore)."""
-    _owner_only(request)
+    nowhere, and can be restored. Its automatic barats are voided by refresh_day (recreated on restore).
+    T-042 (D-051): also the branch's own manager (pilot: everything shown is editable and deletable)."""
+    _owner_or_branch_writer(request, closing)
     if closing.is_void:
         raise BusinessError("این گزارش قبلاً حذف شده است.")
     check_no_manual_payments([closing], "حذف")
     before = closing_snapshot(closing)
     closing.is_void, closing.voided_by, closing.voided_at = True, request.user, timezone.now()
-    closing.void_reason = (reason or "").strip() or "بدون توضیح (مالک)"
+    closing.void_reason = (reason or "").strip() or "بدون توضیح"
     closing.save(update_fields=["is_void", "voided_by", "voided_at", "void_reason"])
     refresh_day(request, closing.location, closing.business_date)
     audit.log(request, "closing.void", obj=closing, location=closing.location, before=before,
@@ -750,8 +760,8 @@ def void_closing(request, closing: CashClosing, reason: str):
 @transaction.atomic
 def restore_closing(request, closing: CashClosing):
     """T-024 (3): the owner restores a soft-deleted report (refused only if another live report of the SAME shift
-    and day exists — the database allows one; delete that one first)."""
-    _owner_only(request)
+    and day exists — the database allows one; delete that one first). T-042: also the branch's own manager."""
+    _owner_or_branch_writer(request, closing)
     if not closing.is_void:
         raise BusinessError("این گزارش حذف نشده است.")
     if CashClosing.objects.filter(location=closing.location, business_date=closing.business_date,
@@ -806,16 +816,25 @@ EXPENSE_DELETE_DAYS = 1   # T-038 (owner, D-048): a manager may hard-delete only
 def can_hard_delete_expense(user, location, day) -> bool:
     """T-038 (owner decision D-048) — THE ONE rule for the expense hard delete: the owner may delete any date; a
     manager of the branch only an expense dated today or yesterday (Asia/Tehran). BLOCKING, also during the pilot
-    (D-040 soft rules do not apply to a permanent delete)."""
+    (D-040 soft rules do not apply to a permanent delete).
+    (Superseded 1405/09/25 (2026-12-16) by T-042 / D-051, pilot: the branch's manager may delete an expense of ANY
+    past day (THE ONE edit-window rule, can_edit_day); future days stay owner only. With PILOT_SOFT_RULES off the
+    D-048 limit (today / yesterday) applies again.)"""
     if not user.can_write_location(location):
         return False
     if user.is_owner:
         return True
+    from apps.core import pilot
     today = timezone.localdate()
+    if pilot.soft_rules():
+        return day <= today and can_edit_day(user, location, day)
     return today - timedelta(days=EXPENSE_DELETE_DAYS) <= day <= today
 
 
 def expense_delete_message():
+    from apps.core import pilot
+    if pilot.soft_rules():
+        return "هزینه‌ی تاریخ آینده را فقط مالک می‌تواند حذف کند."
     return "مدیر شعبه فقط هزینه‌های امروز و دیروز را می‌تواند کامل حذف کند. برای تاریخ‌های قبل‌تر با مالک هماهنگ کنید."
 
 def expense_delete_preview(expense):

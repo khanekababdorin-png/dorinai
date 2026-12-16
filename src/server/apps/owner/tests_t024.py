@@ -76,9 +76,12 @@ class T024Tests(TestCase):
                                    amount=5000, description="قدیمی", payment_source=src, created_by=self.mgr)
         url = f"/owner/record/expense/{e.pk}/"
         self.login(self.mgr)
-        self.assertEqual(self.client.get(url).status_code, 403)
-        self.assertNotContains(self.client.get(f"/branch/shahin/expenses/?date={jalali.format_input(self.today)}"),
-                               "/owner/record/")
+        # T-042 (D-051, pilot): the branch's own manager now has ✎ on own-branch records (route /record/…)
+        self.assertEqual(self.client.get(url).status_code, 200)
+        self.assertContains(self.client.get(f"/branch/shahin/expenses/?date={jalali.format_input(self.today)}"),
+                            f"/record/expense/{e.pk}/")
+        self.login(self.other)
+        self.assertEqual(self.client.get(url).status_code, 404)                 # another branch: never
         self.login(self.owner)
         page = self.client.get(f"/branch/shahin/expenses/?date={jalali.format_input(self.today)}")
         self.assertContains(page, url)
@@ -102,7 +105,8 @@ class T024Tests(TestCase):
         d = jalali.format_input(self.today)
         self.client.post("/branch/shahin/closings/new/?shift=3", closing_post(d, 3))
         c = CashClosing.objects.get()
-        self.assertNotContains(self.client.get(f"/branch/shahin/closings/{c.pk}/"), 'class="pencil"')
+        # T-042 (D-051, pilot): the branch's own manager sees ✎ too, pointing to the managers' route
+        self.assertContains(self.client.get(f"/branch/shahin/closings/{c.pk}/"), 'href="/record/')
         self.login(self.owner)
         self.assertContains(self.client.get(f"/branch/shahin/closings/{c.pk}/"), 'class="pencil"')
 

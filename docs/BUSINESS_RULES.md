@@ -330,3 +330,42 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   same as any «پرداختی وجه مانده» (the report's figure grows, no «وجه مانده» is created). Paying more than an existing
   debt's remainder = warning only (was a pilot soft rule). All three branches. Implemented [DONE-REVIEW] —
   `branch.services.future_allowed` / `check_future_day`, `branch.services.save_closing` (payments).
+
+* [DECIDED] (owner 1405/09/25 (2026-12-16), D-051, T-042) (a) **Monthly salary cycle.** Each person's month is computed
+  by the T-011 / T-011a rules minus that month's advances; the remaining is shown in the person's window (manager and
+  owner) and is settled in the NEXT month, by the 10th. A month is **settled** when a «تسویه حقوق کامل» is recorded for
+  it or its remaining is ≤ 0. While LAST month is not settled, any payment in the new month (also one picked as
+  «مساعده») is NOT an advance: it is saved as «تسویه حقوق» of last month. When it is larger than last month's
+  remaining it is **split into two records** on the same card / cash: «تسویه حقوق» of exactly last month's remaining +
+  «مساعده» of this month for the rest (same `staff_split` token, both shown and linked in the person's window, the
+  source goes down once by the paid amount). Only after last month is settled do payments count as advances of the
+  current month. A partial «تسویه حقوق» above its month's remaining is split the same way. (Supersedes T-011a «advances
+  stay in the month they are paid» for this case.) On the plain expense form a typed «مساعده {نام}» is moved to last
+  month the same way (one record there; a part above the remaining is only warned).
+  (b) **Three payment types** (person's window and the cards «پرسنل» tab): «مساعده»، «تسویه حقوق» (partial settlement
+  of a closed month)، «تسویه حقوق کامل» (pays the whole remaining of that month — amount computed, not typed — and
+  marks it settled; refused when nothing is left or it is already «کامل»). Each record = one expense of the chosen
+  source, linked to the person (D-049 unchanged). A person who left: «تسویه حقوق» / «تسویه حقوق کامل» of the final
+  month only.
+  (c) **Advance leaving less than 5 days' pay** of the person's computed month salary with the company: **warning only
+  during the pilot; after the pilot it becomes a HARD BLOCK** [DECIDED, switch when the pilot ends].
+  (d) **Attendance**: no attendance machine — a month without any آف / مرخصی / غیبت entry counts as a **full month
+  worked with no leave and no absence** (managers enter only exceptions; never «ناقص» any more). **Half-day «آف» and
+  «مرخصی»**: 0.5 day everywhere (allowance, bonus, deduction); money of a half day = ⌊روزانه ÷ ۲⌋ per half.
+  **«آف» never changes the pay** (warning only above the allowance). **«مرخصی» has no monthly cap**: leave above the
+  allowance (2 days in a full month; pro-rated ⌊روزهای کارکرد ÷ ۱۵⌋ in a partial month, T-011a) is **deducted day for
+  day** (half day = half a day's pay); the unused-leave bonus of T-011 / T-011a stays (half day = 0.5). «غیبت» deducted
+  as before. (Supersedes T-011 «optional leave allowance 2 / سقف ۲» and «no attendance → ناقص».)
+      قابل پرداخت = پایه + max(سهم مرخصی − مرخصی، ۰) × روزانه − max(مرخصی − سهم مرخصی، ۰) × روزانه − غیبت × روزانه − مساعده‌های ماه
+  (e) **Pilot: everything shown is editable and deletable right there** by the owner and the branch's manager (own
+  branch, any past day; future dates = owner only, D-050). Delete = void / deactivate with the history kept (records
+  are never erased), except expenses, which keep the D-047 hard delete; the D-048 «manager: only today / yesterday»
+  limit is lifted while `PILOT_SOFT_RULES` is on. Every edit / delete is audited (before / after) and balances follow on
+  read. Not opened to managers: counterparties and their entries (owner-only accounts), central invoices / returns
+  recorded by the central side (two-sided confirmation), owner overrides of calculated cash figures, users, passwords
+  and the audit log. (Refines D-048(a) during the pilot.)
+  (f) Every central invoice awaiting confirmation shows its **branch** (owner dashboard list, central manager's pages,
+  the branch's central page). (g) Version label «نسخه ۱.۱ آزمایشی» (D-049 version rule; tag `v1.1-pilot`). All three
+  branches. Implemented [DONE-REVIEW] — `personnel.services.plan_staff_payment` / `record_staff_payment` /
+  `month_salary`, `owner.record_edit.can_edit_record`, `branch.services.can_hard_delete_expense`,
+  `central.services.pending_invoices`.

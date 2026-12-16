@@ -64,19 +64,29 @@ def action_label(code):
     return ACTION_LABELS.get(code, code)
 
 
+@register.filter
+def days(value):
+    """T-042: a day count with half days — «۲» / «۱٫۵»."""
+    if value is None or value == "":
+        return ""
+    from apps.personnel.services import days_label
+    return days_label(value)
+
+
 @register.simple_tag(takes_context=True)
-def owner_pencil(context, obj, title="ویرایش مالک"):
-    """T-024: a small «✎» link to the owner's generic editor, rendered ONLY for the owner and registered models."""
+def owner_pencil(context, obj, title="ویرایش / حذف"):
+    """T-024: a small «✎» link to the generic editor for registered models. T-042 (owner, D-051, pilot): shown to the
+    owner (every record) AND to a branch manager for records of their OWN branch (record_edit.can_edit_record)."""
     from django.urls import reverse
     from django.utils.html import format_html
     request = context.get("request")
     user = getattr(request, "user", None)
-    if obj is None or user is None or not getattr(user, "is_owner", False):
+    if obj is None or user is None or not getattr(user, "is_authenticated", False):
         return ""
-    from apps.owner.record_edit import key_for
+    from apps.owner.record_edit import can_edit_record, key_for
     key = key_for(obj)
-    if not key:
+    if not key or not can_edit_record(user, obj):
         return ""
-    url = reverse("owner:record_edit", args=[key, obj.pk])
+    url = reverse("owner:record_edit" if user.is_owner else "record_edit", args=[key, obj.pk])
     return format_html('<a class="pencil" href="{}?next={}" title="{}" aria-label="{}">✎</a>',
                        url, request.get_full_path(), title, title)

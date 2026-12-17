@@ -220,8 +220,10 @@ class ExpenseLinkTests(Base):
 
 
 class SalaryTests(Base):
-    """Month 1405/06 (Shahrivar, 31 days). Salary 30,000,000 -> daily 1,000,000."""
-    JY, JM = 1405, 6
+    """Month 1405/07 (Mehr, 30 days). Salary 30,000,000 -> daily 1,000,000.
+    (Superseded 1405/09/26 (2026-12-17), T-048 / D-057: was Shahrivar with ÷30; real month lengths now — a 31-day month
+    has daily = salary ÷ 31, tested in tests_t048.py.)"""
+    JY, JM = 1405, 7
 
     def setUp(self):
         super().setUp()
@@ -271,7 +273,7 @@ class SalaryTests(Base):
         self.assertEqual(ps.month_salary(e, self.JY, self.JM).daily, 3_333_333)
 
     def test_partial_first_month_pro_rated(self):
-        hire = self.start + datetime.timedelta(days=20)                    # 21 Shahrivar -> pay days 21..30 = 10 (T-011a)
+        hire = self.start + datetime.timedelta(days=20)                    # 21 Mehr -> days 21..30 = 10
         e = self.emp(hire_date=hire)
         self.att(e, off=0, leave=2, absence=0)
         r = ps.month_salary(e, self.JY, self.JM)

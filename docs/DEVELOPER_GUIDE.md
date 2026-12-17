@@ -170,7 +170,7 @@ manager only today / yesterday (Asia/Tehran), blocking (T-042 pilot: any past da
 («بابت حساب مرکزی»); label in the UI «تسویه مرکزی». **کسر و اضافه** = کل صندوق − کل فیش (`branch.services.compute_totals`, D-047).
 
 **Personnel salary** (display only, D-028, D-029) → `personnel.services.month_salary` / `worked_days` /
-`final_settlement`: 30 pay days per month, `روزانه = حقوق ÷ ۳۰`, allowance = grace rule `leave_allowance` (<11 → 0,
+`final_settlement`: real Jalali month length `month_days` (T-048 / D-057; was 30 pay days), full month = fixed salary, `روزانه = حقوق ÷ روزهای همان ماه`, allowance = grace rule `leave_allowance` (<11 → 0,
 11–25 → 1, 26+ → 2; T-047 / D-056 — was ⌊days/15⌋), half-day start / end of a period (`EmploymentPeriod.start_half` /
 `end_half`, «بعدازظهر» start / «صبح» end = 0.5 day) inside `worked_days`, advances by payment month,
 settlements by chosen salary month. Advances/settlements are ordinary expenses linked by description. Recording one from the cards

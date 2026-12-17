@@ -105,8 +105,8 @@
   {% if sal.settled %}<p><span class="pill pill--good">تسویه‌شده</span>{% if sal.full_paid %} <span class="muted">(تسویه حقوق کامل)</span>{% endif %}</p>{% endif %}
   <dl class="kv">
     <div><dt>حقوق ماهانه</dt><dd>{{ e.monthly_salary|rial }}</dd></div>
-    <div><dt>حقوق روزانه (÷ ۳۰)</dt><dd>{{ sal.daily|rial }}</dd></div>
-    <div><dt>روزهای کارکرد (از ۳۰)</dt><dd>{{ sal.worked_days|days }} روز{% if sal.partial %} <span class="pill pill--muted">ماه ناقص</span>{% endif %}</dd></div>
+    <div><dt>حقوق روزانه (÷ {{ sal.month_days|fa }} روزِ این ماه)</dt><dd>{{ sal.daily|rial }}</dd></div>
+    <div><dt>روزهای کارکرد (از {{ sal.month_days|fa }})</dt><dd>{{ sal.worked_days|days }} روز{% if sal.partial %} <span class="pill pill--muted">ماه ناقص</span>{% endif %}</dd></div>
     <div><dt>پایه‌ی این ماه</dt><dd>{{ sal.base|rial }}</dd></div>
     <div><dt>سهم آف / مرخصی این ماه</dt><dd>{{ sal.off_allowed|fa }} / {{ sal.leave_allowed|fa }} روز</dd></div>
     <div><dt>روز آف استفاده‌شده (در حقوق اثری ندارد)</dt><dd>{{ sal.off_used|days }} روز</dd></div>

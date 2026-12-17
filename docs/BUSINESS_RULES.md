@@ -181,14 +181,14 @@ Personnel «پرسنل» (owner decision 1405/09/23, T-011, D-028; `apps/personn
 * Attendance per employee per Jalali month: off days used (required 2), optional leave used (allowance 2), unexcused absence days. Entered/edited by the manager within THE ONE edit-window rule (a month is editable while its last non-future day is in the window).
 * Monthly salary — DISPLAY ONLY, nothing posted (`personnel.services.month_salary`):
 
-      روزانه      = حقوق ماهانه ÷ ۳۰   (integer rial, rounded down)
+      روزانه      = حقوق ماهانه ÷ ۳۰   (integer rial, rounded down) (Superseded 1405/09/26 (2026-12-17) by T-048 / D-057: real Jalali month lengths, روزانه = حقوق ÷ روزهای همان ماه.)
       قابل پرداخت = پایه + max(2 − مرخصی اختیاری, 0) × روزانه − غیبت × روزانه − Σ مساعده‌های ماه
       پرداخت‌شده  = Σ تسویه حقوق ماه ;  مانده = قابل پرداخت − پرداخت‌شده
 
   پایه = حقوق ماهانه; first month (hired after the 1st) = روزانه × days from hire date to month end (≤ salary). (Superseded 1405/09/23 by T-011a / D-029 below: 30 pay days per month, pro-rated off/leave allowance, salary month for settlements.) Advances/settlements by the Jalali month of the expense date, void excluded. No attendance → «ناقص», never zero. Off days ≠ 2 → warning only. Open questions: docs/tasks/T-011-personnel-tab.md §9.
 
 * [DECIDED] (T-011a, owner 1405/09/23, D-029; implemented [DONE-REVIEW]) Salary rules refinement — supersedes the T-011 salary lines above where they differ:
-  - Employment periods (`personnel.EmploymentPeriod`): pay only for days inside a period. Pay days in a Jalali month = from max(period start, 1st) to min(last working day, month end), inclusive, every month counted as 30 pay days (day 31 = day 30; month end = day 30). روزانه = حقوق ÷ ۳۰ (rounded down). پایه = روزهای کارکرد × روزانه (a full month of 30 days = the monthly salary itself).
+  - Employment periods (`personnel.EmploymentPeriod`): pay only for days inside a period. Pay days in a Jalali month = from max(period start, 1st) to min(last working day, month end), inclusive, every month counted as 30 pay days (day 31 = day 30; month end = day 30). روزانه = حقوق ÷ ۳۰ (rounded down). پایه = روزهای کارکرد × روزانه (a full month of 30 days = the monthly salary itself). (Superseded 1405/09/26 (2026-12-17) by T-048 / D-057: real Jalali month lengths, روزانه = حقوق ÷ روزهای همان ماه.)
   - سهم off = سهم مرخصی اختیاری = ⌊روزهای کارکرد ÷ ۱۵⌋ (30 → 2, 15–29 → 1, <15 → 0). (Superseded 1405/09/26 (2026-12-17) by T-047 / D-056: grace rule <11 → 0, 11–25 → 1, 26+ → 2.) پاداش مرخصی = max(0, سهم مرخصی − مرخصی استفاده‌شده) × روزانه. Warning (not block) if off used ≠ سهم off.
   - قابل پرداخت = پایه + پاداش مرخصی − غیبت × روزانه − مساعده‌های همان ماه (by payment date).
   - «تسویه حقوق»: the manager picks the SALARY MONTH when saving (`Expense.salary_jyear/salary_jmonth`; default = previous Jalali month; never after the payment's month); it counts under that month. Advances stay in the month they are paid. Settlements saved before T-011a count in the month of their date.
@@ -395,3 +395,12 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   per item with only the name, tapping opens the item's window; in the window the main actions first, details below;
   a choice of 2–3 options = tap-to-select buttons. Owner dashboard: the review items (expenses, partner exits,
   central invoices waiting) in one collapsed item at the bottom of the page.
+* [DECIDED] (owner 1405/09/26 (2026-12-17), D-057, T-048; implemented [DONE-REVIEW]) **Real Jalali month lengths for
+  pay** (all three branches; replaces «every month = 30 pay days, روزانه = حقوق ÷ ۳۰» of T-011a / D-029): months 1–6 =
+  31 days, 7–11 = 30, Esfand 29 (30 in a leap year). (a) A **full month always pays the fixed monthly salary**.
+  (b) **روزانه = حقوق ماهانه ÷ روزهای همان ماه** (integer rial, rounded down), used for partial months, half days
+  (⌊روزانه ÷ ۲⌋ per half), leave above the allowance, absence and the unused-leave bonus. (c) روزهای کارکرد = real
+  calendar days inside the employment periods (half-day start / end of D-056 kept), at most the month's length.
+  (d) The allowance grace rule of D-056 stays (<11 → 0, 11–25 → 1, 26+ → 2). This also answers the T-047 day-31
+  question: leaving «صبح ۳۱» = 30.5 days, more than leaving «بعدازظهر ۳۰» = 30. Functions:
+  `personnel.services.month_days`, `worked_days`, `month_salary`.

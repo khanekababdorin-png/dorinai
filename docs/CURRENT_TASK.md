@@ -4,11 +4,11 @@ Pointer only. Details live in the task file.
 
 | Field | Value |
 |---|---|
-| Active task | [T-047 — grace leave rule, half-day dates, name-only lists, dashboard review fold](tasks/T-047-grace-leave-half-day-dates-list-ui.md) |
+| Active task | [T-048 — real Jalali month lengths for pay](tasks/T-048-real-month-lengths-pay.md) |
 | Status | review |
-| Next step owner | Owner (phone + desktop check of T-047: personnel list / person's window, half-day dates, owner dashboard fold) |
+| Next step owner | Owner (phone + desktop check of T-047 and T-048: person's page in a 31-day month and Esfand) |
 | Branch | feature/shahin-central-account-files |
-| Updated | 1405/09/26 (2026-12-17) by Claude Code (T-047) |
+| Updated | 1405/09/26 (2026-12-17) by Claude Code (T-048) |
 
 ## Queue (not approved unless marked)
 
@@ -59,6 +59,7 @@ Pointer only. Details live in the task file.
 | T-045 | Owner: docs/BACKLOG.md (all open items, ticked by every task; linked from CLAUDE.md / AGENTS.md), cleanup re-check (T-035 parts already done), 4 unused helpers + 1 unused template removed, uncertain list for the owner | review |
 | T-030…T-034 | UI redesign v2, one task per menu item (see T-027 §7) — ID T-030 now used by the backup task; PM to renumber | approved by owner (D-043), not started |
 | T-047 | Grace leave/off rule, half-day hire / «ترک کار» dates, name-only lists + action-first windows, dashboard review fold (D-056) | review — owner checks on phone and desktop |
+| T-048 | Real Jalali month lengths for pay; full month = fixed salary; daily = salary ÷ days of that month (D-057) | review — owner checks |
 | (queued) | Cleanup item 3 of the T-015 report: expense create/void logic into branch services (R2) | queued — deferred by the owner, not approved |
 | — | Next Phase 1 step: depends on owner decisions in CLAUDE.md §17 (deployment, website release path, legacy receivables, …) | waiting for owner |
 

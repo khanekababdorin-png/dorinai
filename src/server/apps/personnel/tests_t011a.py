@@ -1,4 +1,4 @@
-"""T-011a (owner 1405/09/23): 30-day pay months, pro-rated off/leave allowance, settlement salary month, due date,
+"""T-011a (owner 1405/09/23): 30-day pay months (Superseded 1405/09/26 (2026-12-17) by T-048 / D-057: real month lengths), pro-rated off/leave allowance, settlement salary month, due date,
 «ترک کار» with final settlement, reactivation. All three branches. Invented test data only."""
 import datetime
 
@@ -36,9 +36,9 @@ class PayRulesTests(Base):
             r = self.att(e, 1405, 7)
             self.assertEqual((r.worked_days, r.off_allowed, r.leave_allowed, r.base, r.leave_bonus, r.payable),
                              (11, 1, 1, 11_000_000, 1_000_000, 12_000_000), code)
-        # a 31-day month counts as 30 pay days too: hire on the 20th of Shahrivar = 11 days
+        # T-048 / D-057: real month length — hire on the 20th of Shahrivar (31 days) = 12 days (was 11 under 30 pay days)
         e = self.emp("fatemi", first="دیگر", hire_date=jd(1405, 6, 20))
-        self.assertEqual(ps.month_salary(e, 1405, 6).worked_days, 11)
+        self.assertEqual(ps.month_salary(e, 1405, 6).worked_days, 12)
 
     def test_15_days_gives_one_off_one_leave(self):
         e = self.emp(hire_date=jd(1405, 7, 16))                           # 16..30 = 15 days
@@ -57,9 +57,10 @@ class PayRulesTests(Base):
         self.assertEqual(r.due, jd(1405, 8, 10))
         self.assertTrue(ps.month_salary(e, 1405, 7, today=jd(1405, 8, 11)).overdue)
         self.assertFalse(ps.month_salary(e, 1405, 7, today=jd(1405, 8, 10)).overdue)
-        # Esfand (29 or 30 days) worked fully = 30 pay days; full month keeps the exact salary (no ÷30 remainder lost)
+        # Esfand 1404 (29 days) worked fully: T-048 / D-057 real length = 29 days (was 30 pay days); a full month
+        # keeps the exact salary
         e2 = self.emp(first="سوم", hire_date=jd(1404, 1, 1), monthly_salary=30_000_029)
-        self.assertEqual(ps.month_salary(e2, 1404, 12).worked_days, 30)
+        self.assertEqual(ps.month_salary(e2, 1404, 12).worked_days, 29)
         self.assertEqual(ps.month_salary(e2, 1404, 12).base, 30_000_029)
 
     def test_leave_on_13th(self):

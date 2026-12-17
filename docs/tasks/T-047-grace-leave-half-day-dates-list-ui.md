@@ -74,5 +74,5 @@ same-day combinations (pre-existing pilot policy); (6) **day 31 with a half day 
 - The T-008 inline «ثبت فاکتور» in the branch supplier list is gone (owner: list = name only); it is one tap deeper now.
 - **Owner question (day 31):** every month counts 30 pay days, so day 31 is treated as day 30. With half days this gives:
   leaving «صبح ۳۱» = 29.5 days, but leaving «بعدازظهر ۳۰» = 30 days. Option «الف»: day 31 «صبح» counts as a full 30
-  (no half deducted on day 31); option «ب»: keep as is. Coded now = «ب».
+  (no half deducted on day 31); option «ب»: keep as is. Coded now = «ب». (Answered 1405/09/26 (2026-12-17) by D-057 / T-048: real month lengths — «صبح ۳۱» = 30.5 days.)
 - `EmploymentPeriod` halves (after «ترک کار» / reactivation) cannot be corrected in the ✎ editor yet (BACKLOG).

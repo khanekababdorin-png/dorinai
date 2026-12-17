@@ -27,7 +27,7 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [ ] **owner** — real phone + desktop check of: cash report and picker (T-036, T-037), personnel detail (T-038), staff payments (T-039), future dates / receivable payments (T-040), phone layout after `dorin-update` (T-041), salary cycle (T-042). Only headless Chrome was used.
 - [ ] **owner** — exact ruby brand colours (T-022).
 - [ ] **owner** — T-047 check on phone + desktop: personnel list (names only) → person's window (actions first), half-day start / «ترک کار» wording, choice buttons, counterparty lists, owner dashboard review fold at the bottom.
-- [ ] **owner** — T-047: day 31 with a half day (leaving «صبح ۳۱» = 29.5 days vs «بعدازظهر ۳۰» = 30) — option «الف» / «ب», T-047 §8.
+- [x] 1405/09/26, T-048 (D-057 real month lengths) — **owner** — T-047: day 31 with a half day (leaving «صبح ۳۱» = 29.5 days vs «بعدازظهر ۳۰» = 30) — option «الف» / «ب», T-047 §8.
 - [ ] **proposed** — T-047: a way to correct the half of a past employment period's start / end (not in the ✎ editor).
 - [ ] **decided** — T-047 / D-056 pattern on the remaining lists (users, «پوزهای X», files, receivables) — not built yet; choice buttons already everywhere.
 

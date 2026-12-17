@@ -3,12 +3,15 @@ Personnel: THE ONE place for employee validation, employment periods, expense li
 monthly salary calculation (T-011 / T-011a, owner decisions 1405/09/23). Shared by all three branches.
 
 MONTHLY SALARY (display only — nothing is posted, nothing is stored):
-    روزانه          = حقوق ماهانه ÷ ۳۰                (integer rial, rounded DOWN)
-    روزهای کارکرد   = from max(start of period, 1st) to min(last working day, month end), inclusive, with every
-                      month counted as 30 pay days (day 31 counts as day 30; the month end counts as day 30);
-                      summed over the employment periods in the month, at most 30
-    پایه            = روزهای کارکرد × روزانه           (a full month of 30 days = the monthly salary itself, so the
-                                                        rounding remainder of ÷30 is never lost)
+    T-048 (owner, D-057): REAL Jalali month lengths (months 1–6 = 31 days, 7–11 = 30, Esfand 29 / 30 in a leap
+    year) — replaces «every month = 30 pay days, روزانه = حقوق ÷ ۳۰» of T-011a.
+    روزهای ماه      = days of THAT Jalali month (month_days)
+    روزانه          = حقوق ماهانه ÷ روزهای ماه        (integer rial, rounded DOWN) — used for partial months, half days,
+                                                        leave above the allowance, absence and the unused-leave bonus
+    روزهای کارکرد   = from max(start of period, 1st) to min(last working day, month end), inclusive, real calendar
+                      days; summed over the employment periods in the month, at most روزهای ماه
+    پایه            = a FULL month (روزهای کارکرد = روزهای ماه) = the fixed monthly salary, always (the rounding
+                      remainder is never lost); a partial month = half_day_pay(روزهای کارکرد, روزانه)
     سهم off = سهم مرخصی = قاعده‌ی ارفاقی (T-047, owner D-056; replaces ⌊روزهای کارکرد ÷ ۱۵⌋):
                       کمتر از ۱۱ روز -> 0، ۱۱ تا ۲۵ روز -> 1، ۲۶ روز و بیشتر -> 2 (نیم‌روز = ۰٫۵؛ ۲۵٫۵ -> 1)
     T-047 (owner, D-056): a period may START in the «بعدازظهر» or END in the «صبح» of a date; that date then counts
@@ -49,7 +52,7 @@ from apps.core.money import format_amount
 from apps.core.suggest import normalize
 from .models import Attendance, Employee, EmploymentPeriod, Half, half_date_label
 
-DAYS_FOR_DAILY = 30           # pay days of every month (T-011a)
+# (Superseded 1405/09/26 (2026-12-17), T-048 / D-057: DAYS_FOR_DAILY = 30 — every month now uses its real length.)
 GRACE_ONE = 11                # T-047 (owner, D-056): 11–25 worked days -> 1 off day and 1 leave day
 GRACE_TWO = 26                # 26+ worked days -> 2 each; under 11 -> 0
 DUE_DAY = 10                  # salary due on the 10th of the next Jalali month
@@ -641,32 +644,32 @@ def overpay_warning(employee, expense, final=None):
 
 # ------------------------------------------------------------------ monthly salary (display only)
 
-def _pay_day(day, start, end):
-    """Pay-day index 1..30 of a date inside its month (month end and day 31 -> 30)."""
-    return DAYS_FOR_DAILY if day >= end else min(jalali.to_jalali(day)[2], DAYS_FOR_DAILY)
+def month_days(jy, jm) -> int:
+    """T-048 (owner, D-057): real length of a Jalali month (31 / 30 / Esfand 29 or 30)."""
+    start, end = month_bounds(jy, jm)
+    return (end - start).days + 1
 
 
 HALF = Decimal("0.5")
 
 
 def worked_days(employee, jy, jm) -> Decimal:
-    """Pay days of the month (0–30, steps of 0.5). T-047: a period that STARTS in this month in the «بعدازظهر», or
-    ENDS in this month in the «صبح», loses half of that date."""
+    """Worked calendar days of the month (0 … month length, steps of 0.5; T-048 real lengths). T-047: a period that
+    STARTS in this month in the «بعدازظهر», or ENDS in this month in the «صبح», loses half of that date."""
     start, end = month_bounds(jy, jm)
+    length = month_days(jy, jm)
     total = Decimal(0)
     for p in employee.periods.all():
         a, b = max(p.start_date, start), min(p.end_date or end, end)
         if a > b:
             continue
-        first = 1 if a == start else _pay_day(a, start, end)
-        last = _pay_day(b, start, end)
-        days = Decimal(max(0, last - first + 1))
+        days = Decimal((b - a).days + 1)
         if p.start_date >= start and p.start_half == Half.PM:
             days -= HALF
         if p.end_date is not None and p.end_date <= end and p.end_half == Half.AM:
             days -= HALF
         total += max(days, Decimal(0))
-    return min(total, Decimal(DAYS_FOR_DAILY))
+    return min(total, Decimal(length))
 
 
 def leave_allowance(days) -> int:
@@ -696,6 +699,7 @@ class MonthSalary:
     attendance: Attendance | None = None
     daily: int = 0
     worked_days: Decimal = Decimal(0)     # T-047: half days (0.5)
+    month_days: int = 30                  # T-048: real length of this Jalali month
     partial: bool = False
     base: int = 0
     off_allowed: int = 0
@@ -754,7 +758,8 @@ def half_day_pay(days, daily) -> int:
 def month_salary(employee, jy, jm, today=None) -> MonthSalary:
     start, end = month_bounds(jy, jm)
     r = MonthSalary(employee, jy, jm, start, end)
-    r.daily = employee.monthly_salary // DAYS_FOR_DAILY
+    r.month_days = month_days(jy, jm)                       # T-048 (D-057): real month length
+    r.daily = employee.monthly_salary // r.month_days
     adv = Expense.objects.filter(employee=employee, employee_kind=Expense.EmployeeKind.ADVANCE,
                                  expense_date__gte=start, expense_date__lte=end)
     sett = Expense.objects.filter(_settlement_q(jy, jm, start, end), employee=employee,
@@ -768,7 +773,7 @@ def month_salary(employee, jy, jm, today=None) -> MonthSalary:
     if r.worked_days == 0:
         r.out_of_period = True
         return r
-    r.partial = r.worked_days < DAYS_FOR_DAILY
+    r.partial = r.worked_days < r.month_days
     r.base = employee.monthly_salary if not r.partial else half_day_pay(r.worked_days, r.daily)
     r.off_allowed = r.leave_allowed = leave_allowance(r.worked_days)      # T-047 grace rule
     r.due = due_date(jy, jm)
@@ -847,7 +852,7 @@ def days_label(d) -> str:
 
 def describe(r: MonthSalary) -> str:
     """One-line explanation of the calculation (shown under the figures)."""
-    return (f"روزانه = {format_amount(r.employee.monthly_salary)} ÷ ۳۰ = {format_amount(r.daily)} ریال (گرد به پایین). "
-            f"هر ماه ۳۰ روز کاری حساب می‌شود؛ سهم آف و مرخصی (هر کدام): کمتر از ۱۱ روز کارکرد = ۰، ۱۱ تا ۲۵ روز = ۱، "
+    return (f"روزانه = {format_amount(r.employee.monthly_salary)} ÷ {jalali.to_fa_digits(r.month_days)} (روزهای همین ماه) "
+            f"= {format_amount(r.daily)} ریال (گرد به پایین). ماه کامل همیشه همان حقوق ماهانه است؛ سهم آف و مرخصی (هر کدام): کمتر از ۱۱ روز کارکرد = ۰، ۱۱ تا ۲۵ روز = ۱، "
             f"۲۶ روز و بیشتر = ۲. نیم‌روز (مرخصی، آف، شروع بعدازظهر یا ترک کار صبح) = ۰٫۵ روز. "
             f"مرخصیِ بیشتر از سهم، روز به روز کم می‌شود؛ آف در حقوق اثری ندارد.")

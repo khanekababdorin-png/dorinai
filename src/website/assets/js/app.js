@@ -240,15 +240,17 @@
   function telNo(p) { p = String(p || '').replace(/[\s-]/g, ''); return /^0\d+$/.test(p) ? '+98' + p.slice(1) : p; }
   function renderBranches(data) {
     data.branches.forEach(function (b) { PHONE_BR[b.phone] = b.id; PHONE_BR[telNo(b.phone)] = b.id; });
+    /* T-030 SEO: هر شعبه صفحه‌ی جدا دارد (shahrara.html، fatemi.html، shahin.html) */
     fill('branches', data.branches.map(function (b) {
-      return '<article class="br"><h3>' + esc(b.name) + '</h3>' +
+      var page = esc(b.id) + '.html';
+      return '<article class="br"><h3><a href="' + page + '">' + esc(b.name) + '</a></h3>' +
         '<div class="br-row">' + ICON_PIN + '<span>' + esc(b.address) + '</span></div>' +
         '<div class="br-row">' + ICON_CLOCK + '<span>همه‌روزه از ساعت ' + esc(b.hours) + '</span></div>' +
         '<div class="br-row">' + ICON_PHONE + '<a class="tel" href="tel:' + esc(telNo(b.phone)) + '"><bdi dir="ltr">' + esc(b.phoneDisplay) + '</bdi></a></div>' +
-        '<div class="br-actions"><a class="btn btn-primary" href="tel:' + esc(telNo(b.phone)) + '">تماس برای سفارش</a>' + routeButtons(b) + '</div></article>';
+        '<div class="br-actions"><a class="btn btn-primary" href="tel:' + esc(telNo(b.phone)) + '">تماس برای سفارش</a>' + routeButtons(b) + '<a class="btn btn-ghost br-page" href="' + page + '">صفحه شعبه</a></div></article>';
     }).join(''));
     fill('foot-branches', data.branches.map(function (b) {
-      return '<li><span class="tn">' + esc(b.name) + '</span><a class="tel" href="tel:' + esc(telNo(b.phone)) + '"><bdi dir="ltr">' + esc(b.phoneDisplay) + '</bdi></a></li>';
+      return '<li><span class="tn"><a href="' + esc(b.id) + '.html">' + esc(b.name) + '</a></span><a class="tel" href="tel:' + esc(telNo(b.phone)) + '"><bdi dir="ltr">' + esc(b.phoneDisplay) + '</bdi></a></li>';
     }).join(''));
   }
 

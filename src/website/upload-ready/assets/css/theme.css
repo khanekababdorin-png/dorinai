@@ -1,0 +1,188 @@
+/* خانه کباب دُرین — پوستهٔ نهایی T-022 (طرح v4، تأیید مالک ۱۴۰۵/۰۹/۲۳).
+   روی styles.css و enhance.css می‌نشیند؛ ساختار و محتوای صفحه‌ها (و قلاب‌های data-render پنل مدیریت) دست نمی‌خورد.
+   رنگ‌های برند: یاقوتی زرشکی تیره + طلایی نوشتهٔ لوگو (CLAUDE.md «Brand and design»).
+   پس‌زمینه: نقش کم‌رنگ بته‌جقه (assets/img/pattern-boteh.svg). بدون CDN؛ فونت وزیرمتن خودمیزبان. */
+
+:root{
+  --r-night:#3B0617; --r-wine:#4E0A1F; --r-crimson:#6A0E2A; --r-hi:#86163A; --r-deep:#24030D;
+  --g:#D8B16F; --g-hi:#F2D899; --g-deep:#B07D3E;
+  --paper:#F3ECDD; --paper-2:#E9DCC2;
+  --boteh:url("../img/pattern-boteh.svg");
+  /* the existing styles use these names: point them at the brand colours */
+  --maroon:#6A0E2A; --maroon-deep:#4E0A1F; --maroon-night:#24030D; --black:#24030D;
+  --gold:#D8B16F; --gold-soft:#E2C383; --glass:rgba(36,3,13,.96);
+}
+
+/* ---------- page ---------- */
+body{background:var(--boteh) 0 0/520px 520px,var(--r-night);color:var(--paper)}
+:focus-visible{outline-color:var(--g-hi)}
+.lattice-layer{display:none}
+
+/* ---------- buttons ---------- */
+.btn{border-radius:999px;transition:transform .25s,box-shadow .25s,background .25s,color .25s}
+.btn-gold{background:linear-gradient(180deg,var(--g-hi),var(--g) 55%,var(--g-deep));color:#2A1306;border-color:transparent;
+  box-shadow:0 1px 0 rgba(255,255,255,.45) inset,0 -2px 0 rgba(0,0,0,.18) inset,0 10px 24px -8px rgba(216,177,111,.55)}
+.btn-gold:hover{background:linear-gradient(180deg,#F7E3AE,var(--g-hi) 55%,var(--g));transform:translateY(-2px)}
+.btn-primary{background:var(--r-crimson);color:var(--paper);box-shadow:0 10px 24px -10px rgba(106,14,42,.8)}
+.btn-primary:hover{background:var(--r-hi);transform:translateY(-2px)}
+.btn-ghost{border-color:var(--r-crimson);color:var(--r-crimson)}
+.btn-ghost:hover{background:var(--r-crimson);color:var(--paper)}
+/* on the dark ruby: gold outline */
+.page-hero .btn-ghost,.hm .btn-ghost,.site-foot .btn-ghost,.mbar .btn-ghost,.btn-ghost-light{border-color:rgba(242,216,153,.6);color:var(--g-hi);background:rgba(36,3,13,.35)}
+.page-hero .btn-ghost:hover,.hm .btn-ghost:hover,.mbar .btn-ghost:hover,.btn-ghost-light:hover{background:rgba(216,177,111,.16);color:var(--g-hi)}
+
+/* ---------- header: brand mark (start) · Nastaliq wordmark (centre) · menu (end); desktop: links on a second row ---------- */
+.hdr{background:rgba(36,3,13,.96)}
+.hdr.is-scrolled{background:rgba(36,3,13,.985)}
+.hdr-in{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;column-gap:10px}
+.logo{grid-column:1;justify-self:start}
+.logo img{height:34px}
+.hdr-name{grid-column:2;flex:none}
+.hdr-name img{height:clamp(36px,10vw,44px);filter:drop-shadow(0 2px 4px rgba(0,0,0,.6)) drop-shadow(0 0 12px rgba(242,216,153,.22))}
+.menu-btn{grid-column:3;justify-self:end;border-radius:14px;border:1px solid rgba(216,177,111,.5);background:rgba(78,10,31,.6);color:var(--g-hi)}
+.nav{background:var(--r-wine);border:1px solid rgba(216,177,111,.3);border-radius:0 0 20px 20px}
+.nav a{color:var(--paper)}
+.nav a:hover,.nav a[aria-current]{color:var(--g-hi)}
+.nav-review{background:linear-gradient(180deg,var(--g-hi),var(--g));color:#2A1306!important}
+@media (min-width:1180px){
+  .hdr-in{min-height:0;padding-top:10px}
+  .hdr.is-scrolled .hdr-in{min-height:0}
+  .logo img{height:42px}
+  .hdr-name img{height:58px}
+  .hdr.is-scrolled .hdr-name img{height:46px}
+  .nav{grid-column:1/-1;justify-content:center;flex-wrap:wrap;margin-top:6px;padding:4px 0 6px;border:0;border-top:1px solid rgba(216,177,111,.18);border-radius:0;background:none}
+  .nav a{min-height:40px;font-size:15px;padding:0 14px}
+}
+
+/* ---------- inner pages: title band on the ruby, content on bone «paper» panels ---------- */
+.page-hero{background:transparent;color:var(--paper)}
+.glow-title,.glow-title.big{background:linear-gradient(100deg,#B07D3E 0%,#E9C987 22%,#FFF1C9 34%,#D8B16F 46%,#F2D899 64%,#B07D3E 100%);
+  -webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;text-shadow:none;
+  filter:drop-shadow(0 2px 1px rgba(40,4,14,.6)) drop-shadow(0 0 18px rgba(242,216,153,.18))}
+.page-sub{color:var(--paper-2)}
+main:not(.hm)>section:not(.page-hero)>.wrap{background:var(--paper);color:var(--ink);border-radius:24px;
+  padding-block:clamp(24px,4vw,44px);box-shadow:0 0 0 1px rgba(216,177,111,.55),0 30px 60px -30px rgba(0,0,0,.75)}
+main:not(.hm)>section:not(.page-hero)>.wrap+.wrap{margin-top:20px}
+main:not(.hm)>section:not(.page-hero){padding-block:clamp(28px,4vw,48px)}
+main>section.band{background:transparent}
+.back{color:var(--g-hi);border-color:rgba(216,177,111,.5)}
+
+/* ---------- footer and phone bar ---------- */
+.site-foot{background:var(--r-deep);border-top:1px solid rgba(216,177,111,.35)}
+.site-foot h3,.fcol .glow-title{color:var(--g-hi)}
+.mbar{background:rgba(36,3,13,.96);border-top:1px solid rgba(216,177,111,.35);box-shadow:none}
+.mbar .btn{white-space:nowrap;font-size:15px;padding-inline:12px}
+.scroll-progress{background:linear-gradient(90deg,var(--g-deep),var(--g-hi),var(--g-deep))}
+
+/* =====================================================================================================
+   HOME (index.html) — sections prefixed .hm-
+   ===================================================================================================== */
+.hm-sec{padding-block:clamp(48px,7vw,100px)}
+.hm-h2{font-size:clamp(30px,4.4vw,50px);font-weight:800;line-height:1.35;color:var(--paper)}
+.hm-rule{display:block;width:56px;height:2px;margin-top:12px;background:var(--g)}
+
+/* hero: tray photos, ruby shade, warm light, a few embers, gold slogan in three lines */
+.hm-hero{position:relative;min-height:max(min(calc(100svh - 72px),860px),600px);display:grid;align-items:end;overflow:hidden;isolation:isolate}
+.hm-plane{position:absolute;inset:0}
+.hm-photo{display:flex;gap:4px;background:var(--r-night)}
+.hm-photo img{flex:1;min-width:0;height:100%;object-fit:cover}
+.hm-photo .t2{display:none}
+.hm-shade{background:linear-gradient(180deg,rgba(48,5,19,.55) 0%,rgba(48,5,19,0) 20%,rgba(48,5,19,0) 55%,rgba(48,5,19,.8) 85%,var(--r-night) 100%)}
+.hm-glow{background:radial-gradient(45% 35% at 72% 92%,rgba(244,168,90,.3),transparent 70%);animation:hmFlicker 5s ease-in-out infinite}
+@keyframes hmFlicker{0%,100%{opacity:.7}45%{opacity:1}60%{opacity:.82}}
+.hm-embers{position:absolute;inset:0;pointer-events:none}
+.hm-embers i{position:absolute;bottom:-8px;left:var(--x);width:4px;height:4px;border-radius:50%;background:radial-gradient(circle,#FFE0A8,#F4A85A 45%,transparent 70%);opacity:0;animation:hmRise var(--d,7s) linear infinite;animation-delay:var(--dl,0s)}
+@keyframes hmRise{0%{opacity:0;transform:translate3d(0,0,0)}12%{opacity:1}100%{opacity:0;transform:translate3d(var(--dx,20px),-70vh,0)}}
+.hm-txt{position:relative;width:100%;padding-block:40px 100px}
+.hm-copy{position:relative;isolation:isolate}
+.hm-copy::before{content:"";position:absolute;inset:-14% -10% -14% -18%;z-index:-1;pointer-events:none;background:radial-gradient(closest-side,rgba(36,3,13,.6),rgba(36,3,13,.25) 60%,transparent)}
+.hm-title{font-size:clamp(36px,10.5vw,90px);line-height:1.25;font-weight:850;text-align:right;white-space:nowrap;padding-block:.04em;
+  background:linear-gradient(100deg,#B07D3E 0%,#E9C987 20%,#FFF1C9 32%,#D8B16F 44%,#F2D899 62%,#C99A55 80%,#B07D3E 100%);background-size:240% 100%;background-position:100% 0;
+  -webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;
+  filter:drop-shadow(0 2px 1px rgba(40,4,14,.6)) drop-shadow(0 0 22px rgba(242,216,153,.2));animation:hmShimmer 10s ease-in-out infinite alternate}
+@keyframes hmShimmer{to{background-position:0 0}}
+.hm-title span{display:block;margin-top:.3em;font-size:.38em;font-weight:500;color:var(--paper-2);-webkit-text-fill-color:var(--paper-2)}
+.hm-lead{margin-top:16px;font-size:clamp(17px,1.7vw,21px);color:#EADBC6;max-width:46ch}
+.hm-actions{display:flex;flex-wrap:wrap;gap:14px;margin-top:30px}
+.hm-hero.off .hm-embers i,.hm-hero.off .hm-glow,.hm-hero.off .hm-title{animation-play-state:paused}
+@media (max-width:899px){
+  .hm-photo,.hm-shade{bottom:max(52%,470px)}
+  .hm-embers i:nth-child(n+5){display:none}
+}
+@media (min-width:900px){
+  .hm-hero{align-items:center}
+  .hm-photo{left:0;right:auto;width:52%;transform:translate3d(var(--px,0px),var(--py,0px),0) scale(1.03)}
+  .hm-photo .t2{display:block}
+  .hm-shade{background:linear-gradient(to left,transparent 47.5%,var(--r-night) 48%,rgba(48,5,19,.6) 58%,rgba(48,5,19,0) 74%),linear-gradient(180deg,rgba(48,5,19,.45) 0%,transparent 18%,transparent 72%,var(--r-night) 100%)}
+  .hm-txt{max-width:none;margin:0;padding-block:60px;padding-inline:clamp(28px,6vw,110px) calc(52% + clamp(32px,4vw,64px))}
+  .hm-title{font-size:clamp(40px,4.6vw,70px)}
+}
+
+/* popular: 3D carousel of framed dishes (filled from data/menu.json by app.js) */
+.hm-head{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:16px;margin-bottom:clamp(10px,2vw,20px)}
+.hm-arrows{display:flex;gap:10px}
+.hm-arrows button{width:50px;height:50px;border-radius:50%;border:1px solid rgba(216,177,111,.45);background:var(--r-wine);color:var(--g-hi);cursor:pointer;display:grid;place-items:center}
+.hm-arrows button:hover{background:var(--r-crimson)}
+.hm-track{display:flex;gap:clamp(12px,2vw,24px);overflow-x:auto;scroll-snap-type:x mandatory;padding:40px calc(50% - min(33vw,135px)) 56px;perspective:1100px;scrollbar-width:none;overscroll-behavior-x:contain}
+.hm-track::-webkit-scrollbar{display:none}
+.hm-dish{position:relative;flex:0 0 min(66vw,270px);scroll-snap-align:center;text-decoration:none;color:var(--paper);transform:rotateY(var(--ry,0deg)) translateZ(var(--tz,0px));opacity:var(--op,1);will-change:transform}
+.hm-frame{position:relative;aspect-ratio:4/5;border-radius:18px;box-shadow:0 2px 4px rgba(0,0,0,.3),0 18px 30px -10px rgba(0,0,0,.65),0 40px 60px -30px rgba(0,0,0,.8)}
+.rf-rim{position:absolute;inset:0;border-radius:18px;background:linear-gradient(160deg,var(--g-hi),var(--g-deep) 55%,var(--g))}
+.rf-in{position:absolute;inset:1.5px;border-radius:16.5px;overflow:hidden;background:#fff}
+.rf-in img{width:100%;height:100%;object-fit:cover}
+.hm-dish h3{margin-top:16px;text-align:center;font-size:18px;font-weight:700}
+.hm-dish h3::after{content:"";display:block;width:34px;height:2px;margin:10px auto 0;background:var(--g)}
+.hm-dglow{position:absolute;inset:auto 12% 46px;height:26px;border-radius:50%;background:rgba(232,121,58,.5);filter:blur(16px);opacity:var(--gl,0);z-index:-1}
+
+/* story: static framed photo over a ruby panel and a gold line */
+.hm-story{display:grid;gap:clamp(36px,6vw,72px);align-items:center}
+@media (min-width:900px){.hm-story{grid-template-columns:1fr 1fr}}
+.hm-art{display:grid;place-items:center;padding:6% 4% 4% 6%}
+.hm-stack{position:relative;width:min(74vw,380px);aspect-ratio:1}
+.hm-stack>*{position:absolute;inset:0}
+.hm-back{z-index:0;transform:translate(-7%,-5%);border-radius:20px;box-shadow:0 30px 50px -20px rgba(0,0,0,.7);background:var(--boteh) 0 0/300px 300px,linear-gradient(160deg,var(--r-hi),#4A0719)}
+.hm-img{z-index:1;border-radius:20px;box-shadow:0 2px 4px rgba(0,0,0,.3),0 30px 50px -16px rgba(0,0,0,.8)}
+.hm-img .rf-rim{border-radius:20px}
+.hm-img .rf-in{border-radius:18.5px}
+.hm-line{z-index:0;transform:translate(5%,4%);border:1.5px solid rgba(242,216,153,.85);border-radius:20px;pointer-events:none}
+.hm-story p{margin:18px 0 30px;color:#D9C7AE;max-width:52ch;font-size:18px}
+
+/* covers: the art carries its own arch and title plaque */
+.hm-portals{display:grid;grid-template-columns:repeat(2,1fr);gap:clamp(14px,2.6vw,30px);max-width:1000px;margin-inline:auto;perspective:1200px}
+@media (min-width:900px){.hm-portals{grid-template-columns:repeat(3,1fr)}}
+.hm-portal{position:relative;display:block;aspect-ratio:1;container-type:inline-size;text-decoration:none;border-radius:16px;padding:3px;background:linear-gradient(160deg,var(--g-hi),var(--g-deep));box-shadow:0 2px 0 rgba(255,255,255,.3) inset,0 26px 36px -14px rgba(0,0,0,.8),0 8px 0 -2px #14030A;transition:transform .5s cubic-bezier(.2,.7,.2,1)}
+.hm-portal img{width:100%;height:100%;object-fit:cover;border-radius:13px;transition:filter .3s}
+.hm-portal>.hm-pt{position:absolute;inset:70.3% 18% auto;height:9.4%;display:flex;align-items:center;justify-content:center;white-space:nowrap;font-weight:800;color:var(--g-hi);font-size:clamp(14px,8.4cqw,32px);text-shadow:0 1px 8px rgba(0,0,0,.7),0 0 14px rgba(210,174,98,.4)}
+.hm-portal:hover{transform:translateY(-8px) rotateX(6deg)}
+.hm-portal:hover img{filter:brightness(1.12)}
+
+/* catering band and review box */
+.hm-org{position:relative;overflow:hidden;border-radius:32px;padding:clamp(28px,5vw,64px);display:grid;gap:32px;align-items:center;background:var(--boteh) 0 0/440px 440px,radial-gradient(80% 120% at 10% 100%,rgba(232,121,58,.22),transparent 60%),linear-gradient(135deg,var(--r-crimson),#4A0719);box-shadow:0 0 0 1px rgba(216,177,111,.45),0 40px 70px -30px #000}
+@media (min-width:860px){.hm-org{grid-template-columns:1.1fr 1fr}}
+.hm-org h2{font-size:clamp(26px,3.6vw,40px);font-weight:800;color:var(--g-hi)}
+.hm-org p{margin-top:14px;color:var(--paper-2);max-width:46ch}
+.hm-org .hm-actions{margin-top:26px}
+.hm-org-art{perspective:900px}
+.hm-org-art img{border-radius:22px;transform:rotateY(14deg) rotateX(6deg);box-shadow:-30px 40px 60px -20px rgba(0,0,0,.7),0 0 0 6px rgba(243,236,221,.9);transition:transform .6s}
+.hm-org:hover .hm-org-art img{transform:rotateY(4deg) rotateX(2deg)}
+.hm-rev{display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center;text-decoration:none;color:var(--paper);max-width:760px;margin-inline:auto;padding:clamp(32px,5vw,56px);border-radius:28px;border:1px dashed rgba(216,177,111,.55);background:rgba(78,10,31,.7)}
+.hm-rev h2{font-size:clamp(24px,3vw,34px);font-weight:800}
+.hm-rev p{color:#D9C7AE;max-width:48ch}
+main{overflow-x:clip}
+
+@media (prefers-reduced-motion:reduce){
+  .hm-embers{display:none}
+  .hm-glow,.hm-title{animation:none}
+  .hm-dish{transform:none!important;opacity:1!important}
+  .hm-portal,.hm-org-art img,.btn{transition:none}
+}
+
+/* T-030 SEO: کارت تک‌شعبه، لینک نام شعبه‌ها */
+.br h3 a,.tel-list .tn a{color:inherit;text-decoration:none}
+.br h3 a:hover,.tel-list .tn a:hover{text-decoration:underline;text-underline-offset:4px}
+.br-grid.br-one{grid-template-columns:1fr;max-width:760px;margin-inline:auto}
+.br-more{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:28px}
+.menu-intro{max-width:760px;margin:0 auto 28px;text-align:center;font-size:17px;font-weight:500;line-height:2.05;color:var(--ink)}
+.menu-intro a{color:var(--maroon-deep);font-weight:700}
+.br-one .br h2{font-size:23px;font-weight:800;color:var(--maroon-deep);line-height:1.5}
+.br-one .br-row:first-of-type span{min-height:3.6em}

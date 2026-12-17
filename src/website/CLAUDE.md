@@ -19,6 +19,27 @@ These rules apply to any Claude Code session working in `src/website`. They add 
 ## Host files — never delete
 * Never delete `.php` files, `google*.html` verification files, or uploaded files on the host.
 
+## Visual checks (owner, 1405/09/26 (2026-12-17))
+* Install nothing (no Node, Puppeteer, Playwright, pip packages). Use the locally installed Microsoft Edge
+  (`C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`) or Chrome in headless mode, and look at the images yourself.
+* Only local files via `file:///D:/DorinAI/src/website/...`. Never open internet URLs. Block the network on every run:
+  `--headless=new --host-resolver-rules="MAP * ~NOTFOUND" --disable-background-networking --disable-sync
+  --disable-extensions --disable-component-update --user-data-dir=<scratchpad profile> --hide-scrollbars
+  --virtual-time-budget=15000 --window-size=<w>,<h> --screenshot=<out.png> <file:///...>`
+* Headless Edge/Chrome on Windows will not make a window narrower than 500px: `--window-size=390,844` silently
+  renders a 500px layout and crops it. For a true 390px phone view, write a small wrapper page inside `.shots/frames/`
+  with `<iframe src="../../<page>.html" style="width:390px;height:<H>px;border:0">` (for long pages put the iframe in
+  a 390x1000 `overflow:hidden` box and shift it with `top:-N px` to take tiles), then screenshot the wrapper at 500 wide.
+  Short `--virtual-time-budget` values leave lazy images blank — not a site bug.
+* Screenshots and wrappers live only in `src/website/.shots/` (gitignored by `src/website/.gitignore`); never commit or upload them.
+* Hallmark skill (`.claude/skills/hallmark`): only `SKILL.md` + `references/` are installed. NEVER run any Hallmark script
+  (the `scripts/` folder is deliberately absent) and never call Together AI or other network services.
+
+## Tool rules (owner, 1405/09/26 (2026-12-17))
+* Read and search with the built-in Read, Grep and Glob tools, not bash `grep`/`sed`/`cat`.
+* In bash: never use `cd` and never variable paths (`$VAR`); only plain relative paths inside `src/website`
+  (the session starts in `src/website`).
+
 ## Git
 * Commit only website paths: `git commit -- src/website ...` (or other paths the owner named). Never `git add -A`.
 * Push to the current feature branch only. Never merge into `main`, never force-push, never `--no-verify`.

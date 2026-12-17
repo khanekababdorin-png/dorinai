@@ -1,20 +1,21 @@
 /* خانه کباب دُرین — پوستهٔ نهایی T-022 (طرح v4، تأیید مالک ۱۴۰۵/۰۹/۲۳).
    روی styles.css و enhance.css می‌نشیند؛ ساختار و محتوای صفحه‌ها (و قلاب‌های data-render پنل مدیریت) دست نمی‌خورد.
    رنگ‌های برند: یاقوتی زرشکی تیره + طلایی نوشتهٔ لوگو (CLAUDE.md «Brand and design»).
-   پس‌زمینه: نقش کم‌رنگ بته‌جقه (assets/img/pattern-boteh.svg). بدون CDN؛ فونت وزیرمتن خودمیزبان. */
+   پس‌زمینه: شبکهٔ لوزی طلایی v1 (T-046، تصمیم مالک ۱۴۰۵/۰۹/۲۶؛ بته‌جقه حذف شد). بدون CDN؛ فونت وزیرمتن خودمیزبان. */
 
 :root{
   --r-night:#3B0617; --r-wine:#4E0A1F; --r-crimson:#6A0E2A; --r-hi:#86163A; --r-deep:#24030D;
   --g:#D8B16F; --g-hi:#F2D899; --g-deep:#B07D3E;
   --paper:#F3ECDD; --paper-2:#E9DCC2;
-  --boteh:url("../img/pattern-boteh.svg");
+  /* v1 gold diamond lattice (same lines as styles.css .lattice) */
+  --lattice:repeating-linear-gradient(45deg,rgba(210,174,98,.13) 0 1px,transparent 1px 30px),repeating-linear-gradient(-45deg,rgba(210,174,98,.13) 0 1px,transparent 1px 30px);
   /* the existing styles use these names: point them at the brand colours */
   --maroon:#6A0E2A; --maroon-deep:#4E0A1F; --maroon-night:#24030D; --black:#24030D;
   --gold:#D8B16F; --gold-soft:#E2C383; --glass:rgba(36,3,13,.96);
 }
 
 /* ---------- page ---------- */
-body{background:var(--boteh) 0 0/520px 520px,var(--r-night);color:var(--paper)}
+body{background:var(--lattice),var(--r-night);color:var(--paper)}
 :focus-visible{outline-color:var(--g-hi)}
 .lattice-layer{display:none}
 
@@ -140,24 +141,24 @@ main>section.band{background:transparent}
 .hm-art{display:grid;place-items:center;padding:6% 4% 4% 6%}
 .hm-stack{position:relative;width:min(74vw,380px);aspect-ratio:1}
 .hm-stack>*{position:absolute;inset:0}
-.hm-back{z-index:0;transform:translate(-7%,-5%);border-radius:20px;box-shadow:0 30px 50px -20px rgba(0,0,0,.7);background:var(--boteh) 0 0/300px 300px,linear-gradient(160deg,var(--r-hi),#4A0719)}
+.hm-back{z-index:0;transform:translate(-7%,-5%);border-radius:20px;box-shadow:0 30px 50px -20px rgba(0,0,0,.7);background:var(--lattice),linear-gradient(160deg,var(--r-hi),#4A0719)}
 .hm-img{z-index:1;border-radius:20px;box-shadow:0 2px 4px rgba(0,0,0,.3),0 30px 50px -16px rgba(0,0,0,.8)}
 .hm-img .rf-rim{border-radius:20px}
 .hm-img .rf-in{border-radius:18.5px}
 .hm-line{z-index:0;transform:translate(5%,4%);border:1.5px solid rgba(242,216,153,.85);border-radius:20px;pointer-events:none}
 .hm-story p{margin:18px 0 30px;color:#D9C7AE;max-width:52ch;font-size:18px}
 
-/* covers: the art carries its own arch and title plaque */
+/* covers: the owner's real food photos with a label on a ruby shade (T-046; the old painted covers had a crown/arch) */
 .hm-portals{display:grid;grid-template-columns:repeat(2,1fr);gap:clamp(14px,2.6vw,30px);max-width:1000px;margin-inline:auto;perspective:1200px}
 @media (min-width:900px){.hm-portals{grid-template-columns:repeat(3,1fr)}}
 .hm-portal{position:relative;display:block;aspect-ratio:1;container-type:inline-size;text-decoration:none;border-radius:16px;padding:3px;background:linear-gradient(160deg,var(--g-hi),var(--g-deep));box-shadow:0 2px 0 rgba(255,255,255,.3) inset,0 26px 36px -14px rgba(0,0,0,.8),0 8px 0 -2px #14030A;transition:transform .5s cubic-bezier(.2,.7,.2,1)}
 .hm-portal img{width:100%;height:100%;object-fit:cover;border-radius:13px;transition:filter .3s}
-.hm-portal>.hm-pt{position:absolute;inset:70.3% 18% auto;height:9.4%;display:flex;align-items:center;justify-content:center;white-space:nowrap;font-weight:800;color:var(--g-hi);font-size:clamp(14px,8.4cqw,32px);text-shadow:0 1px 8px rgba(0,0,0,.7),0 0 14px rgba(210,174,98,.4)}
+.hm-portal>.hm-pt{position:absolute;inset:auto 3px 3px;display:flex;align-items:flex-end;justify-content:center;padding:34% 8px 9%;border-radius:0 0 13px 13px;white-space:nowrap;font-weight:800;color:var(--g-hi);font-size:clamp(16px,9cqw,28px);text-shadow:0 1px 8px rgba(0,0,0,.8);background:linear-gradient(to top,rgba(36,3,13,.94) 0%,rgba(36,3,13,.7) 45%,rgba(36,3,13,0) 100%);pointer-events:none}
 .hm-portal:hover{transform:translateY(-8px) rotateX(6deg)}
 .hm-portal:hover img{filter:brightness(1.12)}
 
 /* catering band and review box */
-.hm-org{position:relative;overflow:hidden;border-radius:32px;padding:clamp(28px,5vw,64px);display:grid;gap:32px;align-items:center;background:var(--boteh) 0 0/440px 440px,radial-gradient(80% 120% at 10% 100%,rgba(232,121,58,.22),transparent 60%),linear-gradient(135deg,var(--r-crimson),#4A0719);box-shadow:0 0 0 1px rgba(216,177,111,.45),0 40px 70px -30px #000}
+.hm-org{position:relative;overflow:hidden;border-radius:32px;padding:clamp(28px,5vw,64px);display:grid;gap:32px;align-items:center;background:var(--lattice),radial-gradient(80% 120% at 10% 100%,rgba(232,121,58,.22),transparent 60%),linear-gradient(135deg,var(--r-crimson),#4A0719);box-shadow:0 0 0 1px rgba(216,177,111,.45),0 40px 70px -30px #000}
 @media (min-width:860px){.hm-org{grid-template-columns:1.1fr 1fr}}
 .hm-org h2{font-size:clamp(26px,3.6vw,40px);font-weight:800;color:var(--g-hi)}
 .hm-org p{margin-top:14px;color:var(--paper-2);max-width:46ch}
@@ -186,3 +187,50 @@ main{overflow-x:clip}
 .menu-intro a{color:var(--maroon-deep);font-weight:700}
 .br-one .br h2{font-size:23px;font-weight:800;color:var(--maroon-deep);line-height:1.5}
 .br-one .br-row:first-of-type span{min-height:3.6em}
+
+/* =====================================================================================================
+   T-046 (owner approved 1405/09/26): brand clean-up and mobile improvements
+   ===================================================================================================== */
+/* no arch/dome frames anywhere: every former «arch» frame becomes a plain rounded rectangle */
+.arch{border-radius:18px}
+/* no tazhib/eslimi ornaments on the menu card (the <img> tags were removed too) */
+.mp-orn,.mp-corner{display:none}
+.menu-panel{margin-top:0;padding-top:44px;padding-bottom:48px}
+@media (min-width:900px){.menu-panel{padding-top:64px;padding-bottom:64px}}
+
+/* inner pages: the owner's tray photo, darkened, behind the title band (same photo as the home hero, already cached) */
+.page-hero{isolation:isolate}
+.page-hero::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+  background:linear-gradient(180deg,rgba(36,3,13,.72) 0%,rgba(59,6,23,.82) 60%,var(--r-night) 100%),url("../img/hero-tray-1.webp") center 40%/cover no-repeat}
+.vip-hero::before{background:linear-gradient(180deg,rgba(36,3,13,.86) 0%,rgba(59,6,23,.9) 55%,var(--r-night) 100%),url("../img/hero-tray-1.webp") center 40%/cover no-repeat}
+/* branch pages: the address/call card now comes first; keep air before the text under it */
+.br-grid.br-one{margin-bottom:28px}
+/* VIP title: same weight and size as the other page titles */
+.vip-hero h1{font-weight:800;font-size:clamp(34px,7vw,60px)}
+
+/* menu: jump bar to the sections (sticky under the header) */
+.mp-jump{position:sticky;top:var(--hdr-h,72px);z-index:5;display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;
+  margin:0 calc(-1 * var(--gutter,16px)) 22px;padding:10px var(--gutter,16px);background:var(--paper);
+  border-bottom:1px solid rgba(176,125,62,.35);overscroll-behavior-x:contain}
+.mp-jump::-webkit-scrollbar{display:none}
+.mp-jump a{flex:none;display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:999px;white-space:nowrap;
+  font-size:15px;font-weight:700;text-decoration:none;color:var(--r-wine);background:#fff;border:1px solid rgba(176,125,62,.55)}
+.mp-jump a:hover{background:var(--r-crimson);color:var(--paper)}
+.mp-jump a:focus-visible{outline:2px solid var(--r-crimson);outline-offset:2px}
+@media (min-width:900px){.mp-jump{justify-content:center}}
+.mp-sec,#gal-h,#order-branches{scroll-margin-top:calc(var(--hdr-h,72px) + 80px)}
+
+/* order page: three short steps */
+.ord-lead{font-size:18px;line-height:2;margin-bottom:22px}
+.ord-steps{list-style:none;margin:0 0 24px;padding:0;display:grid;gap:14px;counter-reset:ord}
+.ord-steps li{position:relative;padding:16px 64px 16px 16px;border-radius:18px;background:#fff;border:1px solid rgba(176,125,62,.4);line-height:1.9;counter-increment:ord}
+.ord-steps li::before{content:counter(ord,persian);position:absolute;right:14px;top:14px;width:36px;height:36px;border-radius:50%;
+  display:grid;place-items:center;font-weight:800;color:#2A1306;background:linear-gradient(180deg,var(--g-hi),var(--g) 55%,var(--g-deep))}
+.ord-steps h2{font-size:18px;font-weight:800;color:var(--r-wine);margin-bottom:4px}
+.ord-cta{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:28px}
+.prose .prose-fig{max-width:460px;margin-inline:auto}
+
+/* readable small text on phones (≥15px) and a placeholder that does not look like a typed value */
+.mp-list .mn small,.mp-sub,.note,.rform-note,.vp-note{font-size:15px}
+.site-foot-bottom{font-size:14.5px}
+.rform input::placeholder,.rform textarea::placeholder{color:#A8978A;opacity:1}

@@ -217,9 +217,13 @@
         return '<li><span class="mn">' + esc(r.name || it.name) + (desc ? '<small>' + esc(desc) + '</small>' : '') + '</span><i class="dots" aria-hidden="true"></i><b class="mp">' + toman(v.price_rial) + '</b></li>';
       }).join('');
       return '<section class="mp-sec mp-' + esc(sec.id) + '" aria-labelledby="mp-' + esc(sec.id) + '"><h2 class="mp-title" id="mp-' + esc(sec.id) + '">' + esc(sec.title) + '</h2>' +
-        '<p class="mp-sub">' + (sec.subtitle ? esc(sec.subtitle) + ' · ' : '') + 'قیمت‌ها به تومان</p>' +
+        '<p class="mp-sub">' + (sec.subtitle ? esc(sec.subtitle) + '؛ ' : '') + 'قیمت‌ها به تومان</p>' +
         '<div class="mp-rule" aria-hidden="true"><i></i><b></b><i></i></div><ul class="mp-list">' + rows + '</ul></section>';
     }).join('');
+    /* T-046: نوار پرش به بخش‌های منو (از همان menu.layout) + عکس غذاها */
+    fill('menu-jump', menu.layout.map(function (sec) {
+      return '<a href="#mp-' + esc(sec.id) + '">' + esc(sec.title) + '</a>';
+    }).join('') + '<a href="#gal-h">عکس غذاها</a>');
     /* عکس غذاها فقط برای معرفی، بدون قیمت */
     fill('dish-gallery', menu.items.filter(function (i) { return i.image; }).map(function (i) {
       return '<figure class="dg"><div class="dg-media arch"><img class="media" src="' + esc(imgSrc(i.image)) + '" alt="' + esc(i.name) + '" loading="lazy" decoding="async"></div><figcaption>' + esc(i.name) + '</figcaption></figure>';
@@ -342,6 +346,17 @@
     });
   }
 
+  /* T-046: ارتفاع واقعی هدر چسبان در --hdr-h (برای نوار پرش منو که زیر آن می‌چسبد) */
+  function initHdrH() {
+    var h = document.querySelector('.hdr');
+    if (!h) return;
+    function set() { document.documentElement.style.setProperty('--hdr-h', h.offsetHeight + 'px'); }
+    set();
+    if (window.ResizeObserver) new ResizeObserver(set).observe(h);
+    else window.addEventListener('resize', set);
+  }
+
+  initHdrH();
   initNav();
   initBack();
   initTrack();

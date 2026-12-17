@@ -404,3 +404,23 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   (d) The allowance grace rule of D-056 stays (<11 → 0, 11–25 → 1, 26+ → 2). This also answers the T-047 day-31
   question: leaving «صبح ۳۱» = 30.5 days, more than leaving «بعدازظهر ۳۰» = 30. Functions:
   `personnel.services.month_days`, `worked_days`, `month_salary`.
+* [DECIDED] (owner 1405/09/26 (2026-12-17), D-058, T-049; implemented [DONE-REVIEW]) **Central staff, paid by Fatemi**
+  and **personnel with missing data**. (a) The central manager registers and manages the central kitchen's personnel in
+  the central dashboard («پرسنل مرکزی»), with the SAME personnel pages, window and rules as the branches (owner too;
+  branch managers never). (b) Only in **فاطمی** (data: `Location.pays_central_staff`, never branch code) the «پرسنل»
+  part of the cards (مساعده / تسویه حقوق / تسویه حقوق کامل) also offers central staff, shown as «{نام} (مرکزی)». Such a
+  payment is **ONE record** (an expense of the chosen Fatemi card / cash): the card −amount once; it shows on that
+  card and in the person's window in the central dashboard; and it lowers **Fatemi's debt to central** by the same
+  amount (read, never copied: `central.services.central_staff_payments` → `Balance.central_staff`). It is not a Fatemi
+  operating expense (left out of the expense totals like a plain central payment, `central_settlement_total`) and can
+  never be used again as a «پرداخت به مرکزی» source. Edit / void / delete of the expense changes all places at once.
+  (c) **Pilot relaxation** (supersedes «ایرانی = every field required», T-011, and «hire date and salary required»,
+  T-011b / D-031): an employee is saved when only the full name (نام + نام خانوادگی) and, for «ایرانی», a valid
+  national ID are entered; «اتباع»: only the name. Missing fields keep the «اطلاعات ناقص» badge; an entered value
+  must still have the right format. Without hire date or monthly salary the pay of a month is NOT computed (shown
+  «ناقص» with a warning, never 0); payments are still recorded and listed; «تسویه حقوق کامل» is refused until the
+  data is complete. Row in docs/PILOT_RELAXATIONS.md (A10). Functions: `personnel.services.clean_employee_data`,
+  `payee_employees`, `can_pay`, `month_salary` (`pay_missing`). (d) Cash report: «پوز طرف‌حساب شعبه» / «پوز طرف‌حساب
+  مرکزی» offer ONLY defined counterparties (a «پوز X» of an active counterparty with an active account of that group)
+  in a list (no free text); amounts flow as T-014 / T-014a (central account → automatic barat, lowers the debt to
+  central, not an expense; branch account → supplier payment, counted once as a branch expense).

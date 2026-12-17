@@ -41,10 +41,14 @@
         <tr id="row-{{ row.key }}" class="dg dg--group" data-group="{{ row.group }}">
           <th scope="rowgroup" colspan="4"><bdi>{{ row.label }}</bdi>
             {% if can_edit_day and grid.editable_cols %}
+            {# T-049 (owner): a list of the DEFINED counterparties only (no free text) — choosing one opens its row #}
             <div class="pos-pick">
-              <input type="text" list="pl-{{ row.group }}" data-pos-pick="{{ row.group }}" placeholder="جستجو و انتخاب طرف‌حساب…" aria-label="افزودن {{ row.label }}" autocomplete="off">
-              <datalist id="pl-{{ row.group }}">{% for o in row.options %}<option value="{{ o.label }}" data-key="{{ o.key }}"{% if o.shown %} disabled{% endif %}></option>{% endfor %}</datalist>
-              <button type="button" class="btn btn--ghost btn--sm" data-pos-add="{{ row.group }}">+ افزودن ردیف</button>
+              {% if row.options %}
+              <select id="pl-{{ row.group }}" data-pos-pick="{{ row.group }}" aria-label="افزودن {{ row.label }}">
+                <option value="">+ افزودن ردیف — انتخاب طرف‌حساب</option>
+                {% for o in row.options %}<option value="{{ o.key }}"{% if o.shown %} disabled{% endif %}>{{ o.label }}</option>{% endfor %}
+              </select>
+              {% else %}<span class="muted">طرف‌حسابی با حساب {% if row.group == "central" %}مرکزی{% else %}این شعبه{% endif %} تعریف نشده است (تعریف: «تأمین‌کنندگان» / مالک).</span>{% endif %}
             </div>
             {% endif %}
           </th>

@@ -20,10 +20,12 @@ class NationalityTests(Base):
     def test_iranian_rules_unchanged_and_default(self):
         d = ps.clean_employee_data(data())                       # no nationality given -> ایرانی
         self.assertEqual(d["nationality"], Employee.Nationality.IRANIAN)
-        for k in ("national_id", "address", "phone", "relative_phone", "card_number", "sheba"):
-            with self.assertRaises(BusinessError, msg=k) as cm:
-                ps.clean_employee_data(data(nationality="iranian", **{k: ""}))
-            self.assertIn(k, cm.exception.fields)
+        # T-049 (D-058): only the national ID (and the name) stays required for «ایرانی»
+        with self.assertRaises(BusinessError) as cm:
+            ps.clean_employee_data(data(nationality="iranian", national_id=""))
+        self.assertIn("national_id", cm.exception.fields)
+        for k in ("address", "phone", "relative_phone", "card_number", "sheba"):
+            ps.clean_employee_data(data(nationality="iranian", **{k: ""}))
         with self.assertRaises(BusinessError):
             ps.clean_employee_data(data(national_id="1234567890"))
         # document fields are ignored for an Iranian
@@ -35,7 +37,7 @@ class NationalityTests(Base):
                                     "hire_date": datetime.date(2026, 1, 1), "monthly_salary": 1_000_000,
                                     "national_id": nid("123456789")})
         self.assertEqual(d["national_id"], "")                   # not asked, never stored
-        for k in ("first_name", "last_name", "hire_date", "monthly_salary"):
+        for k in ("first_name", "last_name"):                   # T-049: hire date / salary now optional
             with self.assertRaises(BusinessError, msg=k):
                 ps.clean_employee_data({"first_name": "الف", "last_name": "ب", "nationality": "foreign",
                                         "hire_date": datetime.date(2026, 1, 1), "monthly_salary": 1_000_000,
@@ -68,10 +70,10 @@ class NationalityTests(Base):
             page = self.client.get(f"/branch/{code}/personnel/{f.pk}/").content.decode()
             self.assertIn("اتباع", page)
             self.assertEqual(page.count("اطلاعات ناقص"), 1)       # only the incomplete foreign record
-            # an Iranian posted with missing fields is still refused
+            # T-049 (D-058): an Iranian with missing optional fields is saved, with the badge
             r = self.client.post(f"/branch/{code}/personnel/new/", post_data(first=f"ناقص {code}", card_number=""))
-            self.assertEqual(r.status_code, 200)
-            self.assertFalse(Employee.objects.filter(first_name=f"ناقص {code}").exists())
+            self.assertEqual(r.status_code, 302)
+            self.assertEqual(Employee.objects.get(first_name=f"ناقص {code}").missing_info, ["شماره کارت"])
             # completing the foreign record removes the badge; edit audited
             r = self.client.post(f"/branch/{code}/personnel/{f.pk}/edit/", foreign_post(
                 first=f"تبعه {code}", doc_type="passport", doc_number="P1234567", country="کشور آزمایشی",
@@ -86,7 +88,7 @@ class NationalityTests(Base):
             self.assertEqual(self.client.get(f"/branch/{other}/personnel/{f.pk}/").status_code, 404)
         log = AuditLog.objects.filter(action="employee.update").last()
         self.assertEqual(log.after["nationality"], "foreign")
-        self.assertEqual(AuditLog.objects.filter(action="employee.create").count(), 6)
+        self.assertEqual(AuditLog.objects.filter(action="employee.create").count(), 9)   # T-049: + 3 «ناقص» saved
         self.login(self.owner)
         self.assertNotIn("P1234567", self.client.get("/owner/personnel/").content.decode())
 

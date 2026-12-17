@@ -66,10 +66,13 @@ class ValidationTests(Base):
         self.assertFalse(ps.valid_national_id("12345"))
 
     def test_every_field_required_and_formats_checked(self):
-        for field in ("first_name", "last_name", "national_id", "address", "relative_phone", "phone", "card_number",
-                      "sheba", "hire_date", "monthly_salary"):           # ایرانی: every field required (T-011b)
+        # (Superseded 1405/09/26 (2026-12-17), T-049 / D-058: «ایرانی = every field required».) Now only the name and
+        # the national ID are required; the other fields may be empty.
+        for field in ("first_name", "last_name", "national_id"):
             with self.assertRaises(BusinessError, msg=field):
-                ps.clean_employee_data(data(**{field: None if field in ("hire_date", "monthly_salary") else ""}))
+                ps.clean_employee_data(data(**{field: ""}))
+        for field in ("address", "relative_phone", "phone", "card_number", "sheba", "hire_date", "monthly_salary"):
+            ps.clean_employee_data(data(**{field: None if field in ("hire_date", "monthly_salary") else ""}))
         for k, v in (("national_id", "1234567890"), ("card_number", "111122223333444"), ("sheba", "IR123"),
                      ("phone", "9121234567"), ("relative_phone", "abc"), ("monthly_salary", 0),
                      ("hire_date", self.today + datetime.timedelta(days=1))):
@@ -86,7 +89,7 @@ class ValidationTests(Base):
     def test_form_refuses_missing_field(self):
         self.login(self.mgr["shahin"])
         d = post_data()
-        d["address"] = ""
+        d["last_name"] = ""                                  # T-049: the name is still required
         r = self.client.post("/branch/shahin/personnel/new/", d)
         self.assertEqual(r.status_code, 200)
         self.assertFalse(Employee.objects.exists())

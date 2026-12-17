@@ -3,14 +3,14 @@
 {% block title %}پرسنل شعب{% endblock %}
 {% block content %}
 {# T-047 (owner): one row per person — only the full name, large; tapping opens the person's window. A location   #}
-{# without branch pages (the central kitchen) has no person page: tapping opens the full information in place.     #}
+{# T-049: the central kitchen now has person pages too (central dashboard «پرسنل مرکزی»).                          #}
 <div class="page-head"><h1>پرسنل شعب</h1></div>
 <nav class="subtabs" aria-label="محل کار">{% for t in tabs %}<a href="?loc={{ t.code }}"{% if t.active %} class="is-active" aria-current="page"{% endif %}>{{ t.label }} <small>({{ t.count|fa }})</small></a>{% endfor %}</nav>
-{% if current and current.loc.branch_ops_enabled %}<div class="btn-row"><a class="btn btn--primary" href="{% url 'personnel:new' current.code %}">+ کارمند جدید</a></div>{% endif %}
+{% if current and current.loc.branch_ops_enabled or current and current.loc.kind == "kitchen" %}<div class="btn-row"><a class="btn btn--primary" href="{% url 'personnel:new' current.code %}">+ کارمند جدید</a></div>{% endif %}
 <section class="card card--flush">
   <ul class="name-list">
     {% for r in rows %}<li{% if not r.e.is_active %} class="is-muted"{% endif %}>
-      {% if r.e.location.branch_ops_enabled %}<a href="{% url 'personnel:detail' r.e.location.code r.e.pk %}"><bdi>{{ r.e.full_name }}</bdi></a>
+      {% if r.e.location.branch_ops_enabled or r.e.is_central %}<a href="{% url 'personnel:detail' r.e.location.code r.e.pk %}"><bdi>{{ r.e.full_name }}</bdi></a>
       {% else %}<details class="name-list__more"><summary><bdi>{{ r.e.full_name }}</bdi></summary>
         <dl class="kv">
           <div><dt>وضعیت</dt><dd>{% if r.e.is_active %}فعال{% else %}غیرفعال از {{ r.e.deactivated_on|jdate }}{% endif %}</dd></div>

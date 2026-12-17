@@ -189,6 +189,8 @@ def save_edit(request, obj, form):
         from apps.central.services import check_expense_change
         # KEPT blocking (T-024, finance-reviewer): an expense used for a central payment / barat
         check_expense_change(old, new_amount=new.amount, new_date=new.expense_date)
+        from apps.personnel.services import check_central_staff_link
+        check_central_staff_link(new)      # T-049: a central-payment source never also a central-staff payment
     if hasattr(new, "updated_by_id"):
         new.updated_by = request.user
     if hasattr(new, "updated_at"):
@@ -249,7 +251,7 @@ def _after_edit(request, old, new):
                   summary=f"هم‌گام با تسویه مرکزی {new.number}: پرداخت مرکزی #{cp.pk}")
     elif label == "personnel.employee":   # T-047: the first employment period follows hire date / half (pay uses it)
         first = new.periods.order_by("start_date").first()
-        if first is not None and (first.start_date, first.start_half) != (new.hire_date, new.hire_half):
+        if first is not None and new.hire_date and (first.start_date, first.start_half) != (new.hire_date, new.hire_half):
             before = first.snapshot()
             first.start_date, first.start_half = new.hire_date, new.hire_half
             first.save(update_fields=["start_date", "start_half"])

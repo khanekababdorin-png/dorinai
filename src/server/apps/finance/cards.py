@@ -62,7 +62,7 @@ def entries(location, source, day, back):
     code = location.code
     out = []
     expenses = (Expense.objects.filter(payment_source=source, expense_date=day, is_void=False)
-                .select_related("created_by").order_by("expense_time", "id"))
+                .select_related("created_by", "employee__location").order_by("expense_time", "id"))
     barats = {b.expense_id: b for b in Barat.objects.filter(expense__in=expenses, is_void=False)}
     auto = set(Expense.objects.filter(pk__in=[e.pk for e in expenses], central_payments__auto_expense=True,
                                       central_payments__is_void=False).values_list("pk", flat=True))
@@ -74,8 +74,10 @@ def entries(location, source, day, back):
                              delete_url=_with_next(reverse("branch:expense_delete", args=[code, e.pk]), back),
                              by=e.created_by.label))
             continue
+        central_staff = e.employee_id is not None and e.employee.is_central     # T-049 (D-058)
         out.append(Entry("expense", e.category, e.description, e.amount, e.source_note,
-                         badge="پرداخت به مرکزی" if e.pk in auto else "",
+                         badge="پرداخت به مرکزی" if e.pk in auto else ("پرسنل مرکزی — از بدهی به مرکزی کم شد"
+                                                                     if central_staff else ""),
                          edit_url=_with_next(reverse("branch:expense_edit", args=[code, e.pk]), back),
                          void_url=_with_next(reverse("branch:expense_void", args=[code, e.pk]), back),
                          delete_url=_with_next(reverse("branch:expense_delete", args=[code, e.pk]), back),

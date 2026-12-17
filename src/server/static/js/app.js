@@ -247,10 +247,11 @@
 
   // T-036 (owner): «پوز طرف‌حساب شعبه / مرکزی» — a searchable picker adds a counterparty's row; «✕ حذف» hides it again
   // and empties its amounts (saved only with «ذخیره»: an emptied amount = no row, exactly as typing it empty).
-  function posOption(group, label) {
+  // T-049 (owner): the picker is a <select> of the defined counterparties only; its option value = the row key.
+  function posOption(group, key) {
     var list = document.getElementById("pl-" + group);
-    if (!list) return null;
-    return Array.prototype.find.call(list.options, function (o) { return o.value === label; }) || null;
+    if (!list || !key) return null;
+    return Array.prototype.find.call(list.options, function (o) { return o.value === key; }) || null;
   }
   function posShow(key) {
     var tr = document.querySelector('table.daygrid tr[data-row="' + key + '"]');
@@ -270,15 +271,13 @@
   function posAdd(group) {
     var pick = document.querySelector('[data-pos-pick="' + group + '"]');
     if (!pick) return;
-    var opt = posOption(group, pick.value.trim());
-    if (!opt) { pick.setCustomValidity && pick.setCustomValidity(""); pick.focus(); return; }
-    opt.disabled = true;
+    var opt = posOption(group, pick.value);
     pick.value = "";
-    posShow(opt.getAttribute("data-key"));
+    if (!opt) return;
+    opt.disabled = true;
+    posShow(opt.value);
   }
   document.addEventListener("click", function (e) {
-    var add = e.target.closest && e.target.closest("[data-pos-add]");
-    if (add) { e.preventDefault(); posAdd(add.getAttribute("data-pos-add")); return; }
     var rm = e.target.closest && e.target.closest("[data-pos-remove]");
     if (!rm) return;
     e.preventDefault();
@@ -293,7 +292,7 @@
     }
     var list = document.getElementById("pl-" + tr.getAttribute("data-group"));
     if (list) Array.prototype.forEach.call(list.options, function (o) {
-      if (o.getAttribute("data-key") === rm.getAttribute("data-pos-remove")) o.disabled = false;
+      if (o.value === rm.getAttribute("data-pos-remove")) o.disabled = false;
     });
     var grid = tr.closest("table.daygrid");
     if (grid) { grid.setAttribute("data-touched", "1"); markDirty(tr.querySelector("input.dg-in")); }
@@ -301,11 +300,7 @@
   });
   document.addEventListener("change", function (e) {
     var g = e.target.getAttribute && e.target.getAttribute("data-pos-pick");
-    if (g && posOption(g, e.target.value.trim())) posAdd(g);
-  });
-  document.addEventListener("keydown", function (e) {
-    var g = e.target.getAttribute && e.target.getAttribute("data-pos-pick");
-    if (g && e.key === "Enter") { e.preventDefault(); posAdd(g); }
+    if (g) posAdd(g);
   });
 
   document.addEventListener("click", function (e) {
@@ -457,8 +452,8 @@
     });
     var hint = form.querySelector("[data-nat-hint]");
     if (hint) hint.textContent = checked.value === "foreign"
-      ? "اتباع: فقط نام، نام خانوادگی، تاریخ شروع به کار و حقوق ماهانه اجباری است؛ بقیه اختیاری است و اگر وارد شود قالبش بررسی می‌شود."
-      : "ایرانی: همه‌ی خانه‌ها اجباری است.";
+      ? "اتباع: فقط نام و نام خانوادگی اجباری است؛ بقیه را می‌توانید خالی بگذارید (اگر وارد شود قالبش بررسی می‌شود)."
+      : "ایرانی: فقط نام، نام خانوادگی و کد ملی اجباری است؛ بقیه را می‌توانید خالی بگذارید.";
   }
   document.addEventListener("change", function (e) {
     if (e.target.name === "nationality") toggleNationality(e.target.form);

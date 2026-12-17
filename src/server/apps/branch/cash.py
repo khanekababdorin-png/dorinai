@@ -90,14 +90,16 @@ def _person_group(loc, person, target, stored_lines):
 
 def _grouped(person_rows):
     """T-036: person rows in two groups (شعبه, then مرکزی), each led by a header row holding its picker options.
-    Order inside a group is unchanged. Only display: the save reads the same person rows as before."""
+    Order inside a group is unchanged. Only display: the save reads the same person rows as before.
+    T-049 (owner): both groups are always listed; the picker offers ONLY defined counterparties — a «پوز X» of an
+    active counterparty with an active account of that group (branch.services.active_persons); a row kept only
+    because an earlier report holds it is listed, never offered for a new amount."""
     out = []
     for g in ("branch", "central"):
         rows = [r for r in person_rows if r.group == g]
-        if not rows:
-            continue
         out.append(GridRow(kind="group", label=GROUP_LABELS[g], role="", key=f"g_{g}", group=g,
-                           options=[{"key": r.key, "label": r.label, "shown": r.shown} for r in rows]))
+                           options=[{"key": r.key, "label": r.label, "shown": r.shown}
+                                    for r in rows if r.selectable]))
         out += rows
     return out
 
@@ -133,6 +135,7 @@ class GridRow:
     shown: bool = True          # T-036: a person row is listed only when added or holding an amount
     removable: bool = True      # T-036: «✕ حذف» offered (no amount in a non-editable column)
     options: list = field(default_factory=list)   # T-036: group header — the group's person rows for the picker
+    selectable: bool = True     # T-049: person row of a defined (active) counterparty account — offered by the picker
 
 
 @dataclass
@@ -224,6 +227,7 @@ def cash_grid(loc, day, post=None, errors=None) -> CashGrid:
         for l in services.current_person_lines(c):
             stored_by_key.setdefault(_line_key(l, both), []).append(l)
     if person_field is not None or any(psum.values()):
+        selectable = {p.pk for p in services.active_persons(loc)} if person_field is not None else set()
         for p in people:
             targets = ("branch", "central") if p.counterparty_id in both else ("",)
             for t in targets:
@@ -231,7 +235,8 @@ def cash_grid(loc, day, post=None, errors=None) -> CashGrid:
                 label = p.pos_label + {"branch": " — بابت حساب شعبه", "central": " — بابت حساب مرکزی"}.get(t, "")
                 row = GridRow(kind="person", label=label, role=person_field.role if person_field else R.DEPOSIT,
                               key=f"p_{p.pk}_{t or 'x'}",
-                              group=_person_group(loc, p, t, stored_by_key.get(key, [])))
+                              group=_person_group(loc, p, t, stored_by_key.get(key, [])),
+                              selectable=p.pk in selectable)
                 for col in COLS:
                     stored = psum[col].get(key, 0) if col in psum else None
                     row.cells.append(input_cell(col, _key_name(col, key), stored, False))
@@ -348,6 +353,10 @@ def save_cash_grid(request, loc, day, post):
                 v = _amount(post.get(cell.name))
             except ValueError as e:
                 errors[cell.name] = str(e)
+                continue
+            if v and not row.selectable and v != (cell.value or 0):
+                # T-049: only defined counterparties take a NEW amount; a kept row (inactive) may only keep its own
+                errors[cell.name] = "این طرف‌حساب دیگر تعریف‌شده / فعال نیست؛ مبلغ جدید ثبت نمی‌شود."
                 continue
             if v:
                 pid, target = cell.name.split("_p_")[1].rsplit("_", 1)

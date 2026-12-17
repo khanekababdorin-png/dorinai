@@ -3,12 +3,18 @@
 {% block title %}پرسنل{% endblock %}
 {% block content %}
 {# T-047 (owner): one row per person — only the full name, large; tapping opens the person's window #}
+{% if request.location.kind == "kitchen" %}{# T-049 (D-058): central staff, in the central dashboard #}
+<div class="page-head"><h1>پرسنل مرکزی</h1>
+  <div class="btn-row">{% if request.can_write %}<a class="btn btn--primary" href="{% url 'personnel:new' request.location.code %}">+ کارمند جدید</a>{% endif %}
+  {% url 'office:home' as back_url %}{% include "branch/_back.html" with url=back_url %}</div></div>
+{% else %}
 <div class="page-head"><h1>پرسنل — شعبه {{ request.location.name }}</h1>
   <div class="btn-row">{% if request.can_write %}<a class="btn btn--primary" href="{% url 'personnel:new' request.location.code %}">+ کارمند جدید</a>{% endif %}
   {% url 'branch:cash' request.location.code as back_url %}{% include "branch/_back.html" with url=back_url %}</div></div>
+{% endif %}
 <section class="card card--flush">
   <ul class="name-list">
-    {% for r in active %}<li><a href="{% url 'personnel:detail' request.location.code r.e.pk %}"><bdi>{{ r.e.full_name }}</bdi></a></li>
+    {% for r in active %}<li><a href="{% url 'personnel:detail' request.location.code r.e.pk %}"><bdi>{{ r.e.full_name }}</bdi></a>{% if r.missing %} <span class="pill pill--warn">اطلاعات ناقص</span>{% endif %}</li>
     {% empty %}<li class="name-list__empty muted">کارمندی ثبت نشده است.</li>{% endfor %}
   </ul>
 </section>

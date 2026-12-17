@@ -20,8 +20,8 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 
 from django.conf import settings
-from django.db import transaction
-from django.db.models import Count, Exists, OuterRef, Q, Sum
+from django.db import models, transaction
+from django.db.models import Case, Count, Exists, F, OuterRef, Q, Sum, Value, When
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
@@ -392,20 +392,28 @@ def with_central_used(expenses):
     through a barat (form «پرداخت به تأمین‌کننده» or a manual barat) — badge «تسویه مرکزی», COUNTED as an expense
     (owner decisions D-032, D-033)."""
     live = Q(central_payments__is_void=False)
+    # T-049 (D-058): a payment to a CENTRAL employee is wholly a settlement with central (never also a plain central
+    # payment source — central.services.sources_for_day excludes it), so its whole amount is «central_used».
+    staff = Case(When(employee__location__kind="kitchen", then=F("amount")), default=Value(0),
+                 output_field=models.BigIntegerField())
     return expenses.annotate(
         central_used=Coalesce(Sum("central_payments__amount",
-                                  filter=live & Q(central_payments__barat__isnull=True)), 0),
+                                  filter=live & Q(central_payments__barat__isnull=True)), 0) + staff,
         supplier_settlement=Coalesce(Sum("central_payments__amount",
                                          filter=live & Q(central_payments__barat__isnull=False)), 0))
 
 
 def central_settlement_total(location, day) -> int:
     """Part of the day's expenses paid to central and left OUT of the expense totals: plain central payments only.
-    T-014/T-014a (D-032, D-033): money that reaches a central SUPPLIER (barat) stays IN the expenses."""
+    T-014/T-014a (D-032, D-033): money that reaches a central SUPPLIER (barat) stays IN the expenses.
+    T-049 (D-058): + the day's payments to CENTRAL staff (they lower the debt to central, not a branch cost)."""
     from apps.central.models import CentralPayment    # local import: avoids a cycle
-    return (CentralPayment.objects.filter(location=location, is_void=False, expense__expense_date=day,
-                                          expense__is_void=False, barat__isnull=True)
-            .aggregate(s=Sum("amount"))["s"] or 0)
+    plain = (CentralPayment.objects.filter(location=location, is_void=False, expense__expense_date=day,
+                                           expense__is_void=False, barat__isnull=True)
+             .aggregate(s=Sum("amount"))["s"] or 0)
+    staff = (Expense.objects.filter(location=location, expense_date=day, is_void=False,
+                                    employee__location__kind="kitchen").aggregate(s=Sum("amount"))["s"] or 0)
+    return plain + staff
 
 
 # ------------------------------------------------------------------ shift modes

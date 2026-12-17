@@ -55,9 +55,10 @@ class Employee(models.Model):
     phone = models.CharField("تلفن همراه", max_length=11, blank=True)
     card_number = models.CharField("شماره کارت بانکی", max_length=16, blank=True)
     sheba = models.CharField("شماره شبا", max_length=26, blank=True)
-    hire_date = models.DateField("تاریخ شروع به کار")
+    # T-049 (owner pilot relaxation, D-058): hire date and salary may be left empty (= «اطلاعات ناقص»; pay is not computed)
+    hire_date = models.DateField("تاریخ شروع به کار", null=True, blank=True)
     hire_half = models.CharField("نیمه‌ی روز شروع", max_length=2, choices=Half.choices, default=Half.AM)   # T-047
-    monthly_salary = models.BigIntegerField("حقوق ماهانه (ریال)")
+    monthly_salary = models.BigIntegerField("حقوق ماهانه (ریال)", null=True, blank=True)
     is_active = models.BooleanField("فعال", default=True, db_index=True)
     deactivated_on = models.DateField("تاریخ غیرفعال‌سازی", null=True, blank=True)
     deactivation_reason = models.CharField("دلیل غیرفعال‌سازی", max_length=300, blank=True)
@@ -69,7 +70,8 @@ class Employee(models.Model):
 
     class Meta:
         ordering = ["-is_active", "last_name", "first_name", "id"]
-        constraints = [models.CheckConstraint(name="employee_salary_positive", condition=Q(monthly_salary__gt=0))]
+        constraints = [models.CheckConstraint(name="employee_salary_positive_or_empty",
+                                              condition=Q(monthly_salary__isnull=True) | Q(monthly_salary__gt=0))]
 
     def __str__(self):
         return self.full_name
@@ -85,13 +87,31 @@ class Employee(models.Model):
     FOREIGN_OPTIONAL = (("doc_type", "نوع مدرک"), ("doc_number", "شماره مدرک"), ("country", "کشور"),
                         ("phone", "تلفن همراه"), ("relative_phone", "تلفن بستگان"), ("address", "نشانی"),
                         ("card_number", "شماره کارت"), ("sheba", "شماره شبا"))
+    # T-049 (D-058): for «ایرانی» only name + national ID are required; these may be empty too
+    IRANIAN_OPTIONAL = (("phone", "تلفن همراه"), ("relative_phone", "تلفن بستگان"), ("address", "نشانی"),
+                        ("card_number", "شماره کارت"), ("sheba", "شماره شبا"))
+    PAY_FIELDS = (("hire_date", "تاریخ شروع به کار"), ("monthly_salary", "حقوق ماهانه"))
 
     @property
     def missing_info(self):
-        """T-011b: optional fields not yet entered for an «اتباع» employee (soft «اطلاعات ناقص» badge only)."""
-        if not self.is_foreign:
-            return []
-        return [label for k, label in self.FOREIGN_OPTIONAL if not getattr(self, k)]
+        """T-011b / T-049: fields not yet entered (soft «اطلاعات ناقص» badge only; saving is never blocked)."""
+        fields = (self.FOREIGN_OPTIONAL if self.is_foreign else self.IRANIAN_OPTIONAL) + self.PAY_FIELDS
+        return [label for k, label in fields if getattr(self, k) in (None, "")]
+
+    @property
+    def pay_missing(self):
+        """T-049 (D-058): what the pay math needs and is missing (hire date / salary) — pay is then not computed."""
+        return [label for k, label in self.PAY_FIELDS if getattr(self, k) is None]
+
+    @property
+    def is_central(self):
+        """T-049 (D-058): central-kitchen staff (paid from the cards of a branch with Location.pays_central_staff)."""
+        return self.location.kind == Location.Kind.KITCHEN
+
+    @property
+    def payee_label(self):
+        """«نام» / «نام (مرکزی)» — how a payee is listed on a branch's «پرسنل» forms."""
+        return f"{self.full_name} (مرکزی)" if self.is_central else self.full_name
 
     @property
     def hire_label(self):
@@ -102,7 +122,7 @@ class Employee(models.Model):
                 "national_id": self.national_id, "doc_type": self.doc_type, "doc_number": self.doc_number,
                 "country": self.country,
                 "address": self.address, "relative_phone": self.relative_phone, "phone": self.phone,
-                "card_number": self.card_number, "sheba": self.sheba, "hire_date": self.hire_date.isoformat(), "hire_half": self.hire_half,
+                "card_number": self.card_number, "sheba": self.sheba, "hire_date": self.hire_date.isoformat() if self.hire_date else None, "hire_half": self.hire_half,
                 "monthly_salary": self.monthly_salary, "is_active": self.is_active,
                 "deactivated_on": self.deactivated_on.isoformat() if self.deactivated_on else None,
                 "deactivation_reason": self.deactivation_reason}

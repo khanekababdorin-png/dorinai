@@ -4,11 +4,11 @@ Pointer only. Details live in the task file.
 
 | Field | Value |
 |---|---|
-| Active task | [T-048 — real Jalali month lengths for pay](tasks/T-048-real-month-lengths-pay.md) |
+| Active task | [T-049 — central staff, personnel with missing data, cash-report POS picker](tasks/T-049-central-staff-optional-fields-pos-picker.md) |
 | Status | review |
-| Next step owner | Owner (phone + desktop check of T-047 and T-048: person's page in a 31-day month and Esfand) |
+| Next step owner | Owner (phone + desktop check of T-049; T-047 / T-048 checks still open) |
 | Branch | feature/shahin-central-account-files |
-| Updated | 1405/09/26 (2026-12-17) by Claude Code (T-048) |
+| Updated | 1405/09/26 (2026-12-17) by Claude Code (T-049) |
 
 ## Queue (not approved unless marked)
 
@@ -60,6 +60,7 @@ Pointer only. Details live in the task file.
 | T-030…T-034 | UI redesign v2, one task per menu item (see T-027 §7) — ID T-030 now used by the backup task; PM to renumber | approved by owner (D-043), not started |
 | T-047 | Grace leave/off rule, half-day hire / «ترک کار» dates, name-only lists + action-first windows, dashboard review fold (D-056) | review — owner checks on phone and desktop |
 | T-048 | Real Jalali month lengths for pay; full month = fixed salary; daily = salary ÷ days of that month (D-057) | review — owner checks |
+| T-049 | Central staff paid by Fatemi (one record, lowers Fatemi's debt to central), personnel with missing data (pilot A10), cash-report counterparty picker (D-058) | review — owner phone + desktop check |
 | (queued) | Cleanup item 3 of the T-015 report: expense create/void logic into branch services (R2) | queued — deferred by the owner, not approved |
 | — | Next Phase 1 step: depends on owner decisions in CLAUDE.md §17 (deployment, website release path, legacy receivables, …) | waiting for owner |
 

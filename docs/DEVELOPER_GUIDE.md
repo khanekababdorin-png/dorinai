@@ -81,7 +81,7 @@ hidden from menus, URLs kept; new/edit of a cash report only on `cash/`.
 | طرف‌حساب‌ها | `/branch/<b>/suppliers/`, `pos-x/` (`barats/` removed in T-038) | `parties.views.*` → `parties/*.html`; `finance.views.persons` |
 | حساب {branch} با مرکزی | `/branch/<b>/central/` | `central.views.home` → `central/home.html` |
 | ارسال عکس و فایل | `/branch/<b>/files/` | `files.views.branch_files` → `files/branch_list.html` |
-| پرسنل | `/branch/<b>/personnel/` | `personnel.views.employee_list` → `personnel/list.html` |
+| پرسنل | `/branch/<b>/personnel/` (central staff: `/branch/<central_kitchen>/personnel/`, T-049) | `personnel.views.employee_list` → `personnel/list.html` |
 
 Owner: `/owner/` dashboard (`owner/dashboard.html`: sales + expenses per branch, partner exits, central expenses),
 `/owner/central/`, `/owner/sources/`, `/owner/parties/` (+ `balances/`; `barats/` removed in T-038), `/owner/pos-x/`,
@@ -177,6 +177,14 @@ settlements by chosen salary month. Advances/settlements are ordinary expenses l
 page «پرسنل» or the person's page (T-039, D-049) → `personnel.services.record_staff_payment` (person who left: only
 «تسویه حقوق» in the final month; overpay → `overpay_warning`, never blocks). App version (D-049) → `apps.core.version`
 (`src/server/VERSION`), footer via context processor `app_version`.
+**Central staff + missing personnel data** (T-049, D-058) → who a branch may pay: `personnel.services.payee_employees` /
+`can_pay` (own staff + central-kitchen staff when `Location.pays_central_staff`, data: Fatemi); central pages =
+the same personnel views with `branch_access(allow_kitchen=True)` (central manager + owner, `User.can_view_location`);
+the payment's debt effect → `central.services.central_staff_payments` (in `balance` / `ledger`, never a source in
+`sources_for_day`), out of expense totals → `branch.services.central_settlement_total` / `with_central_used`.
+Required fields → `clean_employee_data` (name + national ID; اتباع name only); no hire date / salary →
+`MonthSalary.pay_missing` (payable None = «ناقص»). Cash report counterparty picker (defined counterparties only) →
+`branch.cash._grouped` (`GridRow.selectable` from `branch.services.active_persons`).
 **Salary cycle / three types / split** (T-042, D-051) → `personnel.services.plan_staff_payment` (THE ONE rule; last month
 not settled → its settlement, split above the remaining; «تسویه حقوق کامل» = remaining) + `record_staff_payment`;
 settled → `MonthSalary.settled`; 5-day advance warning → `low_advance_warning` (block after the pilot); half days and

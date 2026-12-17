@@ -48,6 +48,7 @@ from apps.branch.models import Expense
 from apps.branch.services import (BusinessError, soft, can_edit_day, check_future_day, edit_window_message,
                                   future_allowed)
 from apps.core import audit, jalali
+from apps.core.models import Location
 from apps.core.money import format_amount
 from apps.core.suggest import normalize
 from .models import Attendance, Employee, EmploymentPeriod, Half, half_date_label
@@ -87,8 +88,10 @@ def mask(value: str) -> str:
 
 def clean_employee_data(data: dict, user=None) -> dict:
     """Normalises and validates the employee fields. Raises BusinessError listing what is wrong.
-    «ایرانی»: EVERY field is required (T-011). «اتباع» (T-011b): only name, hire date and salary are required; the
-    other fields are optional and their format is checked only when entered; no national ID is asked (stored empty)."""
+    T-049 (owner pilot relaxation, D-058; supersedes «ایرانی = every field required» of T-011 and «hire date and salary
+    required» of T-011b): REQUIRED are only the name (نام + نام خانوادگی) and, for «ایرانی», the national ID (valid
+    checksum); «اتباع»: only the name. Every other field may stay empty (soft «اطلاعات ناقص» badge); an ENTERED value
+    must still have the right format. No hire date / salary = the pay math is skipped with a warning (month_salary)."""
     d = {k: (v.strip() if isinstance(v, str) else v) for k, v in data.items()}
     errors = {}
     nat = d.get("nationality") or Employee.Nationality.IRANIAN
@@ -98,7 +101,7 @@ def clean_employee_data(data: dict, user=None) -> dict:
     d["nationality"] = nat
     foreign = nat == Employee.Nationality.FOREIGN
     for k, label, needed in (("first_name", "نام", True), ("last_name", "نام خانوادگی", True),
-                             ("address", "نشانی", not foreign), ("country", "کشور", False)):
+                             ("address", "نشانی", False), ("country", "کشور", False)):
         d[k] = " ".join((d.get(k) or "").split())
         if needed and not d[k]:
             errors[k] = f"{label} را بنویسید."
@@ -117,28 +120,29 @@ def clean_employee_data(data: dict, user=None) -> dict:
             errors["national_id"] = "کد ملی باید ۱۰ رقم و معتبر باشد."
     for k, label in (("phone", "تلفن همراه"), ("relative_phone", "تلفن یکی از بستگان")):
         d[k] = digits(d.get(k))
-        if (d[k] or not foreign) and not re.fullmatch(r"0\d{10}", d[k]):
+        if d[k] and not re.fullmatch(r"0\d{10}", d[k]):
             errors[k] = f"{label} باید ۱۱ رقم و با ۰ شروع شود (مثل ۰۹۱۲۱۲۳۴۵۶۷ یا ۰۲۱۱۲۳۴۵۶۷۸)."
     d["card_number"] = digits(d.get("card_number"))
-    if (d["card_number"] or not foreign) and not re.fullmatch(r"\d{16}", d["card_number"]):
+    if d["card_number"] and not re.fullmatch(r"\d{16}", d["card_number"]):
         errors["card_number"] = "شماره کارت باید ۱۶ رقم باشد."
     sheba = digits(d.get("sheba")).upper()
     if re.fullmatch(r"\d{24}", sheba):
         sheba = "IR" + sheba
     d["sheba"] = sheba
-    if (sheba or not foreign) and not re.fullmatch(r"IR\d{24}", sheba):
+    if sheba and not re.fullmatch(r"IR\d{24}", sheba):
         errors["sheba"] = "شماره شبا باید IR و ۲۴ رقم باشد."
-    hire = d.get("hire_date")
-    if not hire:
-        errors["hire_date"] = "تاریخ شروع به کار را انتخاب کنید."
-    elif not future_allowed(user, hire):             # T-040 (D-050): future hire date = owner only
+    hire = d.get("hire_date") or None
+    d["hire_date"] = hire
+    if hire and not future_allowed(user, hire):      # T-040 (D-050): future hire date = owner only
         errors["hire_date"] = "تاریخ شروع به کار در آینده فقط برای مالک مجاز است."
     d["hire_half"] = d.get("hire_half") or Half.AM          # T-047: «صبح» = whole first day
     if d["hire_half"] not in Half.values:
         errors["hire_half"] = "نیمه‌ی روز شروع را انتخاب کنید (صبح یا بعدازظهر)."
     salary = d.get("monthly_salary")
-    if not salary or salary <= 0:
-        errors["monthly_salary"] = "حقوق ماهانه را وارد کنید (بیشتر از صفر)."
+    salary = None if salary in (None, "") else salary       # empty = not entered; 0 is still refused
+    d["monthly_salary"] = salary
+    if salary is not None and salary <= 0:
+        errors["monthly_salary"] = "حقوق ماهانه باید بیشتر از صفر باشد (یا خالی بماند)."
     if errors:
         err = BusinessError(" ".join(errors.values()))
         err.fields = errors
@@ -173,7 +177,8 @@ def create_employee(request, *, location, data):
     d = clean_employee_data(data, request.user)
     _check_unique_name(location, d["first_name"], d["last_name"])
     e = Employee.objects.create(location=location, created_by=request.user, **{k: d[k] for k in FIELDS})
-    EmploymentPeriod.objects.create(employee=e, start_date=e.hire_date, start_half=e.hire_half, created_by=request.user)
+    if e.hire_date:     # T-049: no hire date yet = no employment period yet (created when the date is entered)
+        EmploymentPeriod.objects.create(employee=e, start_date=e.hire_date, start_half=e.hire_half, created_by=request.user)
     audit.log(request, "employee.create", obj=e, location=location, after=e.snapshot(),
               summary=f"ثبت کارمند «{e.full_name}»")
     return e
@@ -186,6 +191,10 @@ def update_employee(request, *, employee, data):
     if employee.is_active:
         _check_unique_name(employee.location, d["first_name"], d["last_name"], exclude=employee)
     first = employee.periods.order_by("start_date").first()
+    if first is not None and not d["hire_date"]:
+        err = BusinessError("تاریخ شروع به کار را نمی‌توان خالی کرد؛ این کارمند دوره‌ی کار ثبت‌شده دارد.")
+        err.fields = {"hire_date": str(err)}
+        raise err
     if first is not None and first.end_date and d["hire_date"] > first.end_date:
         err = BusinessError("تاریخ شروع به کار نمی‌تواند بعد از آخرین روز اولین دوره‌ی کار باشد.")
         err.fields = {"hire_date": str(err)}
@@ -195,7 +204,10 @@ def update_employee(request, *, employee, data):
         setattr(employee, k, d[k])
     employee.updated_by, employee.updated_at = request.user, timezone.now()
     employee.save()
-    if first is not None and (first.start_date, first.start_half) != (employee.hire_date, employee.hire_half):
+    if first is None and employee.hire_date and employee.is_active:   # T-049: hire date entered later = first period
+        EmploymentPeriod.objects.create(employee=employee, start_date=employee.hire_date,
+                                        start_half=employee.hire_half, created_by=request.user)
+    elif first is not None and (first.start_date, first.start_half) != (employee.hire_date, employee.hire_half):
         first.start_date, first.start_half = employee.hire_date, employee.hire_half   # correction of the first hire date
         first.save(update_fields=["start_date", "start_half"])
     audit.log(request, "employee.update", obj=employee, location=employee.location, before=before,
@@ -212,7 +224,7 @@ def deactivate_employee(request, *, employee, day, reason):
     if not day or not reason:
         raise BusinessError("تاریخ و دلیل غیرفعال‌سازی را وارد کنید.")
     check_future_day(request.user, day)                                  # T-040 (D-050)
-    if day < employee.hire_date:
+    if employee.hire_date and day < employee.hire_date:
         soft("تاریخ غیرفعال‌سازی نمی‌تواند پیش از تاریخ شروع به کار باشد.")
     period = current_period(employee)
     if period and day < period.start_date:
@@ -225,20 +237,53 @@ def deactivate_employee(request, *, employee, day, reason):
 
 # ------------------------------------------------------------------ expenses: suggestions and link
 
+def payee_employees(location):
+    """T-049 (owner, D-058) — THE ONE rule for whom a branch may pay: its own employees, plus the central kitchen's
+    employees when the branch is configured with Location.pays_central_staff (فاطمی). Never another branch's staff."""
+    q = Q(location=location)
+    if getattr(location, "pays_central_staff", False):
+        q |= Q(location__kind=Location.Kind.KITCHEN, location__is_active=True)
+    return Employee.objects.filter(q).select_related("location")
+
+
+def can_pay(location, employee) -> bool:
+    """T-049: `location` may record a staff payment for `employee` (same rule as payee_employees)."""
+    return employee.location_id == location.pk or (getattr(location, "pays_central_staff", False)
+                                                   and employee.is_central and employee.location.is_active)
+
+
+def check_central_staff_link(expense):
+    """T-049 (finance-reviewer BLOCKER fix) — double-use guard, KEPT blocking (also in the pilot, also for the owner):
+    an expense linked to a CENTRAL employee already lowers the branch's debt to central, so it may not also be the
+    source of a live central payment or a central-supplier settlement (barat). Called by link_expense and by the owner
+    / manager ✎ editor after an Expense edit."""
+    if expense.pk is None or expense.employee_id is None or not expense.employee.is_central:
+        return
+    from apps.central.models import CentralPayment          # local imports: central / parties import branch
+    from apps.parties.models import Barat
+    if (CentralPayment.objects.filter(expense_id=expense.pk, is_void=False).exists()
+            or Barat.objects.filter(expense_id=expense.pk, is_void=False).exists()):
+        raise BusinessError("این هزینه قبلاً به‌عنوان پرداخت به مرکزی / تأمین‌کننده‌ی مرکزی استفاده شده است؛ "
+                            "نمی‌تواند پرداخت به پرسنل مرکزی هم باشد (دو بار از بدهی کم می‌شد). یک پرداخت جدا ثبت کنید.")
+
+
 def expense_suggestions(location) -> list[str]:
-    """«مساعده {نام}» and «تسویه حقوق {نام}» for every ACTIVE employee of THIS branch (never another branch)."""
+    """«مساعده {نام}» and «تسویه حقوق {نام}» for every ACTIVE employee THIS branch may pay (never another branch);
+    T-049: central staff as «… {نام} (مرکزی)»."""
     if location is None:
         return []
     out = []
-    for e in Employee.objects.filter(location=location, is_active=True):
-        out += [f"{ADVANCE_PREFIX} {e.full_name}", f"{SETTLEMENT_PREFIX} {e.full_name}", f"{FULL_PREFIX} {e.full_name}"]
+    for e in payee_employees(location).filter(is_active=True):
+        n = e.payee_label
+        out += [f"{ADVANCE_PREFIX} {n}", f"{SETTLEMENT_PREFIX} {n}", f"{FULL_PREFIX} {n}"]
     return out
 
 
 def match_expense(location, description, current=None):
-    """(employee, kind) when the description is exactly «مساعده {نام}» / «تسویه حقوق {نام}» of an employee of the
-    same branch (Persian-normalised), else (None, ""). New links: active employees only; an expense already linked
-    keeps its (possibly deactivated) employee while its description still names them."""
+    """(employee, kind) when the description is exactly «مساعده {نام}» / «تسویه حقوق {نام}» of an employee this branch
+    may pay (Persian-normalised; T-049: a central employee is named «{نام} (مرکزی)»), else (None, ""). New links:
+    active employees only; an expense already linked keeps its (possibly deactivated) employee while its description
+    still names them."""
     text = normalize(description)
     for prefix, kind in ((FULL_PREFIX, Expense.EmployeeKind.SETTLEMENT), (ADVANCE_PREFIX, Expense.EmployeeKind.ADVANCE),
                          (SETTLEMENT_PREFIX, Expense.EmployeeKind.SETTLEMENT)):
@@ -246,10 +291,10 @@ def match_expense(location, description, current=None):
         if not text.startswith(p):
             continue
         name = text[len(p):]
-        if current is not None and normalize(current.full_name) == name and current.location_id == location.pk:
+        if current is not None and normalize(current.payee_label) == name and can_pay(location, current):
             return current, kind
-        for e in Employee.objects.filter(location=location, is_active=True):
-            if normalize(e.full_name) == name:
+        for e in payee_employees(location).filter(is_active=True):
+            if normalize(e.payee_label) == name:
                 return e, kind
     return None, ""
 
@@ -272,13 +317,14 @@ def link_expense(expense, salary_month=None, divert=False):
     last month's remaining is only warned; the «پرسنل» forms split it, record_staff_payment)."""
     expense.employee, expense.employee_kind = match_expense(expense.location, expense.description,
                                                             current=expense.employee)
+    check_central_staff_link(expense)                       # T-049: never twice off the debt to central
     expense.salary_full = (expense.employee_kind == Expense.EmployeeKind.SETTLEMENT
                            and is_full_description(expense.description))
     if divert and expense.employee_kind == Expense.EmployeeKind.ADVANCE and expense.employee.is_active:
         op = open_previous_month(expense.employee, expense.expense_date)
         if op is not None:
             (py, pm), rem = op
-            expense.description = f"{SETTLEMENT_PREFIX} {expense.employee.full_name}"
+            expense.description = f"{SETTLEMENT_PREFIX} {expense.employee.payee_label}"
             expense.employee_kind, salary_month = Expense.EmployeeKind.SETTLEMENT, (py, pm)
             _info(f"حقوق {month_label(py, pm)} «{expense.employee.full_name}» هنوز تسویه نشده است؛ این پرداخت مساعده "
                   f"حساب نشد و به‌عنوان «تسویه حقوق» {month_label(py, pm)} ثبت شد.")
@@ -412,6 +458,8 @@ def resign_employee(request, *, employee, last_day, reason="", last_half=Half.PM
     The final settlement is computed (final_settlement), never posted."""
     _check_write(request.user, employee.location)
     period = current_period(employee)
+    if employee.is_active and period is None:            # T-049: saved without a hire date
+        raise BusinessError("ابتدا «تاریخ شروع به کار» را در ویرایش مشخصات ثبت کنید؛ بدون آن ترک کار ثبت نمی‌شود.")
     if not employee.is_active or period is None:
         raise BusinessError("این کارمند فعال نیست.")
     if not last_day:
@@ -492,10 +540,14 @@ def departed_period(employee):
 
 
 def staff_payment_people(location):
-    """[(employee, departed_period or None)] who can get a payment: every active employee of THIS branch, and (owner
-    D-049) one who left by «ترک کار» — for «تسویه حقوق» only."""
-    out = [(e, None) for e in Employee.objects.filter(location=location, is_active=True).order_by("first_name", "last_name")]
-    for e in Employee.objects.filter(location=location, is_active=False).order_by("first_name", "last_name"):
+    """[(employee, departed_period or None)] who can get a payment: every active employee THIS branch may pay
+    (payee_employees — T-049: central staff too when configured; branch staff first), and (owner D-049) one who left
+    by «ترک کار» — for «تسویه حقوق» only."""
+    def order(qs):
+        return sorted(qs, key=lambda e: (e.is_central, e.first_name, e.last_name, e.pk))
+    people = payee_employees(location)
+    out = [(e, None) for e in order(people.filter(is_active=True))]
+    for e in order(people.filter(is_active=False)):
         p = departed_period(e)
         if p is not None:
             out.append((e, p))
@@ -552,6 +604,9 @@ def plan_staff_payment(employee, kind, day, amount, salary_month=None):
         soft("«تسویه حقوق» برای ماهِ بسته‌شده است؛ ماه حقوق باید قبل از ماه پرداخت باشد.")
     r = month_salary(employee, *sm)
     if kind == "settlement_full":
+        if r.pay_missing:           # T-049: no hire date / salary = nothing computed to pay in full
+            raise BusinessError(f"«تسویه حقوق کامل» محاسبه نمی‌شود: {' و '.join(r.pay_missing)} «{name}» ثبت نشده است. "
+                                "مبلغ را با «تسویه حقوق» وارد کنید یا مشخصات را کامل کنید.")
         if r.out_of_period:
             raise BusinessError(f"کارمند در {r.label} در دوره‌ی کار نبوده است.")
         if r.full_paid:
@@ -579,7 +634,10 @@ def record_staff_payment(request, *, location, employee, kind, source, day, amou
     gives TWO expenses on the same source with one staff_split token (their sum = the paid amount).
     Returns (expenses, messages): messages = info lines and warnings (never blocking: overpay, low advance)."""
     from apps.finance import cards
-    if employee.location_id != location.pk or source.location_id != location.pk:
+    # T-049 (D-058): a central employee paid from a branch with pays_central_staff = ONE expense of that branch, linked to
+    # the person (shows in their window in the central dashboard); it also lowers the branch's debt to central
+    # (central.services.balance reads it — never copied), and stays out of the branch's expense totals.
+    if not can_pay(location, employee) or source.location_id != location.pk:
         raise BusinessError("کارمند یا منبع پرداخت متعلق به این شعبه نیست.")
     if kind not in STAFF_KINDS:
         raise BusinessError("نوع پرداخت را انتخاب کنید (مساعده، تسویه حقوق یا تسویه حقوق کامل).")
@@ -591,7 +649,7 @@ def record_staff_payment(request, *, location, employee, kind, source, day, amou
     for k, amt, sm in parts:
         prefix, emp_kind = STAFF_KINDS[k]
         e = cards.create_expense(request, location, source=source, day=day, amount=amt, category=STAFF_CATEGORY,
-                                 description=f"{prefix} {employee.full_name}", note=note, employee=employee,
+                                 description=f"{prefix} {employee.payee_label}", note=note, employee=employee,
                                  salary_month=sm if emp_kind == Expense.EmployeeKind.SETTLEMENT else None,
                                  staff_split=token)
         if e.employee_id != employee.pk or e.employee_kind != emp_kind:     # never a payment that is not on the person
@@ -713,6 +771,7 @@ class MonthSalary:
     leave_deduction: int = 0
     absence_deduction: int = 0
     full_paid: bool = False           # T-042: a «تسویه حقوق کامل» is recorded for this month
+    pay_missing: list = field(default_factory=list)   # T-049: hire date / salary not entered -> pay not computed
     advances: int = 0
     settlements: int = 0
     payable: int | None = None        # None = incomplete (no attendance)
@@ -759,16 +818,23 @@ def month_salary(employee, jy, jm, today=None) -> MonthSalary:
     start, end = month_bounds(jy, jm)
     r = MonthSalary(employee, jy, jm, start, end)
     r.month_days = month_days(jy, jm)                       # T-048 (D-057): real month length
-    r.daily = employee.monthly_salary // r.month_days
+    r.pay_missing = employee.pay_missing                     # T-049 (D-058)
+    r.daily = (employee.monthly_salary or 0) // r.month_days
     adv = Expense.objects.filter(employee=employee, employee_kind=Expense.EmployeeKind.ADVANCE,
                                  expense_date__gte=start, expense_date__lte=end)
     sett = Expense.objects.filter(_settlement_q(jy, jm, start, end), employee=employee,
                                   employee_kind=Expense.EmployeeKind.SETTLEMENT)
-    r.expenses = sorted(list(adv.select_related("payment_source")) + list(sett.select_related("payment_source")),
+    r.expenses = sorted(list(adv.select_related("payment_source", "location")) + list(sett.select_related("payment_source", "location")),
                         key=lambda x: (x.expense_date, x.expense_time, x.pk))
     r.advances = adv.filter(is_void=False).aggregate(s=Sum("amount"))["s"] or 0
     r.settlements = sett.filter(is_void=False).aggregate(s=Sum("amount"))["s"] or 0
     r.full_paid = sett.filter(is_void=False, salary_full=True).exists()
+    if r.pay_missing:
+        # T-049 (owner, D-058): saved without hire date / salary — the payments are listed, nothing is computed
+        # (payable / remaining = None = «ناقص», never zero) and a warning names what is missing.
+        r.warnings.append(f"{' و '.join(r.pay_missing)} ثبت نشده است؛ حقوق این ماه محاسبه نمی‌شود "
+                          "(پرداخت‌ها فهرست می‌شوند). مشخصات کارمند را کامل کنید.")
+        return r
     r.worked_days = worked_days(employee, jy, jm)
     if r.worked_days == 0:
         r.out_of_period = True
@@ -852,6 +918,8 @@ def days_label(d) -> str:
 
 def describe(r: MonthSalary) -> str:
     """One-line explanation of the calculation (shown under the figures)."""
+    if r.pay_missing:
+        return ""
     return (f"روزانه = {format_amount(r.employee.monthly_salary)} ÷ {jalali.to_fa_digits(r.month_days)} (روزهای همین ماه) "
             f"= {format_amount(r.daily)} ریال (گرد به پایین). ماه کامل همیشه همان حقوق ماهانه است؛ سهم آف و مرخصی (هر کدام): کمتر از ۱۱ روز کارکرد = ۰، ۱۱ تا ۲۵ روز = ۱، "
             f"۲۶ روز و بیشتر = ۲. نیم‌روز (مرخصی، آف، شروع بعدازظهر یا ترک کار صبح) = ۰٫۵ روز. "

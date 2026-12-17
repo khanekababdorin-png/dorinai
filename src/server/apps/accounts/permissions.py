@@ -2,6 +2,7 @@
 from functools import wraps
 
 from django.contrib.auth.decorators import login_required
+from django.db.models import Q
 from django.http import Http404
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import get_object_or_404
@@ -32,19 +33,23 @@ def central_office_required(view):
     return wrapper
 
 
-def branch_access(write=False):
+def branch_access(write=False, allow_kitchen=False):
     """Resolves `location_code` from the URL into `request.location`.
 
     - Unknown branch, branch without an active dashboard, or a branch the user may not
       see -> 404 (we do not even confirm that another branch's page exists).
     - write=True additionally requires the branch's own manager.
+    - allow_kitchen=True (T-049, personnel pages only): the active central kitchen is accepted too; there the central
+      manager and the owner may view and write (User.can_view_location / can_write_location).
     """
     def decorator(view):
         @login_required
         @wraps(view)
         def wrapper(request, location_code, *args, **kwargs):
-            location = get_object_or_404(Location, code=location_code, kind=Location.Kind.BRANCH,
-                                         is_active=True, branch_ops_enabled=True)
+            q = Q(kind=Location.Kind.BRANCH, branch_ops_enabled=True)
+            if allow_kitchen:
+                q |= Q(kind=Location.Kind.KITCHEN)
+            location = get_object_or_404(Location.objects.filter(q), code=location_code, is_active=True)
             if not request.user.can_view_location(location):
                 raise Http404
             if write and not request.user.can_write_location(location):

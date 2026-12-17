@@ -49,7 +49,7 @@
   </form>
   <p class="muted">هر پرداخت یک هزینه روی همان کارت است (از موجودی آن کم می‌شود) و همین‌جا در حساب حقوق می‌آید — یک بار شمرده می‌شود. اگر پرداخت از مانده‌ی ماه قبل بیشتر باشد، دو ردیف ثبت می‌شود: «تسویه حقوق» ماه قبل به اندازه‌ی مانده و «مساعده»ی این ماه برای بقیه.</p>
     </div>
-  </details>{% endif %}
+  </details>{% elif e.is_central %}<p class="muted">پرداخت مساعده / تسویه حقوق پرسنل مرکزی از کارت‌های شعبه‌ای ثبت می‌شود که برای آن تعریف شده (بخش «پرسنل» در کارت‌ها)؛ همان پرداخت این‌جا در حساب حقوق و در حساب آن شعبه با مرکزی می‌آید.</p>{% endif %}
   <div class="act-links">
     <a class="btn btn--ghost" href="{% url 'personnel:edit' request.location.code e.pk %}">ویرایش مشخصات</a>
     {% if e.is_active %}<a class="btn btn--ghost" href="{% url 'personnel:resign' request.location.code e.pk %}">ترک کار</a>
@@ -103,6 +103,14 @@
   {% for w in sal.warnings %}<div class="msg msg--warning">{{ w }}</div>{% endfor %}
   {% for n in sal.notes %}<div class="msg msg--info">{{ n }}</div>{% endfor %}
   {% if sal.settled %}<p><span class="pill pill--good">تسویه‌شده</span>{% if sal.full_paid %} <span class="muted">(تسویه حقوق کامل)</span>{% endif %}</p>{% endif %}
+  {% if sal.pay_missing %}{# T-049 (D-058): no hire date / salary — nothing computed, payments listed below #}
+  <dl class="kv">
+    <div><dt>مساعده‌های این ماه</dt><dd>{{ sal.advances|rial }}</dd></div>
+    <div><dt>پرداخت‌شده (تسویه حقوق)</dt><dd>{{ sal.settlements|rial }}</dd></div>
+    <div><dt>قابل پرداخت / مانده</dt><dd><span class="missing">ناقص — {{ sal.pay_missing|join:" و " }} ثبت نشده</span></dd></div>
+  </dl>
+  {% if request.can_write %}<a class="btn btn--ghost btn--sm" href="{% url 'personnel:edit' request.location.code e.pk %}">تکمیل مشخصات</a>{% endif %}
+  {% else %}
   <dl class="kv">
     <div><dt>حقوق ماهانه</dt><dd>{{ e.monthly_salary|rial }}</dd></div>
     <div><dt>حقوق روزانه (÷ {{ sal.month_days|fa }} روزِ این ماه)</dt><dd>{{ sal.daily|rial }}</dd></div>
@@ -123,6 +131,7 @@
   {% if not att_form %}<p>{% if sal.attendance %}حضور و غیاب: آف {{ sal.attendance.off_days|days }} — مرخصی {{ sal.attendance.leave_days|days }} — غیبت {{ sal.attendance.absence_days|fa }}{% if sal.attendance.note %} — <bdi>{{ sal.attendance.note }}</bdi>{% endif %}{% else %}<span class="muted">حضور و غیاب این ماه ثبت نشده است.</span>{% endif %}{% if request.can_write %} <span class="muted">(این ماه خارج از بازه‌ی مجاز ویرایش است.)</span>{% endif %}</p>{% endif %}
   <p class="formula">قابل پرداخت = پایه + (سهم مرخصی − مرخصی استفاده‌شده، حداقل صفر) × روزانه − (مرخصی استفاده‌شده − سهم مرخصی، حداقل صفر) × روزانه − غیبت × روزانه − مساعده‌های همین ماه. نیم‌روز = ۰٫۵ روز. «پرداخت‌شده» = تسویه‌هایی که برای همین ماه حقوق ثبت شده‌اند. سررسید = ۱۰ ماه بعد. {{ describe }} این محاسبه فقط نمایش است و هیچ سندی ثبت نمی‌کند.</p>
   {% endif %}
+  {% endif %}
 </section>
 
 {% if not sal.out_of_period %}
@@ -135,7 +144,7 @@
       <td data-label="تاریخ">{{ x.expense_date|jdate }}</td>
       <td data-label="نوع">{{ x.staff_kind_label }}{% if x.salary_jyear %} <span class="muted">(ماه حقوق {{ x.salary_jyear|fa }}/{{ x.salary_jmonth|fa }})</span>{% endif %}{% if x.is_void %} <span class="pill pill--bad">باطل‌شده</span>{% endif %}</td>
       <td data-label="شرح"><bdi>{{ x.description }}</bdi>{% for y in x.split_partners %}<div class="muted">بخشی از یک پرداخت؛ بخش دیگر: {{ y.staff_kind_label }} {{ y.amount|rial }}{% if y.salary_jyear %} (ماه حقوق {{ y.salary_jyear|fa }}/{{ y.salary_jmonth|fa }}){% endif %}</div>{% endfor %}</td>
-      <td data-label="منبع">{{ x.payment_source.name }}</td>
+      <td data-label="منبع">{{ x.payment_source.name }}{% if x.location_id != e.location_id %} <span class="muted">(شعبه {{ x.location.name }})</span>{% endif %}</td>
       <td data-label="مبلغ" class="num-col">{{ x.amount|rial }}{% owner_pencil x %}</td>
     </tr>{% empty %}<tr><td colspan="5" class="empty-row muted">در این ماه مساعده یا تسویه‌ای ثبت نشده است.</td></tr>{% endfor %}
     </tbody>
@@ -166,6 +175,7 @@
     <div><dt>شروع به کار</dt><dd>{{ e.hire_label }}</dd></div>
     <div><dt>حقوق ماهانه</dt><dd>{{ e.monthly_salary|rial }}</dd></div>
   </dl>
+  {% if e.missing_info %}<p class="muted">وارد نشده: {{ e.missing_info|join:"، " }}</p>{% endif %}
 </section>
 {% include "branch/_history.html" %}
 {% endblock %}

@@ -28,6 +28,7 @@ is never blocked by `soft()` (D-040). Items marked «separate» are NOT covered 
 | A7 | **Owner ✎ edits ALL stored fields** of every registered record; delete reason optional (filled automatically) | T-024 #14, #15 / D-040 | `owner.record_edit` | keep for the owner (owner decision) | — |
 | A8 | Owner counterparty actions without a reason (reason filled automatically) | T-024 #15 | `parties` views / services | reason required | separate |
 | A9 | **Expense hard delete at all** (exception to «records are never deleted»; linked central payments / barats go with it) | T-037 / D-047(d) «for now» | `branch.services.hard_delete_expense` | void only | separate |
+| A10 | **Personnel saved with missing data**: only name (+ national ID for «ایرانی»; «اتباع»: name only); no hire date / salary = pay not computed («ناقص» + warning), «اطلاعات ناقص» badge | T-049 / D-058 | `personnel.services.clean_employee_data`, `month_salary` (`pay_missing`) | owner decides which fields are required again | separate |
 
 ## B. Warnings instead of blocks (record is saved)
 

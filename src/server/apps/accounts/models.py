@@ -67,13 +67,18 @@ class User(AbstractUser):
             return False
         if self.role == Role.OWNER:
             return True
+        if self.role == Role.CENTRAL_MANAGER:          # T-049 (D-058): the central kitchen's own pages (personnel)
+            return location.kind == location.Kind.KITCHEN
         return self.role == Role.BRANCH_MANAGER and self.location_id == location.id
 
     def can_write_location(self, location) -> bool:
         """The owner may create/edit/void in every branch (no date limit); a branch manager only in their own
-        branch, within the edit window (apps/branch/services.py → can_edit_day). The central manager: never."""
+        branch, within the edit window (apps/branch/services.py → can_edit_day). The central manager: never in a branch;
+        T-049 (D-058): the central kitchen (its personnel), within the same edit window."""
         if self.is_owner:
             return True
+        if self.is_central_manager:
+            return location.kind == location.Kind.KITCHEN
         return self.is_branch_manager and self.location_id == location.id
 
 

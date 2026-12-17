@@ -246,20 +246,24 @@ def expense_edit(request, pk):
     if request.method == "POST" and form.is_valid() and _date_ok(request, form, "expense_date")             and _central_ok(form, e) and _salary_ok(request, form, e):
         d = form.cleaned_data
         before = e.snapshot()
-        with transaction.atomic():
-            for k in ("expense_date", "expense_time", "amount", "payment_source"):
-                setattr(e, k, d[k])
-            e.description, e.source_note = d["description"].strip(), d["source_note"].strip()
-            e.updated_by, e.updated_at = request.user, timezone.now()
-            personnel_services.link_expense(e, personnel_services.parse_month(d.get("salary_month")))   # T-011/T-011a
-            e.save()
-            audit.log(request, "expense.update", obj=e, location=loc, before=before, after=e.snapshot(),
-                      summary=f"ویرایش هزینه — {e.description}")
-            review.on_expense_saved(request, e)
-            central_services.sync_auto_payment(request, e)     # T-029: its linked central payment follows
-        messages.success(request, "تغییرات هزینه ذخیره شد.")
-        _warn_source_balance(request, e)
-        return redirect(f"{_url('branch:expense_list', loc)}?date={jalali.format_input(e.expense_date)}")
+        try:
+            with transaction.atomic():
+                for k in ("expense_date", "expense_time", "amount", "payment_source"):
+                    setattr(e, k, d[k])
+                e.description, e.source_note = d["description"].strip(), d["source_note"].strip()
+                e.updated_by, e.updated_at = request.user, timezone.now()
+                personnel_services.link_expense(e, personnel_services.parse_month(d.get("salary_month")))   # T-011/T-011a
+                e.save()
+                audit.log(request, "expense.update", obj=e, location=loc, before=before, after=e.snapshot(),
+                          summary=f"ویرایش هزینه — {e.description}")
+                review.on_expense_saved(request, e)
+                central_services.sync_auto_payment(request, e)     # T-029: its linked central payment follows
+        except services.BusinessError as err:          # T-049: e.g. the central-staff double-use guard; nothing saved
+            form.add_error(None, f"{err} چیزی ذخیره نشد.")
+        else:
+            messages.success(request, "تغییرات هزینه ذخیره شد.")
+            _warn_source_balance(request, e)
+            return redirect(f"{_url('branch:expense_list', loc)}?date={jalali.format_input(e.expense_date)}")
     return render(request, "branch/expense_form.html", {"form": form, "title": "ویرایش هزینه", "expense": e,
                                                         "files": attachments_for(e), "link": f"expense:{e.pk}",
                                                         "history": _history("Expense", e.pk)})

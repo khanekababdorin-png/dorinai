@@ -403,6 +403,7 @@ def owner_overview(request):
     live = [b["balance"] for b in branches if b["balance"]]
     total = {"invoices": sum(b.invoices for b in live), "payments": sum(b.payments for b in live),
              "returns": sum(b.returns for b in live), "central_expenses": sum(b.central_expenses for b in live),
+             "central_staff": sum(b.central_staff for b in live),                 # T-049 (D-058)
              "balance": sum(b.balance for b in live),
              "count": len(live), "of": len(branches)}
     return render(request, "central/owner_overview.html", {

@@ -1,5 +1,7 @@
 """Tab «پرسنل» of every branch dashboard (T-011). branch_access scopes every page to ONE branch on the server:
-another branch -> 404, central manager -> no access; writes need the branch's own manager or the owner."""
+another branch -> 404, central manager -> no access; writes need the branch's own manager or the owner.
+T-049 (owner, D-058): the SAME pages serve the central kitchen's staff («پرسنل مرکزی» in the central dashboard) —
+there the central manager and the owner view and write (allow_kitchen); branch managers get 404."""
 from django.contrib import messages
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
@@ -57,7 +59,7 @@ def owner_list(request):
     return render(request, "personnel/owner_list.html", {"rows": rows, "tabs": tabs, "current": current})
 
 
-@branch_access()
+@branch_access(allow_kitchen=True)
 def employee_list(request):
     rows = [_row(e, full=request.user.is_owner) for e in Employee.objects.filter(location=request.location)]
     # T-047 (owner): names only; the inactive ones in one collapsed group below
@@ -65,7 +67,7 @@ def employee_list(request):
                                                    "inactive": [r for r in rows if not r["e"].is_active]})
 
 
-@branch_access(write=True)
+@branch_access(write=True, allow_kitchen=True)
 def employee_new(request):
     form = EmployeeForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
@@ -80,7 +82,7 @@ def employee_new(request):
                                                    "back_url": _url("list", request)})
 
 
-@branch_access(write=True)
+@branch_access(write=True, allow_kitchen=True)
 def employee_edit(request, pk):
     e = _emp(request, pk)
     initial = {k: getattr(e, k) for k in services.FIELDS}
@@ -97,7 +99,7 @@ def employee_edit(request, pk):
                                                    "employee": e, "back_url": _url("detail", request, e.pk)})
 
 
-@branch_access(write=True)
+@branch_access(write=True, allow_kitchen=True)
 def employee_deactivate(request, pk):
     e = _emp(request, pk)
     if not e.is_active:
@@ -118,7 +120,7 @@ def employee_deactivate(request, pk):
                 "کارمند حذف نمی‌شود؛ سوابق، خرج‌ها و حقوق ماه‌های قبل او باقی می‌ماند و دیگر در پیشنهاد خرج‌ها نمی‌آید."})
 
 
-@branch_access(write=True)
+@branch_access(write=True, allow_kitchen=True)
 def employee_resign(request, pk):
     """«ترک کار» (T-011a): last working day (+ optional reason); the final settlement is shown on the detail page."""
     e = _emp(request, pk)
@@ -142,7 +144,7 @@ def employee_resign(request, pk):
                 "کارکرد حساب می‌شود و همه‌ی مساعده‌های تسویه‌نشده از آن کم می‌شود. هیچ سندی خودکار ثبت نمی‌شود."})
 
 
-@branch_access(write=True)
+@branch_access(write=True, allow_kitchen=True)
 def employee_reactivate(request, pk):
     """New employment period (T-011a): earlier periods and history stay unchanged."""
     e = _emp(request, pk)
@@ -174,7 +176,7 @@ def _month_from_query(request):
     return services.month_of(timezone.localdate())
 
 
-@branch_access()
+@branch_access(allow_kitchen=True)
 def employee_detail(request, pk):
     e = _emp(request, pk)
     jy, jm = _month_from_query(request)
@@ -192,7 +194,9 @@ def employee_detail(request, pk):
     ny, nm = services.shift_month(jy, jm, 1)
     cur = services.month_of(timezone.localdate())
     departed = services.departed_period(e)        # T-039: the same rule as the service (last period = «ترک کار»)
-    pay = _pay_context(request, e, departed) if request.can_write and (e.is_active or departed) else None
+    # T-049: the central kitchen has no cards — its staff are paid from a configured branch's cards («پرسنل»)
+    pay = _pay_context(request, e, departed) if (request.can_write and (e.is_active or departed)
+                                                 and not e.is_central) else None
     # T-042 (D-051): last month's computed remaining (settled in the next month, by the 10th) — shown at the top
     lm = services.shift_month(*cur, -1)
     last = services.month_salary(e, *lm) if e.is_active else None
@@ -234,7 +238,7 @@ def _pay_context(request, e, departed, post=None):
             "post": post or {}, "today": today}
 
 
-@branch_access(write=True)
+@branch_access(write=True, allow_kitchen=True)
 def employee_pay(request, pk):
     """T-039 (owner, D-049): «مساعده» / «تسویه حقوق» from the person's page — the same service as the cards page
     («پرسنل»): ONE expense on the chosen card, linked to this person."""
@@ -243,6 +247,9 @@ def employee_pay(request, pk):
     e = _emp(request, pk)
     back = _url("detail", request, e.pk)
     if request.method != "POST":
+        return redirect(back)
+    if e.is_central:          # T-049: central staff are paid only from a configured branch's cards («پرسنل»)
+        messages.error(request, "پرداخت پرسنل مرکزی از کارت‌های شعبه‌ی مربوط ثبت می‌شود. چیزی ذخیره نشد.")
         return redirect(back)
     p = request.POST
     try:
@@ -281,7 +288,7 @@ def employee_pay(request, pk):
     return redirect(f"{back}?month={month[0]}/{month[1]:02d}")
 
 
-@branch_access(write=True)
+@branch_access(write=True, allow_kitchen=True)
 def attendance_edit(request, pk, jy, jm):
     e = _emp(request, pk)
     back = f"{_url('detail', request, e.pk)}?month={jy}/{jm:02d}"

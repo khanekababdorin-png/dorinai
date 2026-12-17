@@ -14,7 +14,8 @@ Read first: `docs/BUSINESS_RULES.md` (former CLAUDE.md §14; binding rules; late
 Check the diff for:
 1. **Double counting** — an amount counted twice in a total: branch expenses (`branch.services.day_summary`,
    `central_settlement_total`, `supplier_payments_total`), source balances (`finance.services.source_totals`),
-   supplier accounts (`parties.services.account`), branch↔central (`central.services.balance`). A barat's POS row is
+   supplier accounts (`parties.services.account`), branch↔central (`central.services.balance`, incl. T-049
+   `central_staff`). A barat's POS row is
    the supplier payment; its `CentralPayment` is the central effect; the same money must never be used twice.
 2. **Delete instead of void** — `.delete()`, `QuerySet.delete`, overwritten amounts, edited historic rows, edited
    applied migrations. Records are voided with a reason or superseded; config is deactivated.
@@ -50,6 +51,21 @@ Check the diff for:
      (its automatic barat); it is NOT a branch expense (`supplier_payments_total` counts only rows on the branch's own
      accounts). The same payment entered as an Expense (form «پرداخت به تأمین‌کننده مرکزی») IS an expense AND reduces
      the debt, once. Counting a central POS row as an expense, or an expense-based barat twice = BLOCKER.
+   - **Central staff paid by a branch (T-049, owner D-058, 1405/09/26)** — central-kitchen employees
+     (`Employee.location.kind == "kitchen"`) are managed by the central manager / owner (`branch_access(allow_kitchen=True)`
+     on the personnel pages only). A branch with `Location.pays_central_staff` (data: فاطمی only, migration core/0006 —
+     never a branch code in Python) may pay them from its cards (`personnel.services.payee_employees` / `can_pay`). Such a
+     payment is ONE `Expense` of the branch, linked to the person: (a) the card −amount once (ordinary expense),
+     (b) the person's salary window (`month_salary` reads expenses by employee), (c) the branch's debt to central −amount
+     once — READ by `central.services.central_staff_payments` into `Balance.central_staff` / `ledger`, never copied into
+     a `CentralPayment`; (d) it stays OUT of the branch's expense totals (`central_settlement_total`, `with_central_used`)
+     and is NEVER offered as a «پرداخت به مرکزی» source (`sources_for_day` excludes it). A central-staff expense that
+     also gets a `CentralPayment`, is counted as a branch expense, reduces the debt of another branch, or a branch
+     without `pays_central_staff` able to pay central staff = BLOCKER. Edit / void / delete of the expense changes all
+     three places at once (derived).
+   - **Personnel with missing data (T-049, D-058, pilot)** — only name (+ national ID for «ایرانی») is required;
+     `hire_date` / `monthly_salary` may be NULL. Pay math must then return «ناقص» (`MonthSalary.pay_missing`, payable
+     None), never 0; «تسویه حقوق کامل» refused; payments still recorded and listed.
    - **Owner pencil** — owner-only generic editor `apps/owner/record_edit.py` (`/owner/record/<key>/<pk>/`): edits
      ALL stored fields (T-024 decision 2) and keeps linked records in step (`_after_edit`: refresh_day for reports /
      rows / values; barat ↔ its central payment same amount and date), deletes only SOFTLY (void with reason / deactivate / supersede, never `.delete()`), audits

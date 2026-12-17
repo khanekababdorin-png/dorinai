@@ -533,9 +533,10 @@ def card_save(request, pk):
             _warn(request, services.source_balance_warning(source, day, "پرداخت"))
         elif action == "staff":       # T-039 (D-049): «مساعده» / «تسویه حقوق» = one expense linked to the person
             from apps.personnel import services as personnel
-            from apps.personnel.models import Employee
             amount = amount_of() if p.get("kind") != "settlement_full" else None   # T-042: full = computed
-            emp = Employee.objects.filter(location=loc, pk=p.get("employee") or 0).first()                 if (p.get("employee") or "").isdigit() else None
+            # T-049 (D-058): own staff, or central staff when this branch is configured to pay them
+            emp = personnel.payee_employees(loc).filter(pk=p.get("employee")).first() \
+                if (p.get("employee") or "").isdigit() else None
             if emp is None:
                 errors["employee"] = "کارمند را انتخاب کنید."
             if p.get("kind") not in personnel.STAFF_KINDS:

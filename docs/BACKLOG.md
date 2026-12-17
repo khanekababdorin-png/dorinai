@@ -29,6 +29,7 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [ ] **owner** — T-047 check on phone + desktop: personnel list (names only) → person's window (actions first), half-day start / «ترک کار» wording, choice buttons, counterparty lists, owner dashboard review fold at the bottom.
 - [x] 1405/09/26, T-048 (D-057 real month lengths) — **owner** — T-047: day 31 with a half day (leaving «صبح ۳۱» = 29.5 days vs «بعدازظهر ۳۰» = 30) — option «الف» / «ب», T-047 §8.
 - [ ] **proposed** — T-047: a way to correct the half of a past employment period's start / end (not in the ✎ editor).
+- [ ] **owner** — T-049 check on phone + desktop: central dashboard «پرسنل مرکزی», Fatemi card «+ پرسنل» with «(مرکزی)», Fatemi «حساب با مرکزی» row «پرداخت به پرسنل مرکزی», cash report «+ افزودن ردیف» lists (the earlier failure was not reproduced in a browser).
 - [ ] **decided** — T-047 / D-056 pattern on the remaining lists (users, «پوزهای X», files, receivables) — not built yet; choice buttons already everywhere.
 
 ## 3. Owner decisions (questions left in task reports)
@@ -69,3 +70,4 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [x] 1405/09/26 (2026-12-17) T-045 — this backlog created; dead code removed (see the task file).
 - [x] 1405/09/26 (2026-12-17) T-045 — T-015 X5: `src/prototypes/owner-dashboard/` deleted (D-055).
 - [x] 1405/09/26 (2026-12-17) D-055 — standing work rules in AGENTS.md §4a.
+- [x] 1405/09/26 (2026-12-17) T-049 — central staff paid by Fatemi, personnel with missing data (PILOT A10), cash-report counterparty picker; AGENTS.md tool-use rule (D-058).

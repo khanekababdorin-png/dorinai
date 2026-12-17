@@ -20,6 +20,9 @@ class Location(models.Model):
     # «خروج» titles this branch may use, as letters of apps.finance.SourceExit.Title in display order
     # (owner 1405/09/23: شاهین AFMO، شهرآرا AFM، فاطمی AFMH). Configuration only; the exit logic is shared.
     exit_titles = models.CharField("عنوان‌های خروج", max_length=16, blank=True, default="")
+    # T-049 (owner, D-058): this branch's cards may pay CENTRAL staff (مساعده / تسویه حقوق) — such a payment also lowers
+    # the branch's debt to central. Configuration only (فاطمی = True by migration); the logic is shared (D-023).
+    pays_central_staff = models.BooleanField("پرداخت به پرسنل مرکزی", default=False)
 
     class Meta:
         ordering = ["sort_order", "id"]

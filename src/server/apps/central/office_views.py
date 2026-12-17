@@ -28,8 +28,13 @@ def branches():
 
 
 def office_tab_items():
-    """[(label, url, url-name prefix)] — one tab per branch (used by the nav for the central manager)."""
-    return [(f"شعبه {b.name}", reverse("office:branch", args=[b.code]), f"office:{b.code}") for b in branches()]
+    """[(label, url, url-name prefix)] — one tab per branch (used by the nav for the central manager);
+    T-049 (D-058): + «پرسنل مرکزی» (the central kitchen's staff, the shared personnel pages)."""
+    items = [(f"شعبه {b.name}", reverse("office:branch", args=[b.code]), f"office:{b.code}") for b in branches()]
+    kitchen = Location.objects.filter(kind=Location.Kind.KITCHEN, is_active=True).first()
+    if kitchen is not None:
+        items.append(("پرسنل مرکزی", reverse("personnel:list", args=[kitchen.code]), "personnel:"))
+    return items
 
 
 def _branch(code):
@@ -66,7 +71,8 @@ def branch(request, code):
         i.can_edit = services.can_modify(request.user, i)
     return render(request, "central/office_branch.html", {
         "loc": loc, "form": form, "own": own, "awaiting": services.awaiting(request.user, loc),
-        "office_tabs": [{"label": l, "url": u, "active": u == _url(loc)} for l, u, _ in office_tab_items()],
+        "office_tabs": [{"label": l, "url": u, "active": u == _url(loc)} for l, u, _ in office_tab_items()
+                        if u.startswith("/central-office/")],
         "window_hint": edit_window_message()})
 
 

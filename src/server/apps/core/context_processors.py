@@ -27,7 +27,8 @@ def nav(request):
         current = f"{rm.namespace}:{rm.url_name}"
     tabs = []
     loc = getattr(request, "location", None)
-    if u is not None and u.is_authenticated and u.is_owner and loc is not None and current.startswith(BRANCH_NAMESPACES):
+    if (u is not None and u.is_authenticated and u.is_owner and loc is not None and loc.kind == Location.Kind.BRANCH
+            and current.startswith(BRANCH_NAMESPACES)):      # T-049: the central kitchen's personnel has no branch tabs
         tabs = [{"label": l, "url": url, "active": current.startswith(p)} for l, url, p in branch_tab_items(loc)]
     if u is not None and u.is_authenticated and u.is_central_manager:     # T-012: tabs share one URL name
         nav_items = [{"label": l, "url": url, "active": request.path.startswith(url)} for l, url, _ in items]

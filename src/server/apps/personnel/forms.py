@@ -18,8 +18,8 @@ _LTR = {"autocomplete": "off", "dir": "ltr", "inputmode": "numeric"}
 
 
 class EmployeeForm(forms.Form):
-    """«ایرانی»: every field required (T-011). «اتباع» (T-011b): only name, hire date and salary required; the rest
-    optional. Requirements, formats and the national-ID check are validated in services (THE ONE rule); fields that
+    """T-049 (D-058): required = name (+ national ID for «ایرانی»); every other field optional (format checked when entered;
+    supersedes T-011 / T-011b). Requirements, formats and the national-ID check are validated in services (THE ONE rule); fields that
     only one nationality uses carry `data-nat` so app.js can hide the other ones (the server ignores them anyway)."""
     first_name = forms.CharField(label="نام", max_length=60, widget=forms.TextInput(attrs=_TXT))
     last_name = forms.CharField(label="نام خانوادگی", max_length=80, widget=forms.TextInput(attrs=_TXT))
@@ -44,9 +44,9 @@ class EmployeeForm(forms.Form):
                                   widget=forms.TextInput(attrs=_LTR))
     sheba = forms.CharField(label="شماره شبا (IR + ۲۴ رقم)", max_length=40, required=False,
                             widget=forms.TextInput(attrs={"autocomplete": "off", "dir": "ltr"}))
-    hire_date = JalaliDateField(label="تاریخ شروع به کار")
+    hire_date = JalaliDateField(label="تاریخ شروع به کار (اختیاری؛ بدون آن حقوق محاسبه نمی‌شود)", required=False)   # T-049
     hire_half = _half("شروع از", START_HALF, Half.AM)
-    monthly_salary = AmountField(label="حقوق ماهانه (ریال)", allow_zero=False)
+    monthly_salary = AmountField(label="حقوق ماهانه (ریال) (اختیاری؛ بدون آن حقوق محاسبه نمی‌شود)", allow_zero=False, required=False)
 
 
 class DeactivateForm(forms.Form):

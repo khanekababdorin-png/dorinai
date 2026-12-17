@@ -5,7 +5,7 @@
 <form method="post" class="card form narrow" novalidate{% if form.errors %} data-dirty{% endif %}>
   {% csrf_token %}
   {% for e in form.non_field_errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
-  {% if hint %}<p class="hint">{{ hint }}</p>{% else %}<p class="hint"><span data-nat-hint>ایرانی: همه‌ی خانه‌ها اجباری است. اتباع: فقط نام، نام خانوادگی، تاریخ شروع به کار و حقوق ماهانه اجباری است.</span> مشخصات کارمند فقط برای مالک و مدیر همین شعبه دیده می‌شود.</p>{% endif %}
+  {% if hint %}<p class="hint">{{ hint }}</p>{% else %}<p class="hint"><span data-nat-hint>ایرانی: فقط نام، نام خانوادگی و کد ملی اجباری است. اتباع: فقط نام و نام خانوادگی. بقیه را می‌توانید خالی بگذارید.</span> بدون تاریخ شروع به کار یا حقوق ماهانه، حقوق محاسبه نمی‌شود و «اطلاعات ناقص» نشان داده می‌شود. مشخصات کارمند فقط برای مالک و مدیر همین {% if request.location.kind == "kitchen" %}مرکز{% else %}شعبه{% endif %} دیده می‌شود.</p>{% endif %}
   {% for field in form %}
     {% if field.name == "monthly_salary" %}<div class="field{% if field.errors %} has-error{% endif %}"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}
       <div class="amount-preview" data-for="{{ field.id_for_label }}" aria-live="polite"></div>{% for e in field.errors %}<div class="field__error">{{ e }}</div>{% endfor %}</div>

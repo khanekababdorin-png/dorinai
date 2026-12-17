@@ -688,7 +688,7 @@ input[type=radio] { width: auto; min-height: 0; }
 .daygrid tr.dg--group th { background: var(--cream-50); font-weight: 800; }
 .daygrid tr.dg--person.is-hidden { display: none; }
 .pos-pick { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; font-weight: 400; }
-.pos-pick input { flex: 1 1 180px; min-width: 0; min-height: 40px; }
+.pos-pick input, .pos-pick select { flex: 1 1 180px; min-width: 0; min-height: 40px; max-width: 100%; }
 .pos-pick .muted { font-size: .8rem; }
 .dg-remove { display: inline-block; font-size: .78rem; margin-inline-start: 6px; color: var(--bad); background: none;
   border: 0; cursor: pointer; padding: 2px 4px; }

@@ -45,10 +45,12 @@ class Balance:
     opening_obj: object = None
     returns: int = 0                    # goods sent back to central (reduce the debt without a payment)
     central_expenses: int = 0           # T-010a: central expenses paid from the branch's sources («خروج مرکزی»)
+    central_staff: int = 0              # T-049 (D-058): salary payments to CENTRAL staff from the branch's cards
 
     @property
     def balance(self):
-        return self.opening + self.invoices - self.payments - self.returns - self.central_expenses
+        return (self.opening + self.invoices - self.payments - self.returns - self.central_expenses
+                - self.central_staff)
 
     @property
     def status(self):
@@ -78,23 +80,35 @@ def central_expense_exits(location):
     return SourceExit.objects.filter(location=location, title__in=SourceExit.CENTRAL_EXPENSE_TITLES)
 
 
+def central_staff_payments(location):
+    """T-049 (owner, D-058): the branch's expenses that pay a CENTRAL employee (مساعده / تسویه حقوق of central-kitchen
+    staff, only possible where Location.pays_central_staff). ONE record each: it lowers the card once (it is an
+    Expense of the card), shows in the person's salary window, and — read here, never copied — lowers the branch's
+    debt to central by the same amount. It stays OUT of the branch's expense totals (branch.services
+    central_settlement_total / with_central_used) and can never be used as a «پرداخت به مرکزی» source."""
+    return Expense.objects.filter(location=location, employee__location__kind=Location.Kind.KITCHEN)
+
+
 def balance(location, as_of: date | None = None) -> Balance:
     """THE ONE branch–central balance (branch tab, owner pages). Only CONFIRMED invoices count (T-012)."""
     inv = CentralInvoice.objects.filter(location=location, is_void=False, status=CentralInvoice.Status.CONFIRMED)
     pay = CentralPayment.objects.filter(location=location, is_void=False)
     ret = CentralReturn.objects.filter(location=location, is_void=False)
     cex = central_expense_exits(location).filter(is_void=False)
+    stf = central_staff_payments(location).filter(is_void=False)
     op = current_opening(location)
     opening = 0
     if op:
         inv, pay = inv.filter(invoice_date__gte=op.start_date), pay.filter(paid_on__gte=op.start_date)
         ret, cex = ret.filter(return_date__gte=op.start_date), cex.filter(exit_date__gte=op.start_date)
+        stf = stf.filter(expense_date__gte=op.start_date)
         opening = op.signed_amount if not (as_of and as_of < op.start_date) else 0
     if as_of:
         inv, pay, ret = inv.filter(invoice_date__lte=as_of), pay.filter(paid_on__lte=as_of), ret.filter(return_date__lte=as_of)
-        cex = cex.filter(exit_date__lte=as_of)
+        cex, stf = cex.filter(exit_date__lte=as_of), stf.filter(expense_date__lte=as_of)
     return Balance(inv.aggregate(s=Sum("amount"))["s"] or 0, pay.aggregate(s=Sum("amount"))["s"] or 0, as_of,
-                   opening, op, ret.aggregate(s=Sum("amount"))["s"] or 0, cex.aggregate(s=Sum("amount"))["s"] or 0)
+                   opening, op, ret.aggregate(s=Sum("amount"))["s"] or 0, cex.aggregate(s=Sum("amount"))["s"] or 0,
+                   stf.aggregate(s=Sum("amount"))["s"] or 0)
 
 
 def ledger(location, as_of: date | None = None):
@@ -123,6 +137,12 @@ def ledger(location, as_of: date | None = None):
     for x in cex:
         rows.append({"kind": "central_expense", "date": x.exit_date, "obj": x, "debit": 0, "credit": x.amount,
                      "order": (x.exit_date, x.created_at, 3, x.pk)})
+    stf = central_staff_payments(location).select_related("payment_source", "employee", "created_by")
+    if as_of:
+        stf = stf.filter(expense_date__lte=as_of)
+    for x in stf:                                    # T-049 (D-058)
+        rows.append({"kind": "central_staff", "date": x.expense_date, "obj": x, "debit": 0, "credit": x.amount,
+                     "order": (x.expense_date, x.created_at, 4, x.pk)})
     op = current_opening(location)
     if op and not (as_of and as_of < op.start_date):
         rows.append({"kind": "opening", "date": op.start_date, "obj": op, "debit": max(op.signed_amount, 0),
@@ -220,8 +240,10 @@ def sources_for_day(location, day: date, only_available=True, include_person_pos
         out.append(Source(key=f"p:{l['closing_id']}:{l['person_id']}", kind=PK.PERSON_POS,
                           label=f"{l['person__pos_name'] or 'پوز ' + l['person__name']} — {shift_labels[l['closing__shift']]}",
                           amount=l["total"], used=used, closing_id=l["closing_id"], person_id=l["person_id"]))
-    # 2. Recorded (non-void) expenses of the day.
-    for e in Expense.objects.filter(location=location, expense_date=day, is_void=False).select_related("payment_source"):
+    # 2. Recorded (non-void) expenses of the day. T-049: a payment to central staff already lowers the debt — never a
+    #    source (it would be counted twice).
+    for e in (Expense.objects.filter(location=location, expense_date=day, is_void=False)
+              .exclude(employee__location__kind=Location.Kind.KITCHEN).select_related("payment_source")):
         out.append(Source(key=f"e:{e.pk}", kind=PK.EXPENSE,
                           label=f"هزینه: {e.description} ({e.payment_source.name})",
                           amount=e.amount, used=expense_used(e.pk), expense_id=e.pk))

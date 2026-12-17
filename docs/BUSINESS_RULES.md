@@ -429,3 +429,14 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   the same lines as `styles.css` `.lattice`); the boteh jegheh background is removed (supersedes the background part of
   D-038). Boteh / eslimi ornaments, crown and arch frames are not used (`src/website/CLAUDE.md`). Brand colours of
   D-038 unchanged. The owner's prompt called this «D-058»; D-058 was already the T-049 decision, so it is D-059.
+* [DONE-REVIEW] (owner 1405/09/26 (2026-12-17), D-060, T-050) **Personnel status and payment list**, all three
+  branches + central: (a) the owner's central dashboard shows «پرسنل مرکزی» (add / manage central staff), the same
+  pages as the central manager. (b) The person's window lists **all** «مساعده» / «تسویه حقوق» payments of every month
+  and period, newest first, while working and after leaving; voided rows are struck through and never counted.
+  (c) **«ترک کار» ≠ غیرفعال** (supersedes «inactive from the next day» of T-011a for the shown status): after «ترک کار»
+  the person is «ترک کار — تسویه‌نشده» until the final settlement is complete = «تسویه حقوق کامل» of the final month
+  recorded or the final remaining ≤ 0 (unknown / «ناقص» remaining = not settled, never zero); only then «غیرفعال».
+  The status is computed, never stored: voiding a settlement payment makes the person «تسویه‌نشده» again.
+  «غیرفعال‌سازی (اصلاح اشتباه)» stays immediate. Internally `Employee.is_active` still means «currently working» (pay
+  rules, expense suggestions unchanged). Functions: `personnel.services.employment_status`, `final_settled`,
+  `all_payments`.

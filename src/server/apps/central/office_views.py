@@ -71,8 +71,8 @@ def branch(request, code):
         i.can_edit = services.can_modify(request.user, i)
     return render(request, "central/office_branch.html", {
         "loc": loc, "form": form, "own": own, "awaiting": services.awaiting(request.user, loc),
-        "office_tabs": [{"label": l, "url": u, "active": u == _url(loc)} for l, u, _ in office_tab_items()
-                        if u.startswith("/central-office/")],
+        # T-050 (owner): ALL tabs incl. «پرسنل مرکزی» (it was filtered out, so the owner had no way to central staff here)
+        "office_tabs": [{"label": l, "url": u, "active": u == _url(loc)} for l, u, _ in office_tab_items()],
         "window_hint": edit_window_message()})
 
 

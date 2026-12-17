@@ -539,6 +539,45 @@ def departed_period(employee):
     return last if last is not None and last.end_kind == EmploymentPeriod.EndKind.RESIGN else None
 
 
+class Status:
+    """T-050 (owner, D-060): the status a person is SHOWN with. «ترک کار» does not make a person «غیرفعال» any more:
+    they are «ترک کار — تسویه‌نشده» until the final settlement is complete, and only then «غیرفعال». Internally
+    `Employee.is_active` still means «currently working» (pay rules, suggestions); this status is computed, never stored,
+    so voiding a settlement payment brings the person back to «تسویه‌نشده» by itself."""
+    ACTIVE = "active"
+    LEFT_UNSETTLED = "left_unsettled"
+    INACTIVE = "inactive"
+    LABELS = {ACTIVE: "فعال", LEFT_UNSETTLED: "ترک کار — تسویه‌نشده", INACTIVE: "غیرفعال"}
+
+
+def final_settled(fs) -> bool:
+    """T-050 (D-060), the same test as a settled month (D-051): «تسویه حقوق کامل» recorded for the final month, or the
+    final remaining ≤ 0. Remaining unknown («ناقص», e.g. missing attendance / salary) = NOT settled (never zero)."""
+    return fs.final.full_paid or (fs.remaining is not None and fs.remaining <= 0)
+
+
+def employment_status(employee):
+    """T-050 (owner, D-060) — THE ONE rule for a person's shown status. Returns (status, final settlement or None):
+    working -> ACTIVE; left by «ترک کار» -> LEFT_UNSETTLED until final_settled, then INACTIVE; deactivated as a
+    mistake («غیرفعال‌سازی (اصلاح اشتباه)») -> INACTIVE."""
+    if employee.is_active:
+        return Status.ACTIVE, None
+    period = departed_period(employee)
+    if period is None:
+        return Status.INACTIVE, None
+    fs = final_settlement(employee, period)
+    return (Status.INACTIVE if final_settled(fs) else Status.LEFT_UNSETTLED), fs
+
+
+def all_payments(employee):
+    """T-050 (owner): EVERY «مساعده» / «تسویه حقوق» linked to the person — all months, all periods, while working and
+    after leaving — newest first; voided rows are included (shown struck through, not counted). Display only."""
+    return list(Expense.objects.filter(employee=employee, employee_kind__in=[Expense.EmployeeKind.ADVANCE,
+                                                                             Expense.EmployeeKind.SETTLEMENT])
+                .select_related("payment_source", "location")
+                .order_by("-expense_date", "-expense_time", "-pk"))
+
+
 def staff_payment_people(location):
     """[(employee, departed_period or None)] who can get a payment: every active employee THIS branch may pay
     (payee_employees — T-049: central staff too when configured; branch staff first), and (owner D-049) one who left

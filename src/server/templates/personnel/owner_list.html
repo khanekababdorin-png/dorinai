@@ -9,11 +9,11 @@
 {% if current and current.loc.branch_ops_enabled or current and current.loc.kind == "kitchen" %}<div class="btn-row"><a class="btn btn--primary" href="{% url 'personnel:new' current.code %}">+ کارمند جدید</a></div>{% endif %}
 <section class="card card--flush">
   <ul class="name-list">
-    {% for r in rows %}<li{% if not r.e.is_active %} class="is-muted"{% endif %}>
-      {% if r.e.location.branch_ops_enabled or r.e.is_central %}<a href="{% url 'personnel:detail' r.e.location.code r.e.pk %}"><bdi>{{ r.e.full_name }}</bdi></a>
+    {% for r in rows %}<li{% if r.status == "inactive" %} class="is-muted"{% endif %}>
+      {% if r.e.location.branch_ops_enabled or r.e.is_central %}<a href="{% url 'personnel:detail' r.e.location.code r.e.pk %}"><bdi>{{ r.e.full_name }}</bdi></a>{% if r.status == "left_unsettled" %} <span class="pill pill--warn">{{ r.status_label }}</span>{% elif not r.e.is_active %} <span class="pill pill--muted">{{ r.status_label }}</span>{% endif %}
       {% else %}<details class="name-list__more"><summary><bdi>{{ r.e.full_name }}</bdi></summary>
         <dl class="kv">
-          <div><dt>وضعیت</dt><dd>{% if r.e.is_active %}فعال{% else %}غیرفعال از {{ r.e.deactivated_on|jdate }}{% endif %}</dd></div>
+          <div><dt>وضعیت</dt><dd>{% if r.e.is_active %}فعال{% else %}{{ r.status_label }} — از {{ r.e.deactivated_on|jdate }}{% endif %}</dd></div>
           <div><dt>تابعیت</dt><dd>{{ r.e.get_nationality_display }}{% if r.missing %} <span class="pill pill--warn">اطلاعات ناقص</span>{% endif %}</dd></div>
           <div><dt>کد ملی / مدرک</dt><dd dir="ltr">{{ r.nid|default:"—"|fa }}</dd></div>
           <div><dt>تلفن</dt><dd dir="ltr">{{ r.e.phone|default:"—"|fa }}</dd></div>

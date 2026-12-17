@@ -4,11 +4,11 @@ Pointer only. Details live in the task file.
 
 | Field | Value |
 |---|---|
-| Active task | [T-049 — central staff, personnel with missing data, cash-report POS picker](tasks/T-049-central-staff-optional-fields-pos-picker.md) |
+| Active task | [T-050 — personnel: central staff tab for the owner, all payments, «ترک کار — تسویه‌نشده»](tasks/T-050-personnel-status-all-payments.md) |
 | Status | review |
-| Next step owner | Owner (phone + desktop check of T-049; T-047 / T-048 checks still open) |
+| Next step owner | Owner (phone + desktop check of T-050; decide the off / leave points of T-050 §7; T-047 / T-048 / T-049 checks still open) |
 | Branch | feature/shahin-central-account-files |
-| Updated | 1405/09/26 (2026-12-17) by Claude Code (T-049) |
+| Updated | 1405/09/26 (2026-12-17) by Claude Code (T-050) |
 
 ## Queue (not approved unless marked)
 

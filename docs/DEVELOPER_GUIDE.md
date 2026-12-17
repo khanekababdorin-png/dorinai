@@ -185,6 +185,9 @@ the payment's debt effect → `central.services.central_staff_payments` (in `bal
 Required fields → `clean_employee_data` (name + national ID; اتباع name only); no hire date / salary →
 `MonthSalary.pay_missing` (payable None = «ناقص»). Cash report counterparty picker (defined counterparties only) →
 `branch.cash._grouped` (`GridRow.selectable` from `branch.services.active_persons`).
+**Personnel status / all payments** (T-050, D-060) → shown status «فعال» / «ترک کار — تسویه‌نشده» / «غیرفعال» =
+`personnel.services.employment_status` (settled test `final_settled`, same as D-051; computed, never stored); the
+person's full payment list = `all_payments` (newest first, voided included, display only).
 **Salary cycle / three types / split** (T-042, D-051) → `personnel.services.plan_staff_payment` (THE ONE rule; last month
 not settled → its settlement, split above the remaining; «تسویه حقوق کامل» = remaining) + `record_staff_payment`;
 settled → `MonthSalary.settled`; 5-day advance warning → `low_advance_warning` (block after the pilot); half days and

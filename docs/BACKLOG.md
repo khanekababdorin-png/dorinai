@@ -30,6 +30,7 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [x] 1405/09/26, T-048 (D-057 real month lengths) — **owner** — T-047: day 31 with a half day (leaving «صبح ۳۱» = 29.5 days vs «بعدازظهر ۳۰» = 30) — option «الف» / «ب», T-047 §8.
 - [ ] **proposed** — T-047: a way to correct the half of a past employment period's start / end (not in the ✎ editor).
 - [ ] **owner** — T-049 check on phone + desktop: central dashboard «پرسنل مرکزی», Fatemi card «+ پرسنل» with «(مرکزی)», Fatemi «حساب با مرکزی» row «پرداخت به پرسنل مرکزی», cash report «+ افزودن ردیف» lists (the earlier failure was not reproduced in a browser).
+- [ ] **owner** — T-050 check on phone + desktop: owner central dashboard tab «پرسنل مرکزی», person window «همه‌ی پرداخت‌ها», list group «ترک کار — تسویه‌نشده».
 - [ ] **decided** — T-047 / D-056 pattern on the remaining lists (users, «پوزهای X», files, receivables) — not built yet; choice buttons already everywhere.
 
 ## 3. Owner decisions (questions left in task reports)
@@ -44,6 +45,8 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [ ] **owner** — STATUS §17: legacy receivables void rule (4), old stored values in calculated fields (5), display currency (6), website release upload method (3, D-022 / T-003 §6).
 - [ ] **owner** — end of pilot: decide each row of docs/PILOT_RELAXATIONS.md; D1 (sessions ≤ 30 days + «log out all devices») and B1 (5-day advance = hard block) need code when decided (T-043).
 - [ ] **owner** — accept the tasks in «review» (CURRENT_TASK queue: T-001 … T-045).
+
+- [ ] **owner** — T-050 §7: off / leave entry — 8 confusing points listed (total vs add, no dates, off never deducted, bonus when nothing entered, …); choose what to fix.
 
 ## 4. Approved or queued work (not started)
 
@@ -71,3 +74,4 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [x] 1405/09/26 (2026-12-17) T-045 — T-015 X5: `src/prototypes/owner-dashboard/` deleted (D-055).
 - [x] 1405/09/26 (2026-12-17) D-055 — standing work rules in AGENTS.md §4a.
 - [x] 1405/09/26 (2026-12-17) T-049 — central staff paid by Fatemi, personnel with missing data (PILOT A10), cash-report counterparty picker; AGENTS.md tool-use rule (D-058).
+- [x] 1405/09/26 (2026-12-17) T-050 — owner central dashboard «پرسنل مرکزی», all payments in the person's window, «ترک کار — تسویه‌نشده» until full settlement (D-060); AGENTS.md speed rules already present (D-055).

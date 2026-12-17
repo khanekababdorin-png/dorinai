@@ -4,6 +4,7 @@
 {% block content %}
 {# T-047 (owner): one row per person — only the full name, large; tapping opens the person's window #}
 {% if request.location.kind == "kitchen" %}{# T-049 (D-058): central staff, in the central dashboard #}
+{% if office_tabs %}<nav class="nav nav--tabs" aria-label="داشبورد مرکزی">{% for t in office_tabs %}<a href="{{ t.url }}"{% if t.active %} class="is-active" aria-current="page"{% endif %}>{{ t.label }}</a>{% endfor %}</nav>{% endif %}
 <div class="page-head"><h1>پرسنل مرکزی</h1>
   <div class="btn-row">{% if request.can_write %}<a class="btn btn--primary" href="{% url 'personnel:new' request.location.code %}">+ کارمند جدید</a>{% endif %}
   {% url 'office:home' as back_url %}{% include "branch/_back.html" with url=back_url %}</div></div>
@@ -18,9 +19,18 @@
     {% empty %}<li class="name-list__empty muted">کارمندی ثبت نشده است.</li>{% endfor %}
   </ul>
 </section>
+{% if left %}{# T-050 (owner, D-060): left work, final settlement not complete — NOT inactive yet #}
+<section class="card card--flush">
+  <h2 class="name-group__title">ترک کار — تسویه‌نشده ({{ left|length|fa }})</h2>
+  <ul class="name-list">
+    {% for r in left %}<li><a href="{% url 'personnel:detail' request.location.code r.e.pk %}"><bdi>{{ r.e.full_name }}</bdi>
+      <span class="pill pill--warn">{% if r.remaining is not None %}مانده {{ r.remaining|rial }}{% else %}تسویه ناقص{% endif %}</span></a></li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
 {% if inactive %}
 <details class="card name-group">
-  <summary>غیرفعال‌ها ({{ inactive|length|fa }})</summary>
+  <summary>غیرفعال‌ها — تسویه‌شده ({{ inactive|length|fa }})</summary>
   <ul class="name-list name-list--muted">
     {% for r in inactive %}<li><a href="{% url 'personnel:detail' request.location.code r.e.pk %}"><bdi>{{ r.e.full_name }}</bdi></a></li>{% endfor %}
   </ul>

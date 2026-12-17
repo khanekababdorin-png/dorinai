@@ -810,6 +810,8 @@ input[type=radio] { width: auto; min-height: 0; }
 .name-list__empty { padding: 16px 18px; }
 .name-group > summary { cursor: pointer; font-weight: 700; min-height: 48px; display: flex; align-items: center; }
 .name-group > .name-list { margin-top: 8px; border-top: 1px solid var(--line); }
+.name-group__title { margin: 0; padding: 14px 18px; font-size: 1rem; border-bottom: 1px solid var(--line); }   /* T-050 */
+.name-list > li > a > .pill { margin-inline-start: auto; font-size: .85rem; font-weight: 600; }
 
 /* T-047: the item's window — main actions at the top (each opens its form in place), details below */
 .actions-panel { display: grid; gap: 10px; margin-bottom: 16px; }

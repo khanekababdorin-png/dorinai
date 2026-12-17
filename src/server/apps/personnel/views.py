@@ -53,6 +53,9 @@ def owner_list(request):
     current = next((t for t in tabs if t["code"] == code), tabs[0] if tabs else None)
     qs = Employee.objects.select_related("location").order_by("-is_active", "last_name")
     rows = [_row(e, full=True) for e in qs.filter(location=current["loc"])] if current else []
+    for r in rows:                                   # T-050 (D-060): «ترک کار — تسویه‌نشده» / «غیرفعال»
+        r["status"], _ = services.employment_status(r["e"])
+        r["status_label"] = services.Status.LABELS[r["status"]]
     for t in tabs:
         t["active"] = current is not None and t["code"] == current["code"]
         t["count"] = Employee.objects.filter(location=t["loc"], is_active=True).count()
@@ -62,9 +65,25 @@ def owner_list(request):
 @branch_access(allow_kitchen=True)
 def employee_list(request):
     rows = [_row(e, full=request.user.is_owner) for e in Employee.objects.filter(location=request.location)]
-    # T-047 (owner): names only; the inactive ones in one collapsed group below
-    return render(request, "personnel/list.html", {"active": [r for r in rows if r["e"].is_active],
-                                                   "inactive": [r for r in rows if not r["e"].is_active]})
+    # T-047 (owner): names only; T-050 (D-060): those who left but are not fully settled in their own open group,
+    # only the settled / deactivated ones in the collapsed «غیرفعال‌ها» group below
+    groups = {services.Status.ACTIVE: [], services.Status.LEFT_UNSETTLED: [], services.Status.INACTIVE: []}
+    for r in rows:
+        r["status"], fs = services.employment_status(r["e"])
+        r["remaining"] = fs.remaining if fs is not None else None
+        groups[r["status"]].append(r)
+    return render(request, "personnel/list.html", {
+        "active": groups[services.Status.ACTIVE], "left": groups[services.Status.LEFT_UNSETTLED],
+        "inactive": groups[services.Status.INACTIVE], "office_tabs": _office_tabs(request)})
+
+
+def _office_tabs(request):
+    """T-050 (owner): the central kitchen's personnel is a tab of the central dashboard — the owner sees the same
+    in-page tabs there as on the dashboard's branch pages (the central manager has them in the main menu)."""
+    if not (request.user.is_owner and request.location.kind == request.location.Kind.KITCHEN):
+        return []
+    from apps.central.office_views import office_tab_items
+    return [{"label": l, "url": u, "active": request.path.startswith(u)} for l, u, _ in office_tab_items()]
 
 
 @branch_access(write=True, allow_kitchen=True)
@@ -134,13 +153,15 @@ def employee_resign(request, pk):
         except BusinessError as err:
             form.add_error(None, str(err))
         else:
-            messages.success(request, f"ترک کار «{e.full_name}» ثبت شد؛ تسویه‌ی نهایی در همین صفحه است.")
+            messages.success(request, f"ترک کار «{e.full_name}» ثبت شد؛ وضعیت او «ترک کار — تسویه‌نشده» است تا "
+                                      "تسویه‌ی نهایی کامل شود (تسویه در همین صفحه است).")
             y, m = services.month_of(fs.period.end_date)
             return redirect(f"{_url('detail', request, e.pk)}?month={y}/{m:02d}")
     return render(request, "personnel/form.html", {
         "form": form, "title": f"ترک کار «{e.full_name}»", "back_url": _url("detail", request, e.pk),
         "hint": "آخرین روزی که کارمند کار کرده را انتخاب کنید و بزنید تا «صبح» (نیم‌روز، مثلاً «صبح ۱۲ دی») یا تا "
-                "«بعدازظهر» (روز کامل). از روز بعد غیرفعال می‌شود. حقوق ماه آخر به نسبت روزهای "
+                "«بعدازظهر» (روز کامل). از روز بعد دیگر کار نمی‌کند و وضعیتش «ترک کار — تسویه‌نشده» است؛ فقط بعد از "
+                "تسویه‌ی کامل «غیرفعال» می‌شود. حقوق ماه آخر به نسبت روزهای "
                 "کارکرد حساب می‌شود و همه‌ی مساعده‌های تسویه‌نشده از آن کم می‌شود. هیچ سندی خودکار ثبت نمی‌شود."})
 
 
@@ -183,7 +204,9 @@ def employee_detail(request, pk):
     sal = services.month_salary(e, jy, jm)
     periods = list(e.periods.all())
     last_resign = next((p for p in reversed(periods) if p.end_kind == EmploymentPeriod.EndKind.RESIGN), None)
-    final = services.final_settlement(e, last_resign) if last_resign and not e.is_active else None
+    status, final = services.employment_status(e)         # T-050 (D-060): one rule for the shown status
+    if final is None and last_resign and not e.is_active:
+        final = services.final_settlement(e, last_resign)
     can_att = request.can_write and services.can_edit_month(request.user, request.location, jy, jm) and not sal.before_hire
     att_form = None
     if can_att:
@@ -201,8 +224,10 @@ def employee_detail(request, pk):
     lm = services.shift_month(*cur, -1)
     last = services.month_salary(e, *lm) if e.is_active else None
 
+    payments = services.all_payments(e)                  # T-050 (owner): all payments, newest first
+    _split_partners(payments)
     return render(request, "personnel/detail.html", {
-        "e": e, "sal": sal, "pay": pay, "last": last if last is not None and not last.out_of_period else None,
+        "e": e, "sal": sal, "status": status, "status_label": services.Status.LABELS[status], "payments": payments, "pay": pay, "last": last if last is not None and not last.out_of_period else None,
         "split_rows": _split_partners(sal.expenses), "att_form": att_form, "periods": periods, "final": final,
         "final_month": "%d/%02d" % services.month_of(final.period.end_date) if final else "", "describe": services.describe(sal),
         "att_url": _url("attendance", request, e.pk, jy, jm),

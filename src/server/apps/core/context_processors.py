@@ -40,9 +40,11 @@ def nav(request):
         groups = owner_groups()
         active_g = _owner_active_group(groups, current, request)
         if active_g is not None:
+            kitchen = loc is not None and loc.kind == Location.Kind.KITCHEN   # T-050: central staff = central dashboard
             owner_tabs = [{"label": l, "url": url,
-                           "active": _same_area(request.path, url) if url.startswith(("/branch/", "/central-office/"))
-                           else (current.startswith(p) or request.path == url)}
+                           "active": (kitchen and url.startswith("/central-office/")) or (
+                               _same_area(request.path, url) if url.startswith(("/branch/", "/central-office/"))
+                               else (current.startswith(p) or request.path == url))}
                           for l, url, p in active_g["items"]]
             nav_items = [{"label": n["label"], "url": n["url"], "active": n["label"] == active_g["label"]}
                          for n in nav_items]

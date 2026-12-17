@@ -11,20 +11,8 @@
 {# T-047 (owner): the person's window — main actions first (each opens its form in place), details below #}
 {% if request.can_write %}
 <section class="actions-panel" aria-label="کارها">
-  {# T-051 (owner, D-061): off / leave per DATE on their own page; here only the month's absence count #}
-  <div class="act"><a class="act__btn" href="{{ days_url }}">ثبت آف / مرخصی (با تاریخ) <small>{{ sal.label }}</small></a></div>
-  {% if not sal.out_of_period %}<details class="act" id="act-att">
-    <summary class="act__btn">ثبت غیبت <small>{{ sal.label }}</small></summary>
-    <div class="act__body">
-  {% if att_form %}
-  <form method="post" action="{{ att_url }}" class="form" novalidate>
-    {% csrf_token %}
-    {% for field in att_form %}{% include "accounts/_field.html" %}{% endfor %}
-    <button type="submit" class="btn btn--primary btn--block">ذخیره‌ی غیبت</button>
-  </form>
-  {% else %}<p class="muted">{{ sal.label }} خارج از بازه‌ی مجاز ویرایش است.</p>{% endif %}
-    </div>
-  </details>{% endif %}
+  {# T-051 / T-052 (owner, D-061, D-062): off, leave and absence per DATE on their own page #}
+  <div class="act"><a class="act__btn" href="{{ days_url }}">ثبت آف / مرخصی / غیبت (با تاریخ) <small>{{ sal.label }}</small></a></div>
   {% if pay %}<details class="act" id="act-pay">
     <summary class="act__btn">مساعده / تسویه حقوق</summary>
     <div class="act__body">
@@ -125,15 +113,15 @@
     <div><dt>مرخصی استفاده‌شده</dt><dd>{{ sal.leave_used|days }} روز</dd></div>
     <div><dt>مرخصی استفاده‌نشده (+ {{ sal.leave_bonus_days|days }} روز)</dt><dd>+ {{ sal.leave_bonus|rial }}</dd></div>
     {% if sal.leave_deduction %}<div><dt>مرخصی بیشتر از سهم (− {{ sal.leave_extra_days|days }} روز)</dt><dd>− {{ sal.leave_deduction|rial }}</dd></div>{% endif %}
-    <div><dt>غیبت ({{ sal.absence_days|fa }} روز)</dt><dd>− {{ sal.absence_deduction|rial }}</dd></div>
+    <div><dt>غیبت ({{ sal.absence_days|days }} روز)</dt><dd>− {{ sal.absence_deduction|rial }}</dd></div>
     <div><dt>مساعده‌های این ماه</dt><dd>− {{ sal.advances|rial }}</dd></div>
     <div><dt>قابل پرداخت</dt><dd>{% if sal.payable is not None %}<strong>{{ sal.payable|rial }}</strong>{% else %}<span class="missing">ناقص — حضور و غیاب ثبت نشده</span>{% endif %}</dd></div>
     <div><dt>پرداخت‌شده (تسویه حقوق)</dt><dd>{{ sal.settlements|rial }}</dd></div>
     <div><dt>مانده</dt><dd>{% if sal.remaining is not None %}<strong>{{ sal.remaining|rial }}</strong>{% else %}<span class="missing">ناقص</span>{% endif %}</dd></div>
     <div><dt>سررسید پرداخت</dt><dd>{{ sal.due|jdate }}</dd></div>
   </dl>
-  {% if sal.days %}<p>روزهای آف / مرخصی {{ sal.label }}: {% for d in sal.days %}{{ d.day|jdate }} {{ d.get_kind_display }}{% if d.is_half %} (نیم‌روز){% endif %}{% if not forloop.last %}، {% endif %}{% endfor %} — <a href="{{ days_url }}">مشاهده / ویرایش</a></p>{% endif %}
-  {% if not att_form %}<p>{% if sal.attendance %}حضور و غیاب: آف {{ sal.attendance.off_days|days }} — مرخصی {{ sal.attendance.leave_days|days }} — غیبت {{ sal.attendance.absence_days|fa }}{% if sal.attendance.note %} — <bdi>{{ sal.attendance.note }}</bdi>{% endif %}{% else %}<span class="muted">حضور و غیاب این ماه ثبت نشده است.</span>{% endif %}{% if request.can_write %} <span class="muted">(این ماه خارج از بازه‌ی مجاز ویرایش است.)</span>{% endif %}</p>{% endif %}
+  {% if sal.days %}<p>روزهای آف / مرخصی / غیبت {{ sal.label }}: {% for d in sal.days %}{{ d.day|jdate }} {{ d.get_kind_display }}{% if d.is_half %} (نیم‌روز){% endif %}{% if not forloop.last %}، {% endif %}{% endfor %} — <a href="{{ days_url }}">مشاهده / ویرایش</a></p>{% endif %}
+  {% if sal.attendance %}<p class="muted">شمارش قدیمی این ماه (پیش از ثبت با تاریخ): آف {{ sal.attendance.off_days|days }} — مرخصی {{ sal.attendance.leave_days|days }} — غیبت {{ sal.attendance.absence_days|fa }}{% if sal.attendance.note %} — <bdi>{{ sal.attendance.note }}</bdi>{% endif %}</p>{% endif %}
   <p class="formula">قابل پرداخت = پایه + (سهم مرخصی − مرخصی استفاده‌شده، حداقل صفر) × روزانه − (مرخصی استفاده‌شده − سهم مرخصی، حداقل صفر) × روزانه − غیبت × روزانه − مساعده‌های همین ماه. نیم‌روز = ۰٫۵ روز. «پرداخت‌شده» = تسویه‌هایی که برای همین ماه حقوق ثبت شده‌اند. سررسید = ۱۰ ماه بعد. {{ describe }} این محاسبه فقط نمایش است و هیچ سندی ثبت نمی‌کند.</p>
   {% endif %}
   {% endif %}

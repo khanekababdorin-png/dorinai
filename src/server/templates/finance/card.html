@@ -4,29 +4,23 @@
 {% block content %}
 {# T-029 (owner): like docs/forms/card-gf.jpg / card-bh-ah.jpg. Entry forms at the TOP of the box, every saved entry #}
 {# stays listed in the box with ✎, the computed summary BELOW (like the paper), past days under the box.            #}
-<div class="page-head day-head">
-  <h1>کارت‌ها — شعبه {{ request.location.name }}</h1>
-  <div class="day-banner{% if not is_today %} day-banner--past{% endif %}">
-    <span class="day-banner__date">{{ day|jdate:"weekday" }}</span>
-    {% if is_today %}<span class="pill pill--good">امروز</span>{% else %}<span class="pill pill--warn">امروز نیست</span>{% endif %}
-  </div>
-  {% include "branch/_daynav.html" %}
-</div>
+{# T-052 (owner): compact — no separate big date block; the date sits next to the card title (box head) #}
+<div class="page-head"><h1>کارت‌ها — شعبه {{ request.location.name }}</h1></div>
 
 <nav class="subtabs" aria-label="کارت">{% for c in cards %}<a href="{% url 'finance:card' request.location.code c.pk %}?date={{ day|jinput }}"{% if c.pk == source.pk %} class="is-active" aria-current="page"{% endif %}>{{ c.card_label }}{% if not c.is_active %} <small>(غیرفعال)</small>{% endif %}</a>{% endfor %}</nav>
 {% if request.can_write and not can_edit_day %}<div class="msg msg--warning">این تاریخ خارج از بازه‌ی ویرایش شماست؛ فقط مشاهده.</div>{% endif %}
 
 <section class="card box box--card" id="card">
-  <div class="box__head">
+  <div class="box__head">{# T-052: «EO» right, the date left #}
     <h2 class="box__title">{{ source.card_label }} <small>(ریال)</small></h2>
-    <span class="muted small">در گزارش صندوق: «<bdi>{{ source.cash_label }}</bdi>»</span>
+    {% include "branch/_datechip.html" %}
   </div>
 
   {% if can_edit_day %}
   <div class="box__part box__part--forms" aria-label="ثبت">
-    <details class="entry-form"{% if open_form == "expense" or not entries %} open{% endif %}>
+    <details class="entry-form"{% if open_form == "expense" %} open{% endif %}>
       <summary>+ هزینه</summary>
-      <form method="post" action="{% url 'finance:card_save' request.location.code source.pk %}" class="form form--row" novalidate>
+      <form method="post" action="{% url 'finance:card_save' request.location.code source.pk %}" class="form form--row" novalidate data-no-date-banner>
         {% csrf_token %}<input type="hidden" name="action" value="expense"><input type="hidden" name="date" value="{{ day|jinput }}">
         {% if open_form == "expense" %}{% include "branch/_duplicate_warning.html" %}{% endif %}
         <div class="field{% if errors.category %} has-error{% endif %}"><label for="cx-cat">دسته‌ی هزینه <small class="muted">(اختیاری)</small></label>
@@ -46,7 +40,7 @@
     {% if pay_form %}
     <details class="entry-form"{% if open_form == "supplier" %} open{% endif %}>
       <summary>+ پرداخت به مرکزی</summary>{# T-037 (owner): label only, logic unchanged #}
-      <form method="post" action="{% url 'finance:card_save' request.location.code source.pk %}" class="form form--row" novalidate>
+      <form method="post" action="{% url 'finance:card_save' request.location.code source.pk %}" class="form form--row" novalidate data-no-date-banner>
         {% csrf_token %}<input type="hidden" name="action" value="supplier"><input type="hidden" name="date" value="{{ day|jinput }}">
         {% for field in pay_form %}{% if field.is_hidden %}{{ field }}{% elif field.name == "day" %}{% elif field.name == "amount" %}<div class="field{% if field.errors %} has-error{% endif %}"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}
           <div class="amount-preview" data-for="{{ field.id_for_label }}" aria-live="polite"></div></div>{% else %}{% include "accounts/_field.html" %}{% endif %}{% endfor %}
@@ -59,7 +53,7 @@
     {% if staff_people %}{# T-039 (owner, D-049): «مساعده» / «تسویه حقوق» — one expense, also on the person's salary account #}
     <details class="entry-form"{% if open_form == "staff" %} open{% endif %}>
       <summary>+ پرسنل</summary>
-      <form method="post" action="{% url 'finance:card_save' request.location.code source.pk %}" class="form form--row" novalidate data-staff-form>
+      <form method="post" action="{% url 'finance:card_save' request.location.code source.pk %}" class="form form--row" novalidate data-staff-form data-no-date-banner>
         {% csrf_token %}<input type="hidden" name="action" value="staff"><input type="hidden" name="date" value="{{ day|jinput }}">
         <div class="field{% if errors.employee %} has-error{% endif %}"><label for="cx-emp">کارمند</label>
           <select id="cx-emp" name="employee"><option value="">— انتخاب —</option>{% for emp, left in staff_people %}<option value="{{ emp.pk }}"{% if left %} data-left="1"{% endif %}{% if open_form == 'staff' and post.employee == emp.pk|stringformat:"d" %} selected{% endif %}>{{ emp.payee_label }}{% if left %} (ترک کار — فقط تسویه‌ی نهایی){% endif %}</option>{% endfor %}</select>
@@ -82,7 +76,7 @@
     {% if exit_titles %}
     <details class="entry-form"{% if open_form == "exit" %} open{% endif %}>
       <summary>+ خروج</summary>
-      <form method="post" action="{% url 'finance:card_save' request.location.code source.pk %}" class="form form--row" novalidate>
+      <form method="post" action="{% url 'finance:card_save' request.location.code source.pk %}" class="form form--row" novalidate data-no-date-banner>
         {% csrf_token %}<input type="hidden" name="action" value="exit"><input type="hidden" name="date" value="{{ day|jinput }}">
         <div class="field{% if errors.title %} has-error{% endif %}"><label for="cx-title">نوع خروج</label>
           <select id="cx-title" name="title"><option value="">— انتخاب —</option>{% for v, l in exit_titles %}<option value="{{ v }}"{% if open_form == 'exit' and post.title == v %} selected{% endif %}>{{ l }}</option>{% endfor %}</select>
@@ -125,29 +119,31 @@
         <tr class="sum-table__key"><th scope="row">موجودی واقعی</th>
           <td class="num-col">{% if fig.real is None %}<span class="missing">ثبت نشده</span>{% else %}{{ fig.real|rial }}{% endif %}
             {% if real_obj %}{% owner_pencil real_obj %}{% endif %}
-            {% if can_edit_day %}
-            <form method="post" action="{% url 'finance:card_save' request.location.code source.pk %}" class="real-form" novalidate>
+            {% if can_edit_day %}{# T-052: when already entered, the correction form opens with ✎ (one line) #}
+            <details class="real-more"{% if fig.real is None or open_form == "real" %} open{% endif %}><summary{% if fig.real is None %} hidden{% endif %} title="اصلاح موجودی واقعی" aria-label="اصلاح موجودی واقعی">✎</summary>
+            <form method="post" action="{% url 'finance:card_save' request.location.code source.pk %}" class="real-form" novalidate data-no-date-banner>
               {% csrf_token %}<input type="hidden" name="action" value="real"><input type="hidden" name="date" value="{{ day|jinput }}">
               <input type="text" name="amount" class="amount" dir="ltr" inputmode="numeric" autocomplete="off" placeholder="موجودی واقعی" aria-label="موجودی واقعی {{ source.card_label }}" value="{% if open_form == 'real' %}{{ post.amount }}{% endif %}">
               <button type="submit" class="btn btn--ghost btn--sm">{% if fig.real is None %}ثبت{% else %}اصلاح{% endif %}</button>
-            </form>{% endif %}</td></tr>
+            </form></details>{% endif %}</td></tr>
         <tr class="sum-table__diff"><th scope="row">کسر / اضافه</th>
           <td class="num-col">{% if fig.diff is None %}<span class="missing">ناقص (موجودی واقعی ثبت نشده)</span>{% elif fig.diff > 0 %}<span class="pill pill--good">اضافه {{ fig.diff|rial }}</span>{% elif fig.diff < 0 %}<span class="pill pill--bad">کسر {{ fig.diff|rial }}</span>{% else %}<span class="pill pill--good">برابر</span>{% endif %}</td></tr>
       </tbody>
     </table>
-    <p class="formula">موجودی حقیقی = {{ fig.base_label }} + {{ fig.inflow_label }} − مجموع خرج‌کرد. روز بعد از موجودی واقعی امشب شروع می‌شود (اگر ثبت نشود، از موجودی محاسبه‌ی سیستم).</p>
   </div>
 </section>
 
-<section class="card box box--days cash-days" aria-label="روزهای گذشته">
-  <h2 class="box__title">روزهای گذشته <small>(فقط موجودی)</small></h2>
-  <ul class="cash-days__list">
+{# T-052 (owner): each past day = one slim, bold box — date + real balance (or «ناقص») + small کسر / اضافه #}
+<section class="card box box--days" aria-label="روزهای گذشته">
+  <h2 class="box__title">روزهای گذشته</h2>
+  <ul class="daybox-list">
   {% for d in past %}
-    <li><a href="?date={{ d.day|jinput }}#card">
-      <span class="cash-days__date">{{ d.day|jdate:"weekday" }}</span>
-      <span class="cash-days__total">{{ d.amount|rial }}</span>
-      {% if d.is_real %}<small class="pill pill--good">واقعی</small>{% else %}<small class="pill pill--muted">محاسبه‌ی سیستم</small>{% endif %}
-    </a></li>
+    <li><a class="daybox" href="?date={{ d.day|jinput }}#card">
+      <span class="daybox__date">{{ d.day|jdate:"weekday" }}</span>
+      {% if d.real is None %}<span class="daybox__main daybox__main--missing">ناقص — موجودی واقعی ثبت نشده</span>
+      {% else %}<span class="daybox__main">{{ d.real|rial }}</span>
+        {% if d.diff is not None %}<small class="daybox__sub {% if d.diff < 0 %}is-bad{% else %}is-good{% endif %}">{% if d.diff > 0 %}اضافه {{ d.diff|rial }}{% elif d.diff < 0 %}کسر {{ d.diff|rial }}{% else %}برابر{% endif %}</small>{% endif %}
+      {% endif %}</a></li>
   {% empty %}<li class="muted">روز قبلی برای نمایش نیست.</li>{% endfor %}
   </ul>
 </section>

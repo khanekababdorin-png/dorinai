@@ -118,15 +118,18 @@ def _exit_review_label(rv):
 
 
 def past_days(source, day, n=PAST_DAYS):
-    """The days before `day` (newest first): balance only (the real one, else the system's computed one)."""
+    """The days before `day` (newest first). T-052 (owner): the REAL balance of each day (None = not entered →
+    «ناقص», never a computed figure shown as if real) and its کسر / اضافه (= CardDay.diff, only with a real balance).
+    `amount` / `is_real` kept for older callers (real, else the system's computed balance)."""
     op = services.current_opening(source)
     rows = []
     for i in range(1, n + 1):
         d = day - timedelta(days=i)
         if op and d < op.start_date:
             break
+        cd = services.card_day(source, d)
         amount, is_real = services.card_balance(source, d)
-        rows.append({"day": d, "amount": amount, "is_real": is_real})
+        rows.append({"day": d, "amount": amount, "is_real": is_real, "real": cd.real, "diff": cd.diff})
     return rows
 
 

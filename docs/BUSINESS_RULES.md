@@ -452,3 +452,10 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   confirm, stored as `rule_override` and written to the audit log. (d) The form shows the month name large and lists
   the recorded dates with edit / delete. Edit window and future dates follow the usual rules. Functions:
   `personnel.services.month_off_leave`, `off_rule_conflicts`, `save_attendance_day`, `void_attendance_day`.
+* [DONE-REVIEW] (owner 1405/09/26 (2026-12-17), D-062, T-052) **Unexcused absence per DATE**, all three branches +
+  central (extends D-061): absence is one row per date on the same «آف / مرخصی / غیبت» page (half day allowed); the
+  monthly count form is removed. The month's absence for the pay math = Σ of its absence date rows; deduction =
+  `half_day_pay(days, daily)` (a whole day = the daily pay exactly as before, a half day = half). Each kind is derived
+  on its own: a month with absence dates counts only those dates for absence (its older Attendance.absence_days stays
+  stored, shown with a note); a month without absence dates keeps its older count. The off rule (D-061) is unchanged
+  and does not involve absence. Functions: `personnel.services.month_absence`, `month_salary`.

@@ -13,7 +13,7 @@ from apps.branch.services import BusinessError, future_allowed as branch_future_
 from apps.core import jalali
 from apps.core.models import AuditLog
 from . import services
-from .forms import AbsenceForm, DeactivateForm, EmployeeForm, ReactivateForm, ResignForm
+from .forms import DeactivateForm, EmployeeForm, ReactivateForm, ResignForm
 from .models import AttendanceDay, Employee, EmploymentPeriod
 
 
@@ -207,11 +207,6 @@ def employee_detail(request, pk):
     status, final = services.employment_status(e)         # T-050 (D-060): one rule for the shown status
     if final is None and last_resign and not e.is_active:
         final = services.final_settlement(e, last_resign)
-    can_att = request.can_write and services.can_edit_month(request.user, request.location, jy, jm) and not sal.before_hire
-    att_form = None
-    if can_att:
-        a = sal.attendance
-        att_form = AbsenceForm(initial={"absence_days": a.absence_days, "note": a.note} if a else None)  # T-051
     py, pm = services.shift_month(jy, jm, -1)
     ny, nm = services.shift_month(jy, jm, 1)
     cur = services.month_of(timezone.localdate())
@@ -227,9 +222,8 @@ def employee_detail(request, pk):
     _split_partners(payments)
     return render(request, "personnel/detail.html", {
         "e": e, "sal": sal, "status": status, "status_label": services.Status.LABELS[status], "payments": payments, "pay": pay, "last": last if last is not None and not last.out_of_period else None,
-        "split_rows": _split_partners(sal.expenses), "att_form": att_form, "periods": periods, "final": final,
+        "split_rows": _split_partners(sal.expenses), "periods": periods, "final": final,
         "final_month": "%d/%02d" % services.month_of(final.period.end_date) if final else "", "describe": services.describe(sal),
-        "att_url": _url("attendance", request, e.pk, jy, jm),
         "days_url": _url("days", request, e.pk, jy, jm),                      # T-051: off / leave by date
         "prev_month": f"{py}/{pm:02d}", "next_month": f"{ny}/{nm:02d}" if (ny, nm) <= cur else "",
         "history": AuditLog.objects.filter(object_type="Employee", object_id=str(e.pk)).select_related("actor")})
@@ -313,29 +307,6 @@ def employee_pay(request, pk):
     return redirect(f"{back}?month={month[0]}/{month[1]:02d}")
 
 
-@branch_access(write=True, allow_kitchen=True)
-def attendance_edit(request, pk, jy, jm):
-    e = _emp(request, pk)
-    back = f"{_url('detail', request, e.pk)}?month={jy}/{jm:02d}"
-    if request.method != "POST" or not 1 <= jm <= 12:
-        return redirect(back)
-    form = AbsenceForm(request.POST)
-    if not form.is_valid():
-        messages.error(request, "تعداد روزهای غیبت را درست وارد کنید (عدد صفر یا بیشتر).")
-        return redirect(back)
-    d = form.cleaned_data
-    # T-051 (D-061): off / leave are entered per date; the month's older counts are kept as they are
-    a = services.Attendance.objects.filter(employee=e, jyear=jy, jmonth=jm).first()
-    try:
-        services.save_attendance(request, employee=e, jy=jy, jm=jm, off_days=a.off_days if a else 0,
-                                 leave_days=a.leave_days if a else 0, absence_days=d["absence_days"], note=d["note"])
-    except BusinessError as err:
-        messages.error(request, str(err))
-    else:
-        messages.success(request, f"حضور و غیاب {services.month_label(jy, jm)} ذخیره شد.")
-    return redirect(back)
-
-
 def _day_form_values(p):
     """(day, kind, is_half, note, override) from a POST of the off / leave date form (T-051)."""
     try:
@@ -380,6 +351,7 @@ def attendance_days(request, pk, jy, jm):
             return redirect(_url("days", request, e.pk, ry, rm))
     rows = services.month_days_rows(e, jy, jm)
     off, leave, _ = services.month_off_leave(e, jy, jm, rows)
+    absence, _ = services.month_absence(rows)                  # T-052 (D-062)
     a = services.Attendance.objects.filter(employee=e, jyear=jy, jmonth=jm).first()
     py, pm = services.shift_month(jy, jm, -1)
     ny, nm = services.shift_month(jy, jm, 1)
@@ -388,7 +360,7 @@ def attendance_days(request, pk, jy, jm):
     default_day = edit.day if edit else (today if services.month_of(today) == (jy, jm) else start)
     return render(request, "personnel/attendance_days.html", {
         "e": e, "jy": jy, "jm": jm, "rows": rows, "edit": edit, "month_label": services.month_label(jy, jm), "off": off, "leave": leave,
-        "old_counts": a if a is not None and (a.off_days or a.leave_days) else None,
+        "absence": absence, "old_counts": a if a is not None and (a.off_days or a.leave_days or a.absence_days) else None,
         "default_day": default_day, "post": post, "conflicts": conflicts,
         "can_override": request.user.is_owner and bool(conflicts), "url": url,
         "prev_url": _url("days", request, e.pk, py, pm), "next_url": _url("days", request, e.pk, ny, nm),

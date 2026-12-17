@@ -4,25 +4,19 @@
 {% block content %}
 {# T-028 (owner, ui-redesign-v2.md §2.1): ONE box like docs/forms/cash.jpg; every row has its own edit button (also after #}
 {# «ثبت نهایی», which is display only); edit log; past days below. Cash-report UI lives only on this page.            #}
-<div class="page-head day-head">
-  <h1>گزارش صندوق — شعبه {{ request.location.name }}</h1>
-  <div class="day-banner{% if not is_today %} day-banner--past{% endif %}">
-    <span class="day-banner__date">{{ day|jdate:"weekday" }}</span>
-    {% if is_today %}<span class="pill pill--good">امروز</span>{% else %}<span class="pill pill--warn">امروز نیست</span>{% endif %}
-  </div>
-  {% include "branch/_daynav.html" %}
-</div>
+{# T-052 (owner): compact — no separate big date block; the date sits next to the section title #}
+<div class="page-head"><h1>گزارش صندوق — شعبه {{ request.location.name }}</h1></div>
 {% if not can_edit_day and request.can_write %}<div class="msg msg--warning">این تاریخ خارج از بازه‌ی ویرایش شماست؛ فقط مشاهده.</div>{% endif %}
 
 <section class="card sheet box" id="cash">
   <div class="sheet__head box__head">
     <h2>گزارش صندوق <small class="muted">(ریال)</small></h2>
+    {% include "branch/_datechip.html" %}
     {% if final %}<span class="pill {% if changed_after_final %}pill--warn{% else %}pill--good{% endif %}" title="فقط نمایشی؛ قفل نمی‌کند">ثبت نهایی{% if changed_after_final %} — بعد از آن ویرایش شده{% endif %}</span>
       <small class="muted">{{ final.actor.label|default:final.actor_username }} · {{ final.created_at|jdatetime }}</small>{% endif %}
   </div>
   {% for e in grid.errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
-  {% if grid.derived %}<p class="muted sheet__hint">ستون «{% if grid.derived == 1 %}ناهار{% else %}شام{% endif %}» خودکار است: جمع منهای ستون ثبت‌شده (هر ردیف جدا).</p>{% endif %}
-  {% if grid.sum_total %}<p class="muted sheet__hint">ستون «جمع» خودکار است: ناهار + شام.</p>{% endif %}
+  {# T-052 (owner): no extra notes — the column head already says «(خودکار)» #}
   <form method="post" action="{% url 'branch:cash_save' request.location.code %}" class="form" novalidate data-no-date-banner>
     {% csrf_token %}
     <input type="hidden" name="date" value="{{ day|jinput }}">
@@ -58,10 +52,10 @@
           <th scope="row"><bdi>{{ row.label }}</bdi>
             {% if row.kind == "recv" and can_edit_day and grid.editable_cols %}{% if row.role == "receivable_created" or row.role == "receivable_paid" %}<button type="button" class="dg-plus" data-dg-add="{% if row.role == 'receivable_created' %}rc{% else %}rp{% endif %}" title="افزودن ردیف {{ row.label }}" aria-label="افزودن ردیف {{ row.label }}">+</button>{% endif %}{% endif %}
             {% if can_edit_day and grid.editable_cols and not grid.empty %}{% if row.kind == "field" or row.kind == "person" %}
-              <a class="dg-edit" href="?date={{ day|jinput }}&amp;edit={{ row.key }}#row-{{ row.key }}" data-dg-edit="{{ row.key }}" title="ویرایش این ردیف" aria-label="ویرایش {{ row.label }}">✎ ویرایش</a>
+              <a class="dg-edit" href="?date={{ day|jinput }}&amp;edit={{ row.key }}#row-{{ row.key }}" data-dg-edit="{{ row.key }}" title="ویرایش این ردیف" aria-label="ویرایش {{ row.label }}">✎<span class="dg-txt"> ویرایش</span></a>
               {% if row.key in editing %}<input type="hidden" name="open_row" value="{{ row.key }}">{% endif %}
             {% endif %}{% endif %}
-            {% if row.kind == "person" and row.removable and can_edit_day and grid.editable_cols %}<button type="button" class="dg-remove" data-pos-remove="{{ row.key }}" title="حذف این ردیف (با «ذخیره» مبلغ آن صفر می‌شود)" aria-label="حذف {{ row.label }}">✕ حذف</button>{% endif %}
+            {% if row.kind == "person" and row.removable and can_edit_day and grid.editable_cols %}<button type="button" class="dg-remove" data-pos-remove="{{ row.key }}" title="حذف این ردیف (با «ذخیره» مبلغ آن صفر می‌شود)" aria-label="حذف {{ row.label }}">✕<span class="dg-txt"> حذف</span></button>{% endif %}
           </th>
           {% for c in row.cells %}
           <td class="c{{ c.col }}{% if c.error %} has-error{% endif %}{% if c.open and can_edit_day and row.kind != 'info' %} is-open{% endif %}">
@@ -73,7 +67,7 @@
               <div class="amount-preview" aria-live="polite"></div>
               {% if c.error %}<div class="field__error">{{ c.error }}</div>{% endif %}
             {% elif row.kind == "calc" %}
-              <output data-dformula="{{ row.role }}" data-dcol="{{ c.col }}"{% if c.value is not None %} data-sign="{% if c.value > 0 %}plus{% elif c.value < 0 %}minus{% else %}zero{% endif %}"{% endif %}>{{ c.value|rial }}</output>{% if row.role == "over_short" and c.value is not None %} <span class="pill {% if c.value < 0 %}pill--bad{% elif c.value > 0 %}pill--warn{% else %}pill--good{% endif %}">{{ c.value|over_short_label }}</span>{% endif %}
+              <output data-dformula="{{ row.role }}" data-dcol="{{ c.col }}"{% if c.value is not None %} data-sign="{% if c.value > 0 %}plus{% elif c.value < 0 %}minus{% else %}zero{% endif %}"{% endif %}>{{ c.value|rial }}</output>{% if row.role == "over_short" and c.value is not None %} <span class="pill {% if c.value < 0 %}pill--bad{% else %}pill--good{% endif %}">{{ c.value|over_short_label }}</span>{% endif %}
               {% if user.is_owner and c.closing_pk %}<a class="pencil" href="{% url 'owner:closing_override' c.closing_pk row.field_pk %}?from=cash" title="مقدار مالک" aria-label="مقدار مالک">✎</a>{% endif %}
             {% elif row.kind == "recv" %}
               <output data-drole="{{ row.role }}" data-dcol="{{ c.col }}" data-base="{{ c.value|default_if_none:'' }}">{{ c.value|rial }}</output>
@@ -87,7 +81,7 @@
         {% endif %}
         {# each «وجه مانده» / «پرداختی وجه مانده» entry in its own row, with its own edit (void) link #}
         {% if row.role == "receivable_created" %}{% for r in rc_entries %}
-        <tr class="dg dg--entry"><th scope="row"><bdi>· {{ r.customer_label }}</bdi> <a class="dg-edit" href="{% url 'branch:receivable_detail' request.location.code r.pk %}" title="ویرایش / ابطال">✎ ویرایش</a></th>
+        <tr class="dg dg--entry"><th scope="row"><bdi>· {{ r.customer_label }}</bdi> <a class="dg-edit" href="{% url 'branch:receivable_detail' request.location.code r.pk %}" title="ویرایش / ابطال" aria-label="ویرایش / ابطال">✎<span class="dg-txt"> ویرایش</span></a></th>
           {% for c in grid.columns %}<td class="c{{ c.col }}">{% if c.col == r.closing.shift %}{{ r.amount|rial }}{% endif %}</td>{% endfor %}</tr>
         {% endfor %}
         {% if can_edit_day and grid.editable_cols %}{% for l in grid.rc_lines %}
@@ -99,7 +93,7 @@
         </tr>
         {% endfor %}{% endif %}{% endif %}
         {% if row.role == "receivable_paid" %}{% for p in rp_entries %}
-        <tr class="dg dg--entry"><th scope="row"><bdi>· {{ p.receivable.customer_label }}</bdi> <a class="dg-edit" href="{% url 'branch:receivable_detail' request.location.code p.receivable_id %}" title="ویرایش / ابطال">✎ ویرایش</a></th>
+        <tr class="dg dg--entry"><th scope="row"><bdi>· {{ p.receivable.customer_label }}</bdi> <a class="dg-edit" href="{% url 'branch:receivable_detail' request.location.code p.receivable_id %}" title="ویرایش / ابطال" aria-label="ویرایش / ابطال">✎<span class="dg-txt"> ویرایش</span></a></th>
           {% for c in grid.columns %}<td class="c{{ c.col }}">{% if c.col == p.closing.shift %}{{ p.amount|rial }}{% endif %}</td>{% endfor %}</tr>
         {% endfor %}
         {% if can_edit_day and grid.editable_cols %}{% for l in grid.rp_lines %}{# T-040: also without an earlier «وجه مانده» #}
@@ -137,15 +131,16 @@
   </ul>
 </details>
 
-<section class="card box box--days cash-days" aria-label="روزهای گذشته">
-  <h2 class="box__title">روزهای گذشته <small>(کل صندوق — کسر / اضافه)</small></h2>
-  <ul class="cash-days__list">
+{# T-052 (owner): each past day = one slim, bold box — date + «کل صندوق» (larger) + کسر red / اضافه green #}
+<section class="card box box--days" aria-label="روزهای گذشته">
+  <h2 class="box__title">روزهای گذشته</h2>
+  <ul class="daybox-list">
   {% for d in days %}
-    <li{% if d.day == day %} class="is-current"{% endif %}><a href="?date={{ d.day|jinput }}{% if not upto_is_today %}&amp;upto={{ upto|jinput }}{% endif %}#cash">
-      <span class="cash-days__date">{{ d.day|jdate:"weekday" }}</span>
-      {% if not d.has_report %}<span class="missing">داده ثبت نشده</span>
-      {% else %}<span class="cash-days__sum">{% if d.register is not None %}{{ d.register|rial }}{% else %}<span class="missing">ناقص</span>{% endif %}{% if not d.complete %} <small class="pill pill--warn">ناقص</small>{% endif %}</span>
-        {% if d.over_short is not None %}<small class="cash-days__os {% if d.over_short < 0 %}is-bad{% elif d.over_short > 0 %}is-warn{% else %}is-good{% endif %}">{{ d.over_short|over_short_label }} {% if d.over_short %}{{ d.over_short|rial }}{% endif %}</small>{% endif %}
+    <li><a class="daybox{% if d.day == day %} is-current{% endif %}" href="?date={{ d.day|jinput }}{% if not upto_is_today %}&amp;upto={{ upto|jinput }}{% endif %}#cash">
+      <span class="daybox__date">{{ d.day|jdate:"weekday" }}</span>
+      {% if not d.has_report %}<span class="daybox__main daybox__main--missing">داده ثبت نشده</span>
+      {% else %}<span class="daybox__main">{% if d.register is not None %}{{ d.register|rial }}{% else %}<span class="missing">ناقص</span>{% endif %}{% if not d.complete %} <small class="pill pill--warn">ناقص</small>{% endif %}</span>
+        {% if d.over_short is not None %}<small class="daybox__sub {% if d.over_short < 0 %}is-bad{% else %}is-good{% endif %}">{{ d.over_short|over_short_label }}{% if d.over_short %} {{ d.over_short|rial }}{% endif %}</small>{% endif %}
       {% endif %}</a></li>
   {% endfor %}
   </ul>

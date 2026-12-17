@@ -79,7 +79,8 @@ def owner_groups():
     cash = [(f"شعبه {loc.name}", reverse("branch:cash", args=[loc.code]), ("branch:cash",)) for loc in live]
     raw = [
         ("داشبورد", [("داشبورد", reverse("owner:dashboard"), ("owner:dashboard",))]),
-        ("گزارش صندوق", [("انتخاب شعبه", reverse("owner:cash"), ("owner:cash",)), *cash]),
+        # T-052 (owner): no «انتخاب شعبه» item — the three branch entries are enough (owner:cash stays reachable)
+        ("گزارش صندوق", cash or [("انتخاب شعبه", reverse("owner:cash"), ("owner:cash",))]),
         ("شعب و مرکزی", [*branches, ("داشبورد مرکزی", reverse("office:home"), ("office:",))]),
         (_reviews_group_label(), [(_reviews_label(), reverse("owner:expense_reviews"),
                                    ("owner:expense_review", "owner:standing")),

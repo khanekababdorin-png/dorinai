@@ -13,7 +13,6 @@ urlpatterns = [
     path(p + "<int:pk>/resign/", views.employee_resign, name="resign"),
     path(p + "<int:pk>/reactivate/", views.employee_reactivate, name="reactivate"),
     path(p + "<int:pk>/pay/", views.employee_pay, name="pay"),          # T-039 (D-049)
-    path(p + "<int:pk>/attendance/<int:jy>/<int:jm>/", views.attendance_edit, name="attendance"),
     path(p + "<int:pk>/days/<int:jy>/<int:jm>/", views.attendance_days, name="days"),               # T-051 (D-061)
     path(p + "<int:pk>/days/<int:jy>/<int:jm>/<int:row>/void/", views.attendance_day_void, name="day_void"),
 ]

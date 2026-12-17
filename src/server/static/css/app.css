@@ -559,7 +559,7 @@ input[type=radio] { width: auto; min-height: 0; }
 .daygrid .dg--key th, .daygrid .dg--key td { font-weight: 900; font-size: 1.05rem; }
 .daygrid .dg--key { border-top: 2px solid var(--burgundy-700); }
 .daygrid output[data-sign="minus"] { color: var(--bad); }
-.daygrid output[data-sign="plus"] { color: var(--warn); }
+.daygrid output[data-sign="plus"] { color: var(--good); }   /* T-052 (owner): اضافه green */
 .daygrid output[data-sign="zero"] { color: var(--good); }
 .daygrid .has-error input { border-color: var(--bad); }
 /* each row: its value, or (after its own «ویرایش») its input; the inputs are always in the form */
@@ -854,3 +854,40 @@ select.is-choice { display: none; }
 /* T-051: off / leave by date — the month name large and clear */
 .month-head { justify-content: space-between; align-items: center; }
 .month-big { font-size: 1.6rem; font-weight: 800; color: var(--burgundy-800, var(--ink)); }
+
+/* T-052 (owner): compact cash / card pages, mobile first ------------------------------------------------------- */
+/* the date next to the section title, clearly changeable (tap = calendar) */
+.datechip { display: inline-flex; align-items: center; gap: 4px; margin: 0; flex-wrap: nowrap; }
+.datechip .jdate-wrap { width: auto; display: inline-flex; align-items: center; position: relative; }
+.datechip input.datechip__in { width: 9.2em; min-width: 0; min-height: 36px; padding: 4px 30px 4px 10px; font-weight: 800;
+  font-size: 1rem; text-align: center; border: 2px solid var(--logo-gold, #c9a227); border-radius: 999px; background: #fff;
+  color: var(--burgundy-800); cursor: pointer; }
+.datechip .jdate-btn { position: absolute; inset-inline-start: 6px; background: none; border: 0; color: var(--burgundy-800);
+  padding: 0; min-width: 0; min-height: 0; line-height: 0; cursor: pointer; }
+.datechip__step { display: inline-flex; align-items: center; justify-content: center; min-width: 34px; min-height: 34px;
+  border-radius: 999px; border: 1px solid var(--logo-gold, #c9a227); color: inherit; text-decoration: none; font-weight: 800; }
+.datechip__today { font-size: .8rem; font-weight: 700; color: var(--warn); text-decoration: none; white-space: nowrap;
+  background: var(--warn-bg); border-radius: 999px; padding: 4px 8px; }
+.datechip--past input.datechip__in { background: var(--warn-bg); border-color: var(--warn); }
+/* each past day = one slim, bold box */
+.daybox-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 420px; overflow-y: auto; }
+.daybox { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 10px; padding: 7px 12px;
+  border: 2px solid var(--gold-300); border-radius: 10px; color: var(--ink); text-decoration: none; font-weight: 700; }
+.daybox:hover, .daybox:focus-visible, .daybox.is-current { border-color: var(--burgundy-700); background: var(--cream-50); }
+.daybox__date { font-size: .9rem; }
+.daybox__main { font-size: 1.15rem; font-weight: 900; text-align: left; font-variant-numeric: tabular-nums; }
+.daybox__main--missing { font-size: .85rem; font-weight: 700; color: var(--warn); }
+.daybox__sub { grid-column: 2; text-align: left; font-size: .8rem; font-weight: 700; }
+.daybox__sub.is-bad { color: var(--bad); }
+.daybox__sub.is-good { color: var(--good); }
+/* the real-balance correction opens with ✎ */
+.real-more > summary { list-style: none; display: inline-block; cursor: pointer; padding: 0 6px; color: var(--ruby-700); }
+.real-more > summary::-webkit-details-marker { display: none; }
+@media (max-width: 640px) {
+  /* one horizontal row per cash item: edit / remove as small icons beside the label */
+  .dg-edit { display: inline-block; width: auto; margin: 0 4px 0 0; padding: 2px 6px; }
+  .dg-txt { display: none; }
+  .datechip input.datechip__in { width: 8.4em; font-size: .95rem; }
+  .box > .box__head { flex-wrap: nowrap; }
+  .box > .box__head h2 { font-size: 1rem; }
+}

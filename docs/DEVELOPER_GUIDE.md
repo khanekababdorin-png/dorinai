@@ -188,7 +188,10 @@ Required fields → `clean_employee_data` (name + national ID; اتباع name o
 **Off / leave per date** (T-051, D-061) → rows `personnel.AttendanceDay`; month totals for the pay math =
 `personnel.services.month_off_leave` (dates win over an older Attendance count); off rule = `off_rule_conflicts`
 (manager refused, owner `override` → `rule_override` + audit); save / delete = `save_attendance_day` /
-`void_attendance_day`; page `personnel.views.attendance_days`. Absence stays `Attendance.absence_days` (`AbsenceForm`).
+`void_attendance_day`; page `personnel.views.attendance_days`. Absence stays `Attendance.absence_days` (`AbsenceForm`). (Superseded 1405/09/26 (2026-12-17): T-052 / D-062 — absence per date → `month_absence`; `AbsenceForm` removed.)
+**Absence per date** (T-052, D-062) → `AttendanceDay.Kind.ABSENCE`; month total = `personnel.services.month_absence`
+(per kind: absence dates replace only the old absence count). **Compact cash / card pages** (T-052, UI only) → date
+chip `templates/branch/_datechip.html`; card past days `finance.cards.past_days` (`real`, `diff` = `CardDay.diff`).
 **Personnel status / all payments** (T-050, D-060) → shown status «فعال» / «ترک کار — تسویه‌نشده» / «غیرفعال» =
 `personnel.services.employment_status` (settled test `final_settled`, same as D-051; computed, never stored); the
 person's full payment list = `all_payments` (newest first, voided included, display only).

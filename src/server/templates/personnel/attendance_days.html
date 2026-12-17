@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 {% load fa %}
-{% block title %}آف و مرخصی — {{ e.full_name }}{% endblock %}
+{% block title %}آف، مرخصی و غیبت — {{ e.full_name }}{% endblock %}
 {% block content %}
 {# T-051 (owner, D-061): off / leave per DATE; the month name large; recorded dates listed with edit / delete #}
-<div class="page-head"><h1>آف و مرخصی — <bdi>{{ e.full_name }}</bdi></h1>
+<div class="page-head"><h1>آف، مرخصی و غیبت — <bdi>{{ e.full_name }}</bdi></h1>
   {% include "branch/_back.html" with url=back_url label="پنجره‌ی کارمند" %}</div>
 
 <nav class="daynav month-head" aria-label="انتخاب ماه">
@@ -23,13 +23,13 @@
       </span>{% endif %}
     </li>{% empty %}<li class="muted">برای این ماه هنوز روزی ثبت نشده است.</li>{% endfor %}
   </ul>
-  <p>جمع این ماه: آف {{ off|days }} روز — مرخصی {{ leave|days }} روز <span class="muted">(همین جمع در حساب حقوق می‌آید)</span></p>
-  {% if old_counts %}<div class="msg msg--info">برای این ماه شمارش قدیمی هم ثبت شده است (آف {{ old_counts.off_days|days }}، مرخصی {{ old_counts.leave_days|days }}). {% if rows %}چون تاریخ ثبت شده، فقط تاریخ‌ها حساب می‌شوند؛ شمارش قدیمی دست نخورده می‌ماند.{% else %}تا وقتی تاریخی ثبت نشده، همان شمارش قدیمی حساب می‌شود.{% endif %}</div>{% endif %}
+  <p>جمع این ماه: آف {{ off|days }} روز — مرخصی {{ leave|days }} روز — غیبت {{ absence|days }} روز <span class="muted">(همین جمع در حساب حقوق می‌آید)</span></p>
+  {% if old_counts %}<div class="msg msg--info">برای این ماه شمارش قدیمی هم ثبت شده است (آف {{ old_counts.off_days|days }}، مرخصی {{ old_counts.leave_days|days }}، غیبت {{ old_counts.absence_days|fa }}). برای آف / مرخصی و جدا برای غیبت: اگر تاریخی از آن نوع ثبت شود فقط تاریخ‌ها حساب می‌شوند، وگرنه همان شمارش قدیمی؛ شمارش قدیمی دست نخورده می‌ماند.</div>{% endif %}
 </section>
 
 {% if request.can_write %}
 <section class="card" id="day-form">
-  <h2>{% if edit %}ویرایش {{ edit.get_kind_display }} {{ edit.day|jdate }}{% else %}ثبت روز آف / مرخصی در {{ month_label }}{% endif %}</h2>
+  <h2>{% if edit %}ویرایش {{ edit.get_kind_display }} {{ edit.day|jdate }}{% else %}ثبت روز آف / مرخصی / غیبت در {{ month_label }}{% endif %}</h2>
   {% if conflicts %}<div class="msg msg--error" role="alert"><strong>قاعده‌ی آف رعایت نشده است:</strong><ul>{% for c in conflicts %}<li>{{ c }}</li>{% endfor %}</ul>{% if not can_override %}مدیر نمی‌تواند این را ثبت کند؛ فقط مالک می‌تواند با تأیید صریح ثبت کند.{% endif %}</div>{% endif %}
   <form method="post" action="{{ url }}" class="form narrow" novalidate>
     {% csrf_token %}
@@ -40,6 +40,7 @@
       <select id="ad-kind" name="kind">
         <option value="off"{% if post.kind == "off" or not post and edit.kind == "off" %} selected{% endif %}>آف</option>
         <option value="leave"{% if post.kind == "leave" or not post and edit.kind == "leave" %} selected{% endif %}>مرخصی</option>
+        <option value="absence"{% if post.kind == "absence" or not post and edit.kind == "absence" %} selected{% endif %}>غیبت</option>
       </select></div>
     <div class="field"><label for="ad-portion">مقدار</label>
       <select id="ad-portion" name="portion">
@@ -52,7 +53,7 @@
     <div class="form__actions"><button type="submit" class="btn btn--primary">{% if edit %}ذخیره‌ی ویرایش{% else %}ثبت{% endif %}</button>
       {% if edit %}<a class="btn btn--ghost" href="{{ url }}">انصراف</a>{% endif %}</div>
   </form>
-  <p class="muted">هر روز یک ردیف. دو روز آف نباید پشت سر هم باشد و روز آف نباید کنار (روز قبل یا بعدِ) روز مرخصی باشد. آف در حقوق اثری ندارد؛ مرخصیِ بیشتر از سهم ماه از حقوق کم می‌شود. نیم‌روز = ۰٫۵ روز.</p>
+  <p class="muted">هر روز یک ردیف. دو روز آف نباید پشت سر هم باشد و روز آف نباید کنار (روز قبل یا بعدِ) روز مرخصی باشد. آف در حقوق اثری ندارد؛ مرخصیِ بیشتر از سهم ماه و هر روز غیبت از حقوق کم می‌شود. نیم‌روز = ۰٫۵ روز.</p>
 </section>
 {% endif %}
 {% endblock %}

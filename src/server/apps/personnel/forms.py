@@ -107,17 +107,5 @@ class HalfDaysField(forms.DecimalField):
         return t[:-2] if t.endswith(".0") else t
 
 
-class AbsenceForm(forms.Form):
-    """T-051 (owner, D-061): off and leave are entered per DATE (AttendanceDay); this monthly form keeps only the
-    unexcused absence count and the note. Older off / leave counts of the month are left unchanged."""
-    absence_days = DaysField(label="غیبت بدون مجوز در این ماه (تعداد روز)", initial=0)
-    note = forms.CharField(label="توضیحات (اختیاری)", max_length=300, required=False, widget=forms.TextInput(attrs=_TXT))
-
-
-class AttendanceForm(forms.Form):
-    """T-042: leave has NO monthly cap (above the allowance it is deducted day for day); off never changes the pay.
-    Empty month = full month without leave / absence (only exceptions are entered)."""
-    off_days = HalfDaysField(label="روز آف استفاده‌شده (نیم‌روز = ۰٫۵؛ در حقوق اثری ندارد)")
-    leave_days = HalfDaysField(label="مرخصی استفاده‌شده (نیم‌روز = ۰٫۵؛ بیشتر از سهم از حقوق کم می‌شود)")
-    absence_days = DaysField(label="غیبت بدون مجوز (روز)")
-    note = forms.CharField(label="توضیحات (اختیاری)", max_length=300, required=False, widget=forms.TextInput(attrs=_TXT))
+# (Superseded 1405/09/26 (2026-12-17), T-052 / D-062: AttendanceForm (T-042 counts) and AbsenceForm (T-051 absence
+# count) removed — off, leave and absence are all entered per date on the «آف / مرخصی / غیبت» page.)

@@ -32,6 +32,7 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [ ] **owner** — T-049 check on phone + desktop: central dashboard «پرسنل مرکزی», Fatemi card «+ پرسنل» with «(مرکزی)», Fatemi «حساب با مرکزی» row «پرداخت به پرسنل مرکزی», cash report «+ افزودن ردیف» lists (the earlier failure was not reproduced in a browser).
 - [ ] **owner** — T-050 check on phone + desktop: owner central dashboard tab «پرسنل مرکزی», person window «همه‌ی پرداخت‌ها», list group «ترک کار — تسویه‌نشده».
 - [ ] **owner** — T-051 check on phone + desktop: «ثبت آف / مرخصی (با تاریخ)» page (big month name, list with edit / delete, refusal text, owner confirm).
+- [ ] **owner** — T-052 preview on phone + desktop: cash / card pages (date beside the title, one row per item, past-day boxes), «حساب با مرکزی» without notes, owner cash menu, absence on the «آف / مرخصی / غیبت» page.
 - [ ] **decided** — T-047 / D-056 pattern on the remaining lists (users, «پوزهای X», files, receivables) — not built yet; choice buttons already everywhere.
 
 ## 3. Owner decisions (questions left in task reports)
@@ -48,7 +49,7 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [ ] **owner** — accept the tasks in «review» (CURRENT_TASK queue: T-001 … T-045).
 
 - [ ] **owner** — T-050 §7: off / leave entry — 8 confusing points listed (total vs add, no dates, off never deducted, bonus when nothing entered, …); choose what to fix.
-  1405/09/26, T-051 (D-061): points 1 (total vs add), 2 (no dates) and 6 (month name) solved by off / leave per date; points 3, 4, 5, 7, 8 still open.
+  1405/09/26, T-051 (D-061): points 1 (total vs add), 2 (no dates) and 6 (month name) solved by off / leave per date; points 3, 4, 5, 7, 8 still open. (1405/09/26, T-052 / D-062: point 5 — absence now per date with half days — solved.)
 
 ## 4. Approved or queued work (not started)
 
@@ -78,3 +79,4 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [x] 1405/09/26 (2026-12-17) T-049 — central staff paid by Fatemi, personnel with missing data (PILOT A10), cash-report counterparty picker; AGENTS.md tool-use rule (D-058).
 - [x] 1405/09/26 (2026-12-17) T-050 — owner central dashboard «پرسنل مرکزی», all payments in the person's window, «ترک کار — تسویه‌نشده» until full settlement (D-060); AGENTS.md speed rules already present (D-055).
 - [x] 1405/09/26 (2026-12-17) T-051 — off / leave per date with the off rule (D-061).
+- [x] 1405/09/26 (2026-12-17) T-052 — compact cash / card pages, absence per date (D-062).

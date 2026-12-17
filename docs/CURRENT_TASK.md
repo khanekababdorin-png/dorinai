@@ -4,11 +4,11 @@ Pointer only. Details live in the task file.
 
 | Field | Value |
 |---|---|
-| Active task | [T-051 — off / leave per date, off rule](tasks/T-051-off-leave-by-date.md) |
+| Active task | [T-052 — compact cash / card pages, absence by date](tasks/T-052-compact-cash-card-absence-by-date.md) |
 | Status | review |
-| Next step owner | Owner (phone + desktop check of T-051 and T-050; T-047 / T-048 / T-049 checks still open) |
+| Next step owner | Owner (preview of T-052 on phone + desktop; T-047 … T-051 checks still open) |
 | Branch | feature/shahin-central-account-files |
-| Updated | 1405/09/26 (2026-12-17) by Claude Code (T-051) |
+| Updated | 1405/09/26 (2026-12-17) by Claude Code (T-052) |
 
 ## Queue (not approved unless marked)
 

@@ -193,7 +193,7 @@ class Attendance(models.Model):
 
 
 class AttendanceDay(models.Model):
-    """T-051 (owner, D-061): one off or leave DAY of a person (half day allowed). The monthly off / leave used by the
+    """T-051 (owner, D-061) + T-052 (D-062): one off, leave or absence DAY of a person (half day allowed). The monthly off / leave used by the
     pay math are DERIVED from these rows (services.month_off_leave); salary rules unchanged. Never deleted: «حذف» in
     the form = void (kept, audited). At most one live row per person per date. Older months entered as counts only
     (Attendance.off_days / leave_days) stay unchanged."""
@@ -201,6 +201,7 @@ class AttendanceDay(models.Model):
     class Kind(models.TextChoices):
         OFF = "off", "آف"
         LEAVE = "leave", "مرخصی"
+        ABSENCE = "absence", "غیبت"          # T-052 (owner, D-062): unexcused absence per date too
 
     employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name="attendance_days")
     day = models.DateField("تاریخ")

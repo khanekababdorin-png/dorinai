@@ -47,12 +47,7 @@ class DerivedCountsTests(T051Base):
         a.refresh_from_db()
         self.assertEqual((a.off_days, a.leave_days), (4, 4))
         self.assertTrue(any("شمارش قدیمی" in n for n in r.notes))
-        # the absence form keeps the old off / leave counts unchanged
-        self.login(self.mgr["shahin"])
-        self.client.post(f"/branch/shahin/personnel/{e.pk}/attendance/{self.ym[0]}/{self.ym[1]}/",
-                         {"absence_days": "3", "note": ""})
-        a.refresh_from_db()
-        self.assertEqual((a.off_days, a.leave_days, a.absence_days), (4, 4, 3))
+        # (Superseded 1405/09/26 (2026-12-17), T-052 / D-062: the monthly absence form is gone; absence per date.)
 
 
 class OffRuleTests(T051Base):

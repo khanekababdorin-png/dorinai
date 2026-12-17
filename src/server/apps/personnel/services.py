@@ -462,6 +462,18 @@ def month_off_leave(employee, jy, jm, rows=None):
     return off, leave, rows
 
 
+def month_absence(rows):
+    """T-052 (owner, D-062) — THE ONE derivation of a month's unexcused absence from its date rows: (days, has_dates).
+    Separate from off / leave: a month with no absence DATES keeps its older Attendance.absence_days unchanged."""
+    ab = [r for r in rows if r.kind == AttendanceDay.Kind.ABSENCE]
+    return sum((r.amount for r in ab), Decimal(0)), bool(ab)
+
+
+def has_off_leave_dates(rows):
+    """T-051 rule: off / leave come from the dates when the month has at least one off or leave date row."""
+    return any(r.kind in (AttendanceDay.Kind.OFF, AttendanceDay.Kind.LEAVE) for r in rows)
+
+
 def off_rule_conflicts(employee, day, kind, exclude=None):
     """T-051 (owner, D-061) — THE ONE off rule: two off days are never consecutive, and an off day is never next to
     (the day before / after) a leave day. Half days count as days here. Returns Persian reasons ([] = allowed)."""
@@ -475,7 +487,7 @@ def off_rule_conflicts(employee, day, kind, exclude=None):
         when = f"{side} ({jalali.format_date(n.day)})"
         if kind == AttendanceDay.Kind.OFF and n.kind == AttendanceDay.Kind.OFF:
             out.append(f"{when} آف ثبت شده است؛ دو روز آف نباید پشت سر هم باشد.")
-        elif AttendanceDay.Kind.OFF in (kind, n.kind) and kind != n.kind:
+        elif {kind, n.kind} == {AttendanceDay.Kind.OFF, AttendanceDay.Kind.LEAVE}:      # absence: no off rule (D-062)
             out.append(f"{when} {n.get_kind_display()} ثبت شده است؛ روز آف نباید کنار روز مرخصی باشد.")
     return out
 
@@ -494,7 +506,7 @@ def save_attendance_day(request, *, employee, day, kind, is_half=False, note="",
     if not day:
         raise BusinessError("تاریخ را انتخاب کنید.")
     if kind not in AttendanceDay.Kind.values:
-        raise BusinessError("نوع را انتخاب کنید (آف یا مرخصی).")
+        raise BusinessError("نوع را انتخاب کنید (آف، مرخصی یا غیبت).")
     _check_day_edit(request.user, employee, day)
     if row is not None and row.day != day:
         _check_day_edit(request.user, employee, row.day)                  # moving an old row needs its date too
@@ -917,7 +929,7 @@ class MonthSalary:
     leave_bonus: int = 0
     off_used: Decimal = Decimal(0)         # T-042: half days; no attendance row = 0 (full month)
     leave_used: Decimal = Decimal(0)
-    absence_days: int = 0
+    absence_days: Decimal = Decimal(0)     # T-052: half days (0.5) from the date rows
     leave_extra_days: Decimal = Decimal(0)  # T-042: leave above the allowance (deducted day for day)
     leave_deduction: int = 0
     absence_deduction: int = 0
@@ -1000,21 +1012,28 @@ def month_salary(employee, jy, jm, today=None) -> MonthSalary:
     off, leave, r.days = month_off_leave(employee, jy, jm)
     if a is None and not r.days:   # T-042 (owner): no attendance machine — managers enter only exceptions
         r.notes.append("حضور و غیاب این ماه ثبت نشده است؛ ماه کامل و بدون مرخصی و غیبت حساب شد.")
-    if r.days:
+    if has_off_leave_dates(r.days):
         r.off_used, r.leave_used = off, leave
         if a is not None and (a.off_days or a.leave_days):
             r.notes.append(f"برای این ماه شمارش قدیمی (آف {days_label(a.off_days)}، مرخصی {days_label(a.leave_days)}) "
                            "هم ثبت شده است؛ چون تاریخ‌ها ثبت شده‌اند، فقط تاریخ‌ها حساب می‌شوند (شمارش قدیمی دست نخورده).")
     elif a is not None:
         r.off_used, r.leave_used = Decimal(a.off_days), Decimal(a.leave_days)
-    if a is not None:
-        r.absence_days = a.absence_days
+    # T-052 (owner, D-062): absence from its DATE rows; a month without absence dates keeps its older count
+    absence, absence_dates = month_absence(r.days)
+    if absence_dates:
+        r.absence_days = absence
+        if a is not None and a.absence_days:
+            r.notes.append(f"برای این ماه شمارش قدیمی غیبت ({days_label(a.absence_days)}) هم ثبت شده است؛ چون تاریخ غیبت "
+                           "ثبت شده، فقط تاریخ‌ها حساب می‌شوند (شمارش قدیمی دست نخورده).")
+    elif a is not None:
+        r.absence_days = Decimal(a.absence_days)
     allowed = Decimal(r.leave_allowed)
     r.leave_bonus_days = max(allowed - r.leave_used, Decimal(0))
     r.leave_extra_days = max(r.leave_used - allowed, Decimal(0))
     r.leave_bonus = half_day_pay(r.leave_bonus_days, r.daily)
     r.leave_deduction = half_day_pay(r.leave_extra_days, r.daily)
-    r.absence_deduction = r.absence_days * r.daily
+    r.absence_deduction = half_day_pay(r.absence_days, r.daily)    # T-052: half days; whole days = days × daily
     r.payable = r.base + r.leave_bonus - r.leave_deduction - r.absence_deduction - r.advances
     if r.off_used > r.off_allowed:
         r.warnings.append(f"روز آف استفاده‌شده {days_label(r.off_used)} روز است؛ سهم این ماه "

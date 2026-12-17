@@ -174,10 +174,14 @@ class AccessAndWindowTests(Base):
         for b in self.branches:
             page = self.client.get(f"/central-office/{b.code}/").content.decode()
             self.assertIn(f"شعبه {b.name}", page)                                   # one tab per branch
-            for word in ("مانده", "بدهی", "بدهکار", "بستانکار"):
+            # (Superseded 1405/09/26 (2026-12-17), T-055 / D-042: the central manager now SEES the branch's debt to
+            # central — amount and status only; the ledger, its details and owner actions stay hidden.)
+            self.assertIn("بدهی شعبه به مرکزی", page)
+            if b == loc:
+                from apps.core.templatetags.fa import rial
+                self.assertIn(str(rial(9_876_543)), page)
+            for word in ("فاکتور (بدهکار)", "سوابق حساب", "ثبت حواله‌ی مرکزی", "مانده افتتاحیه"):
                 self.assertNotIn(word, page, (b.code, word))
-            self.assertNotIn(jalali.to_fa_digits("9,876,543"), page)
-            self.assertNotIn("9,876,543", page)
         for url in (f"/branch/{loc.code}/", f"/branch/{loc.code}/central/", "/owner/", "/owner/central/",
                     "/owner/parties/", "/accounts/users/"):
             self.assertEqual(self.client.get(url).status_code, 404, url)

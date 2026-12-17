@@ -4,11 +4,11 @@ Pointer only. Details live in the task file.
 
 | Field | Value |
 |---|---|
-| Active task | [T-054 — card carry-over kept, empty fields never block, cash shortage alert](tasks/T-054-cash-shortage-alert.md) |
+| Active task | [T-055 — 1,500,000 rial threshold + cards, date chip everywhere, central manager sees debt, central-row check](tasks/T-055-threshold-date-chip-cards-debt.md) |
 | Status | review |
-| Next step owner | Owner (preview of the shortage warning / dashboard alert; T-053 §9 question still open) |
+| Next step owner | Owner (preview T-055; T-053 §9 question still open) |
 | Branch | feature/shahin-central-account-files |
-| Updated | 1405/09/26 (2026-12-17) by Claude Code (T-054) |
+| Updated | 1405/09/26 (2026-12-17) by Claude Code (T-055) |
 
 ## Queue (not approved unless marked)
 

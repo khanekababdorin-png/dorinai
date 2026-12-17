@@ -4,14 +4,11 @@
 {% block content %}
 <div class="page-head">
   <h1>حساب {{ request.location.name }} با مرکزی</h1>
+  {% include "branch/_datechip.html" %} {# T-055: «مانده تا تاریخ» #}
   {% if user.is_owner %}{% url 'owner:central' as back_url %}{% include "branch/_back.html" with url=back_url label="همه‌ی شعب" %}{% else %}{% url 'branch:cash' request.location.code as back_url %}{% include "branch/_back.html" with url=back_url %}{% endif %}
 </div>
 
-<form method="get" class="daynav">
-  <span class="muted">مانده تا تاریخ:</span>
-  <input type="text" name="date" value="{{ day|jinput }}" class="jdate" dir="ltr" aria-label="مانده تا تاریخ" readonly autocomplete="off">
-  {% if as_of %}<a class="btn btn--ghost btn--sm" href="?">امروز (همه‌ی سوابق)</a>{% endif %}
-</form>
+
 
 {% include "central/_balance.html" %}
 

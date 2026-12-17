@@ -896,3 +896,8 @@ select.is-choice { display: none; }
 .shortage-alerts { border: 2px solid var(--bad); }
 .shortage-alerts h2 { color: var(--bad); font-size: 1.05rem; }
 .shortage-alerts__amt { color: var(--bad); font-weight: 800; }
+
+/* T-055: the branch's debt to central on the central manager's tab (read only) */
+.debt-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.debt-strip__amt { font-size: 1.35rem; font-weight: 900; color: var(--burgundy-800); }
+

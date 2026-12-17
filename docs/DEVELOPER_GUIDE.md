@@ -196,6 +196,10 @@ chip `templates/branch/_datechip.html`; card past days `finance.cards.past_days`
 `CASH_SHORTAGE_ALERT_RIAL`); day figure `day_shortage`; alert rows `branch.CashShortageAlert` kept in step by
 `refresh_shortage_alert` (from `refresh_day`, `set_override`, `void_payment`, `void_receivable` — a new write path that
 changes a day's figures must call `refresh_day` or it); owner list / «دیدم» = `open_shortage_alerts` / `mark_shortage_seen`.
+**Card shortage alert** (T-055, D-066) → `finance.services.card_shortage` / `refresh_card_shortage_alert` /
+`refresh_card_alerts` (same threshold, same `CashShortageAlert` with `source`); a new write path that changes a card's
+day figures must call `refresh_card_alerts`. Date chip for every single-day page → `templates/branch/_datechip.html`
+(`_daynav.html` includes it).
 **Staff payment title on the cards** (T-053) → `personnel.services.staff_payment_title` (name + type + salary month).
 Auto-created cash report (T-029a) fields show empty, not «۰» (T-053) → `branch.cash.cash_grid` (`input_cell` show_zero).
 **Personnel status / all payments** (T-050, D-060) → shown status «فعال» / «ترک کار — تسویه‌نشده» / «غیرفعال» =

@@ -2,13 +2,9 @@
 {% load fa %}
 {% block title %}ثبت پرداخت به مرکزی{% endblock %}
 {% block content %}
-<div class="page-head"><h1>ثبت پرداخت بدهی به مرکزی</h1>{% include "branch/_back.html" with url=back_url %}</div>
+<div class="page-head"><h1>ثبت پرداخت بدهی به مرکزی</h1>{% include "branch/_datechip.html" %}{% include "branch/_back.html" with url=back_url %}</div>
 
-<form method="get" class="daynav">
-  <span class="muted">روز پرداخت:</span>
-  <input type="text" name="date" value="{{ day|jinput }}" class="jdate" dir="ltr" aria-label="روز پرداخت" readonly autocomplete="off">
-  <span class="date-chip">{{ day|jdate:"weekday" }}</span>
-</form>
+
 
 {% for w in warnings %}<div class="msg msg--warning" role="status">⚠ {{ w }}</div>{% endfor %}
 {% for e in errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}

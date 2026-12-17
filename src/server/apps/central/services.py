@@ -550,9 +550,12 @@ def awaiting(user, location):
 
 def check_closing_person_amounts(closing):
     """Called by apps/branch/services.save_closing after the «اشخاص» rows of a closing are replaced: a person's
-    new total in this closing may not fall below what was already paid to the central office from it."""
+    new total in this closing may not fall below what was already paid to the central office from it.
+    T-055 (owner, BACKLOG): only the person's rows «بابت حساب مرکزی» count (the SAME row as sources_for_day and
+    check_payment_caps); a row on the branch's own supplier account is not a source of a central payment."""
     totals = {}
-    for l in closing.person_lines.filter(superseded_at__isnull=True):
+    for l in closing.person_lines.filter(superseded_at__isnull=True, account__isnull=False,
+                                         account__location__isnull=True):
         totals[l.person_id] = totals.get(l.person_id, 0) + l.amount
     used = (CentralPayment.objects.filter(closing=closing, is_void=False)
             .values("person_id", "person__name").annotate(s=Sum("amount")))

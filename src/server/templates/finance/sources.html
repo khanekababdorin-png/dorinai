@@ -6,9 +6,9 @@
 {# its PaymentSource rows, never a hardcoded list). Every figure comes from finance.services.branch_sources as before. #}
 <div class="page-head">
   <h1>خرج‌کردها و موجودی کارت‌ها — شعبه {{ request.location.name }}</h1>
+  {% include "branch/_datechip.html" %}
   {% if user.is_owner %}{% url 'owner:sources' as back_url %}{% include "branch/_back.html" with url=back_url label="منابع شعب" %}{% else %}{% url 'branch:cash' request.location.code as back_url %}{% include "branch/_back.html" with url=back_url %}{% endif %}
 </div>
-{% include "branch/_daynav.html" %}
 
 <div class="source-panels">
 {% for p in panels %}{% with r=p.r %}

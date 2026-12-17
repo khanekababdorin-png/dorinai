@@ -189,7 +189,8 @@ class FlowTests(TestCase):
             self.assertIn(self.client.get(url).status_code, (403, 404), url)
         page = self.client.get("/", follow=True).content.decode()
         self.assertIn("فاکتورهای مرکزی", page)
-        for word in ("مانده", "بدهی", "فروش", "صندوق"):
+        # (Superseded 1405/09/26 (2026-12-17), T-055 / D-042: «بدهی شعبه به مرکزی» is now shown to the central manager.)
+        for word in ("مانده", "فروش", "صندوق"):
             self.assertNotIn(word, page, word)
 
     # 3. expenses ----------------------------------------------------------
@@ -867,7 +868,7 @@ class ShahinRequest1405_09_21Tests(TestCase):
         for url in ("/branch/shahin/closings/new/?shift=1", "/branch/shahin/expenses/new/",
                     "/branch/shahin/receivables/new/", "/branch/shahin/expenses/"):
             page = self.client.get(url).content.decode()
-            self.assertIn('class="jdate"', page, url)
+            self.assertIn('class="jdate', page, url)                      # T-055: the date chip adds a class
             import re
             for tag in re.findall(r"<input[^>]*jdate[^>]*>", page):
                 self.assertIn("readonly", tag, url)

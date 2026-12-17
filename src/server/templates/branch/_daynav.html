@@ -1,6 +1,2 @@
-{% load fa %}
-<form method="get" class="daynav">{% if daynav_loc %}<input type="hidden" name="loc" value="{{ daynav_loc }}">{% endif %}{# T-041: keeps the owner's sub-tab #}
-  <a class="btn btn--ghost btn--sm" href="?date={{ prev_day|jinput }}{% if daynav_loc %}&loc={{ daynav_loc }}{% endif %}">→ روز قبل</a>
-  <input type="text" name="date" value="{{ day|jinput }}" class="jdate" dir="ltr" aria-label="تاریخ" readonly autocomplete="off">
-  {% if not is_today %}<a class="btn btn--ghost btn--sm" href="?date={{ next_day|jinput }}{% if daynav_loc %}&loc={{ daynav_loc }}{% endif %}">روز بعد ←</a>{% endif %}
-</form>
+{# (Superseded 1405/09/26 (2026-12-17), T-055: the big day navigator is replaced by the date chip of T-052.) #}
+{% include "branch/_datechip.html" %}

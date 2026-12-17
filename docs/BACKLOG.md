@@ -56,6 +56,8 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 
 - [ ] **owner** — T-053 §9: saving the cash report also confirms an auto-created column (removes «ناقص») even when nothing was typed in it — keep, or keep «ناقص» until something is typed?
 
+- [ ] **owner** — T-055 §9: card shortage alert also for «کارت نقدی» (beside the cash-report alert) — keep, or POS / bank cards only?
+
 ## 4. Approved or queued work (not started)
 
 - [ ] **decided / PM** — UI redesign v2, one task per menu item, T-030…T-034 (D-042, D-043); PM to renumber (T-030 is now the backup task). Includes the owner «محدودیت» switch (T-034).
@@ -87,3 +89,4 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [x] 1405/09/26 (2026-12-17) T-052 — compact cash / card pages, absence per date (D-062).
 - [x] 1405/09/26 (2026-12-17) T-053 — no guessed «۰» on auto-created cash reports; staff payment titles on the cards; owner confirmed «کل صندوق» in the cash past-days box.
 - [x] 1405/09/26 (2026-12-17) T-054 — D-063 card carry-over kept, D-064 empty fields never block, D-065 cash shortage warning + owner alert.
+- [x] 1405/09/26 (2026-12-17) T-055 — threshold 1,500,000 rial + card shortage alert (D-066); date chip on every single-day page; central manager sees branch debt (D-042, PILOT D2); cash-report check counts only central rows.

@@ -632,3 +632,52 @@ def card_balance(source, day: date):
     """Past-days list: (amount, is_real) = the real balance of that day, else the system's computed balance."""
     real = current_real(source, day)
     return (real.amount, True) if real is not None else (computed_balance(source, day), False)
+
+
+# ------------------------------------------------------------------ T-055: card shortage alert (owner, D-066)
+
+def card_shortage(source, day):
+    """T-055 (owner, D-066): the card's shortage on `day` in rial (> 0) = −(real − system balance) = −CardDay.diff, the
+    same «کسر / اضافه» as the card page; only when the real balance is entered. None = no shortage / no real balance."""
+    d = card_day(source, day).diff
+    return -d if d is not None and d < 0 else None
+
+
+def refresh_card_shortage_alert(source, day):
+    """T-055: keeps the card's CashShortageAlert in step (same threshold as the cash report — ONE setting). Returns the
+    shortage when an alert is due."""
+    from django.db import IntegrityError
+    from apps.branch.models import CashShortageAlert
+    from apps.branch.services import shortage_alert_due
+    sh = card_shortage(source, day)
+    due = shortage_alert_due(sh)
+    a = CashShortageAlert.objects.filter(source=source, business_date=day).first()
+    if a is None and due:
+        try:
+            with transaction.atomic():
+                CashShortageAlert.objects.create(location=source.location, source=source, business_date=day, amount=sh)
+            return sh
+        except IntegrityError:
+            a = CashShortageAlert.objects.get(source=source, business_date=day)
+    if a is not None and a.amount != (sh or 0):
+        a.amount = sh or 0
+        a.save(update_fields=["amount", "updated_at"])
+    return sh if due else None
+
+
+def refresh_card_alerts(location, day):
+    """T-055: every card of the branch on `day` (called after a cash-report save and after card-page saves / edits)."""
+    from .cards import card_sources
+    for s in card_sources(location):
+        refresh_card_shortage_alert(s, day)
+
+
+def card_shortage_warning(source, day):
+    """T-055: the manager's Persian warning after a save on the card, or ""."""
+    from apps.branch.services import shortage_alert_due, shortage_threshold
+    sh = card_shortage(source, day)
+    if not shortage_alert_due(sh):
+        return ""
+    return (f"هشدار کسری کارت: کسری «{source.card_label}» در {jalali.format_date(day)} {format_amount(sh)} ریال است "
+            f"(بیشتر از {format_amount(shortage_threshold())} ریال مجاز). ذخیره شد و به مالک اطلاع داده شد.")
+

@@ -165,10 +165,11 @@ LOGOUT_REDIRECT_URL = "accounts:login"
 # The owner has no date limit. Owner decision 1405/09/20: 1 day.
 BRANCH_EDIT_WINDOW_DAYS = int(env("DORIN_BRANCH_EDIT_WINDOW_DAYS", "1"))
 
-# T-054 (owner, D-065): cash shortage («کسری» of the day's «جمع» after «کل فیش» is entered) above this amount (rial)
+# T-054 (owner, D-065; amount D-066): cash shortage («کسری» of the day's «جمع» after «کل فیش» is entered) above this amount (rial)
 # = a warning to the manager on save and an alert to the owner until seen. Up to it: acceptable, no alert.
-# 200,000 rial = 20,000 toman. The ONE place for this threshold.
-CASH_SHORTAGE_ALERT_RIAL = int(env("DORIN_CASH_SHORTAGE_ALERT_RIAL", "200000"))
+# (Superseded 1405/09/26 (2026-12-17), T-055 / D-066: 200,000 rial.) Now 1,500,000 rial = 150,000 toman.
+# The ONE place for this threshold.
+CASH_SHORTAGE_ALERT_RIAL = int(env("DORIN_CASH_SHORTAGE_ALERT_RIAL", "1500000"))
 
 # Backfill period (owner decision 1405/09/22, T-006 / D-024): until BRANCH_BACKFILL_UNTIL (inclusive) a branch manager
 # may also create/edit records dated from BRANCH_BACKFILL_FROM up to today. After that date the rule above applies

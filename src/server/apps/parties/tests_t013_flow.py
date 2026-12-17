@@ -204,8 +204,9 @@ class FlowTests(Base):
         self.login(self.cm)
         page = self.client.get("/central-office/").content.decode() + \
             self.client.get(f"/central-office/{code}/").content.decode()
-        self.assertNotIn(debt, page)
-        self.assertNotIn(format_amount(X - Z), page)
+        # (Superseded 1405/09/26 (2026-12-17), T-055 / D-042: the central manager now sees the branch's debt to central
+        # — amount + status only; supplier balances and the branch's central page stay closed.)
+        self.assertNotIn(format_amount(X - Z), page)                       # supplier balance stays hidden
         self.assertEqual(self.client.get(f"/branch/{code}/central/").status_code, 404)
         self.assertEqual(self.client.get("/owner/parties/balances/").status_code, 404)
 

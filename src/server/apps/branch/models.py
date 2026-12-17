@@ -419,6 +419,8 @@ class CashShortageAlert(models.Model):
     seen; a later different amount shows the alert again. Never deleted."""
     location = models.ForeignKey(Location, on_delete=models.PROTECT, related_name="shortage_alerts")
     business_date = models.DateField()
+    # T-055 (owner): empty = the cash report; a card = that card's shortage (real − system balance), same threshold
+    source = models.ForeignKey(PaymentSource, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     amount = models.BigIntegerField(default=0)          # current shortage (rial); 0 = no shortage any more
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -428,9 +430,14 @@ class CashShortageAlert(models.Model):
 
     class Meta:
         ordering = ["-business_date", "location_id"]
-        constraints = [models.UniqueConstraint(fields=["location", "business_date"], name="uniq_shortage_alert_day")]
+        constraints = [
+            models.UniqueConstraint(fields=["location", "business_date"], condition=Q(source__isnull=True),
+                                    name="uniq_shortage_alert_cash_day"),
+            models.UniqueConstraint(fields=["source", "business_date"], condition=Q(source__isnull=False),
+                                    name="uniq_shortage_alert_card_day")]
 
     def snapshot(self):
-        return {"location": self.location_id, "date": self.business_date.isoformat(), "amount": self.amount,
+        return {"location": self.location_id, "source": self.source_id, "date": self.business_date.isoformat(),
+                "amount": self.amount,
                 "seen_amount": self.seen_amount}
 

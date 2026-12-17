@@ -4,6 +4,12 @@
 {% block content %}
 {% if user.is_owner %}<nav class="nav nav--tabs" aria-label="شعب">{% for t in office_tabs %}<a href="{{ t.url }}"{% if t.active %} class="is-active" aria-current="page"{% endif %}>{{ t.label }}</a>{% endfor %}</nav>{% endif %}
 <div class="page-head"><h1>فاکتورهای مرکزی — شعبه {{ loc.name }}</h1></div>
+{# T-055 (owner, D-042): the central manager sees the branch's debt to central — read only, amount + status only #}
+<section class="card debt-strip balance-card--{{ balance.status }}" aria-label="بدهی شعبه به مرکزی">
+  <span>بدهی شعبه به مرکزی (امروز)</span>
+  <strong class="debt-strip__amt">{{ balance.amount_abs|rial }} <small>ریال</small></strong>
+  <span class="pill {% if balance.status == 'branch_owes' %}pill--warn{% elif balance.status == 'settled' %}pill--good{% else %}pill--muted{% endif %}">{{ balance.status_label }}</span>
+</section>
 <p class="muted">فاکتوری که اینجا ثبت می‌کنید «در انتظار تأیید شعبه» است و فقط بعد از تأیید مدیر شعبه در حساب شعبه اثر می‌گذارد. اگر شعبه درخواست اصلاح کند، دلیل آن کنار فاکتور دیده می‌شود؛ آن را اصلاح کنید تا دوباره برای تأیید برود. هیچ فاکتوری حذف نمی‌شود.</p>
 
 <section class="card">

@@ -3,7 +3,8 @@
 One tab per branch, generated from the database (active branches with a dashboard) — never hard-coded. In each tab:
 «ثبت فاکتور» (date, amount, optional number/note), the invoices the central office recorded with their status and
 the branch's correction reason, and the invoices the branch recorded that wait for central confirmation.
-NO balance or debt is shown here (owner correction): balances are for the branch (own) and the owner only.
+(Superseded 1405/09/26 (2026-12-17), T-055 / D-042: «NO balance or debt is shown here».) The branch's debt to central
+is shown read-only (amount + status, `services.balance`); its details and actions stay with the branch and the owner.
 Layout is ready for a future warehouse tab (itemised invoices); no warehouse code exists."""
 from django.contrib import messages
 from django.http import Http404
@@ -71,6 +72,8 @@ def branch(request, code):
         i.can_edit = services.can_modify(request.user, i)
     return render(request, "central/office_branch.html", {
         "loc": loc, "form": form, "own": own, "awaiting": services.awaiting(request.user, loc),
+        # T-055 (owner; D-042 «central manager MAY see branch debt to central», PILOT D2): read-only, the ONE balance
+        "balance": services.balance(loc),
         # T-050 (owner): ALL tabs incl. «پرسنل مرکزی» (it was filtered out, so the owner had no way to central staff here)
         "office_tabs": [{"label": l, "url": u, "active": u == _url(loc)} for l, u, _ in office_tab_items()],
         "window_hint": edit_window_message()})

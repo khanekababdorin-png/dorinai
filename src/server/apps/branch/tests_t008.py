@@ -60,7 +60,7 @@ class MonthSalesTests(Base):
         for code, loc in self.locs.items():
             self.login(self.mgrs[code])
             page = self.client.get(f"/branch/{code}/").content.decode()
-            self.assertIn('class="daynav"', page, code)                # Jalali date picker (input.jdate)
+            self.assertIn('class="datechip', page, code)               # T-055: date chip (input.jdate) replaces daynav
             self.assertIn("داده ثبت نشده", page.split('id="month-sales"', 1)[1], code)   # no closing -> never zero
             closings = [self.post_closing(code, d) for d in days]
             expected = sum(services.closing_sales(c) for c in closings)

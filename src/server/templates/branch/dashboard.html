@@ -4,7 +4,6 @@
 {% block content %}
 <div class="page-head">
   <h1>شعبه {{ request.location.name }}</h1>
-  <span class="date-chip">{{ today|jdate:"weekday" }}</span>
   {% if user.is_owner %}{% url 'owner:dashboard' as back_url %}{% include "branch/_back.html" with url=back_url label="داشبورد مالک" %}{% endif %}
 </div>
 

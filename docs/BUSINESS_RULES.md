@@ -472,3 +472,13 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   owner dashboard lists branch, date and amount under «کسری صندوق» until the owner presses «دیدم» (audited). If the
   amount changes later, the alert shows again; when the shortage is gone, it disappears. Surplus: no alert.
   Functions: `branch.services.day_shortage`, `refresh_shortage_alert`, `open_shortage_alerts`, `mark_shortage_seen`.
+* [DONE-REVIEW] (owner 1405/09/26 (2026-12-17), D-066, T-055; changes D-065) (a) **Cash shortage acceptable up to
+  1,500,000 rial (150,000 toman)** — `CASH_SHORTAGE_ALERT_RIAL` (supersedes the 200,000 rial of D-065). (b) **Cards**:
+  a card's shortage = −(real − system balance) of the day (the card page's «کسر / اضافه», `finance.services.card_shortage`),
+  only once the real balance is entered; up to the same setting acceptable; above it saving is never blocked, the
+  manager sees a Persian warning after the save and the owner the same alert («کسری صندوق و کارت‌ها», labelled with
+  the card name) until «دیدم». Surplus: no alert. (c) The central manager sees each branch's debt to central on its
+  branch tab — amount and status only (D-042, PILOT D2 closed); ledger, details and owner actions stay hidden.
+* (T-055, owner via BACKLOG) The cash-report check «a person's row may not fall below what was already paid to central
+  from it» counts only the person's rows «بابت حساب مرکزی» (`central.services.check_closing_person_amounts`, the same
+  row as `sources_for_day` / `check_payment_caps`); a row on the branch's own supplier account never covers it.

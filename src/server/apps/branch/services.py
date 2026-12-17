@@ -470,7 +470,7 @@ def refresh_shortage_alert(location, day):
     from .models import CashShortageAlert
     sh = day_shortage(location, day)
     due = shortage_alert_due(sh)
-    a = CashShortageAlert.objects.filter(location=location, business_date=day).first()
+    a = CashShortageAlert.objects.filter(location=location, business_date=day, source__isnull=True).first()
     if a is None and due:
         from django.db import IntegrityError
         try:                     # finance-reviewer W3: a parallel save of the same day must never fail the save
@@ -478,7 +478,7 @@ def refresh_shortage_alert(location, day):
                 CashShortageAlert.objects.create(location=location, business_date=day, amount=sh)
             return sh
         except IntegrityError:
-            a = CashShortageAlert.objects.get(location=location, business_date=day)
+            a = CashShortageAlert.objects.get(location=location, business_date=day, source__isnull=True)
     if a is not None and a.amount != (sh or 0):
         a.amount = sh or 0
         a.save(update_fields=["amount", "updated_at"])
@@ -487,12 +487,16 @@ def refresh_shortage_alert(location, day):
 
 def open_shortage_alerts():
     """T-054: the alerts the owner has not seen: amount above the threshold and different from the amount seen."""
+    from apps.finance.services import refresh_card_shortage_alert       # local import: finance imports branch
     from .cash import day_total
     from .models import CashShortageAlert
-    out = [a for a in CashShortageAlert.objects.filter(amount__gt=shortage_threshold()).select_related("location")
-           if a.seen_amount != a.amount]
+    # T-055: a card's figure depends on many records -> EVERY card alert row is re-read live here (finance-reviewer W2)
+    for a in CashShortageAlert.objects.filter(source__isnull=False).select_related("source"):
+        refresh_card_shortage_alert(a.source, a.business_date)
+    rows = list(CashShortageAlert.objects.filter(amount__gt=shortage_threshold()).select_related("location", "source"))
+    out = [a for a in rows if shortage_alert_due(a.amount) and a.seen_amount != a.amount]
     for a in out:              # finance-reviewer W2: a day with one shift only / auto-created report = «ناقص»
-        a.incomplete = not day_total(a.location, a.business_date).complete
+        a.incomplete = (not a.source_id) and not day_total(a.location, a.business_date).complete
     return out
 
 
@@ -504,7 +508,8 @@ def mark_shortage_seen(request, alert):
     alert.seen_amount, alert.seen_by, alert.seen_at = alert.amount, request.user, timezone.now()
     alert.save(update_fields=["seen_amount", "seen_by", "seen_at", "updated_at"])
     audit.log(request, "shortage.seen", obj=alert, location=alert.location, before=before, after=alert.snapshot(),
-              summary=f"کسری صندوق شعبه {alert.location.name} — {jalali.format_date(alert.business_date)}: "
+              summary=f"کسری {('«' + alert.source.card_label + '»') if alert.source_id else 'صندوق'} شعبه "
+                      f"{alert.location.name} — {jalali.format_date(alert.business_date)}: "
                       f"{format_amount(alert.amount)} ریال — دیده شد")
 
 
@@ -532,6 +537,8 @@ def refresh_day(request, location, day):
         if request is not None:
             sync_closing_barats(request, c)
     refresh_shortage_alert(location, day)                      # T-054 (D-065)
+    from apps.finance.services import refresh_card_alerts         # T-055: the report feeds the cards («واریز»)
+    refresh_card_alerts(location, day)
 
 
 def derived_shift(location, day):

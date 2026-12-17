@@ -229,10 +229,24 @@ def save_edit(request, obj, form):
     return new
 
 
+def _card_alerts_after_edit(old, new):
+    """T-055 (finance-reviewer W1): an edited record on a card (expense, exit, supplier payment, real balance …) keeps
+    that card's shortage alerts in step for its old and new date."""
+    from apps.finance.services import refresh_card_alerts
+    for o in (old, new):
+        src = getattr(o, "payment_source", None) or getattr(o, "source", None)
+        day = next((getattr(o, f) for f in ("expense_date", "exit_date", "entry_date", "day", "business_date", "paid_on")
+                    if getattr(o, f, None)), None)
+        loc = getattr(src, "location", None)
+        if loc is not None and day is not None:
+            refresh_card_alerts(loc, day)
+
+
 def _after_edit(request, old, new):
     """Keeps linked records in step after an owner edit (T-024)."""
     from apps.branch import services as bs
     label = new._meta.label_lower
+    _card_alerts_after_edit(old, new)                                      # T-055 (D-066)
     if label == "branch.cashclosing":
         bs.refresh_day(request, old.location, old.business_date)
         bs.refresh_day(request, new.location, new.business_date)

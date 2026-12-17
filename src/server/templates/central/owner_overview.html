@@ -2,12 +2,9 @@
 {% load fa %}
 {% block title %}حساب شعب با مرکزی{% endblock %}
 {% block content %}
-<div class="page-head"><h1>حساب شعب با مرکزی</h1></div>
-<form method="get" class="daynav">
-  <span class="muted">مانده تا تاریخ:</span>
-  <input type="text" name="date" value="{{ day|jinput }}" class="jdate" dir="ltr" aria-label="مانده تا تاریخ" readonly autocomplete="off">
-  {% if as_of %}<a class="btn btn--ghost btn--sm" href="?">امروز</a>{% endif %}
-</form>
+<div class="page-head"><h1>حساب شعب با مرکزی</h1>
+  {% include "branch/_datechip.html" %} {# T-055: «مانده تا تاریخ» #}</div>
+
 <section class="branch-cards">
   {% for b in branches %}
   <article class="bcard">

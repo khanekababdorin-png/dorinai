@@ -410,3 +410,27 @@ class StandingApproval(models.Model):
     def snapshot(self):
         return {"location": self.location.code, "key": self.key, "label": self.label,
                 "revoked": bool(self.revoked_at), "revoke_reason": self.revoke_reason}
+
+
+class CashShortageAlert(models.Model):
+    """T-054 (owner, D-065): one branch day whose cash shortage is above settings.CASH_SHORTAGE_ALERT_RIAL. `amount` is
+    kept in step with the day's figures by branch.services.refresh_shortage_alert (called after every report save,
+    delete / restore, owner override and receivable void); it is never typed. The owner's «دیدم» stores the amount
+    seen; a later different amount shows the alert again. Never deleted."""
+    location = models.ForeignKey(Location, on_delete=models.PROTECT, related_name="shortage_alerts")
+    business_date = models.DateField()
+    amount = models.BigIntegerField(default=0)          # current shortage (rial); 0 = no shortage any more
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    seen_amount = models.BigIntegerField(null=True, blank=True)
+    seen_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    seen_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-business_date", "location_id"]
+        constraints = [models.UniqueConstraint(fields=["location", "business_date"], name="uniq_shortage_alert_day")]
+
+    def snapshot(self):
+        return {"location": self.location_id, "date": self.business_date.isoformat(), "amount": self.amount,
+                "seen_amount": self.seen_amount}
+

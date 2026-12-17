@@ -155,6 +155,9 @@ def cash_save(request):
         messages.success(request, "گزارش صندوق ذخیره و «ثبت نهایی» شد. ویرایش همچنان ممکن است و در سابقه ثبت می‌شود.")
     else:
         messages.success(request, "گزارش صندوق ذخیره شد." if result["__saved__"] else "تغییری برای ذخیره نبود.")
+    w = services.shortage_warning(loc, day)              # T-054 (D-065): never blocks; the owner gets an alert
+    if w:
+        messages.warning(request, w)
     col = request.POST.get("show_col", "")
     return redirect(_cash_url(loc, day, "cash", col if col in ("1", "2", "3") else None))
 
@@ -511,6 +514,9 @@ def closing_form(request, pk=None):
                 errors["__all__"] = str(e)
             else:
                 messages.success(request, f"گزارش صندوق {closing.get_shift_display()} ذخیره شد.")
+                w = services.shortage_warning(loc, closing.business_date)          # T-054 (D-065)
+                if w:
+                    messages.warning(request, w)
                 return redirect("branch:closing_detail", location_code=loc.code, pk=closing.pk)
 
     rows = []

@@ -8,6 +8,7 @@ ACTION_LABELS = {
     "closing.void": "حذف نرم گزارش صندوق",
     "closing.restore": "بازگردانی گزارش صندوق",
     "closing.override": "مقدار مالک برای عدد محاسبه‌ای",
+    "shortage.seen": "دیدن کسری صندوق توسط مالک",          # T-054 (D-065)
     "closing.override_clear": "برداشتن مقدار مالک",
     "central_invoice.confirm": "تأیید فاکتور مرکزی",
     "central_invoice.reject": "درخواست اصلاح فاکتور مرکزی",

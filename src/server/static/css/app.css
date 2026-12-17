@@ -891,3 +891,8 @@ select.is-choice { display: none; }
   .box > .box__head { flex-wrap: nowrap; }
   .box > .box__head h2 { font-size: 1rem; }
 }
+
+/* T-054 (owner, D-065): cash shortage alerts on the owner dashboard */
+.shortage-alerts { border: 2px solid var(--bad); }
+.shortage-alerts h2 { color: var(--bad); font-size: 1.05rem; }
+.shortage-alerts__amt { color: var(--bad); font-weight: 800; }

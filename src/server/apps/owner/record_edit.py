@@ -242,6 +242,11 @@ def _after_edit(request, old, new):
         bs.refresh_day(request, new.closing.location, new.closing.business_date)
         if label == "branch.cashclosingpersonline":
             _check_person_amounts({old.closing_id, new.closing_id})
+    elif label in ("branch.receivable", "branch.receivablepayment"):
+        # T-054 (finance-reviewer W1): a receivable / its payment is part of its report's figures -> shortage alert
+        from apps.branch.models import CashClosing
+        for c in CashClosing.objects.filter(pk__in={o.closing_id for o in (old, new) if o.closing_id}):
+            bs.refresh_shortage_alert(c.location, c.business_date)
     elif label == "parties.barat" and new.central_payment_id:
         cp = type(new.central_payment).objects.get(pk=new.central_payment_id)
         before = snapshot(cp)

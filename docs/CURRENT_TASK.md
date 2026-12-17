@@ -4,11 +4,11 @@ Pointer only. Details live in the task file.
 
 | Field | Value |
 |---|---|
-| Active task | [T-053 — no guessed numbers on a new day, staff payment titles on the cards](tasks/T-053-no-guessed-numbers-staff-titles.md) |
+| Active task | [T-054 — card carry-over kept, empty fields never block, cash shortage alert](tasks/T-054-cash-shortage-alert.md) |
 | Status | review |
-| Next step owner | Owner (decide T-053 §7 question on the computed «موجودی دیشب»; preview T-052 / T-053) |
+| Next step owner | Owner (preview of the shortage warning / dashboard alert; T-053 §9 question still open) |
 | Branch | feature/shahin-central-account-files |
-| Updated | 1405/09/26 (2026-12-17) by Claude Code (T-053) |
+| Updated | 1405/09/26 (2026-12-17) by Claude Code (T-054) |
 
 ## Queue (not approved unless marked)
 

@@ -47,11 +47,22 @@ def dashboard(request):
         "pe_start": pe_start, "pe_boxes": pe_boxes, "pe_total": pe_total,
         "ce_boxes": central_expense_exits(day, live),     # T-010a: separate, never summed with partners
         "pending_reviews": pending_count(), "pending_exits": pending_exit_count(),
+        # T-054 (D-065): cash shortages above the threshold, until the owner marks them seen
+        "shortage_alerts": services.open_shortage_alerts(), "shortage_threshold": services.shortage_threshold(),
         "pending_invoices": pending_invoices(),         # T-042: each with its branch
         "day": day, "is_today": day == today, "prev_day": day - timedelta(days=1),
         "next_day": day + timedelta(days=1), "branches": branches,
         "total_sales": total("sales"), "total_expenses": total("expenses"),
         "updated_at": timezone.localtime()})
+
+
+@owner_required
+def shortage_seen(request, pk):
+    """T-054 (owner, D-065): «دیدم» on a cash-shortage alert of the owner dashboard (POST only)."""
+    from apps.branch.models import CashShortageAlert
+    if request.method == "POST":
+        services.mark_shortage_seen(request, get_object_or_404(CashShortageAlert, pk=pk))
+    return redirect("owner:dashboard")
 
 
 @owner_required

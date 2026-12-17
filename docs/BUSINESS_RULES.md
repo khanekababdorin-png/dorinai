@@ -459,3 +459,16 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   on its own: a month with absence dates counts only those dates for absence (its older Attendance.absence_days stays
   stored, shown with a note); a month without absence dates keeps its older count. The off rule (D-061) is unchanged
   and does not involve absence. Functions: `personnel.services.month_absence`, `month_salary`.
+* [DECIDED] (owner 1405/09/26 (2026-12-17), D-063, T-054) **Card carry-over unchanged**: when last night's real
+  balance is missing, the next day starts from the system-computed balance with its tag «واقعی ثبت نشده؛ محاسبه‌ی
+  سیستم» (`finance.services.card_day`, base_kind «computed»). No change.
+* [DECIDED] (owner 1405/09/26 (2026-12-17), D-064, T-054) **Empty cash-report fields never block** saving or «ثبت
+  نهایی», now and after the pilot. The report is complete with whatever was entered; an empty field = not entered
+  (saved as 0, owner rule 1405/09/21), never a guessed figure. A future required-field rule needs a new owner decision.
+* [DONE-REVIEW] (owner 1405/09/26 (2026-12-17), D-065, T-054) **Cash shortage alert**, all three branches: shortage =
+  −«کسر و اضافه» of the day's «جمع» (`branch.cash.day_total`), counted only once «کل فیش» (Sepidz receipt) is
+  entered. Up to `settings.CASH_SHORTAGE_ALERT_RIAL` (200,000 rial = 20,000 toman; env `DORIN_CASH_SHORTAGE_ALERT_RIAL`)
+  = acceptable, no alert. Above it: saving is never blocked; the manager sees a Persian warning after the save; the
+  owner dashboard lists branch, date and amount under «کسری صندوق» until the owner presses «دیدم» (audited). If the
+  amount changes later, the alert shows again; when the shortage is gone, it disappears. Surplus: no alert.
+  Functions: `branch.services.day_shortage`, `refresh_shortage_alert`, `open_shortage_alerts`, `mark_shortage_seen`.

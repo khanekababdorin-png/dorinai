@@ -549,6 +549,7 @@ class DayTotal:
     over_short: int | None = None      # «کسر و اضافه» of the «جمع» column
     has_report: bool = False
     complete: bool = False             # False = only one shift entered: the figure is not the whole day
+    slips: int = 0                     # T-054: «کل فیش» (Sepidz receipt) of the same columns; 0 = not entered
 
 
 def day_total(loc, day) -> DayTotal:
@@ -565,7 +566,10 @@ def day_total(loc, day) -> DayTotal:
         t.complete = len(parts) == 2
     if any(c.auto_created for c in parts):   # T-029a: auto-created by a POS payment to central -> «ناقص»
         t.complete = False
-    figs = [services.closing_figures(c)[1] for c in parts]
+    full = [services.closing_figures(c) for c in parts]
+    figs = [f[1] for f in full]
+    t.slips = sum(a.get(f.code) or 0 for c, (a, _) in zip(parts, full)            # T-054
+                  for f in services.closing_fields_for(c) if f.role == R.TOTAL_SLIPS)
     for key, attr in (("total_register", "register"), ("over_short", "over_short")):
         vals = [f.get(key) for f in figs]
         setattr(t, attr, None if any(v is None for v in vals) else sum(vals))

@@ -441,6 +441,82 @@ def covered_split_q(prefix="closing__"):
     return Q(**{f"{prefix}is_void": True}) | Q(**{f"{prefix}covered": True})
 
 
+# ------------------------------------------------------------------ T-054: cash shortage alert (owner, D-065)
+
+def shortage_threshold() -> int:
+    """T-054 (D-065): THE ONE threshold (rial) — settings.CASH_SHORTAGE_ALERT_RIAL (default 200,000 = 20,000 toman)."""
+    return settings.CASH_SHORTAGE_ALERT_RIAL
+
+
+def day_shortage(location, day):
+    """T-054 (owner, D-065): the day's cash shortage in rial (> 0) = −«کسر و اضافه» of the day's «جمع» column
+    (cash.day_total, the same figure as the grid), counted only after the Sepidz receipt («کل فیش») is entered.
+    None = no shortage (surplus / equal), no report, or not computable."""
+    from .cash import day_total                                    # local import: cash imports this module
+    t = day_total(location, day)
+    if not t.has_report or t.over_short is None or not t.slips or t.over_short >= 0:
+        return None
+    return -t.over_short
+
+
+def shortage_alert_due(amount) -> bool:
+    """A shortage above the threshold (up to it is acceptable, no alert)."""
+    return amount is not None and amount > shortage_threshold()
+
+
+def refresh_shortage_alert(location, day):
+    """T-054: keeps the day's CashShortageAlert in step with its figures (creates it when the shortage goes above the
+    threshold; updates the amount; 0 when there is no shortage any more). Returns the shortage when an alert is due."""
+    from .models import CashShortageAlert
+    sh = day_shortage(location, day)
+    due = shortage_alert_due(sh)
+    a = CashShortageAlert.objects.filter(location=location, business_date=day).first()
+    if a is None and due:
+        from django.db import IntegrityError
+        try:                     # finance-reviewer W3: a parallel save of the same day must never fail the save
+            with transaction.atomic():
+                CashShortageAlert.objects.create(location=location, business_date=day, amount=sh)
+            return sh
+        except IntegrityError:
+            a = CashShortageAlert.objects.get(location=location, business_date=day)
+    if a is not None and a.amount != (sh or 0):
+        a.amount = sh or 0
+        a.save(update_fields=["amount", "updated_at"])
+    return sh if due else None
+
+
+def open_shortage_alerts():
+    """T-054: the alerts the owner has not seen: amount above the threshold and different from the amount seen."""
+    from .cash import day_total
+    from .models import CashShortageAlert
+    out = [a for a in CashShortageAlert.objects.filter(amount__gt=shortage_threshold()).select_related("location")
+           if a.seen_amount != a.amount]
+    for a in out:              # finance-reviewer W2: a day with one shift only / auto-created report = «ناقص»
+        a.incomplete = not day_total(a.location, a.business_date).complete
+    return out
+
+
+@transaction.atomic
+def mark_shortage_seen(request, alert):
+    """T-054: the owner's «دیدم» — stores the amount seen (audited); the alert comes back if the amount changes."""
+    _owner_only(request)
+    before = alert.snapshot()
+    alert.seen_amount, alert.seen_by, alert.seen_at = alert.amount, request.user, timezone.now()
+    alert.save(update_fields=["seen_amount", "seen_by", "seen_at", "updated_at"])
+    audit.log(request, "shortage.seen", obj=alert, location=alert.location, before=before, after=alert.snapshot(),
+              summary=f"کسری صندوق شعبه {alert.location.name} — {jalali.format_date(alert.business_date)}: "
+                      f"{format_amount(alert.amount)} ریال — دیده شد")
+
+
+def shortage_warning(location, day):
+    """T-054: the manager's Persian warning after a save, or ""."""
+    sh = day_shortage(location, day)
+    if not shortage_alert_due(sh):
+        return ""
+    return (f"هشدار کسری صندوق: کسری {jalali.format_date(day)} {format_amount(sh)} ریال است (بیشتر از "
+            f"{format_amount(shortage_threshold())} ریال مجاز). گزارش ذخیره شد و به مالک اطلاع داده شد.")
+
+
 def refresh_day(request, location, day):
     """T-024: recomputes `covered` for the live reports of one day (a shift beside a live «کل شیفت» is covered) and
     keeps the automatic barats in step (a covered or deleted report has none). Called after every save, soft delete,
@@ -455,6 +531,7 @@ def refresh_day(request, location, day):
             c.covered = cov
         if request is not None:
             sync_closing_barats(request, c)
+    refresh_shortage_alert(location, day)                      # T-054 (D-065)
 
 
 def derived_shift(location, day):
@@ -690,6 +767,7 @@ def void_payment(request, payment: ReceivablePayment, reason: str):
         audit.log(request, "closing.update", obj=payment.closing, location=payment.closing.location,
                   before=closing_before, after=closing_snapshot(payment.closing),
                   summary="به‌روزرسانی گزارش صندوق به دلیل ابطال وصول طلب.")
+        refresh_shortage_alert(payment.closing.location, payment.closing.business_date)      # T-054
 
 
 @transaction.atomic
@@ -711,6 +789,7 @@ def void_receivable(request, receivable: Receivable, reason: str):
         audit.log(request, "closing.update", obj=receivable.closing, location=receivable.location,
                   before=closing_before, after=closing_snapshot(receivable.closing),
                   summary="به‌روزرسانی گزارش صندوق به دلیل ابطال طلب.")
+        refresh_shortage_alert(receivable.location, receivable.closing.business_date)        # T-054
 
 
 # ------------------------------------------------------------------ T-024: owner soft delete / restore / overrides
@@ -806,6 +885,7 @@ def set_override(request, closing: CashClosing, field: CashFieldDef, amount, rea
                                        calculated=calc_amounts.get(field.code), reason=(reason or "").strip(),
                                        created_by=request.user)
     after_amounts, _ = closing_figures(closing)
+    refresh_shortage_alert(closing.location, closing.business_date)                          # T-054
     audit.log(request, "closing.override" if amount is not None else "closing.override_clear", obj=closing,
               location=closing.location,
               before={"field": field.code, "value": before_amounts.get(field.code),

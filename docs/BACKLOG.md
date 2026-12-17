@@ -52,7 +52,7 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [ ] **owner** — T-050 §7: off / leave entry — 8 confusing points listed (total vs add, no dates, off never deducted, bonus when nothing entered, …); choose what to fix.
   1405/09/26, T-051 (D-061): points 1 (total vs add), 2 (no dates) and 6 (month name) solved by off / leave per date; points 3, 4, 5, 7, 8 still open. (1405/09/26, T-052 / D-062: point 5 — absence now per date with half days — solved.)
 
-- [ ] **owner** — T-053 §7: when last night's real card balance is missing, the next day starts from the system's computed balance (a computed carry-over, labelled «محاسبه‌ی سیستم») — keep, or show «ناقص» until the real balance is entered (money rule, needs a decision).
+- [x] 1405/09/26, T-054 (D-063: keep) — **owner** — T-053 §7: when last night's real card balance is missing, the next day starts from the system's computed balance (a computed carry-over, labelled «محاسبه‌ی سیستم») — keep, or show «ناقص» until the real balance is entered (money rule, needs a decision).
 
 - [ ] **owner** — T-053 §9: saving the cash report also confirms an auto-created column (removes «ناقص») even when nothing was typed in it — keep, or keep «ناقص» until something is typed?
 
@@ -86,3 +86,4 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [x] 1405/09/26 (2026-12-17) T-051 — off / leave per date with the off rule (D-061).
 - [x] 1405/09/26 (2026-12-17) T-052 — compact cash / card pages, absence per date (D-062).
 - [x] 1405/09/26 (2026-12-17) T-053 — no guessed «۰» on auto-created cash reports; staff payment titles on the cards; owner confirmed «کل صندوق» in the cash past-days box.
+- [x] 1405/09/26 (2026-12-17) T-054 — D-063 card carry-over kept, D-064 empty fields never block, D-065 cash shortage warning + owner alert.

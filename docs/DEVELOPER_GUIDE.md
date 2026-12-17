@@ -192,6 +192,10 @@ Required fields → `clean_employee_data` (name + national ID; اتباع name o
 **Absence per date** (T-052, D-062) → `AttendanceDay.Kind.ABSENCE`; month total = `personnel.services.month_absence`
 (per kind: absence dates replace only the old absence count). **Compact cash / card pages** (T-052, UI only) → date
 chip `templates/branch/_datechip.html`; card past days `finance.cards.past_days` (`real`, `diff` = `CardDay.diff`).
+**Cash shortage alert** (T-054, D-065) → threshold `branch.services.shortage_threshold` (setting
+`CASH_SHORTAGE_ALERT_RIAL`); day figure `day_shortage`; alert rows `branch.CashShortageAlert` kept in step by
+`refresh_shortage_alert` (from `refresh_day`, `set_override`, `void_payment`, `void_receivable` — a new write path that
+changes a day's figures must call `refresh_day` or it); owner list / «دیدم» = `open_shortage_alerts` / `mark_shortage_seen`.
 **Staff payment title on the cards** (T-053) → `personnel.services.staff_payment_title` (name + type + salary month).
 Auto-created cash report (T-029a) fields show empty, not «۰» (T-053) → `branch.cash.cash_grid` (`input_cell` show_zero).
 **Personnel status / all payments** (T-050, D-060) → shown status «فعال» / «ترک کار — تسویه‌نشده» / «غیرفعال» =

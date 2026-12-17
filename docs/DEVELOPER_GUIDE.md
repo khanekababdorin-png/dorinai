@@ -271,6 +271,7 @@ Daily run: a Windows scheduled task registered by the owner (not by an agent), d
 `schtasks /Create /SC DAILY /ST 23:30 /TN "DORIN AI dev backup" /TR "powershell.exe -NoProfile -ExecutionPolicy Bypass -File D:\dorinai\scripts\backup.ps1" /F`.
 Check: `schtasks /Query /TN "DORIN AI dev backup" /V /FO LIST` (Last Result 0) and the last line of `backups\backup.log`.
 Production backups (server, off-site, D-021) are a separate, not yet built plan: `docs/tasks/T-002-approved-plan.md`.
+(Superseded 1405/09/26 (2026-12-17): server nightly backup = T-030 `scripts/server/dorin-backup.sh` (db.dump since T-044); copy to this PC = T-044 `scripts\pull-server-backup.ps1` → `backups\server\` (30 kept); owner steps and restore test: `docs/deploy/backup-setup.md`. Off-site cloud storage (D-021) still not built.)
 One-time dev reset (T-020): `python manage.py reset_test_data` prints what would be removed; `--confirm` removes every
 test transaction and keeps the setup (users, branches, sources, «پوز X», counterparties/accounts, personnel), then zero
 openings. Refused in production and for any DB outside `data/dev/`. Take a backup first.

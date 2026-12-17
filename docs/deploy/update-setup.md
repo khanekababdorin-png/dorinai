@@ -154,6 +154,7 @@ dorin-update
 
 **چه چیزی ذخیره می‌شود:** هر شب یک پوشه `/opt/dorin/backups/nightly/<تاریخ میلادی>/` (مثلاً `2026-12-15`) با:
 - `db.sql.gz` — کل دیتابیس (`pg_dump`، فشرده)
+  (Superseded 1405/09/26 (2026-12-17), T-044: پوشه‌های جدید به‌جای آن `db.dump` (فرمت custom، با `pg_restore` برمی‌گردد) دارند؛ نصب دستی، دریافت روی ویندوز، آزمایش بازگردانی و دستور بازگردانی `db.dump`: [backup-setup.md](backup-setup.md).)
 - `uploads.tar.gz` — پوشهٔ فایل‌های بارگذاری‌شده (`DORIN_UPLOAD_DIR` از `.env`، پیش‌فرض `/opt/data/live/uploads`)
 - `SHA256SUMS` — برای کنترل سالم بودن فایل‌ها
 
@@ -189,6 +190,8 @@ runuser -u postgres -- pg_dump dorin | gzip > /opt/dorin/backups/before-restore-
 runuser -u postgres -- dropdb dorin
 runuser -u postgres -- createdb -O dorin dorin
 gzip -dc $B/db.sql.gz | runuser -u postgres -- psql --quiet --set ON_ERROR_STOP=1 dorin
+# (T-044) اگر پوشه به‌جای db.sql.gz فایل db.dump دارد، خط بالا به این تبدیل می‌شود:
+# runuser -u postgres -- pg_restore --exit-on-error -d dorin < $B/db.dump
 
 # ۴. برگرداندن فایل‌های بارگذاری‌شده (پوشهٔ فعلی کنار گذاشته می‌شود، پاک نمی‌شود)
 mv /opt/data/live/uploads /opt/data/live/uploads.before-restore-$NOW

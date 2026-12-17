@@ -128,7 +128,7 @@ echo "    $(git -C "$REPO" log --oneline -1 "$NEW_COMMIT")"
 # ---------------------------------------------------------------- (b2) self-update of the two commands (T-029b)
 STEP="(b2) به‌روزرسانی خودِ دستورها"
 SELF_CHANGED=""
-for name in dorin-update dorin-rollback dorin-backup; do
+for name in dorin-update dorin-rollback dorin-backup dorin-backup-export; do   # T-044: + dorin-backup-export
     src="$REPO/scripts/server/$name.sh"
     dst="$BIN/$name"
     [[ -f "$src" ]] || { echo "    هشدار: $src در این نسخه نیست؛ $dst دست نخورد."; continue; }

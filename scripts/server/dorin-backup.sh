@@ -2,13 +2,18 @@
 # DORIN AI — nightly server backup on the VPS (T-030).
 #
 # Usage (as root):   dorin-backup
-#   Normally started by the systemd timer dorin-backup.timer every night at 03:00 Asia/Tehran (installed by dorin-update).
+#   Normally started by the systemd timer dorin-backup.timer every night at 03:00 Asia/Tehran (installed by dorin-update
+#   or by scripts/server/install-backup.sh, T-044).
 #
 # Makes /opt/dorin/backups/nightly/<YYYY-MM-DD>/ (Gregorian date, Asia/Tehran) with:
-#   db.sql.gz         pg_dump of the app database (gzip)
+#   db.dump           pg_dump of the app database in custom format (-Fc, compressed; restore with pg_restore) — T-044.
+#                     Folders made before T-044 hold db.sql.gz (plain SQL, gzip) instead; both restore steps are in
+#                     docs/deploy/backup-setup.md.
 #   uploads.tar.gz    the uploaded files folder (DORIN_UPLOAD_DIR from the app .env; default /opt/data/live/uploads)
 #   SHA256SUMS        checksums of the two files
-# Every file is verified (gzip -t / tar -t) before it replaces an older backup of the same day.
+# Every file is verified (pg_restore --list / tar -t) before it replaces an older backup of the same day.
+# T-044: after a successful run, /opt/dorin/backups/nightly/LATEST holds the newest folder name (read by
+#   dorin-backup-export, which the Windows script scripts/pull-server-backup.ps1 calls).
 # Retention: the newest 30 daily folders + the newest folder of each of the last 12 months; older folders are deleted
 #   (only after a successful backup, and only folders named YYYY-MM-DD inside nightly/).
 # Lock: the same /run/dorin-deploy.lock as dorin-update / dorin-rollback, so it never runs together with them
@@ -70,11 +75,15 @@ umask 077
 # ---------------------------------------------------------------- database
 STEP="(1) پشتیبان دیتابیس $DB_NAME"
 log "$STEP"
-( cd / && runuser -u postgres -- pg_dump --no-password "$DB_NAME" ) | gzip -9 > "$WORK/db.sql.gz"
-gzip -t "$WORK/db.sql.gz"
-# T-038: gzip's harmless "stdout: Broken pipe" (head stops reading after 4 KB) is silenced; gzip -t above is the check.
-[[ $(gzip -dc "$WORK/db.sql.gz" 2>/dev/null | head -c 4096 | wc -c) -gt 0 ]] || { log "    فایل دیتابیس خالی است."; false; }
-log "    db.sql.gz ($(du -h "$WORK/db.sql.gz" | cut -f1)) — gzip -t سالم"
+# T-044: custom format (-Fc, compressed by pg_dump itself) instead of plain SQL + gzip; written by root from stdout,
+#   so the postgres user never needs access to the backup folder.
+( cd / && runuser -u postgres -- pg_dump --no-password --format=custom --compress=9 "$DB_NAME" ) > "$WORK/db.dump"
+[[ -s "$WORK/db.dump" ]] || { log "    فایل دیتابیس خالی است."; false; }
+# pg_restore --list reads the whole table of contents: a truncated or non-custom file fails here.
+pg_restore --list "$WORK/db.dump" > "$WORK/.toc"          # set -e: a failure here stops the backup
+n_toc=$(grep -vc '^;' "$WORK/.toc" || true); rm -f -- "$WORK/.toc"
+[[ $n_toc -gt 0 ]] || { log "    فهرست داخل فایل دیتابیس خالی است."; false; }
+log "    db.dump ($(du -h "$WORK/db.dump" | cut -f1), $n_toc مورد در فهرست) — pg_restore --list سالم"
 
 # ---------------------------------------------------------------- uploads
 STEP="(2) پشتیبان فایل‌های بارگذاری‌شده $UPLOAD_DIR"
@@ -94,7 +103,8 @@ fi
 
 STEP="(3) ثبت checksum و جایگزینی"
 log "$STEP"     # T-038: step 3 is logged too (the log went from (2) to (4))
-( cd "$WORK" && sha256sum -- *.gz > SHA256SUMS )
+# T-044: explicit list (the old «*.gz» glob would fail when uploads.tar.gz is missing and the dump is db.dump)
+( cd "$WORK" && files=(db.dump); [[ -f uploads.tar.gz ]] && files+=(uploads.tar.gz); sha256sum -- "${files[@]}" > SHA256SUMS )
 # A re-run on the same day replaces that day's folder only after the new one is complete and verified.
 if [[ -d "$DEST" ]]; then
     mv -- "$DEST" "$WORK.old"
@@ -104,6 +114,9 @@ else
     mv -- "$WORK" "$DEST"
 fi
 WORK=""
+# T-044: pointer to the newest complete folder (written atomically; read by dorin-backup-export)
+printf '%s
+' "$DAY" > "$NIGHTLY/.LATEST.tmp" && mv -f -- "$NIGHTLY/.LATEST.tmp" "$NIGHTLY/LATEST"
 log "    ذخیره شد: $DEST"
 
 # ---------------------------------------------------------------- retention

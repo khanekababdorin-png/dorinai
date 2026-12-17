@@ -1,0 +1,158 @@
+# پشتیبان سرور و دریافت آن روی ویندوز — راه‌اندازی یک‌باره و آزمایش بازگردانی (T-044)
+
+وضعیت: [DONE-REVIEW] — اسکریپت‌ها نوشته و روی ویندوز آزمایش شده‌اند؛ **هنوز روی سرور اجرا نشده‌اند**.
+در این فایل هیچ رمز، IP، پورت یا کلید خصوصی نیست و نباید اضافه شود (D-018).
+
+| فایل | کار |
+|---|---|
+| `scripts/server/dorin-backup.sh` | پشتیبان شبانه روی سرور (T-030؛ از T-044 دیتابیس با فرمت custom: `db.dump`) |
+| `scripts/server/dorin-backup-export.sh` | آخرین پشتیبان شبانه را برای ویندوز می‌فرستد (فقط همین، بدون هیچ ورودی) |
+| `scripts/server/install-backup.sh` | نصب یک‌بارهٔ موارد بالا + کلید محدود دریافت پشتیبان |
+| `scripts/pull-server-backup.ps1` | روی ویندوز: آخرین پشتیبان را در `D:\dorinai\backups\server` می‌گذارد (۳۰ تا نگه می‌دارد) |
+
+**نگه‌داری روی سرور (تصمیم مالک، T-044 = همان D-021):** ۳۰ پشتیبان روزانهٔ آخر + آخرین پشتیبان هر ماه برای ۱۲ ماه،
+هر شب ساعت ۰۳:۰۰ به وقت تهران. هر پوشه: `db.dump` (کل دیتابیس) + `uploads.tar.gz` (فایل‌های بارگذاری‌شده) +
+`SHA256SUMS`. پوشه‌های قبل از T-044 به‌جای `db.dump` فایل `db.sql.gz` دارند. `dorin-update` هم پیش از هر
+به‌روزرسانی از دیتابیس و فایل‌های بارگذاری‌شده پشتیبان می‌گیرد (`/opt/dorin/backups/pre-update-*`).
+
+---
+
+## بخش ۱ — روی سرور (با root، یک بار)
+
+ابتدا مثل همیشه وارد سرور شوید: `ssh dorin`. به ترتیب انجام دهید؛ اگر مرحله‌ای خطا داد، ادامه ندهید.
+
+**۱-۱. کد تازه:**
+```bash
+dorin-update
+```
+همین دستور `dorin-backup` و `dorin-backup-export` را نصب می‌کند و اگر زمان‌بندی شبانه نبود، آن را فعال می‌کند.
+
+**۱-۲. (اختیاری، فقط اگر زمان‌بندی را دستی تغییر داده بودید یا می‌خواهید دوباره نصب شود):**
+```bash
+bash /opt/dorin/repo/scripts/server/install-backup.sh
+```
+
+**۱-۳. یک اجرای آزمایشی همین حالا:**
+```bash
+systemctl start dorin-backup && tail -n 20 /var/log/dorin-backup.log
+```
+باید آخرش `✅ پشتیبان شبانه موفق بود` بیاید و خطی شبیه `db.dump (… مورد در فهرست) — pg_restore --list سالم`.
+بعد: `systemctl list-timers dorin-backup.timer` (زمان اجرای بعدی) و `cat /opt/dorin/backups/nightly/LATEST`.
+
+---
+
+## بخش ۲ — دریافت خودکار پشتیبان روی ویندوز: پیشنهاد و مقایسه
+
+کلید SSH فعلی شما رمز (passphrase) دارد؛ پس یک برنامهٔ زمان‌بندی‌شده نمی‌تواند بدون حضور شما با آن وصل شود.
+سه راه هست:
+
+| راه | چطور | خطر اگر لپ‌تاپ/کامپیوتر دزدیده یا آلوده شود |
+|---|---|---|
+| **الف (پیشنهادی)** کلید جدا و محدود فقط برای دریافت پشتیبان | یک کلید تازهٔ **بدون رمز** روی ویندوز؛ روی سرور یک کاربر جدا `dorinpull` که این کلید **فقط** می‌تواند دستور `dorin-backup-export` را اجرا کند (بدون خط فرمان، بدون فایل دیگر، بدون نوشتن یا پاک کردن) | فرد فقط **آخرین پشتیبان** را می‌تواند بگیرد (همان چیزی که از قبل روی همین کامپیوتر هست). سرور، سایت و برنامه را نمی‌تواند تغییر دهد. با یک دستور (`--remove-pull`) قطع می‌شود. |
+| ب. کلید اصلی (root) را در ssh-agent ویندوز گذاشتن | رمز یک بار وارد می‌شود و ویندوز نگهش می‌دارد | هر برنامه‌ای که با حساب ویندوز شما اجرا شود، **دسترسی کامل root به سرور** می‌گیرد. توصیه نمی‌شود. |
+| ج. بدون زمان‌بندی؛ دستی | هر چند روز یک بار `pull-server-backup.ps1 -Manual` و وارد کردن رمز | امن‌ترین، ولی اگر فراموش شود، نسخهٔ خارج از سرور قدیمی می‌ماند. |
+
+**نکته‌های راه الف:**
+- کلید خصوصی بدون رمز فقط روی همین کامپیوتر می‌ماند و دسترسی فایلش به حساب شما محدود می‌شود (مرحلهٔ ۲-۱).
+- پشتیبان‌ها اطلاعات واقعی کسب‌وکار هستند؛ پوشهٔ `D:\dorinai\backups\server` فقط برای حساب شما، SYSTEM و
+  Administrators باز است و هرگز در Git نمی‌رود. رمزگذاری دیسک ویندوز (BitLocker) را اگر روشن نیست، روشن کنید.
+- fail2ban: اگر این کلید چند بار پشت سر هم رد شود (مثلاً بعد از `--remove-pull`)، IP شما ۱ ساعت مسدود می‌شود و
+  ورود عادی شما هم یک ساعت ممکن نیست. اسکریپت در هر اجرا فقط **یک** بار تلاش می‌کند.
+- تنظیمات SSH سرور (`sshd_config`) تغییر نمی‌کند. فقط یک کاربر، یک فایل `authorized_keys` و یک قانون sudo برای
+  همان یک دستور اضافه می‌شود.
+
+**تا مالک تأیید نکرده، زمان‌بندی ویندوز (مرحلهٔ ۲-۴) ثبت نمی‌شود.** مراحل ۲-۱ تا ۲-۳ را هم فقط اگر راه الف را
+انتخاب کردید انجام دهید؛ برای راه ج فقط مرحلهٔ ۲-۳ با `-Manual`.
+
+### ۲-۱. ساخت کلید دریافت روی ویندوز (PowerShell عادی، نه Administrator)
+```powershell
+ssh-keygen -t ed25519 -N '""' -C "dorin-backup-pull" -f "$HOME\.ssh\dorin_pull_ed25519"
+icacls "$HOME\.ssh\dorin_pull_ed25519" /inheritance:r /grant:r "${env:USERNAME}:F"
+```
+اگر `ssh-keygen` رمز پرسید، فقط Enter بزنید (دو بار). دو فایل ساخته می‌شود: `dorin_pull_ed25519` (خصوصی، از این
+کامپیوتر بیرون نمی‌رود) و `dorin_pull_ed25519.pub` (عمومی).
+
+### ۲-۲. فرستادن کلید **عمومی** به سرور و نصب دسترسی محدود
+روی ویندوز (رمز کلید اصلی‌تان را می‌پرسد):
+```powershell
+scp "$HOME\.ssh\dorin_pull_ed25519.pub" dorin:/root/dorin_pull.pub
+```
+روی سرور (`ssh dorin`):
+```bash
+bash /opt/dorin/repo/scripts/server/install-backup.sh --pull-key /root/dorin_pull.pub
+rm /root/dorin_pull.pub
+```
+باید آخرش `✅ تمام.` بیاید. اگر هشدار AllowUsers/AllowGroups داد، ادامه ندهید و به مدیر پروژه خبر دهید.
+
+### ۲-۳. آزمایش دریافت (ویندوز)
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File D:\dorinai\scripts\pull-server-backup.ps1
+```
+باید خطی مثل `OK (pull-key): 2026-12-18 -> D:\dorinai\backups\server\2026-12-18 (… MB; checked: db.dump, uploads.tar.gz)`
+بیاید. هر اجرا یک خط در `D:\dorinai\backups\server\pull.log` می‌نویسد. اگر `FAILED` آمد، همان خط را بفرستید.
+(راه ج / بدون کلید جدا: همان دستور با `-Manual` در آخر؛ رمز کلید اصلی را می‌پرسد.)
+
+### ۲-۴. زمان‌بندی روزانه — فقط بعد از تأیید مالک
+کامپیوتر ساعت ۰۳:۰۰ معمولاً خاموش است؛ پس روزی یک بار ساعت ۱۰:۰۰ صبح، و اگر آن موقع خاموش بود، به محض روشن شدن:
+```powershell
+$a = New-ScheduledTaskAction -Execute "powershell.exe" -Argument '-NoProfile -ExecutionPolicy Bypass -File D:\dorinai\scripts\pull-server-backup.ps1'
+$t = New-ScheduledTaskTrigger -Daily -At 10:00
+$s = New-ScheduledTaskSettingsSet -StartWhenAvailable -RunOnlyIfNetworkAvailable -ExecutionTimeLimit (New-TimeSpan -Hours 1)
+Register-ScheduledTask -TaskName "DORIN AI server backup pull" -Action $a -Trigger $t -Settings $s
+```
+کنترل: `Get-ScheduledTaskInfo -TaskName "DORIN AI server backup pull"` (LastTaskResult باید 0 باشد) و آخرین خط
+`pull.log`. حذف زمان‌بندی: `Unregister-ScheduledTask -TaskName "DORIN AI server backup pull" -Confirm:$false`.
+
+### قطع دسترسی کلید دریافت (مثلاً اگر لپ‌تاپ گم شد)
+روی سرور: `bash /opt/dorin/repo/scripts/server/install-backup.sh --remove-pull` — کاربر `dorinpull` قفل می‌شود و
+کلیدش دیگر کار نمی‌کند. برای کلید تازه، مراحل ۲-۱ و ۲-۲ را دوباره انجام دهید (کلید قبلی جایگزین می‌شود).
+
+---
+
+## بخش ۳ — آزمایش بازگردانی (ماهی یک بار؛ به دیتابیس اصلی دست نمی‌زند)
+
+هدف: مطمئن شویم پشتیبان واقعاً برمی‌گردد. در یک دیتابیس **جدا و موقت** (`dorin_restore_test`) روی سرور انجام
+می‌شود؛ برنامه متوقف نمی‌شود. با root:
+
+```bash
+# ۱. آخرین پشتیبان و کنترل سالم بودن
+B=/opt/dorin/backups/nightly/$(cat /opt/dorin/backups/nightly/LATEST)
+cd $B && sha256sum -c SHA256SUMS
+
+# ۲. دیتابیس موقت و بازگردانی در آن
+runuser -u postgres -- createdb -O dorin dorin_restore_test
+runuser -u postgres -- pg_restore --exit-on-error -d dorin_restore_test < $B/db.dump
+
+# ۳. مقایسه با دیتابیس اصلی (دو عدد هر سطر باید برابر یا خیلی نزدیک باشند؛ اصلی از ساعت ۰۳:۰۰ تا الان جلوتر است)
+for q in "select count(*) from django_migrations" \
+         "select count(*) from information_schema.tables where table_schema='public'" \
+         "select count(*) from auth_user"; do
+  echo "$q :  test=$(runuser -u postgres -- psql -tAd dorin_restore_test -c "$q")  live=$(runuser -u postgres -- psql -tAd dorin -c "$q")"
+done
+
+# ۴. فایل‌های بارگذاری‌شده: فقط فهرست، استخراج نمی‌شود
+tar -tzf $B/uploads.tar.gz | grep -vc '/$'
+
+# ۵. پاک کردن دیتابیس موقت (فقط همین؛ نام را دقیق بنویسید)
+runuser -u postgres -- dropdb dorin_restore_test
+```
+نتیجه (تاریخ، نام پوشه، اعداد مرحلهٔ ۳ و ۴) را برای مدیر پروژه بفرستید تا در WORKLOG (بخش C) ثبت شود.
+اگر نام دیتابیس در `.env` چیز دیگری است (`DORIN_DB_NAME`)، به‌جای `dorin` همان را بنویسید (نه `dorin_restore_test`).
+برای پوشه‌های قدیمی که `db.sql.gz` دارند، مرحلهٔ ۲ این است:
+`gzip -dc $B/db.sql.gz | runuser -u postgres -- psql --quiet --set ON_ERROR_STOP=1 dorin_restore_test`.
+
+**آزمایش نسخهٔ ویندوز:** هر پوشه در `D:\dorinai\backups\server` هنگام دریافت با `SHA256SUMS` کنترل شده است. برای
+اطمینان بیشتر می‌توان همان پوشه را با `scp -r` به `/root/` سرور برد و مراحل ۲ تا ۵ بالا را با `B=/root/<تاریخ>` اجرا کرد.
+
+---
+
+## بخش ۴ — بازگردانی واقعی (فقط در حادثه، با هماهنگی مدیر پروژه)
+
+⚠ هر چیزی که **بعد از** آن پشتیبان ثبت شده از بین می‌رود. همان مراحل «برگرداندن یک پشتیبان شبانه» در
+[update-setup.md](update-setup.md) است؛ فقط در مرحلهٔ ۳، برای پوشه‌های دارای `db.dump`:
+```bash
+runuser -u postgres -- dropdb dorin
+runuser -u postgres -- createdb -O dorin dorin
+runuser -u postgres -- pg_restore --exit-on-error -d dorin < $B/db.dump
+```
+(پوشه‌های دارای `db.sql.gz` همان دستور `gzip -dc … | psql` قبلی را دارند.)

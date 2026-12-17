@@ -22,6 +22,8 @@ owner steps and a restore test. WORKLOG, tests, secrets scan, commit, push.
 - Part (1) mostly existed since T-030 (nightly at 03:00, 30 daily + 12 monthly per D-021, uploads in the pre-update
   backup). The prompt asked for 14 daily + 8 weekly at 03:30. **Owner answer (chat, 1405/09/26):** keep T-030 as it is
   (D-021 retention and 03:00); only add what is missing → D-053.
+- Unattended pull option (guide §2). **Owner answer (chat, 1405/09/26):** «الف» — separate pull-only key; register the
+  Windows scheduled task → D-054.
 
 ---
 
@@ -64,10 +66,13 @@ owner steps and a restore test. WORKLOG, tests, secrets scan, commit, push.
 | Test suite / check / migrations / secrets scan | `manage.py test`, `check`, `makemigrations --check --dry-run`, staged diff | 455 run, 455 passed, 0 failed; no issues; no changes; no secrets found |
 
 ## 9. Open issues
-- Owner: choose the unattended option (recommended «الف») before the scheduled task is registered (guide §2-4).
+- (Done 1405/09/26 (2026-12-17): owner chose «الف», D-054; Windows task «DORIN AI server backup pull» registered — daily
+  10:00, StartWhenAvailable, network only, as the owner's user; WORKLOG I-012. It logs FAILED until the steps below are done.)
+- Owner on Windows: create the pull key and copy its .pub to the server (guide §2-1, §2-2).
 - Owner on the server: `dorin-update`, test run, then (option الف) `install-backup.sh --pull-key …`; first restore test.
 - `pg_restore` must be installed on the server (postgresql-client; normally present with PostgreSQL) — the installer warns.
 - Off-site backup to cloud storage (D-021) still needs provider/cost approval.
 
 ## 10. Next step
-Owner reads docs/deploy/backup-setup.md §2 and picks option الف / ب / ج; then runs part 1 on the server.
+(Superseded 1405/09/26 (2026-12-17): option «الف» chosen, D-054.) Owner: pull key on Windows (guide §2-1), then on the
+server `dorin-update`, test run, `install-backup.sh --pull-key /root/dorin_pull.pub`; then `Start-ScheduledTask -TaskName "DORIN AI server backup pull"` and check the last line of `backups\server\pull.log`.

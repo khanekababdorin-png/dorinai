@@ -6,7 +6,7 @@ Pointer only. Details live in the task file.
 |---|---|
 | Active task | [T-044 — Server backups: install script, custom-format dump, pull to Windows](tasks/T-044-server-backup-pull.md) |
 | Status | review |
-| Next step owner | Owner (docs/deploy/backup-setup.md: choose the unattended option §2 before any scheduled task; part 1 on the server; T-043/T-042 checks still open) |
+| Next step owner | Owner (option «الف» chosen, D-054; Windows task registered; now: pull key §2-1 + server steps in docs/deploy/backup-setup.md; T-043/T-042 checks still open) |
 | Branch | feature/shahin-central-account-files |
 | Updated | 1405/09/26 (2026-12-17) by Claude Code (T-044) |
 

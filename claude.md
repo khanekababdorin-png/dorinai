@@ -48,6 +48,7 @@ function that implements each: [docs/DEVELOPER_GUIDE.md](docs/DEVELOPER_GUIDE.md
 ## 6. Stack and commands
 * Python + Django 6, server-rendered HTML, light CSS/JS, no Node/npm. Django ORM only; SQLite locally, PostgreSQL target. App in `src/server/`.
 * From `D:\dorinai\src\server`: tests `..\..\.venv\Scripts\python.exe manage.py test` (must stay green), `manage.py check`, `manage.py makemigrations --check --dry-run`. Report exact numbers.
+* Standing work rules (D-055): related tests while working, full suite ONCE at the end with `--parallel`, finance-reviewer only for money logic, max 3–4 items per task: [AGENTS.md §4a](AGENTS.md).
 * Local run: `D:\dorinai\scripts\run_dev.ps1` → http://127.0.0.1:8000 (dev DB).
 * Not deployed yet; deployment/backups status: docs/STATUS.md and the deployment doc.
 

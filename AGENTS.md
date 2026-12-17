@@ -54,6 +54,15 @@ Who writes what in a task file: PM = header, Goal, Acceptance criteria, Constrai
   `docs/PILOT_RELAXATIONS.md` «موارد پایلوت» in the same commit (decision id, code, how it is switched back). Restricting
   a row again only with the owner's approval; the row is marked, never deleted.
 
+### 4a. Standing work rules (owner-approved, D-055, 1405/09/26 (2026-12-17))
+
+- During work run only the tests related to the change (e.g. `manage.py test apps.branch.tests_t037`).
+- Run the full suite ONCE at the end of the task, with `--parallel`: `..\..\.venv\Scripts\python.exe manage.py test --parallel`
+  (plus `check` and `makemigrations --check --dry-run`).
+- Run the `finance-reviewer` agent only when money / accounting logic changes (services, models, migrations, money
+  views or templates); docs-only or cleanup tasks skip it.
+- Keep each task to at most 3–4 items; anything more becomes a new task (add it to `docs/BACKLOG.md`).
+
 ## 5. Documentation rules
 
 - Tag every status statement: **[DONE-VERIFIED]** انجام‌شده و تأییدشده, **[DONE-REVIEW]** انجام‌شده ولی نیازمند بررسی, **[DECIDED]** تصمیم‌گیری‌شده ولی اجرانشده, **[PROPOSED]** پیشنهاد یا برنامه آینده. A plan is never written as done.

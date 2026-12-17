@@ -53,7 +53,7 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [ ] **proposed** — T-036 finance-reviewer WARNs: tests for `removable=False` and the stored-lines branch of `_person_group`; optional `select_related` in `current_person_lines`.
 - [ ] **proposed** — T-036: pending counts still include voided exits/expenses never decided.
 - [ ] **proposed** — T-015 report: D3–D6 duplicate helpers, O1–O4 oversized files, N1–N3 naming (docs/reviews/T-015-code-cleanup-report.md).
-- [ ] **proposed** — T-045 cleanup list «needs owner approval» (docs/tasks/T-045-backlog-cleanup.md §7).
+- [x] 1405/09/26 (2026-12-17) T-045 — cleanup list (task file §7.4) decided by the owner (D-055): keep `update_barat`, `is_central_expense`, `my-password/`, `_parked_T-026/`; prototype and empty folders deleted.
 - [ ] **proposed** — PROJECT_MASTER long-term items (STATUS §19 [PROPOSED]): owner dashboard with profit/liquidity, inventory, Sepidz import, POS, HR, CRM, offline mode, Python 3.15 dependency check.
 
 ## 6. Done (ticked)
@@ -63,3 +63,5 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [x] 1405/09/26 (2026-12-17) I-011 — VPS SSH/firewall hardening by the owner (STATUS §17.2).
 - [x] 1405/09/26 (2026-12-17) T-044 — owner chose the pull option «الف», Windows task registered (D-054).
 - [x] 1405/09/26 (2026-12-17) T-045 — this backlog created; dead code removed (see the task file).
+- [x] 1405/09/26 (2026-12-17) T-045 — T-015 X5: `src/prototypes/owner-dashboard/` deleted (D-055).
+- [x] 1405/09/26 (2026-12-17) D-055 — standing work rules in AGENTS.md §4a.

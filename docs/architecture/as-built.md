@@ -21,6 +21,7 @@ D:\dorinai
   scripts/run_dev.ps1       local run with the development database
   scripts/make_icons.py     generates PWA icons
   src/prototypes/owner-dashboard/   old static prototype (sample data only; not used by the app)
+                            (Superseded 1405/09/26 (2026-12-17): deleted in T-045 with owner approval; still in git history)
   src/server/               THE APPLICATION (Django)
     manage.py, requirements*.txt, .env.example
     dorin/                  settings (all secrets via env/.env), urls, wsgi

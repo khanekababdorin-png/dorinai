@@ -49,6 +49,12 @@ ones for approval. No business/financial logic change. Tests, check, makemigrati
      `docs/forms/`, `src/website/{fatemi,shahin,shahrara}.html`, `src/website/upload-ready/`, two `*.jpeg` logo copies.
 5. No business or financial logic changed; no migration.
 
+6. **Owner decision on §7.4 (chat, 1405/09/26, D-055):** keep `update_barat`, `is_central_expense`, `my-password/`,
+   `_parked_T-026/`. Deleted: `src/prototypes/owner-dashboard/` (tracked, 5 files; as-built.md marked superseded) and
+   the empty untracked `src/modules/`, `docs/data-dictioary/`. Website changes left untouched. Standing work rules
+   (related tests while working, full suite once with `--parallel`, finance-reviewer only for money logic, max 3–4
+   items per task) → AGENTS.md §4a, linked from CLAUDE.md §6.
+
 ## 8. Test results
 | Check | Result |
 |---|---|
@@ -57,7 +63,7 @@ ones for approval. No business/financial logic change. Tests, check, makemigrati
 | `makemigrations --check --dry-run` | no changes |
 
 ## 9. Open issues
-- Owner: decide the §7.4 list.
+- (Done 1405/09/26: owner decided the §7.4 list, D-055.)
 
 ## 10. Next step
 Owner: review BACKLOG.md and the §7.4 list.

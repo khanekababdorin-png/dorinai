@@ -4,11 +4,11 @@ Pointer only. Details live in the task file.
 
 | Field | Value |
 |---|---|
-| Active task | [T-044 — Server backups: install script, custom-format dump, pull to Windows](tasks/T-044-server-backup-pull.md) |
+| Active task | [T-045 — BACKLOG.md, cleanup check, dead-code list](tasks/T-045-backlog-cleanup.md) |
 | Status | review |
-| Next step owner | Owner (option «الف» chosen, D-054; Windows task registered; now: pull key §2-1 + server steps in docs/deploy/backup-setup.md; T-043/T-042 checks still open) |
+| Next step owner | Owner (review docs/BACKLOG.md; decide the «needs approval» list in T-045 §7.4; T-044/T-043/T-042 checks still open) |
 | Branch | feature/shahin-central-account-files |
-| Updated | 1405/09/26 (2026-12-17) by Claude Code (T-044) |
+| Updated | 1405/09/26 (2026-12-17) by Claude Code (T-045) |
 
 ## Queue (not approved unless marked)
 
@@ -56,6 +56,7 @@ Pointer only. Details live in the task file.
 | T-042 | Owner (D-051): monthly salary cycle (last month unsettled → payments settle it; split above its remaining), «مساعده» / «تسویه حقوق» / «تسویه حقوق کامل», 5-day advance warning (block after pilot), half-day آف / مرخصی, leave without cap (deducted above allowance), no attendance = full month, managers ✎ edit/delete own branch (pilot), branch on pending invoices, version 1.1 | review — owner checks on phone and desktop |
 | T-043 | Owner (D-052): docs/PILOT_RELAXATIONS.md «موارد پایلوت» (every pilot relaxation, restricted later only with owner approval; linked from CLAUDE.md / AGENTS.md) + owner ✎ on central payments keeps the double-use cap | review |
 | T-044 | Owner (D-053): server backup kept as T-030 (03:00, 30 daily + 12 monthly); `db.dump` custom format, `install-backup.sh`, pull-only key option, `pull-server-backup.ps1` → `backups\server` (30), docs/deploy/backup-setup.md | review |
+| T-045 | Owner: docs/BACKLOG.md (all open items, ticked by every task; linked from CLAUDE.md / AGENTS.md), cleanup re-check (T-035 parts already done), 4 unused helpers + 1 unused template removed, uncertain list for the owner | review |
 | T-030…T-034 | UI redesign v2, one task per menu item (see T-027 §7) — ID T-030 now used by the backup task; PM to renumber | approved by owner (D-043), not started |
 | (queued) | Cleanup item 3 of the T-015 report: expense create/void logic into branch services (R2) | queued — deferred by the owner, not approved |
 | — | Next Phase 1 step: depends on owner decisions in CLAUDE.md §17 (deployment, website release path, legacy receivables, …) | waiting for owner |

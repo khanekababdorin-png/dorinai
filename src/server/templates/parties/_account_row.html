@@ -1,8 +1,0 @@
-{% load fa %}<tr{% if not a.acc.is_active %} class="is-void"{% endif %}>
-  <td data-label="حساب"><strong>{{ a.acc.scope_label }}</strong>{% if not a.acc.is_active %} <span class="pill pill--muted">غیرفعال</span>{% endif %}</td>
-  <td data-label="افتتاحیه" class="num-col">{% if a.opening %}{{ a.opening.signed_amount|rial }}{% else %}<span class="missing">ثبت نشده</span>{% endif %}</td>
-  <td data-label="فاکتورها" class="num-col">{{ a.invoices|rial }}</td>
-  <td data-label="پرداخت‌ها" class="num-col">{{ a.payments_all|rial }}</td>
-  <td data-label="مانده" class="num-col">{% if a.balance is not None %}{{ a.balance|rial }}<div class="muted">{{ a.balance_label }}</div>{% else %}<span class="missing">ناقص — افتتاحیه ثبت نشده</span>{% endif %}</td>
-  <td class="actions"><a class="btn btn--primary btn--sm" href="{% url 'owner:party_account' a.acc.pk %}">گردش حساب</a></td>
-</tr>

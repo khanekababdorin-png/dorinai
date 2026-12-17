@@ -15,6 +15,7 @@ function that implements each: [docs/DEVELOPER_GUIDE.md](docs/DEVELOPER_GUIDE.md
 
 ## 2. Where things live
 * How agents work, read order, task lifecycle: [AGENTS.md](AGENTS.md). Active task: [docs/CURRENT_TASK.md](docs/CURRENT_TASK.md) → `docs/tasks/T-NNN-*.md`.
+* All open items with status: [docs/BACKLOG.md](docs/BACKLOG.md) — every task ticks the items it finishes (T-045).
 * Decisions (D-NNN) and change history (W-NNN), append-only: [docs/WORKLOG.md](docs/WORKLOG.md).
 * Business reference / long-term goals: [docs/PROJECT_MASTER.md](docs/PROJECT_MASTER.md). Deployment, security, backups: [docs/architecture/deployment-and-security.md](docs/architecture/deployment-and-security.md).
 * [DECIDED] UI redesign v2 (owner, T-027): [docs/architecture/ui-redesign-v2.md](docs/architecture/ui-redesign-v2.md) — not built.

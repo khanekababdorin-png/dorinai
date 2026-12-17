@@ -20,7 +20,7 @@ from django.utils import timezone
 
 from apps.branch import services as branch_services
 from apps.branch.models import Expense, PaymentSource
-from apps.core import audit, jalali
+from apps.core import audit
 from apps.core.money import format_amount
 from . import services
 from .models import SourceExit
@@ -156,11 +156,3 @@ def create_expense(request, location, *, source, day, amount, category, descript
               summary=f"هزینه {format_amount(e.amount)} ریال — {e.category}: {e.description}")
     review.on_expense_saved(request, e)
     return e
-
-
-def category_label(entry):
-    return entry.category or "بدون دسته"
-
-
-def day_label(day):
-    return jalali.format_date(day, with_weekday=True)

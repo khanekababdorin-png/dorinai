@@ -1,0 +1,65 @@
+# BACKLOG — open items (DORIN AI)
+
+Created 1405/09/26 (2026-12-17), T-045 (owner). One list of everything still open, collected from `docs/WORKLOG.md`,
+`docs/CURRENT_TASK.md`, the task files' «Open issues», `docs/STATUS.md` §17 and `docs/PILOT_RELAXATIONS.md`. The
+sources stay the reference for details; this file is the checklist.
+
+**Rule for every future task:** when a task finishes an item here, tick it in the same commit (`[x]`, date, task id) —
+never delete the line. A new open item found by a task is added here. Pilot relaxations are listed only as a pointer;
+their rows live in `docs/PILOT_RELAXATIONS.md`.
+
+Status words: **owner** = waiting for the owner (action, check or decision) · **PM** = waiting for the project manager ·
+**decided** = approved, not built · **proposed** = idea, not approved · `[x]` = done.
+
+## 1. Owner actions on the server / Windows
+
+- [ ] **owner** — `dorin-update` on the server, then the two `install` lines of docs/deploy/update-setup.md §6 once (T-029, T-029b).
+- [ ] **owner** — after `dorin-update`: `manage.py check --deploy` shows no issues; if not, send the warning code only (T-035).
+- [ ] **owner** — first test backup: `systemctl start dorin-backup` + log check; `df -h` after a few weeks (T-030).
+- [ ] **owner** — pull-only key on Windows + server steps (`install-backup.sh --pull-key …`), first restore test; the Windows task logs FAILED until then (T-044, D-054, docs/deploy/backup-setup.md).
+- [ ] **owner** — off-site backup to cloud storage: provider and cost approval (D-021, T-030, T-044).
+- [ ] **owner** — branch-manager accounts for Shahrara and Fatemi (STATUS §17.1).
+- [ ] **owner** — upload `src/website` to the host (T-022); live website forms need a functional check (STATUS §19).
+- [ ] **owner** — the live T-029 bug «owner could not open the branch-central page» was not reproduced: send the link, screenshot or `journalctl -u dorin` line (T-029 §9).
+
+## 2. Owner checks (phone 390px / desktop)
+
+- [ ] **owner** — real phone + desktop check of: cash report and picker (T-036, T-037), personnel detail (T-038), staff payments (T-039), future dates / receivable payments (T-040), phone layout after `dorin-update` (T-041), salary cycle (T-042). Only headless Chrome was used.
+- [ ] **owner** — exact ruby brand colours (T-022).
+
+## 3. Owner decisions (questions left in task reports)
+
+- [ ] **owner** — T-024: A2 line-records interpretation; A6 computed-value override and closing delete.
+- [ ] **owner** — T-014a: 3 interpretations (supplier accounts / per-payment choice).
+- [ ] **owner** — T-029 WARN (a): a POS payment on a day without a report creates a report with all amounts 0 (day looks entered, not «ناقص»); (b) other «اشخاص» rows re-resolve their account.
+- [ ] **owner** — T-029a WARN: a changed row stays on its (possibly deactivated) account without a warning.
+- [ ] **owner** — T-037: «two of three columns» refused also for the owner — keep, or warning only?
+- [ ] **owner** — T-042: unused-leave bonus for everyone without attendance in a full month — intended? Branch manager may edit salary via ✎ (see PILOT A5).
+- [ ] **owner** — ui-redesign-v2.md §6 points 1–7 (T-027); old dashboard `/branch/<b>/` still reachable by URL, moves to owner Reports (T-028 → T-034).
+- [ ] **owner** — STATUS §17: legacy receivables void rule (4), old stored values in calculated fields (5), display currency (6), website release upload method (3, D-022 / T-003 §6).
+- [ ] **owner** — end of pilot: decide each row of docs/PILOT_RELAXATIONS.md; D1 (sessions ≤ 30 days + «log out all devices») and B1 (5-day advance = hard block) need code when decided (T-043).
+- [ ] **owner** — accept the tasks in «review» (CURRENT_TASK queue: T-001 … T-045).
+
+## 4. Approved or queued work (not started)
+
+- [ ] **decided / PM** — UI redesign v2, one task per menu item, T-030…T-034 (D-042, D-043); PM to renumber (T-030 is now the backup task). Includes the owner «محدودیت» switch (T-034).
+- [ ] **decided** — B1: advance leaving < 5 days' pay becomes a hard block after the pilot (D-051(c)).
+- [ ] **decided** — mandatory expense category comes back after the pilot (D-042 / PILOT B12).
+- [ ] **queued, not approved** — T-015 cleanup item 3 (R2): expense create/void logic into branch services.
+- [ ] **decided** — deployment pieces still open: DNS record `app`, PostgreSQL install, public website to the VPS (D-022) (STATUS §19).
+
+## 5. Technical follow-ups (proposed, need approval)
+
+- [ ] **proposed** — T-036 finance-reviewer WARNs: tests for `removable=False` and the stored-lines branch of `_person_group`; optional `select_related` in `current_person_lines`.
+- [ ] **proposed** — T-036: pending counts still include voided exits/expenses never decided.
+- [ ] **proposed** — T-015 report: D3–D6 duplicate helpers, O1–O4 oversized files, N1–N3 naming (docs/reviews/T-015-code-cleanup-report.md).
+- [ ] **proposed** — T-045 cleanup list «needs owner approval» (docs/tasks/T-045-backlog-cleanup.md §7).
+- [ ] **proposed** — PROJECT_MASTER long-term items (STATUS §19 [PROPOSED]): owner dashboard with profit/liquidity, inventory, Sepidz import, POS, HR, CRM, offline mode, Python 3.15 dependency check.
+
+## 6. Done (ticked)
+
+- [x] 1405/09/25 (2026-12-16) T-035 — «- Copy.html» duplicates: none existed; 9 empty root scaffold folders removed.
+- [x] 1405/09/26 (2026-12-17) T-043 — owner ✎ on central payments keeps the double-use cap (T-042 follow-up).
+- [x] 1405/09/26 (2026-12-17) I-011 — VPS SSH/firewall hardening by the owner (STATUS §17.2).
+- [x] 1405/09/26 (2026-12-17) T-044 — owner chose the pull option «الف», Windows task registered (D-054).
+- [x] 1405/09/26 (2026-12-17) T-045 — this backlog created; dead code removed (see the task file).

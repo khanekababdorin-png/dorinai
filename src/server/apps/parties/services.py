@@ -710,11 +710,6 @@ def barat_sources(location, day, only_available=True) -> list[BaratSource]:
     return out
 
 
-def central_supplier_accounts():
-    return (PartyAccount.objects.filter(location__isnull=True, is_active=True, counterparty__is_active=True)
-            .select_related("counterparty").order_by("counterparty__name"))
-
-
 def _check_barat_write(user, location, *days):
     if not (user.is_owner or (user.is_branch_manager and user.location_id == location.pk)):
         raise BusinessError("ثبت پرداخت به تأمین‌کننده‌ی مرکزی فقط برای شعبه‌ی خود مجاز است.")

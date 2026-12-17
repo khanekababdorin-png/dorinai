@@ -6,7 +6,7 @@ It contains NO business rules. Binding rules: `CLAUDE.md`. Business reference: `
 ## 1. Read order (every session, before any change)
 
 1. `CLAUDE.md` — short essentials + map of the former sections (T-027): business decisions = `docs/BUSINESS_RULES.md` (former §14), architecture = `docs/architecture/as-built.md` (§15), principles/workflow = `docs/PROJECT_RULES.md` (§1–10, 12, 16, 18), state/open items/status = `docs/STATUS.md` (§11, 13, 17, 19).
-2. `docs/CURRENT_TASK.md` → the active task file in `docs/tasks/`.
+2. `docs/CURRENT_TASK.md` → the active task file in `docs/tasks/`. Open items: `docs/BACKLOG.md`.
 3. Last entries of `docs/WORKLOG.md`.
 4. Only the docs and code the task touches. `docs/PROJECT_MASTER.md` when business context is needed.
 
@@ -48,6 +48,8 @@ Who writes what in a task file: PM = header, Goal, Acceptance criteria, Constrai
 - No unapproved change to business rules, financial/accounting logic, permissions, security, server, DNS, hosting or the production database. No destructive operation.
 - Tests (from `src\server`): `..\..\.venv\Scripts\python.exe manage.py test`, `manage.py check`, `manage.py makemigrations --check --dry-run`. Report exact numbers (passed / failed / not run + reason). Never report a result that was not produced.
 - Reports to the owner: short, simple Persian.
+- Backlog (T-045): every task ticks the `docs/BACKLOG.md` items it finishes (`[x]`, date, task id; never delete a
+  line) and adds new open items it finds, in the same commit.
 - Pilot relaxations (T-043): any task that relaxes a permission, a limit or a check for the pilot adds a row to
   `docs/PILOT_RELAXATIONS.md` «موارد پایلوت» in the same commit (decision id, code, how it is switched back). Restricting
   a row again only with the owner's approval; the row is marked, never deleted.

@@ -159,11 +159,6 @@ class CashGrid:
     def editable_cols(self):
         return [c for c in self.columns if c["editable"]]
 
-    def open_col(self, col):
-        """T-037 (owner): an editable column with no saved report stays open for entry, so saving one shift never
-        changes the other columns (no switch to edit mode)."""
-        return any(c["col"] == col and c["editable"] for c in self.columns) and col not in self.closings
-
     @property
     def default_col(self):
         """Column shown first on a phone (T-028): the last entered column (جمع, else شام, else ناهار); lunch on an

@@ -158,6 +158,26 @@ class WebsiteTests(TestCase):
         self.client.post("/owner/website/texts/", {f"t-{slot.key}": slot.text})
         self.assertEqual(services.get_draft().content["texts"], {})
 
+    def test_export_and_preview_leave_out_working_files(self):
+        """Owner follow-up (after T-049): .shots/, CLAUDE.md and upload-ready/ are never exported, zipped or served."""
+        import zipfile
+        from pathlib import Path
+        self.assertTrue(services._excluded(Path(".shots/frames/a.png")))
+        self.assertTrue(services._excluded(Path("upload-ready/site.zip")))
+        self.assertTrue(services._excluded(Path("CLAUDE.md")))
+        self.assertTrue(services._excluded(Path("submit.php")))
+        self.assertFalse(services._excluded(Path("assets/css/theme.css")))
+        self.assertIsNone(services.render_path(services.get_draft().content, "CLAUDE.md"))
+        slot = services.text_slots("index")[0]
+        self.client.post("/owner/website/texts/", {f"t-{slot.key}": "متن آزمون خروجی"})
+        self.publish()
+        out = services.release_dir(SiteRelease.objects.get())
+        names = {p.relative_to(out).as_posix() for p in out.rglob("*")}
+        self.assertIn("index.html", names)
+        self.assertFalse([n for n in names if n.startswith((".shots", "upload-ready")) or n.endswith("CLAUDE.md")])
+        with zipfile.ZipFile(out.with_suffix(".zip")) as z:
+            self.assertFalse([n for n in z.namelist() if "CLAUDE.md" in n or n.startswith((".shots", "upload-ready"))])
+
     def test_footer_text_applies_to_every_page(self):
         foot = next(s for s in services.text_slots("index") if s.area == "footer" and "۱۱:۳۰" in s.text)
         import hashlib

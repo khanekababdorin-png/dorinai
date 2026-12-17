@@ -10,6 +10,7 @@ A text/image override only applies while the source page still has the original 
 source page changes, the override is reported as «قدیمی» instead of being put in the wrong place.
 """
 import html
+import fnmatch
 import io
 import json
 import mimetypes
@@ -39,6 +40,15 @@ _ALT_RE = re.compile(r'\salt="([^"]*)"')
 # the review inbox (inbox.php), the visit counter (track.php) and the host configuration (.htaccess). The messages
 # they store live outside the site folder on the host (dorin-messages/) and are never part of a package either.
 HOST_ONLY_PATTERNS = ("*.php", ".htaccess", ".user.ini", "dorin-messages")
+# Owner (follow-up after T-049): working files of the website sessions — screenshots (.shots/), the session
+# instructions (CLAUDE.md) and earlier upload packages (upload-ready/) — are never exported, zipped or served.
+DEV_ONLY_PATTERNS = (".shots", "CLAUDE.md", "upload-ready")
+EXPORT_EXCLUDE = HOST_ONLY_PATTERNS + DEV_ONLY_PATTERNS
+
+
+def _excluded(rel: Path) -> bool:
+    """True when any part of the path (a folder or the file) matches EXPORT_EXCLUDE."""
+    return any(fnmatch.fnmatch(part, p) for part in rel.parts for p in EXPORT_EXCLUDE)
 ALLOWED_IMAGES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp"}
 _MAGIC = {"image/jpeg": (b"\xff\xd8\xff",), "image/png": (b"\x89PNG\r\n\x1a\n",), "image/webp": (b"RIFF",)}
 
@@ -395,7 +405,7 @@ def render_path(content: dict, path: str):
     f = (source_dir() / path).resolve()
     if source_dir().resolve() not in f.parents or not f.is_file():
         return None
-    if any(f.match(p) for p in HOST_ONLY_PATTERNS):
+    if _excluded(f.relative_to(source_dir().resolve())):
         return None
     ctype = mimetypes.guess_type(f.name)[0] or "application/octet-stream"
     if f.suffix == ".woff2":
@@ -415,7 +425,7 @@ def export_release(release, out: Path | None = None) -> Path:
     tmp = out.with_name(out.name + ".tmp")
     if tmp.exists():
         shutil.rmtree(tmp)
-    shutil.copytree(source_dir(), tmp, ignore=shutil.ignore_patterns(*HOST_ONLY_PATTERNS))
+    shutil.copytree(source_dir(), tmp, ignore=shutil.ignore_patterns(*EXPORT_EXCLUDE))
     content = release.content
     for page in pages():
         (tmp / f"{page}.html").write_text(bake_page(page, content), encoding="utf-8", newline="\n")

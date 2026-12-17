@@ -233,7 +233,7 @@ class DashboardAndVersionTests(T042Base):
 
     def test_version_label(self):
         self.login(self.mgr["fatemi"])
-        self.assertContains(self.client.get("/branch/fatemi/personnel/"), "نسخه ۱.۱ آزمایشی")
+        self.assertContains(self.client.get("/branch/fatemi/personnel/"), "نسخه ۱.۲ آزمایشی")
 
 
 @override_settings(PILOT_SOFT_RULES=True)

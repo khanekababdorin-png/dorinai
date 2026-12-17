@@ -185,6 +185,10 @@ the payment's debt effect → `central.services.central_staff_payments` (in `bal
 Required fields → `clean_employee_data` (name + national ID; اتباع name only); no hire date / salary →
 `MonthSalary.pay_missing` (payable None = «ناقص»). Cash report counterparty picker (defined counterparties only) →
 `branch.cash._grouped` (`GridRow.selectable` from `branch.services.active_persons`).
+**Off / leave per date** (T-051, D-061) → rows `personnel.AttendanceDay`; month totals for the pay math =
+`personnel.services.month_off_leave` (dates win over an older Attendance count); off rule = `off_rule_conflicts`
+(manager refused, owner `override` → `rule_override` + audit); save / delete = `save_attendance_day` /
+`void_attendance_day`; page `personnel.views.attendance_days`. Absence stays `Attendance.absence_days` (`AbsenceForm`).
 **Personnel status / all payments** (T-050, D-060) → shown status «فعال» / «ترک کار — تسویه‌نشده» / «غیرفعال» =
 `personnel.services.employment_status` (settled test `final_settled`, same as D-051; computed, never stored); the
 person's full payment list = `all_payments` (newest first, voided included, display only).

@@ -163,11 +163,10 @@ class HalfDayLeaveTests(T042Base):
         e = self.emp("fatemi")
         with self.assertRaises(bs.BusinessError):
             self.att(e, Decimal("0.25"), 0)
-        self.login(self.owner)
-        r = self.client.post(f"/branch/fatemi/personnel/{e.pk}/attendance/{self.prev[0]}/{self.prev[1]}/",
-                             {"off_days": "۲", "leave_days": "۰٫۵", "absence_days": "0"})
-        self.assertEqual(r.status_code, 302)
-        self.assertEqual(Attendance.objects.get(employee=e).leave_days, Decimal("0.5"))
+        # (Superseded 1405/09/26 (2026-12-17), T-051 / D-061: a half leave day is entered as a date row «نیم‌روز».)
+        day = ps.month_bounds(*self.prev)[0] + timedelta(days=3)
+        ps.save_attendance_day(req(self.owner), employee=e, day=day, kind="leave", is_half=True)
+        self.assertEqual(ps.month_salary(e, *self.prev).leave_used, Decimal("0.5"))
 
 
 @override_settings(PILOT_SOFT_RULES=True)

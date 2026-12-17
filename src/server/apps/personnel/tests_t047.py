@@ -114,7 +114,7 @@ class UiPatternTests(Base):
         e = self.emp("fatemi", hire_date=jd(1405, 7, 1))
         self.login(self.mgr["fatemi"])
         page = self.client.get(f"/branch/fatemi/personnel/{e.pk}/").content.decode()
-        self.assertLess(page.index("ثبت مرخصی / آف / غیبت"), page.index("مشخصات کامل"))
+        self.assertLess(page.index("ثبت آف / مرخصی (با تاریخ)"), page.index("مشخصات کامل"))   # T-051 wording
         self.assertLess(page.index("مساعده / تسویه حقوق"), page.index("حقوق ماه "))
         self.assertIn('name="hire_half"', self.client.get(f"/branch/fatemi/personnel/{e.pk}/edit/").content.decode())
 

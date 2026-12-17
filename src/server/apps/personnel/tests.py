@@ -305,8 +305,11 @@ class SalaryTests(Base):
         self.assertTrue(AuditLog.objects.filter(action="attendance.create").exists())
         # page: manager edits current month via the form
         self.login(self.mgr["fatemi"])
+        # (Superseded 1405/09/26 (2026-12-17), T-051 / D-061: off / leave are entered per date; the monthly form keeps
+        # only absence + note and leaves the month's off / leave counts unchanged.)
         r = self.client.post(f"/branch/fatemi/personnel/{e.pk}/attendance/{jy}/{jm}/",
-                             {"off_days": "۲", "leave_days": "1", "absence_days": "0", "note": ""})   # Persian digits ok
+                             {"off_days": "۵", "leave_days": "1", "absence_days": "۱", "note": ""})   # Persian digits ok
         self.assertEqual(r.status_code, 302)
-        self.assertEqual(e.attendance.get(jyear=jy, jmonth=jm).leave_days, 1)
+        a = e.attendance.get(jyear=jy, jmonth=jm)
+        self.assertEqual((a.off_days, a.leave_days, a.absence_days), (2, 0, 1))
         self.assertEqual(self.client.get(f"/branch/fatemi/personnel/{e.pk}/").status_code, 200)

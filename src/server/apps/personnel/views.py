@@ -13,8 +13,8 @@ from apps.branch.services import BusinessError, future_allowed as branch_future_
 from apps.core import jalali
 from apps.core.models import AuditLog
 from . import services
-from .forms import AttendanceForm, DeactivateForm, EmployeeForm, ReactivateForm, ResignForm
-from .models import Employee, EmploymentPeriod
+from .forms import AbsenceForm, DeactivateForm, EmployeeForm, ReactivateForm, ResignForm
+from .models import AttendanceDay, Employee, EmploymentPeriod
 
 
 def _emp(request, pk):
@@ -211,8 +211,7 @@ def employee_detail(request, pk):
     att_form = None
     if can_att:
         a = sal.attendance
-        att_form = AttendanceForm(initial={"off_days": a.off_days, "leave_days": a.leave_days,
-                                           "absence_days": a.absence_days, "note": a.note} if a else None)
+        att_form = AbsenceForm(initial={"absence_days": a.absence_days, "note": a.note} if a else None)  # T-051
     py, pm = services.shift_month(jy, jm, -1)
     ny, nm = services.shift_month(jy, jm, 1)
     cur = services.month_of(timezone.localdate())
@@ -231,6 +230,7 @@ def employee_detail(request, pk):
         "split_rows": _split_partners(sal.expenses), "att_form": att_form, "periods": periods, "final": final,
         "final_month": "%d/%02d" % services.month_of(final.period.end_date) if final else "", "describe": services.describe(sal),
         "att_url": _url("attendance", request, e.pk, jy, jm),
+        "days_url": _url("days", request, e.pk, jy, jm),                      # T-051: off / leave by date
         "prev_month": f"{py}/{pm:02d}", "next_month": f"{ny}/{nm:02d}" if (ny, nm) <= cur else "",
         "history": AuditLog.objects.filter(object_type="Employee", object_id=str(e.pk)).select_related("actor")})
 
@@ -319,16 +319,94 @@ def attendance_edit(request, pk, jy, jm):
     back = f"{_url('detail', request, e.pk)}?month={jy}/{jm:02d}"
     if request.method != "POST" or not 1 <= jm <= 12:
         return redirect(back)
-    form = AttendanceForm(request.POST)
+    form = AbsenceForm(request.POST)
     if not form.is_valid():
-        messages.error(request, "تعداد روزها را درست وارد کنید (عدد صفر یا بیشتر).")
+        messages.error(request, "تعداد روزهای غیبت را درست وارد کنید (عدد صفر یا بیشتر).")
         return redirect(back)
     d = form.cleaned_data
+    # T-051 (D-061): off / leave are entered per date; the month's older counts are kept as they are
+    a = services.Attendance.objects.filter(employee=e, jyear=jy, jmonth=jm).first()
     try:
-        services.save_attendance(request, employee=e, jy=jy, jm=jm, off_days=d["off_days"], leave_days=d["leave_days"],
-                                 absence_days=d["absence_days"], note=d["note"])
+        services.save_attendance(request, employee=e, jy=jy, jm=jm, off_days=a.off_days if a else 0,
+                                 leave_days=a.leave_days if a else 0, absence_days=d["absence_days"], note=d["note"])
     except BusinessError as err:
         messages.error(request, str(err))
     else:
         messages.success(request, f"حضور و غیاب {services.month_label(jy, jm)} ذخیره شد.")
+    return redirect(back)
+
+
+def _day_form_values(p):
+    """(day, kind, is_half, note, override) from a POST of the off / leave date form (T-051)."""
+    try:
+        day = jalali.parse(p.get("day") or "")
+    except ValueError:
+        raise BusinessError("تاریخ را انتخاب کنید.")
+    return day, p.get("kind", ""), p.get("portion") == "half", p.get("note", ""), p.get("override") == "1"
+
+
+@branch_access(allow_kitchen=True)
+def attendance_days(request, pk, jy, jm):
+    """T-051 (owner, D-061): off / leave of ONE month, entered per DATE. The month name is shown large; the dates
+    already recorded are listed with edit / delete. GET ?edit=<row> opens a row in the form. POST = save (new or edit).
+    The off rule refuses a manager; the owner sees the reasons and may confirm explicitly («override»)."""
+    e = _emp(request, pk)
+    if not 1 <= jm <= 12:
+        raise Http404
+    url = _url("days", request, e.pk, jy, jm)
+    edit = None
+    if (request.GET.get("edit") or request.POST.get("row") or "").isdigit():
+        edit = get_object_or_404(AttendanceDay, pk=request.GET.get("edit") or request.POST.get("row"), employee=e,
+                                 is_void=False)
+    post, conflicts = {}, []
+    if request.method == "POST":
+        if not request.can_write:
+            raise Http404
+        post = request.POST
+        try:
+            day, kind, half, note, override = _day_form_values(post)
+            row = services.save_attendance_day(request, employee=e, day=day, kind=kind, is_half=half, note=note,
+                                               override=override, row=edit)
+        except services.OffRuleError as err:
+            conflicts = err.reasons
+            messages.error(request, "ثبت نشد: " + " ".join(err.reasons))
+        except BusinessError as err:
+            messages.error(request, f"{err} چیزی ذخیره نشد.")
+        else:
+            messages.success(request, f"{row.get_kind_display()}{' (نیم‌روز)' if row.is_half else ''} "
+                                      f"{jalali.format_date(row.day)} ذخیره شد."
+                             + (" (با تأیید مالک برخلاف قاعده‌ی آف — ثبت شد در سوابق)" if row.rule_override else ""))
+            ry, rm = services.month_of(row.day)
+            return redirect(_url("days", request, e.pk, ry, rm))
+    rows = services.month_days_rows(e, jy, jm)
+    off, leave, _ = services.month_off_leave(e, jy, jm, rows)
+    a = services.Attendance.objects.filter(employee=e, jyear=jy, jmonth=jm).first()
+    py, pm = services.shift_month(jy, jm, -1)
+    ny, nm = services.shift_month(jy, jm, 1)
+    start, _end = services.month_bounds(jy, jm)
+    today = timezone.localdate()
+    default_day = edit.day if edit else (today if services.month_of(today) == (jy, jm) else start)
+    return render(request, "personnel/attendance_days.html", {
+        "e": e, "jy": jy, "jm": jm, "rows": rows, "edit": edit, "month_label": services.month_label(jy, jm), "off": off, "leave": leave,
+        "old_counts": a if a is not None and (a.off_days or a.leave_days) else None,
+        "default_day": default_day, "post": post, "conflicts": conflicts,
+        "can_override": request.user.is_owner and bool(conflicts), "url": url,
+        "prev_url": _url("days", request, e.pk, py, pm), "next_url": _url("days", request, e.pk, ny, nm),
+        "back_url": f"{_url('detail', request, e.pk)}?month={jy}/{jm:02d}"})
+
+
+@branch_access(write=True, allow_kitchen=True)
+def attendance_day_void(request, pk, jy, jm, row):
+    """T-051: «حذف» one off / leave date = void (kept and audited)."""
+    e = _emp(request, pk)
+    back = _url("days", request, e.pk, jy, jm)
+    if request.method != "POST":
+        return redirect(back)
+    d = get_object_or_404(AttendanceDay, pk=row, employee=e)
+    try:
+        services.void_attendance_day(request, row=d)
+    except BusinessError as err:
+        messages.error(request, str(err))
+    else:
+        messages.success(request, f"{d.get_kind_display()} {jalali.format_date(d.day)} حذف شد (در سوابق می‌ماند).")
     return redirect(back)

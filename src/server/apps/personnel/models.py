@@ -190,3 +190,42 @@ class Attendance(models.Model):
     def snapshot(self):
         return {"employee": self.employee_id, "month": f"{self.jyear}/{self.jmonth:02d}", "off_days": str(self.off_days),
                 "leave_days": str(self.leave_days), "absence_days": self.absence_days, "note": self.note}
+
+
+class AttendanceDay(models.Model):
+    """T-051 (owner, D-061): one off or leave DAY of a person (half day allowed). The monthly off / leave used by the
+    pay math are DERIVED from these rows (services.month_off_leave); salary rules unchanged. Never deleted: «حذف» in
+    the form = void (kept, audited). At most one live row per person per date. Older months entered as counts only
+    (Attendance.off_days / leave_days) stay unchanged."""
+
+    class Kind(models.TextChoices):
+        OFF = "off", "آف"
+        LEAVE = "leave", "مرخصی"
+
+    employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name="attendance_days")
+    day = models.DateField("تاریخ")
+    kind = models.CharField("نوع", max_length=8, choices=Kind.choices)
+    is_half = models.BooleanField("نیم‌روز", default=False)
+    note = models.CharField("توضیحات", max_length=300, blank=True)
+    rule_override = models.BooleanField("تأیید مالک برخلاف قاعده‌ی آف", default=False)
+    created_by = models.ForeignKey(USER, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    updated_at = models.DateTimeField(null=True, blank=True)
+    is_void = models.BooleanField("حذف‌شده", default=False)
+    voided_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    voided_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["day", "id"]
+        constraints = [models.UniqueConstraint(fields=["employee", "day"], condition=Q(is_void=False),
+                                               name="uniq_live_attendance_day")]
+
+    @property
+    def amount(self):
+        from decimal import Decimal
+        return Decimal("0.5") if self.is_half else Decimal(1)
+
+    def snapshot(self):
+        return {"employee": self.employee_id, "day": self.day.isoformat(), "kind": self.kind, "is_half": self.is_half,
+                "note": self.note, "rule_override": self.rule_override, "is_void": self.is_void}

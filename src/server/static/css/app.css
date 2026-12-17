@@ -826,6 +826,8 @@ input[type=radio] { width: auto; min-height: 0; }
 .act[open] > .act__btn::after { content: "−"; }
 .act__btn small { font-weight: 500; opacity: .85; margin-inline-start: auto; }
 .act__body { padding: 14px 16px; }
+a.act__btn { text-decoration: none; }   /* T-051: link to the off / leave page */
+a.act__btn::after { content: "‹"; }
 .act-links { display: flex; flex-wrap: wrap; gap: 8px; }
 .act-links .btn { min-height: 48px; }
 @media (max-width: 720px) {
@@ -848,3 +850,7 @@ input[type=radio] { width: auto; min-height: 0; }
 .choice-row > button[aria-pressed="true"] { background: var(--burgundy-800); color: #fff; border-color: var(--burgundy-900); }
 .choice-row > button:disabled { opacity: .45; cursor: not-allowed; }
 select.is-choice { display: none; }
+
+/* T-051: off / leave by date — the month name large and clear */
+.month-head { justify-content: space-between; align-items: center; }
+.month-big { font-size: 1.6rem; font-weight: 800; color: var(--burgundy-800, var(--ink)); }

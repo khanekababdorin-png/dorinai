@@ -40,7 +40,7 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from decimal import Decimal
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Q, Sum
 from django.utils import timezone
 
@@ -51,7 +51,7 @@ from apps.core import audit, jalali
 from apps.core.models import Location
 from apps.core.money import format_amount
 from apps.core.suggest import normalize
-from .models import Attendance, Employee, EmploymentPeriod, Half, half_date_label
+from .models import Attendance, AttendanceDay, Employee, EmploymentPeriod, Half, half_date_label
 
 # (Superseded 1405/09/26 (2026-12-17), T-048 / D-057: DAYS_FOR_DAILY = 30 — every month now uses its real length.)
 GRACE_ONE = 11                # T-047 (owner, D-056): 11–25 worked days -> 1 off day and 1 leave day
@@ -432,6 +432,118 @@ def save_attendance(request, *, employee, jy, jm, off_days, leave_days, absence_
               before=before, after=att.snapshot(),
               summary=f"حضور و غیاب {employee.full_name} — {month_label(jy, jm)}")
     return att
+
+
+# ------------------------------------------------------------------ T-051: off / leave per DATE
+
+class OffRuleError(BusinessError):
+    """T-051 (owner, D-061): the off rules are broken. Managers: refused. The owner: refused unless the explicit
+    confirm («تأیید مالک») is sent — then saved with rule_override and logged."""
+
+    def __init__(self, reasons):
+        self.reasons = reasons
+        super().__init__(" ".join(reasons))
+
+
+def month_days_rows(employee, jy, jm):
+    """Live off / leave DATE rows of the month (T-051), oldest first."""
+    start, end = month_bounds(jy, jm)
+    return list(AttendanceDay.objects.filter(employee=employee, is_void=False, day__gte=start, day__lte=end)
+                .order_by("day", "pk"))
+
+
+def month_off_leave(employee, jy, jm, rows=None):
+    """T-051 (owner, D-061) — THE ONE derivation of a month's off / leave used by the pay math: Σ of the month's date
+    rows (1 or 0.5 each). Returns (off, leave, rows); rows == [] = no dates entered (then the older monthly counts of
+    Attendance apply unchanged)."""
+    rows = month_days_rows(employee, jy, jm) if rows is None else rows
+    off = sum((r.amount for r in rows if r.kind == AttendanceDay.Kind.OFF), Decimal(0))
+    leave = sum((r.amount for r in rows if r.kind == AttendanceDay.Kind.LEAVE), Decimal(0))
+    return off, leave, rows
+
+
+def off_rule_conflicts(employee, day, kind, exclude=None):
+    """T-051 (owner, D-061) — THE ONE off rule: two off days are never consecutive, and an off day is never next to
+    (the day before / after) a leave day. Half days count as days here. Returns Persian reasons ([] = allowed)."""
+    near = AttendanceDay.objects.filter(employee=employee, is_void=False,
+                                        day__in=[day - timedelta(days=1), day + timedelta(days=1)])
+    if exclude is not None and exclude.pk:
+        near = near.exclude(pk=exclude.pk)
+    out = []
+    for n in near.order_by("day"):
+        side = "روز قبل" if n.day < day else "روز بعد"
+        when = f"{side} ({jalali.format_date(n.day)})"
+        if kind == AttendanceDay.Kind.OFF and n.kind == AttendanceDay.Kind.OFF:
+            out.append(f"{when} آف ثبت شده است؛ دو روز آف نباید پشت سر هم باشد.")
+        elif AttendanceDay.Kind.OFF in (kind, n.kind) and kind != n.kind:
+            out.append(f"{when} {n.get_kind_display()} ثبت شده است؛ روز آف نباید کنار روز مرخصی باشد.")
+    return out
+
+
+def _check_day_edit(user, employee, day):
+    _check_write(user, employee.location)
+    check_future_day(user, day)                                           # T-040 (D-050)
+    if not can_edit_day(user, employee.location, day):                    # THE ONE edit-window rule
+        raise BusinessError(edit_window_message())
+
+
+@transaction.atomic
+def save_attendance_day(request, *, employee, day, kind, is_half=False, note="", override=False, row=None):
+    """T-051 (owner, D-061): create (row=None) or edit one off / leave date. One live row per date. Off rule broken
+    -> OffRuleError (managers always; the owner unless override=True, which is stored and audited)."""
+    if not day:
+        raise BusinessError("تاریخ را انتخاب کنید.")
+    if kind not in AttendanceDay.Kind.values:
+        raise BusinessError("نوع را انتخاب کنید (آف یا مرخصی).")
+    _check_day_edit(request.user, employee, day)
+    if row is not None and row.day != day:
+        _check_day_edit(request.user, employee, row.day)                  # moving an old row needs its date too
+    if not _in_period(employee, day):
+        soft("این تاریخ در دوره‌ی کار این کارمند نیست.")
+    dup = AttendanceDay.objects.filter(employee=employee, day=day, is_void=False)
+    if row is not None:
+        dup = dup.exclude(pk=row.pk)
+    if dup.exists():
+        raise BusinessError(f"برای {jalali.format_date(day)} قبلاً {dup.first().get_kind_display()} ثبت شده است؛ "
+                            "همان ردیف را ویرایش کنید.")
+    reasons = off_rule_conflicts(employee, day, kind, exclude=row)
+    if reasons and not (override and request.user.is_owner):
+        raise OffRuleError(reasons)
+    before = row.snapshot() if row is not None else None
+    if row is None:
+        row = AttendanceDay(employee=employee, created_by=request.user)
+    else:
+        row.updated_by, row.updated_at = request.user, timezone.now()
+    row.day, row.kind, row.is_half, row.note = day, kind, bool(is_half), (note or "").strip()[:300]
+    row.rule_override = bool(reasons)
+    try:
+        with transaction.atomic():                    # finance-reviewer WARN: two saves of one date at the same moment
+            row.save()
+    except IntegrityError:
+        raise BusinessError(f"برای {jalali.format_date(day)} قبلاً ردیفی ثبت شده است؛ همان ردیف را ویرایش کنید.")
+    label = f"{row.get_kind_display()}{' (نیم‌روز)' if row.is_half else ''} {jalali.format_date(day)} — {employee.full_name}"
+    audit.log(request, "attendance_day.update" if before else "attendance_day.create", obj=row,
+              location=employee.location, before=before, after=row.snapshot(),
+              summary=label + (f" — تأیید مالک برخلاف قاعده: {' '.join(reasons)}" if reasons else ""))
+    return row
+
+
+@transaction.atomic
+def void_attendance_day(request, *, row):
+    """T-051: «حذف» an off / leave date = void (kept, audited; never deleted)."""
+    if row.is_void:
+        raise BusinessError("این ردیف قبلاً حذف شده است.")
+    _check_day_edit(request.user, row.employee, row.day)
+    before = row.snapshot()
+    row.is_void, row.voided_by, row.voided_at = True, request.user, timezone.now()
+    row.save(update_fields=["is_void", "voided_by", "voided_at"])
+    audit.log(request, "attendance_day.void", obj=row, location=row.employee.location, before=before,
+              after=row.snapshot(), summary=f"حذف {row.get_kind_display()} {jalali.format_date(row.day)} — "
+                                            f"{row.employee.full_name}")
+
+
+def _in_period(employee, day):
+    return any(p.start_date <= day and (p.end_date is None or day <= p.end_date) for p in employee.periods.all())
 
 
 # ------------------------------------------------------------------ employment periods: ترک کار / reactivation
@@ -819,6 +931,7 @@ class MonthSalary:
     warnings: list = field(default_factory=list)
     notes: list = field(default_factory=list)
     expenses: list = field(default_factory=list)
+    days: list = field(default_factory=list)          # T-051: the month's off / leave date rows
 
     @property
     def settled(self):
@@ -883,10 +996,19 @@ def month_salary(employee, jy, jm, today=None) -> MonthSalary:
     r.off_allowed = r.leave_allowed = leave_allowance(r.worked_days)      # T-047 grace rule
     r.due = due_date(jy, jm)
     r.attendance = a = Attendance.objects.filter(employee=employee, jyear=jy, jmonth=jm).first()
-    if a is None:       # T-042 (owner): no attendance machine — managers enter only exceptions
+    # T-051 (owner, D-061): off / leave come from the DATE rows; a month with no dates keeps its older counts
+    off, leave, r.days = month_off_leave(employee, jy, jm)
+    if a is None and not r.days:   # T-042 (owner): no attendance machine — managers enter only exceptions
         r.notes.append("حضور و غیاب این ماه ثبت نشده است؛ ماه کامل و بدون مرخصی و غیبت حساب شد.")
-    else:
-        r.off_used, r.leave_used, r.absence_days = Decimal(a.off_days), Decimal(a.leave_days), a.absence_days
+    if r.days:
+        r.off_used, r.leave_used = off, leave
+        if a is not None and (a.off_days or a.leave_days):
+            r.notes.append(f"برای این ماه شمارش قدیمی (آف {days_label(a.off_days)}، مرخصی {days_label(a.leave_days)}) "
+                           "هم ثبت شده است؛ چون تاریخ‌ها ثبت شده‌اند، فقط تاریخ‌ها حساب می‌شوند (شمارش قدیمی دست نخورده).")
+    elif a is not None:
+        r.off_used, r.leave_used = Decimal(a.off_days), Decimal(a.leave_days)
+    if a is not None:
+        r.absence_days = a.absence_days
     allowed = Decimal(r.leave_allowed)
     r.leave_bonus_days = max(allowed - r.leave_used, Decimal(0))
     r.leave_extra_days = max(r.leave_used - allowed, Decimal(0))

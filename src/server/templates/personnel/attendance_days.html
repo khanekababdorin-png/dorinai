@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}آف و مرخصی — {{ e.full_name }}{% endblock %}
+{% block content %}
+{# T-051 (owner, D-061): off / leave per DATE; the month name large; recorded dates listed with edit / delete #}
+<div class="page-head"><h1>آف و مرخصی — <bdi>{{ e.full_name }}</bdi></h1>
+  {% include "branch/_back.html" with url=back_url label="پنجره‌ی کارمند" %}</div>
+
+<nav class="daynav month-head" aria-label="انتخاب ماه">
+  <a class="btn btn--ghost btn--sm" href="{{ prev_url }}">→ ماه قبل</a>
+  <strong class="month-big">{{ month_label }}</strong>
+  <a class="btn btn--ghost btn--sm" href="{{ next_url }}">ماه بعد ←</a>
+</nav>
+
+<section class="card">
+  <h2>روزهای ثبت‌شده‌ی {{ month_label }}</h2>
+  <ul class="file-list">
+    {% for r in rows %}<li class="file-item{% if edit and edit.pk == r.pk %} is-active{% endif %}">
+      <span class="file-item__name">{{ r.day|jdate }} — <strong>{{ r.get_kind_display }}</strong>{% if r.is_half %} <span class="pill">نیم‌روز</span>{% endif %}{% if r.rule_override %} <span class="pill pill--warn">تأیید مالک برخلاف قاعده</span>{% endif %}{% if r.note %} <span class="muted">— <bdi>{{ r.note }}</bdi></span>{% endif %}</span>
+      {% if request.can_write %}<span class="file-item__meta">
+        <a class="btn btn--ghost btn--sm" href="{{ url }}?edit={{ r.pk }}#day-form">ویرایش</a>
+        <form method="post" action="{% url 'personnel:day_void' request.location.code e.pk jy jm r.pk %}" class="inline">{% csrf_token %}<button type="submit" class="btn btn--ghost btn--sm link--danger">حذف</button></form>
+      </span>{% endif %}
+    </li>{% empty %}<li class="muted">برای این ماه هنوز روزی ثبت نشده است.</li>{% endfor %}
+  </ul>
+  <p>جمع این ماه: آف {{ off|days }} روز — مرخصی {{ leave|days }} روز <span class="muted">(همین جمع در حساب حقوق می‌آید)</span></p>
+  {% if old_counts %}<div class="msg msg--info">برای این ماه شمارش قدیمی هم ثبت شده است (آف {{ old_counts.off_days|days }}، مرخصی {{ old_counts.leave_days|days }}). {% if rows %}چون تاریخ ثبت شده، فقط تاریخ‌ها حساب می‌شوند؛ شمارش قدیمی دست نخورده می‌ماند.{% else %}تا وقتی تاریخی ثبت نشده، همان شمارش قدیمی حساب می‌شود.{% endif %}</div>{% endif %}
+</section>
+
+{% if request.can_write %}
+<section class="card" id="day-form">
+  <h2>{% if edit %}ویرایش {{ edit.get_kind_display }} {{ edit.day|jdate }}{% else %}ثبت روز آف / مرخصی در {{ month_label }}{% endif %}</h2>
+  {% if conflicts %}<div class="msg msg--error" role="alert"><strong>قاعده‌ی آف رعایت نشده است:</strong><ul>{% for c in conflicts %}<li>{{ c }}</li>{% endfor %}</ul>{% if not can_override %}مدیر نمی‌تواند این را ثبت کند؛ فقط مالک می‌تواند با تأیید صریح ثبت کند.{% endif %}</div>{% endif %}
+  <form method="post" action="{{ url }}" class="form narrow" novalidate>
+    {% csrf_token %}
+    {% if edit %}<input type="hidden" name="row" value="{{ edit.pk }}">{% endif %}
+    <div class="field"><label for="ad-day">تاریخ</label>
+      <input id="ad-day" type="text" name="day" value="{% if post.day %}{{ post.day }}{% else %}{{ default_day|jinput }}{% endif %}" class="jdate" dir="ltr" readonly autocomplete="off"></div>
+    <div class="field"><label for="ad-kind">نوع</label>
+      <select id="ad-kind" name="kind">
+        <option value="off"{% if post.kind == "off" or not post and edit.kind == "off" %} selected{% endif %}>آف</option>
+        <option value="leave"{% if post.kind == "leave" or not post and edit.kind == "leave" %} selected{% endif %}>مرخصی</option>
+      </select></div>
+    <div class="field"><label for="ad-portion">مقدار</label>
+      <select id="ad-portion" name="portion">
+        <option value="full">روز کامل</option>
+        <option value="half"{% if post.portion == "half" or not post and edit.is_half %} selected{% endif %}>نیم‌روز</option>
+      </select></div>
+    <div class="field"><label for="ad-note">توضیحات (اختیاری)</label>
+      <input id="ad-note" type="text" name="note" maxlength="300" autocomplete="off" value="{% if post %}{{ post.note }}{% elif edit %}{{ edit.note }}{% endif %}"></div>
+    {% if can_override %}<label class="check"><input type="checkbox" name="override" value="1"> مالک: با وجود قاعده‌ی آف، آگاهانه ثبت شود (در سوابق ثبت می‌شود)</label>{% endif %}
+    <div class="form__actions"><button type="submit" class="btn btn--primary">{% if edit %}ذخیره‌ی ویرایش{% else %}ثبت{% endif %}</button>
+      {% if edit %}<a class="btn btn--ghost" href="{{ url }}">انصراف</a>{% endif %}</div>
+  </form>
+  <p class="muted">هر روز یک ردیف. دو روز آف نباید پشت سر هم باشد و روز آف نباید کنار (روز قبل یا بعدِ) روز مرخصی باشد. آف در حقوق اثری ندارد؛ مرخصیِ بیشتر از سهم ماه از حقوق کم می‌شود. نیم‌روز = ۰٫۵ روز.</p>
+</section>
+{% endif %}
+{% endblock %}

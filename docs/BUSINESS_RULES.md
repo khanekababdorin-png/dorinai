@@ -440,3 +440,15 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   «غیرفعال‌سازی (اصلاح اشتباه)» stays immediate. Internally `Employee.is_active` still means «currently working» (pay
   rules, expense suggestions unchanged). Functions: `personnel.services.employment_status`, `final_settled`,
   `all_payments`.
+* [DONE-REVIEW] (owner 1405/09/26 (2026-12-17), D-061, T-051) **Off and leave per DATE**, all three branches +
+  central (supersedes the monthly off / leave count of T-011 / T-042 for new entries): (a) each off or leave day is
+  one row with its date (half day allowed, = 0.5 as before); at most one row per person per date; «حذف» = void (kept,
+  audited). (b) The month's off / leave used by the pay math = Σ of that month's date rows; the salary rules (D-051,
+  D-056, D-057) are unchanged. A month that has no date rows keeps its older count-only record unchanged; a month with
+  date rows counts only the dates (the older count stays stored, shown with a note). Unexcused absence stays a monthly
+  count. (c) **Off rule**: two off days are never consecutive, and an off day is never the day before / after a leave
+  day (half days count as days; across month ends too). A manager's entry or edit breaking it is refused with a Persian
+  reason (blocking also in the pilot — owner decision, not a relaxation); only the owner may save it, with an explicit
+  confirm, stored as `rule_override` and written to the audit log. (d) The form shows the month name large and lists
+  the recorded dates with edit / delete. Edit window and future dates follow the usual rules. Functions:
+  `personnel.services.month_off_leave`, `off_rule_conflicts`, `save_attendance_day`, `void_attendance_day`.

@@ -469,7 +469,9 @@ def closing_form(request, pk=None):
             return _window_denied(request, reverse("branch:closing_detail", kwargs={"location_code": loc.code, "pk": closing.pk}))
         business_date, shift = closing.business_date, closing.shift
         amounts = services.closing_amounts(closing)
-        raw["values"] = {code: format_amount(v) for code, v in amounts.items()}
+        # T-053 (owner): an auto-created report (T-029a) shows its untyped zeros empty, never as guessed «۰»
+        raw["values"] = {code: format_amount(v) for code, v in amounts.items()
+                         if not (closing.auto_created and v == 0)}
         raw["pl"] = [{"person": str(l.person_id), "amount": format_amount(l.amount),
                       "target": "central" if l.account_id and l.account.is_central else "branch"}
                      for l in services.current_person_lines(closing)]

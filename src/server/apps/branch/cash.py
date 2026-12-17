@@ -268,7 +268,10 @@ def cash_grid(loc, day, post=None, errors=None) -> CashGrid:
         for col in COLS:
             stored = figs[col].get(f.code) if col in figs else None
             if kind == "field":
-                row.cells.append(input_cell(col, f"c{col}_f_{f.code}", stored, True))
+                # T-053 (owner): a report AUTO-created by a POS payment to central (T-029a) holds 0 in every field the
+                # branch never typed — shown empty, not as a guessed «۰» (stored value unchanged; empty saves as 0)
+                auto = col in closings and closings[col].auto_created
+                row.cells.append(input_cell(col, f"c{col}_f_{f.code}", stored, not auto))
             else:
                 row.cells.append(Cell(col=col, editable=False, value=stored,
                                       closing_pk=closings[col].pk if col in closings else 0))

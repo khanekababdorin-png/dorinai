@@ -702,6 +702,27 @@ def all_payments(employee):
                 .order_by("-expense_date", "-expense_time", "-pk"))
 
 
+def staff_payment_title(expense) -> str:
+    """T-053 (owner) — THE ONE label of a staff payment on the cards' entry list: «{نام} — {نوع} — ماه حقوق {ماه}».
+    Type: «مساعده» (salary month = its payment month), «تسویه حقوق», «تسویه حقوق کامل», or «تسویه‌ی نهایی (ترک کار)»
+    when the person has left and the payment is for the final month. "" when the expense is not a staff payment."""
+    if expense.employee_id is None or expense.employee_kind not in (Expense.EmployeeKind.ADVANCE,
+                                                                    Expense.EmployeeKind.SETTLEMENT):
+        return ""
+    e = expense.employee
+    if expense.employee_kind == Expense.EmployeeKind.ADVANCE:
+        kind, month = "مساعده", month_of(expense.expense_date)
+    else:
+        month = ((expense.salary_jyear, expense.salary_jmonth) if expense.salary_jyear
+                 else month_of(expense.expense_date))
+        left = departed_period(e)
+        if left is not None and month == month_of(left.end_date):
+            kind = "تسویه‌ی نهایی (ترک کار)"
+        else:
+            kind = "تسویه حقوق کامل" if expense.salary_full else "تسویه حقوق"
+    return f"{e.payee_label} — {kind} — ماه حقوق {month_label(*month)}"
+
+
 def staff_payment_people(location):
     """[(employee, departed_period or None)] who can get a payment: every active employee THIS branch may pay
     (payee_employees — T-049: central staff too when configured; branch staff first), and (owner D-049) one who left

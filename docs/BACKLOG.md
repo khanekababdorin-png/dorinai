@@ -40,6 +40,7 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [ ] **owner** — T-024: A2 line-records interpretation; A6 computed-value override and closing delete.
 - [ ] **owner** — T-014a: 3 interpretations (supplier accounts / per-payment choice).
 - [ ] **owner** — T-029 WARN (a): a POS payment on a day without a report creates a report with all amounts 0 (day looks entered, not «ناقص»); (b) other «اشخاص» rows re-resolve their account.
+  1405/09/26, T-053: the auto-created report's untyped fields now show empty (not «۰»); the day stays «ناقص» (T-029a). Part (a) display solved; (b) still open.
 - [ ] **owner** — T-029a WARN: a changed row stays on its (possibly deactivated) account without a warning.
 - [ ] **owner** — T-037: «two of three columns» refused also for the owner — keep, or warning only?
 - [ ] **owner** — T-042: unused-leave bonus for everyone without attendance in a full month — intended? Branch manager may edit salary via ✎ (see PILOT A5). (1405/09/26, T-047: the allowance itself is now the grace rule D-056; the question about the bonus stays.)
@@ -50,6 +51,10 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 
 - [ ] **owner** — T-050 §7: off / leave entry — 8 confusing points listed (total vs add, no dates, off never deducted, bonus when nothing entered, …); choose what to fix.
   1405/09/26, T-051 (D-061): points 1 (total vs add), 2 (no dates) and 6 (month name) solved by off / leave per date; points 3, 4, 5, 7, 8 still open. (1405/09/26, T-052 / D-062: point 5 — absence now per date with half days — solved.)
+
+- [ ] **owner** — T-053 §7: when last night's real card balance is missing, the next day starts from the system's computed balance (a computed carry-over, labelled «محاسبه‌ی سیستم») — keep, or show «ناقص» until the real balance is entered (money rule, needs a decision).
+
+- [ ] **owner** — T-053 §9: saving the cash report also confirms an auto-created column (removes «ناقص») even when nothing was typed in it — keep, or keep «ناقص» until something is typed?
 
 ## 4. Approved or queued work (not started)
 
@@ -80,3 +85,4 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [x] 1405/09/26 (2026-12-17) T-050 — owner central dashboard «پرسنل مرکزی», all payments in the person's window, «ترک کار — تسویه‌نشده» until full settlement (D-060); AGENTS.md speed rules already present (D-055).
 - [x] 1405/09/26 (2026-12-17) T-051 — off / leave per date with the off rule (D-061).
 - [x] 1405/09/26 (2026-12-17) T-052 — compact cash / card pages, absence per date (D-062).
+- [x] 1405/09/26 (2026-12-17) T-053 — no guessed «۰» on auto-created cash reports; staff payment titles on the cards; owner confirmed «کل صندوق» in the cash past-days box.

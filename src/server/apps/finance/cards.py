@@ -59,6 +59,7 @@ def _with_next(url, nxt):
 def entries(location, source, day, back):
     """Every outflow of the card on `day`, in entry order. `back` = this page (the edit pages return to it)."""
     from apps.parties.models import Barat, CounterpartyEntry
+    from apps.personnel.services import staff_payment_title        # T-053: name + type + salary month
     code = location.code
     out = []
     expenses = (Expense.objects.filter(payment_source=source, expense_date=day, is_void=False)
@@ -75,7 +76,8 @@ def entries(location, source, day, back):
                              by=e.created_by.label))
             continue
         central_staff = e.employee_id is not None and e.employee.is_central     # T-049 (D-058)
-        out.append(Entry("expense", e.category, e.description, e.amount, e.source_note,
+        staff_title = staff_payment_title(e)
+        out.append(Entry("expense", e.category, staff_title or e.description, e.amount, e.source_note,
                          badge="پرداخت به مرکزی" if e.pk in auto else ("پرسنل مرکزی — از بدهی به مرکزی کم شد"
                                                                      if central_staff else ""),
                          edit_url=_with_next(reverse("branch:expense_edit", args=[code, e.pk]), back),

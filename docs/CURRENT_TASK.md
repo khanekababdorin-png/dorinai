@@ -4,11 +4,11 @@ Pointer only. Details live in the task file.
 
 | Field | Value |
 |---|---|
-| Active task | [T-052 — compact cash / card pages, absence by date](tasks/T-052-compact-cash-card-absence-by-date.md) |
+| Active task | [T-053 — no guessed numbers on a new day, staff payment titles on the cards](tasks/T-053-no-guessed-numbers-staff-titles.md) |
 | Status | review |
-| Next step owner | Owner (preview of T-052 on phone + desktop; T-047 … T-051 checks still open) |
+| Next step owner | Owner (decide T-053 §7 question on the computed «موجودی دیشب»; preview T-052 / T-053) |
 | Branch | feature/shahin-central-account-files |
-| Updated | 1405/09/26 (2026-12-17) by Claude Code (T-052) |
+| Updated | 1405/09/26 (2026-12-17) by Claude Code (T-053) |
 
 ## Queue (not approved unless marked)
 

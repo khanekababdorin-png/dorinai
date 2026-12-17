@@ -192,6 +192,8 @@ Required fields → `clean_employee_data` (name + national ID; اتباع name o
 **Absence per date** (T-052, D-062) → `AttendanceDay.Kind.ABSENCE`; month total = `personnel.services.month_absence`
 (per kind: absence dates replace only the old absence count). **Compact cash / card pages** (T-052, UI only) → date
 chip `templates/branch/_datechip.html`; card past days `finance.cards.past_days` (`real`, `diff` = `CardDay.diff`).
+**Staff payment title on the cards** (T-053) → `personnel.services.staff_payment_title` (name + type + salary month).
+Auto-created cash report (T-029a) fields show empty, not «۰» (T-053) → `branch.cash.cash_grid` (`input_cell` show_zero).
 **Personnel status / all payments** (T-050, D-060) → shown status «فعال» / «ترک کار — تسویه‌نشده» / «غیرفعال» =
 `personnel.services.employment_status` (settled test `final_settled`, same as D-051; computed, never stored); the
 person's full payment list = `all_payments` (newest first, voided included, display only).

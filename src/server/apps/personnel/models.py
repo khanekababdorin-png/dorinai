@@ -16,6 +16,19 @@ from apps.branch.models import USER
 from apps.core.models import Location
 
 
+class Half(models.TextChoices):
+    """T-047 (owner): which half of a date. A START in the «بعدازظهر» (second half) or an END in the «صبح» (first
+    half) makes that date count 0.5 day in all pay math; start «صبح» / end «بعدازظهر» = the whole day."""
+    AM = "am", "صبح"
+    PM = "pm", "بعدازظهر"
+
+
+def half_date_label(day, half):
+    """«بعدازظهر ۵ دی ۱۴۰۵» / «صبح ۱۲ دی ۱۴۰۵» (T-047 wording)."""
+    from apps.core import jalali
+    return f"{Half(half).label} {jalali.format_date(day)}" if day else ""
+
+
 class Employee(models.Model):
     class Nationality(models.TextChoices):
         IRANIAN = "iranian", "ایرانی"
@@ -43,6 +56,7 @@ class Employee(models.Model):
     card_number = models.CharField("شماره کارت بانکی", max_length=16, blank=True)
     sheba = models.CharField("شماره شبا", max_length=26, blank=True)
     hire_date = models.DateField("تاریخ شروع به کار")
+    hire_half = models.CharField("نیمه‌ی روز شروع", max_length=2, choices=Half.choices, default=Half.AM)   # T-047
     monthly_salary = models.BigIntegerField("حقوق ماهانه (ریال)")
     is_active = models.BooleanField("فعال", default=True, db_index=True)
     deactivated_on = models.DateField("تاریخ غیرفعال‌سازی", null=True, blank=True)
@@ -79,12 +93,16 @@ class Employee(models.Model):
             return []
         return [label for k, label in self.FOREIGN_OPTIONAL if not getattr(self, k)]
 
+    @property
+    def hire_label(self):
+        return half_date_label(self.hire_date, self.hire_half)
+
     def snapshot(self):
         return {"first_name": self.first_name, "last_name": self.last_name, "nationality": self.nationality,
                 "national_id": self.national_id, "doc_type": self.doc_type, "doc_number": self.doc_number,
                 "country": self.country,
                 "address": self.address, "relative_phone": self.relative_phone, "phone": self.phone,
-                "card_number": self.card_number, "sheba": self.sheba, "hire_date": self.hire_date.isoformat(),
+                "card_number": self.card_number, "sheba": self.sheba, "hire_date": self.hire_date.isoformat(), "hire_half": self.hire_half,
                 "monthly_salary": self.monthly_salary, "is_active": self.is_active,
                 "deactivated_on": self.deactivated_on.isoformat() if self.deactivated_on else None,
                 "deactivation_reason": self.deactivation_reason}
@@ -101,6 +119,9 @@ class EmploymentPeriod(models.Model):
     employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name="periods")
     start_date = models.DateField("تاریخ شروع")
     end_date = models.DateField("آخرین روز کار", null=True, blank=True)
+    # T-047 (owner): start «بعدازظهر» / end «صبح» = that date counts 0.5 day. Existing rows = whole days.
+    start_half = models.CharField("نیمه‌ی روز شروع", max_length=2, choices=Half.choices, default=Half.AM)
+    end_half = models.CharField("نیمه‌ی روز آخر", max_length=2, choices=Half.choices, default=Half.PM)
     end_kind = models.CharField("نوع پایان", max_length=16, choices=EndKind.choices, blank=True)
     end_reason = models.CharField("دلیل", max_length=300, blank=True)
     created_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")  # null = migration
@@ -111,10 +132,18 @@ class EmploymentPeriod(models.Model):
     class Meta:
         ordering = ["start_date", "id"]
 
+    @property
+    def start_label(self):
+        return half_date_label(self.start_date, self.start_half)
+
+    @property
+    def end_label(self):
+        return half_date_label(self.end_date, self.end_half)
+
     def snapshot(self):
-        return {"employee": self.employee_id, "start_date": self.start_date.isoformat(),
-                "end_date": self.end_date.isoformat() if self.end_date else None, "end_kind": self.end_kind,
-                "end_reason": self.end_reason}
+        return {"employee": self.employee_id, "start_date": self.start_date.isoformat(), "start_half": self.start_half,
+                "end_date": self.end_date.isoformat() if self.end_date else None, "end_half": self.end_half,
+                "end_kind": self.end_kind, "end_reason": self.end_reason}
 
 
 class Attendance(models.Model):

@@ -185,7 +185,9 @@ def party_list(request):
     rows = [{"ov": services.overview(cp),
              "pos": list(PersonAccount.objects.filter(counterparty=cp).select_related("location", "account"))}
             for cp in Counterparty.objects.all()]
-    return render(request, "parties/list.html", {"rows": rows})
+    # T-047 (owner): names only; the inactive ones in one collapsed group
+    return render(request, "parties/list.html", {"active": [r for r in rows if r["ov"].counterparty.is_active],
+                                                 "inactive": [r for r in rows if not r["ov"].counterparty.is_active]})
 
 
 @owner_required
@@ -387,18 +389,12 @@ def _branch_acc(request, pk):
 def suppliers(request):
     loc = request.location
     accounts = [services.account(a) for a in services.branch_accounts(loc)]
-    # T-008: an inline «ثبت فاکتور» form per active account. It posts to the existing supplier_entry_new view of
-    # THAT account (account in the URL; another branch's account = 404) and is saved by services.save_entry.
-    today = timezone.localdate()
-    rows = []
-    for a in accounts:
-        form = None
-        if request.can_write and a.acc.is_active and a.acc.counterparty.is_active:
-            form = EntryForm(initial={"kind": "invoice", "entry_date": today}, auto_id=f"id_inv{a.acc.pk}_%s",
-                             owner_scope=request.user.is_owner, sources=None)   # sources=None: invoice fields only
-        rows.append({"a": a, "form": form})
-    return render(request, "parties/branch_list.html", {
-        "accounts": accounts, "rows": rows, "urls": Urls(loc)})
+    # T-047 (owner): names only; «ثبت فاکتور» / «پرداخت» are at the top of each account's page (replaces the T-008
+    # inline form in the list). The inactive accounts in one collapsed group.
+    inactive = [a for a in accounts if not (a.acc.is_active and a.acc.counterparty.is_active)]
+    active = [a for a in accounts if a not in inactive]
+    return render(request, "parties/branch_list.html", {"accounts": accounts, "active": active, "inactive": inactive,
+                                                        "urls": Urls(loc)})
 
 
 def _owner_only(request):

@@ -247,6 +247,14 @@ def _after_edit(request, old, new):
         cp.refresh_from_db()
         audit.log(request, "owner.record_edit", obj=cp, location=location_of(cp), before=before, after=snapshot(cp),
                   summary=f"هم‌گام با تسویه مرکزی {new.number}: پرداخت مرکزی #{cp.pk}")
+    elif label == "personnel.employee":   # T-047: the first employment period follows hire date / half (pay uses it)
+        first = new.periods.order_by("start_date").first()
+        if first is not None and (first.start_date, first.start_half) != (new.hire_date, new.hire_half):
+            before = first.snapshot()
+            first.start_date, first.start_half = new.hire_date, new.hire_half
+            first.save(update_fields=["start_date", "start_half"])
+            audit.log(request, "owner.record_edit", obj=first, location=new.location, before=before,
+                      after=first.snapshot(), summary=f"هم‌گام با شروع به کار «{new.full_name}»: دوره‌ی اول کار")
     elif label == "central.centralpayment":
         if new.closing_id:          # T-043: the report's automatic settlement follows the changed manual payment
             bs.refresh_day(request, new.closing.location, new.closing.business_date)

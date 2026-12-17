@@ -454,11 +454,13 @@ class OwnerManagementTests(Base):
         sa = self.branch_acc(self.shahin)
         self.login(self.owner)
         page = self.client.get("/owner/parties/").content.decode()
-        for text in ("آقای قاسمی", "ناقص — افتتاحیه ثبت نشده", "حساب‌ها و گردش حساب", "شعبه شاهین"):          # T-038: «برات‌ها» button removed
-            self.assertIn(text, page)
+        # (Superseded 1405/09/26 (2026-12-17), T-047: the list shows only names; balances are on the detail page.)
+        self.assertIn("آقای قاسمی", page)
+        self.assertIn(f'href="/owner/parties/{self.ghasemi.pk}/accounts/"', page)
         page = self.client.get(f"/owner/parties/{self.ghasemi.pk}/accounts/").content.decode()
         self.assertIn("حساب مرکزی", page)
         self.assertIn("حساب شعبه شاهین", page)
+        self.assertIn("ناقص — افتتاحیه ثبت نشده", page)          # T-047: moved here from the list
         self.assertIsNone(services.account(sa).balance)
         self.assertIn("طرف‌حساب‌ها", self.client.get("/owner/parties/").content.decode())   # T-024: «حساب‌ها» tab
 

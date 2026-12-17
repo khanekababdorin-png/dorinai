@@ -7,25 +7,6 @@
   <span class="date-chip">{{ day|jdate:"weekday" }}</span>
 </div>
 {% include "branch/_daynav.html" %}
-{% if pending_reviews %}<div class="msg msg--info" role="status">{{ pending_reviews|fa }} خرج در انتظار بررسی شماست. <a href="{% url 'owner:expense_reviews' %}">بررسی خرج‌ها</a> (ثبت خرج‌ها منتظر شما نمی‌ماند و در جمع‌ها حساب شده‌اند.)</div>{% endif %}
-{% if pending_invoices %}{# T-042 (owner): every invoice waiting for confirmation shows its branch #}
-<section class="card" id="pending-invoices">
-  <h2>فاکتورهای مرکزی در انتظار تأیید ({{ pending_invoices|length|fa }})</h2>
-  <div class="table-wrap"><table class="table table--cards">
-    <thead><tr><th>شعبه</th><th>تاریخ</th><th>شرح</th><th class="num-col">مبلغ (ریال)</th><th>وضعیت</th></tr></thead>
-    <tbody>{% for i in pending_invoices %}<tr>
-      <td data-label="شعبه"><span class="pill">شعبه {{ i.location.name }}</span></td>
-      <td data-label="تاریخ">{{ i.invoice_date|jdate }}</td>
-      <td data-label="شرح"><a href="{% url 'central:invoice_detail' i.location.code i.pk %}"><bdi>{{ i.description }}</bdi></a></td>
-      <td data-label="مبلغ" class="num-col">{{ i.amount|rial }}</td>
-      <td data-label="وضعیت"><span class="pill pill--muted">{{ i.status_label }}{% if i.confirming_side == "branch" %} {{ i.location.name }}{% endif %}</span>
-        <a class="btn btn--ghost btn--sm" href="{% url 'central:home' i.location.code %}#awaiting">بررسی</a></td>
-    </tr>{% endfor %}</tbody>
-  </table></div>
-</section>
-{% endif %}
-{% if pending_exits %}<div class="msg msg--info" role="status">{{ pending_exits|fa }} خروج شرکا در انتظار تأیید شماست. <a href="{% url 'owner:exit_reviews' %}">بررسی خروج‌ها</a> (ثبت خروج منتظر شما نمی‌ماند و در موجودی منابع و جمع خروج‌ها حساب شده است.)</div>{% endif %}
-
 <section class="branch-cards">
   {% for b in branches %}
   <article class="bcard">
@@ -153,4 +134,35 @@
   </div>
   {% endif %}
 </section>
+
+{# T-047 (owner): the review items (expenses, partner exits, central invoices waiting) no longer take the whole page — #}
+{# one collapsed item at the bottom; tap to open. Nothing waits on it: the entries are already counted in the totals. #}
+{% if pending_reviews or pending_exits or pending_invoices %}
+<details class="card fold" id="reviews">
+  <summary class="fold__head">موارد در انتظار بررسی
+    {% if pending_reviews %}<span class="pill pill--warn">خرج {{ pending_reviews|fa }}</span>{% endif %}
+    {% if pending_exits %}<span class="pill pill--warn">خروج {{ pending_exits|fa }}</span>{% endif %}
+    {% if pending_invoices %}<span class="pill pill--warn">فاکتور {{ pending_invoices|length|fa }}</span>{% endif %}</summary>
+  <div class="fold__body">
+{% if pending_reviews %}<div class="msg msg--info" role="status">{{ pending_reviews|fa }} خرج در انتظار بررسی شماست. <a href="{% url 'owner:expense_reviews' %}">بررسی خرج‌ها</a> (ثبت خرج‌ها منتظر شما نمی‌ماند و در جمع‌ها حساب شده‌اند.)</div>{% endif %}
+{% if pending_exits %}<div class="msg msg--info" role="status">{{ pending_exits|fa }} خروج شرکا در انتظار تأیید شماست. <a href="{% url 'owner:exit_reviews' %}">بررسی خروج‌ها</a> (ثبت خروج منتظر شما نمی‌ماند و در موجودی منابع و جمع خروج‌ها حساب شده است.)</div>{% endif %}
+{% if pending_invoices %}{# T-042 (owner): every invoice waiting for confirmation shows its branch #}
+<div id="pending-invoices">
+  <h3>فاکتورهای مرکزی در انتظار تأیید ({{ pending_invoices|length|fa }})</h3>
+  <div class="table-wrap"><table class="table table--cards">
+    <thead><tr><th>شعبه</th><th>تاریخ</th><th>شرح</th><th class="num-col">مبلغ (ریال)</th><th>وضعیت</th></tr></thead>
+    <tbody>{% for i in pending_invoices %}<tr>
+      <td data-label="شعبه"><span class="pill">شعبه {{ i.location.name }}</span></td>
+      <td data-label="تاریخ">{{ i.invoice_date|jdate }}</td>
+      <td data-label="شرح"><a href="{% url 'central:invoice_detail' i.location.code i.pk %}"><bdi>{{ i.description }}</bdi></a></td>
+      <td data-label="مبلغ" class="num-col">{{ i.amount|rial }}</td>
+      <td data-label="وضعیت"><span class="pill pill--muted">{{ i.status_label }}{% if i.confirming_side == "branch" %} {{ i.location.name }}{% endif %}</span>
+        <a class="btn btn--ghost btn--sm" href="{% url 'central:home' i.location.code %}#awaiting">بررسی</a></td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+</div>
+{% endif %}
+  </div>
+</details>
+{% endif %}
 {% endblock %}

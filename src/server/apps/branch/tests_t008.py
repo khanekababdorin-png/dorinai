@@ -136,9 +136,12 @@ class InlineInvoiceTests(Base):
     def test_inline_invoice_on_every_branch_updates_the_balance(self):
         for code, acc in self.accs.items():
             self.login(self.mgrs[code])
+            # (Superseded 1405/09/26 (2026-12-17), T-047: the list shows only names; «+ فاکتور» is at the top of the
+            # account's page. The posting path below is unchanged.)
             page = self.client.get(f"/branch/{code}/suppliers/").content.decode()
-            self.assertIn(f"/branch/{code}/suppliers/{acc.pk}/entry/", page, code)
-            self.assertIn(f'id="id_inv{acc.pk}_amount"', page, code)
+            self.assertIn(f'href="/branch/{code}/suppliers/{acc.pk}/"', page, code)
+            ledger = self.client.get(f"/branch/{code}/suppliers/{acc.pk}/").content.decode()
+            self.assertIn(f"/branch/{code}/suppliers/{acc.pk}/entry/?kind=invoice", ledger, code)
             before = ps.account(acc).invoices
             r = self.client.post(f"/branch/{code}/suppliers/{acc.pk}/entry/", {
                 "next": "suppliers", "kind": "invoice", "entry_date": jalali.format_input(TODAY),

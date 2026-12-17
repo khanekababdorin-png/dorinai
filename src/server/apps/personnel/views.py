@@ -60,7 +60,9 @@ def owner_list(request):
 @branch_access()
 def employee_list(request):
     rows = [_row(e, full=request.user.is_owner) for e in Employee.objects.filter(location=request.location)]
-    return render(request, "personnel/list.html", {"rows": rows})
+    # T-047 (owner): names only; the inactive ones in one collapsed group below
+    return render(request, "personnel/list.html", {"active": [r for r in rows if r["e"].is_active],
+                                                   "inactive": [r for r in rows if not r["e"].is_active]})
 
 
 @branch_access(write=True)
@@ -126,7 +128,7 @@ def employee_resign(request, pk):
     if request.method == "POST" and form.is_valid():
         try:
             fs = services.resign_employee(request, employee=e, last_day=form.cleaned_data["last_day"],
-                                          reason=form.cleaned_data["reason"])
+                                          reason=form.cleaned_data["reason"], last_half=form.cleaned_data["last_half"] or "pm")
         except BusinessError as err:
             form.add_error(None, str(err))
         else:
@@ -135,7 +137,8 @@ def employee_resign(request, pk):
             return redirect(f"{_url('detail', request, e.pk)}?month={y}/{m:02d}")
     return render(request, "personnel/form.html", {
         "form": form, "title": f"ترک کار «{e.full_name}»", "back_url": _url("detail", request, e.pk),
-        "hint": "آخرین روزی که کارمند کار کرده را انتخاب کنید. از روز بعد غیرفعال می‌شود. حقوق ماه آخر به نسبت روزهای "
+        "hint": "آخرین روزی که کارمند کار کرده را انتخاب کنید و بزنید تا «صبح» (نیم‌روز، مثلاً «صبح ۱۲ دی») یا تا "
+                "«بعدازظهر» (روز کامل). از روز بعد غیرفعال می‌شود. حقوق ماه آخر به نسبت روزهای "
                 "کارکرد حساب می‌شود و همه‌ی مساعده‌های تسویه‌نشده از آن کم می‌شود. هیچ سندی خودکار ثبت نمی‌شود."})
 
 
@@ -149,7 +152,7 @@ def employee_reactivate(request, pk):
     if request.method == "POST" and form.is_valid():
         try:
             services.reactivate_employee(request, employee=e, start_date=form.cleaned_data["start_date"],
-                                         reason=form.cleaned_data["reason"])
+                                         reason=form.cleaned_data["reason"], start_half=form.cleaned_data["start_half"] or "am")
         except BusinessError as err:
             form.add_error(None, str(err))
         else:

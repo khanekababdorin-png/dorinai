@@ -170,7 +170,9 @@ manager only today / yesterday (Asia/Tehran), blocking (T-042 pilot: any past da
 («بابت حساب مرکزی»); label in the UI «تسویه مرکزی». **کسر و اضافه** = کل صندوق − کل فیش (`branch.services.compute_totals`, D-047).
 
 **Personnel salary** (display only, D-028, D-029) → `personnel.services.month_salary` / `worked_days` /
-`final_settlement`: 30 pay days per month, `روزانه = حقوق ÷ ۳۰`, allowance ⌊days/15⌋, advances by payment month,
+`final_settlement`: 30 pay days per month, `روزانه = حقوق ÷ ۳۰`, allowance = grace rule `leave_allowance` (<11 → 0,
+11–25 → 1, 26+ → 2; T-047 / D-056 — was ⌊days/15⌋), half-day start / end of a period (`EmploymentPeriod.start_half` /
+`end_half`, «بعدازظهر» start / «صبح» end = 0.5 day) inside `worked_days`, advances by payment month,
 settlements by chosen salary month. Advances/settlements are ordinary expenses linked by description. Recording one from the cards
 page «پرسنل» or the person's page (T-039, D-049) → `personnel.services.record_staff_payment` (person who left: only
 «تسویه حقوق» in the final month; overpay → `overpay_warning`, never blocks). App version (D-049) → `apps.core.version`
@@ -182,6 +184,10 @@ leave deduction → `month_salary` / `half_day_pay`; missing attendance = full m
 (T-042) → `owner.record_edit.can_edit_record` (`/record/<key>/<pk>/`; owner keeps `/owner/record/…`), expense hard
 delete date → `branch.services.can_hard_delete_expense`. Owner ✎ on a central payment (T-043) →
 `central.services.check_payment_caps` (same cap as creating). Pilot relaxations checklist → `docs/PILOT_RELAXATIONS.md`.
+**UI pattern** (T-047, D-056): entity lists = `.name-list` (one large row, name only → the item's window); the window
+starts with `.actions-panel` (each `<details class="act">` opens its form in place; other actions in `.act-links`),
+details below; every `<select>` with 2–3 real options becomes choice buttons in `app.js` `enhanceChoices` (the select
+stays the value holder; opt out with `data-no-choice`; selects inside tables are skipped).
 
 ---
 

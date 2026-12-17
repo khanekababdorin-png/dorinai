@@ -64,7 +64,9 @@ class T024Tests(TestCase):
                                     card_number="6037991234567890", sheba="IR" + "1" * 24,
                                     hire_date=self.today, monthly_salary=100, created_by=self.mgr)
         self.login(self.owner)
-        self.assertContains(self.client.get(f"/owner/personnel/?loc={self.shahin.code}"), "۶۰۳۷۹۹۱۲۳۴۵۶۷۸۹۰")   # T-029 tabs
+        self.assertContains(self.client.get(f"/owner/personnel/?loc={self.shahin.code}"), e.full_name)   # T-029 tabs
+        # T-047: lists show names only; the full (unmasked) data is in the person's window
+        self.assertContains(self.client.get(f"/branch/shahin/personnel/{e.pk}/"), "۶۰۳۷۹۹۱۲۳۴۵۶۷۸۹۰")
         self.login(self.mgr)
         self.assertNotContains(self.client.get("/branch/shahin/personnel/"), "۶۰۳۷۹۹۱۲۳۴۵۶۷۸۹۰")
         self.assertTrue(e.pk)

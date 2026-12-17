@@ -2,7 +2,16 @@ from django import forms
 
 from apps.core import jalali
 from apps.core.fields import AmountField, JalaliDateField
-from .models import Employee
+from .models import Employee, Half
+
+# T-047 (owner): half of a date as tap-to-select choice buttons (radio). Start: «بعدازظهر» = half day; end: «صبح».
+START_HALF = (("am", "صبح (روز کامل)"), ("pm", "بعدازظهر (نیم‌روز)"))
+END_HALF = (("am", "صبح (نیم‌روز)"), ("pm", "بعدازظهر (روز کامل)"))
+
+
+def _half(label, choices, initial):
+    """Not sent = the whole day (start «صبح» / end «بعدازظهر»)."""
+    return forms.ChoiceField(label=label, choices=choices, initial=initial, required=False, widget=forms.RadioSelect)
 
 _TXT = {"autocomplete": "off"}
 _LTR = {"autocomplete": "off", "dir": "ltr", "inputmode": "numeric"}
@@ -36,6 +45,7 @@ class EmployeeForm(forms.Form):
     sheba = forms.CharField(label="شماره شبا (IR + ۲۴ رقم)", max_length=40, required=False,
                             widget=forms.TextInput(attrs={"autocomplete": "off", "dir": "ltr"}))
     hire_date = JalaliDateField(label="تاریخ شروع به کار")
+    hire_half = _half("شروع از", START_HALF, Half.AM)
     monthly_salary = AmountField(label="حقوق ماهانه (ریال)", allow_zero=False)
 
 
@@ -46,11 +56,13 @@ class DeactivateForm(forms.Form):
 
 class ResignForm(forms.Form):
     last_day = JalaliDateField(label="آخرین روز کار")
+    last_half = _half("تا", END_HALF, Half.PM)
     reason = forms.CharField(label="دلیل (اختیاری)", max_length=300, required=False, widget=forms.TextInput(attrs=_TXT))
 
 
 class ReactivateForm(forms.Form):
     start_date = JalaliDateField(label="تاریخ شروع دوباره‌ی کار")
+    start_half = _half("شروع از", START_HALF, Half.AM)
     reason = forms.CharField(label="توضیحات (اختیاری)", max_length=300, required=False, widget=forms.TextInput(attrs=_TXT))
 
 

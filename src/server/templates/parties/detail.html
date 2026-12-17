@@ -7,17 +7,21 @@
 <p class="muted">همه‌ی اطلاعات و گزینه‌های این طرف‌حساب در همین صفحه است (T-024). هر تغییر در «سوابق عملیات» ثبت می‌شود؛ سوابق مالی حذف نمی‌شوند.</p>
 {% if not cp.is_active %}<div class="msg msg--warning">این طرف‌حساب غیرفعال است؛ سوابق همه‌ی حساب‌هایش باقی است.</div>{% endif %}
 
-<section class="card">
-  <h2>مشخصات</h2>
+{# T-047 (owner): main actions first (the edit form opens in place), details below #}
+<section class="actions-panel" aria-label="کارها">
+  <details class="act">
+  <summary class="act__btn">ویرایش نام و توضیحات</summary>
+  <div class="act__body">
   <form method="post" class="form">{% csrf_token %}<input type="hidden" name="action" value="edit">
     <div class="field"><label for="id_name">نام</label><input id="id_name" name="name" value="{{ cp.name }}" maxlength="100" autocomplete="off"></div>
     <div class="field"><label for="id_cp_note">توضیحات (فقط مالک می‌بیند)</label><input id="id_cp_note" name="cp_note" value="{{ cp.note }}" maxlength="300" autocomplete="off" data-suggest="party.note" data-suggest-scope="owner"></div>
     <div class="field"><label for="id_reason_e">دلیل تغییر (اختیاری)</label><input id="id_reason_e" name="reason" maxlength="300" autocomplete="off" data-suggest="party.reason" data-suggest-scope="owner"></div>
     <div class="form__actions"><button type="submit" class="btn btn--primary">ذخیره‌ی مشخصات</button></div>
   </form>
-  <div class="btn-row">
-    <form method="post" class="inline">{% csrf_token %}<input type="hidden" name="action" value="toggle"><button type="submit" class="btn btn--ghost btn--sm" data-confirm="{% if cp.is_active %}این طرف‌حساب غیرفعال شود؟{% else %}دوباره فعال شود؟{% endif %}">{% if cp.is_active %}غیرفعال‌کردن طرف‌حساب{% else %}فعال‌کردن طرف‌حساب{% endif %}</button></form>
-    <a class="btn btn--ghost btn--sm link--danger" href="{% url 'owner:party_delete' cp.pk %}">حذف طرف‌حساب</a>
+  </div></details>
+  <div class="act-links">
+    <form method="post" class="inline">{% csrf_token %}<input type="hidden" name="action" value="toggle"><button type="submit" class="btn btn--ghost" data-confirm="{% if cp.is_active %}این طرف‌حساب غیرفعال شود؟{% else %}دوباره فعال شود؟{% endif %}">{% if cp.is_active %}غیرفعال‌کردن طرف‌حساب{% else %}فعال‌کردن طرف‌حساب{% endif %}</button></form>
+    <a class="btn btn--ghost link--danger" href="{% url 'owner:party_delete' cp.pk %}">حذف طرف‌حساب</a>
   </div>
 </section>
 

@@ -2,29 +2,29 @@
 {% load fa %}
 {% block title %}پرسنل شعب{% endblock %}
 {% block content %}
+{# T-047 (owner): one row per person — only the full name, large; tapping opens the person's window. A location   #}
+{# without branch pages (the central kitchen) has no person page: tapping opens the full information in place.     #}
 <div class="page-head"><h1>پرسنل شعب</h1></div>
-<p class="muted">کارمندان هر محل در تب خودش. جزئیات، حقوق، ترک کار و حضور و غیاب در تب «پرسنل» همان شعبه است. همه‌ی اطلاعات (بدون پوشاندن) فقط برای مالک نمایش داده می‌شود.</p>
 <nav class="subtabs" aria-label="محل کار">{% for t in tabs %}<a href="?loc={{ t.code }}"{% if t.active %} class="is-active" aria-current="page"{% endif %}>{{ t.label }} <small>({{ t.count|fa }})</small></a>{% endfor %}</nav>
-<section class="card box">
-  {% if current %}<h2 class="box__title">پرسنل {{ current.label }}</h2>{% endif %}
-  {% if current and current.loc.branch_ops_enabled %}<p><a class="btn btn--ghost btn--sm" href="{% url 'personnel:list' current.code %}">صفحه‌ی پرسنل شعبه (افزودن، حقوق، ترک کار)</a></p>{% endif %}
-  <div class="table-wrap"><table class="table table--cards">
-    <thead><tr><th>شعبه</th><th>نام</th><th>وضعیت</th><th>کد ملی / مدرک</th><th>کارت</th><th>شبا</th><th>تلفن</th><th>تلفن بستگان</th><th>نشانی</th><th>شروع کار</th><th class="num-col">حقوق ماهانه</th></tr></thead>
-    <tbody>
-    {% for r in rows %}<tr{% if not r.e.is_active %} class="is-void"{% endif %}>
-      <td data-label="شعبه">{{ r.e.location.name }}</td>
-      <td data-label="نام">{% if r.e.location.branch_ops_enabled %}<a href="{% url 'personnel:detail' r.e.location.code r.e.pk %}"><bdi>{{ r.e.full_name }}</bdi></a>{% else %}<bdi>{{ r.e.full_name }}</bdi>{% endif %}{% if r.e.is_foreign %} <span class="pill pill--muted">اتباع</span>{% if r.missing %} <span class="pill pill--warn" title="وارد نشده: {{ r.missing|join:'، ' }}">اطلاعات ناقص</span>{% endif %}{% endif %}</td>
-      <td data-label="وضعیت">{% if r.e.is_active %}<span class="pill pill--good">فعال</span>{% else %}<span class="pill pill--muted">غیرفعال از {{ r.e.deactivated_on|jdate }}</span>{% endif %}</td>
-      <td data-label="کد ملی / مدرک" dir="ltr">{{ r.nid|default:"—"|fa }}</td>
-      <td data-label="کارت" dir="ltr">{{ r.card|default:"—"|fa }}</td>
-      <td data-label="شبا" dir="ltr">{{ r.sheba|default:"—"|fa }}</td>
-      <td data-label="تلفن" dir="ltr">{{ r.e.phone|default:"—"|fa }}</td>
-      <td data-label="تلفن بستگان" dir="ltr">{{ r.e.relative_phone|default:"—"|fa }}</td>
-      <td data-label="نشانی"><bdi>{{ r.e.address|default:"—" }}</bdi>{% if r.e.is_foreign and r.e.country %} — {{ r.e.country }}{% endif %}</td>
-      <td data-label="شروع کار">{{ r.e.hire_date|jdate }}</td>
-      <td data-label="حقوق ماهانه" class="num-col">{{ r.e.monthly_salary|rial }}</td>
-    </tr>{% empty %}<tr><td colspan="11" class="empty-row muted">کارمندی ثبت نشده است.</td></tr>{% endfor %}
-    </tbody>
-  </table></div>
+{% if current and current.loc.branch_ops_enabled %}<div class="btn-row"><a class="btn btn--primary" href="{% url 'personnel:new' current.code %}">+ کارمند جدید</a></div>{% endif %}
+<section class="card card--flush">
+  <ul class="name-list">
+    {% for r in rows %}<li{% if not r.e.is_active %} class="is-muted"{% endif %}>
+      {% if r.e.location.branch_ops_enabled %}<a href="{% url 'personnel:detail' r.e.location.code r.e.pk %}"><bdi>{{ r.e.full_name }}</bdi></a>
+      {% else %}<details class="name-list__more"><summary><bdi>{{ r.e.full_name }}</bdi></summary>
+        <dl class="kv">
+          <div><dt>وضعیت</dt><dd>{% if r.e.is_active %}فعال{% else %}غیرفعال از {{ r.e.deactivated_on|jdate }}{% endif %}</dd></div>
+          <div><dt>تابعیت</dt><dd>{{ r.e.get_nationality_display }}{% if r.missing %} <span class="pill pill--warn">اطلاعات ناقص</span>{% endif %}</dd></div>
+          <div><dt>کد ملی / مدرک</dt><dd dir="ltr">{{ r.nid|default:"—"|fa }}</dd></div>
+          <div><dt>تلفن</dt><dd dir="ltr">{{ r.e.phone|default:"—"|fa }}</dd></div>
+          <div><dt>تلفن بستگان</dt><dd dir="ltr">{{ r.e.relative_phone|default:"—"|fa }}</dd></div>
+          <div><dt>نشانی</dt><dd><bdi>{{ r.e.address|default:"—" }}</bdi></dd></div>
+          <div><dt>کارت</dt><dd dir="ltr">{{ r.card|default:"—"|fa }}</dd></div>
+          <div><dt>شبا</dt><dd dir="ltr">{{ r.sheba|default:"—" }}</dd></div>
+          <div><dt>شروع کار</dt><dd>{{ r.e.hire_label }}</dd></div>
+          <div><dt>حقوق ماهانه</dt><dd>{{ r.e.monthly_salary|rial }}</dd></div>
+        </dl></details>{% endif %}
+    </li>{% empty %}<li class="name-list__empty muted">کارمندی ثبت نشده است.</li>{% endfor %}
+  </ul>
 </section>
 {% endblock %}

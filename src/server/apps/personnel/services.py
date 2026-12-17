@@ -9,7 +9,11 @@ MONTHLY SALARY (display only — nothing is posted, nothing is stored):
                       summed over the employment periods in the month, at most 30
     پایه            = روزهای کارکرد × روزانه           (a full month of 30 days = the monthly salary itself, so the
                                                         rounding remainder of ÷30 is never lost)
-    سهم off = سهم مرخصی = ⌊روزهای کارکرد ÷ ۱۵⌋        (30 -> 2, 15–29 -> 1, <15 -> 0)
+    سهم off = سهم مرخصی = قاعده‌ی ارفاقی (T-047, owner D-056; replaces ⌊روزهای کارکرد ÷ ۱۵⌋):
+                      کمتر از ۱۱ روز -> 0، ۱۱ تا ۲۵ روز -> 1، ۲۶ روز و بیشتر -> 2 (نیم‌روز = ۰٫۵؛ ۲۵٫۵ -> 1)
+    T-047 (owner, D-056): a period may START in the «بعدازظهر» or END in the «صبح» of a date; that date then counts
+    0.5 day in روزهای کارکرد (so in پایه, the allowance and the final settlement); پایه of a partial month =
+    half_day_pay(روزهای کارکرد, روزانه).
     پاداش مرخصی     = max(0, سهم مرخصی − مرخصی استفاده‌شده) × روزانه
     کسر مرخصی       = max(0, مرخصی استفاده‌شده − سهم مرخصی) × روزانه      (T-042: no monthly leave cap)
     قابل پرداخت     = پایه + پاداش مرخصی − کسر مرخصی − غیبت × روزانه − Σ مساعده‌های ماه (by payment date)
@@ -43,10 +47,11 @@ from apps.branch.services import (BusinessError, soft, can_edit_day, check_futur
 from apps.core import audit, jalali
 from apps.core.money import format_amount
 from apps.core.suggest import normalize
-from .models import Attendance, Employee, EmploymentPeriod
+from .models import Attendance, Employee, EmploymentPeriod, Half, half_date_label
 
 DAYS_FOR_DAILY = 30           # pay days of every month (T-011a)
-ALLOWANCE_STEP = 15           # one off day and one optional leave day per 15 worked days
+GRACE_ONE = 11                # T-047 (owner, D-056): 11–25 worked days -> 1 off day and 1 leave day
+GRACE_TWO = 26                # 26+ worked days -> 2 each; under 11 -> 0
 DUE_DAY = 10                  # salary due on the 10th of the next Jalali month
 ADVANCE_PREFIX = "مساعده"
 SETTLEMENT_PREFIX = "تسویه حقوق"
@@ -125,6 +130,9 @@ def clean_employee_data(data: dict, user=None) -> dict:
         errors["hire_date"] = "تاریخ شروع به کار را انتخاب کنید."
     elif not future_allowed(user, hire):             # T-040 (D-050): future hire date = owner only
         errors["hire_date"] = "تاریخ شروع به کار در آینده فقط برای مالک مجاز است."
+    d["hire_half"] = d.get("hire_half") or Half.AM          # T-047: «صبح» = whole first day
+    if d["hire_half"] not in Half.values:
+        errors["hire_half"] = "نیمه‌ی روز شروع را انتخاب کنید (صبح یا بعدازظهر)."
     salary = d.get("monthly_salary")
     if not salary or salary <= 0:
         errors["monthly_salary"] = "حقوق ماهانه را وارد کنید (بیشتر از صفر)."
@@ -136,7 +144,7 @@ def clean_employee_data(data: dict, user=None) -> dict:
 
 
 FIELDS = ("first_name", "last_name", "nationality", "national_id", "doc_type", "doc_number", "country", "address",
-          "relative_phone", "phone", "card_number", "sheba", "hire_date", "monthly_salary")
+          "relative_phone", "phone", "card_number", "sheba", "hire_date", "hire_half", "monthly_salary")
 
 
 def _check_unique_name(location, first, last, exclude=None):
@@ -162,7 +170,7 @@ def create_employee(request, *, location, data):
     d = clean_employee_data(data, request.user)
     _check_unique_name(location, d["first_name"], d["last_name"])
     e = Employee.objects.create(location=location, created_by=request.user, **{k: d[k] for k in FIELDS})
-    EmploymentPeriod.objects.create(employee=e, start_date=e.hire_date, created_by=request.user)
+    EmploymentPeriod.objects.create(employee=e, start_date=e.hire_date, start_half=e.hire_half, created_by=request.user)
     audit.log(request, "employee.create", obj=e, location=location, after=e.snapshot(),
               summary=f"ثبت کارمند «{e.full_name}»")
     return e
@@ -184,9 +192,9 @@ def update_employee(request, *, employee, data):
         setattr(employee, k, d[k])
     employee.updated_by, employee.updated_at = request.user, timezone.now()
     employee.save()
-    if first is not None and first.start_date != employee.hire_date:   # correction of the first hire date
-        first.start_date = employee.hire_date
-        first.save(update_fields=["start_date"])
+    if first is not None and (first.start_date, first.start_half) != (employee.hire_date, employee.hire_half):
+        first.start_date, first.start_half = employee.hire_date, employee.hire_half   # correction of the first hire date
+        first.save(update_fields=["start_date", "start_half"])
     audit.log(request, "employee.update", obj=employee, location=employee.location, before=before,
               after=employee.snapshot(), summary=f"ویرایش کارمند «{employee.full_name}»")
     return employee
@@ -383,9 +391,10 @@ def current_period(employee):
     return employee.periods.filter(end_date__isnull=True).order_by("-start_date").first()
 
 
-def _close(request, employee, period, last_day, kind, reason, inactive_from):
+def _close(request, employee, period, last_day, kind, reason, inactive_from, last_half=Half.PM):
     if period is not None:
         period.end_date, period.end_kind, period.end_reason = last_day, kind, (reason or "").strip()[:300]
+        period.end_half = last_half
         period.ended_by, period.ended_at = request.user, timezone.now()
         period.save()
     employee.is_active, employee.deactivated_on = False, inactive_from
@@ -394,8 +403,9 @@ def _close(request, employee, period, last_day, kind, reason, inactive_from):
 
 
 @transaction.atomic
-def resign_employee(request, *, employee, last_day, reason=""):
+def resign_employee(request, *, employee, last_day, reason="", last_half=Half.PM):
     """«ترک کار»: the last working day ends the current period; the employee is inactive from the NEXT day.
+    T-047: last_half «صبح» = left after the first half of that day (it counts 0.5 day); «بعدازظهر» = whole day.
     The final settlement is computed (final_settlement), never posted."""
     _check_write(request.user, employee.location)
     period = current_period(employee)
@@ -404,40 +414,50 @@ def resign_employee(request, *, employee, last_day, reason=""):
     if not last_day:
         raise BusinessError("آخرین روز کار را انتخاب کنید.")
     check_future_day(request.user, last_day)                             # T-040 (D-050)
+    if last_half not in Half.values:
+        raise BusinessError("نیمه‌ی روز آخر را انتخاب کنید (صبح یا بعدازظهر).")
     if last_day < period.start_date:
         soft("آخرین روز کار نمی‌تواند پیش از شروع دوره‌ی فعلی کار باشد.")
+    elif last_day == period.start_date and period.start_half == Half.PM and last_half == Half.AM:
+        soft("کسی که بعدازظهر شروع کرده نمی‌تواند صبح همان روز ترک کار کند.")
     before = employee.snapshot()
     _close(request, employee, period, last_day, EmploymentPeriod.EndKind.RESIGN, reason,
-           inactive_from=last_day + timedelta(days=1))
+           inactive_from=last_day + timedelta(days=1), last_half=last_half)
     fs = final_settlement(employee, period)
     audit.log(request, "employee.resign", obj=employee, location=employee.location, before=before,
               after={**employee.snapshot(), "period": period.snapshot(), "final_payable": fs.total},
-              summary=f"ترک کار «{employee.full_name}» — آخرین روز {jalali.format_date(last_day)}"
+              summary=f"ترک کار «{employee.full_name}» — آخرین روز {half_date_label(last_day, last_half)}"
                       + (f"؛ قابل پرداخت نهایی {format_amount(fs.total)} ریال" if fs.total is not None else "؛ تسویه نهایی ناقص")
                       + (f". دلیل: {reason}" if reason else ""))
     return fs
 
 
 @transaction.atomic
-def reactivate_employee(request, *, employee, start_date, reason=""):
-    """A NEW employment period from `start_date`; earlier periods and their history stay unchanged."""
+def reactivate_employee(request, *, employee, start_date, reason="", start_half=Half.AM):
+    """A NEW employment period from `start_date`; earlier periods and their history stay unchanged.
+    T-047: start_half «بعدازظهر» = the first day counts 0.5 day (may be the same date the last period ended «صبح»)."""
     _check_write(request.user, employee.location)
     if employee.is_active:
         raise BusinessError("این کارمند فعال است.")
     if not start_date:
         raise BusinessError("تاریخ شروع دوباره را انتخاب کنید.")
     check_future_day(request.user, start_date)                           # T-040 (D-050)
+    if start_half not in Half.values:
+        raise BusinessError("نیمه‌ی روز شروع را انتخاب کنید (صبح یا بعدازظهر).")
     last = employee.periods.order_by("-start_date").first()
-    if last is not None and (last.end_date is None or start_date <= last.end_date):
+    same_day_ok = (last is not None and last.end_date == start_date and last.end_half == Half.AM
+                   and start_half == Half.PM)            # left in the morning, back in the afternoon
+    if last is not None and (last.end_date is None or start_date <= last.end_date) and not same_day_ok:
         soft("تاریخ شروع دوباره باید بعد از آخرین روز دوره‌ی قبلی باشد.")
     _check_unique_name(employee.location, employee.first_name, employee.last_name, exclude=employee)
     before = employee.snapshot()
-    p = EmploymentPeriod.objects.create(employee=employee, start_date=start_date, created_by=request.user)
+    p = EmploymentPeriod.objects.create(employee=employee, start_date=start_date, start_half=start_half,
+                                        created_by=request.user)
     employee.is_active, employee.deactivated_on, employee.deactivation_reason, employee.deactivated_by = True, None, "", None
     employee.save(update_fields=["is_active", "deactivated_on", "deactivation_reason", "deactivated_by"])
     audit.log(request, "employee.reactivate", obj=employee, location=employee.location, before=before,
               after={**employee.snapshot(), "period": p.snapshot()},
-              summary=f"شروع دوباره‌ی کار «{employee.full_name}» از {jalali.format_date(start_date)}"
+              summary=f"شروع دوباره‌ی کار «{employee.full_name}» از {half_date_label(start_date, start_half)}"
                       + (f". {reason}" if reason else ""))
     return p
 
@@ -626,17 +646,38 @@ def _pay_day(day, start, end):
     return DAYS_FOR_DAILY if day >= end else min(jalali.to_jalali(day)[2], DAYS_FOR_DAILY)
 
 
-def worked_days(employee, jy, jm) -> int:
+HALF = Decimal("0.5")
+
+
+def worked_days(employee, jy, jm) -> Decimal:
+    """Pay days of the month (0–30, steps of 0.5). T-047: a period that STARTS in this month in the «بعدازظهر», or
+    ENDS in this month in the «صبح», loses half of that date."""
     start, end = month_bounds(jy, jm)
-    total = 0
+    total = Decimal(0)
     for p in employee.periods.all():
         a, b = max(p.start_date, start), min(p.end_date or end, end)
         if a > b:
             continue
         first = 1 if a == start else _pay_day(a, start, end)
         last = _pay_day(b, start, end)
-        total += max(0, last - first + 1)
-    return min(total, DAYS_FOR_DAILY)
+        days = Decimal(max(0, last - first + 1))
+        if p.start_date >= start and p.start_half == Half.PM:
+            days -= HALF
+        if p.end_date is not None and p.end_date <= end and p.end_half == Half.AM:
+            days -= HALF
+        total += max(days, Decimal(0))
+    return min(total, Decimal(DAYS_FOR_DAILY))
+
+
+def leave_allowance(days) -> int:
+    """T-047 (owner, D-056) — THE ONE grace rule for the monthly off AND leave allowance (each): under 11 worked days
+    -> 0, 11–25 -> 1, 26 or more -> 2. Half days count 0.5 (10.5 -> 0, 25.5 -> 1). Replaces ⌊days ÷ 15⌋."""
+    days = Decimal(days)
+    if days >= GRACE_TWO:
+        return 2
+    if days >= GRACE_ONE:
+        return 1
+    return 0
 
 
 def due_date(jy, jm):
@@ -654,7 +695,7 @@ class MonthSalary:
     out_of_period: bool = False       # no working day in this month
     attendance: Attendance | None = None
     daily: int = 0
-    worked_days: int = 0
+    worked_days: Decimal = Decimal(0)     # T-047: half days (0.5)
     partial: bool = False
     base: int = 0
     off_allowed: int = 0
@@ -728,8 +769,8 @@ def month_salary(employee, jy, jm, today=None) -> MonthSalary:
         r.out_of_period = True
         return r
     r.partial = r.worked_days < DAYS_FOR_DAILY
-    r.base = employee.monthly_salary if not r.partial else r.worked_days * r.daily
-    r.off_allowed = r.leave_allowed = r.worked_days // ALLOWANCE_STEP
+    r.base = employee.monthly_salary if not r.partial else half_day_pay(r.worked_days, r.daily)
+    r.off_allowed = r.leave_allowed = leave_allowance(r.worked_days)      # T-047 grace rule
     r.due = due_date(jy, jm)
     r.attendance = a = Attendance.objects.filter(employee=employee, jyear=jy, jmonth=jm).first()
     if a is None:       # T-042 (owner): no attendance machine — managers enter only exceptions
@@ -790,7 +831,7 @@ def final_settlement(employee, period) -> FinalSettlement:
     after = month_bounds(fy, fm)[1]
     late = Expense.objects.filter(employee=employee, employee_kind=Expense.EmployeeKind.ADVANCE, is_void=False,
                                   expense_date__gt=after)
-    nxt = employee.periods.filter(start_date__gt=period.end_date).order_by("start_date").first()
+    nxt = employee.periods.filter(start_date__gte=period.end_date).exclude(pk=period.pk).order_by("start_date").first()
     if nxt is not None:
         late = late.filter(expense_date__lt=nxt.start_date)
     fs.late_advances = late.aggregate(s=Sum("amount"))["s"] or 0
@@ -807,5 +848,6 @@ def days_label(d) -> str:
 def describe(r: MonthSalary) -> str:
     """One-line explanation of the calculation (shown under the figures)."""
     return (f"روزانه = {format_amount(r.employee.monthly_salary)} ÷ ۳۰ = {format_amount(r.daily)} ریال (گرد به پایین). "
-            f"هر ماه ۳۰ روز کاری حساب می‌شود؛ سهم آف و مرخصی = روزهای کارکرد ÷ ۱۵. نیم‌روز = ۰٫۵ روز. "
+            f"هر ماه ۳۰ روز کاری حساب می‌شود؛ سهم آف و مرخصی (هر کدام): کمتر از ۱۱ روز کارکرد = ۰، ۱۱ تا ۲۵ روز = ۱، "
+            f"۲۶ روز و بیشتر = ۲. نیم‌روز (مرخصی، آف، شروع بعدازظهر یا ترک کار صبح) = ۰٫۵ روز. "
             f"مرخصیِ بیشتر از سهم، روز به روز کم می‌شود؛ آف در حقوق اثری ندارد.")

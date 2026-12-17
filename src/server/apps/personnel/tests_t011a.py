@@ -29,12 +29,13 @@ class PayRulesTests(Base):
                            absence_days=absence)
         return ps.month_salary(e, jy, jm)
 
-    def test_hire_on_20th_gives_11_days_and_no_allowance(self):
+    def test_hire_on_20th_gives_11_days_and_one_day_allowance(self):
+        # (Superseded 1405/09/26 (2026-12-17), T-047 / D-056: was «no allowance» under ⌊days ÷ 15⌋; 11 days = 1 now.)
         for code in self.locs:                                            # same rule in every branch
             e = self.emp(code, hire_date=jd(1405, 7, 20))
             r = self.att(e, 1405, 7)
             self.assertEqual((r.worked_days, r.off_allowed, r.leave_allowed, r.base, r.leave_bonus, r.payable),
-                             (11, 0, 0, 11_000_000, 0, 11_000_000), code)
+                             (11, 1, 1, 11_000_000, 1_000_000, 12_000_000), code)
         # a 31-day month counts as 30 pay days too: hire on the 20th of Shahrivar = 11 days
         e = self.emp("fatemi", first="دیگر", hire_date=jd(1405, 6, 20))
         self.assertEqual(ps.month_salary(e, 1405, 6).worked_days, 11)
@@ -69,8 +70,9 @@ class PayRulesTests(Base):
             self.skipTest("test month in the future")
         ps.resign_employee(self.owner_req, employee=e, last_day=last)
         r = self.att(e, 1405, 7, off=0, leave=0)
+        # T-047 / D-056: 13 days (11–25) = 1 off + 1 leave day; unused leave = +1 day (was 0 under ⌊13 ÷ 15⌋)
         self.assertEqual((r.worked_days, r.off_allowed, r.leave_allowed, r.base, r.payable),
-                         (13, 0, 0, 13_000_000, 13_000_000))
+                         (13, 1, 1, 13_000_000, 14_000_000))
 
 
 class SettlementMonthTests(Base):

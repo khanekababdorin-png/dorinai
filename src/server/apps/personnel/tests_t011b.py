@@ -63,7 +63,9 @@ class NationalityTests(Base):
             self.assertTrue(f.is_foreign)
             self.assertEqual((f.national_id, f.card_number, f.sheba, f.phone), ("", "", "", ""))
             self.assertEqual(f.periods.count(), 1)
-            page = self.client.get(f"/branch/{code}/personnel/").content.decode()
+            # T-047: the list shows names only; the «اتباع» / «اطلاعات ناقص» marks are in the person's window
+            self.assertIn(f"تبعه {code}", self.client.get(f"/branch/{code}/personnel/").content.decode())
+            page = self.client.get(f"/branch/{code}/personnel/{f.pk}/").content.decode()
             self.assertIn("اتباع", page)
             self.assertEqual(page.count("اطلاعات ناقص"), 1)       # only the incomplete foreign record
             # an Iranian posted with missing fields is still refused
@@ -76,10 +78,9 @@ class NationalityTests(Base):
                 phone="09000000002", relative_phone="09000000003", address="نشانی", card_number="5555666677778888",
                 sheba="IR" + "1" * 24))
             self.assertEqual(r.status_code, 302)
+            self.assertNotIn("اطلاعات ناقص", self.client.get(f"/branch/{code}/personnel/{f.pk}/").content.decode())
             page = self.client.get(f"/branch/{code}/personnel/").content.decode()
-            self.assertNotIn("اطلاعات ناقص", page)
-            self.assertNotIn("P1234567", page)                     # masked in the list
-            self.assertIn(jalali.to_fa_digits("•••• 4567"), page)
+            self.assertNotIn("P1234567", page)                     # T-047: names only in the list
             self.assertIn("P1234567", self.client.get(f"/branch/{code}/personnel/{f.pk}/").content.decode())
             other = next(c for c in self.locs if c != code)
             self.assertEqual(self.client.get(f"/branch/{other}/personnel/{f.pk}/").status_code, 404)

@@ -2,25 +2,22 @@
 {% load fa %}
 {% block title %}پرسنل{% endblock %}
 {% block content %}
+{# T-047 (owner): one row per person — only the full name, large; tapping opens the person's window #}
 <div class="page-head"><h1>پرسنل — شعبه {{ request.location.name }}</h1>
   <div class="btn-row">{% if request.can_write %}<a class="btn btn--primary" href="{% url 'personnel:new' request.location.code %}">+ کارمند جدید</a>{% endif %}
   {% url 'branch:cash' request.location.code as back_url %}{% include "branch/_back.html" with url=back_url %}</div></div>
-<p class="muted">برای ثبت مساعده یا تسویه حقوق، در فرم خرج شرح «مساعده نام کارمند» یا «تسویه حقوق نام کارمند» را از پیشنهادها انتخاب کنید؛ خرج به همان کارمند وصل می‌شود.{% if user.is_owner %} مالک همه‌ی اطلاعات را کامل می‌بیند.{% else %} کارت، شبا و کد ملی در این فهرست فقط با ۴ رقم آخر نشان داده می‌شوند.{% endif %}</p>
-<section class="card">
-  <div class="table-wrap"><table class="table table--cards">
-    <thead><tr><th>نام</th><th>کد ملی / مدرک</th><th>تلفن همراه</th><th>کارت</th><th>شبا</th><th>شروع به کار</th><th class="num-col">حقوق ماهانه</th><th></th></tr></thead>
-    <tbody>
-    {% for r in rows %}<tr{% if not r.e.is_active %} class="is-void"{% endif %}>
-      <td data-label="نام"><a href="{% url 'personnel:detail' request.location.code r.e.pk %}"><bdi>{{ r.e.full_name }}</bdi></a>{% if r.e.is_foreign %} <span class="pill pill--muted">اتباع</span>{% if r.missing %} <span class="pill pill--warn" title="وارد نشده: {{ r.missing|join:'، ' }}">اطلاعات ناقص</span>{% endif %}{% endif %}{% if not r.e.is_active %} <span class="pill pill--muted">غیرفعال از {{ r.e.deactivated_on|jdate }}</span>{% endif %}</td>
-      <td data-label="کد ملی / مدرک" dir="ltr">{{ r.nid|default:"—"|fa }}</td>
-      <td data-label="تلفن همراه" dir="ltr">{{ r.e.phone|default:"—"|fa }}</td>
-      <td data-label="کارت" dir="ltr">{{ r.card|default:"—"|fa }}</td>
-      <td data-label="شبا" dir="ltr">{{ r.sheba|default:"—"|fa }}</td>
-      <td data-label="شروع به کار">{{ r.e.hire_date|jdate }}</td>
-      <td data-label="حقوق ماهانه" class="num-col">{{ r.e.monthly_salary|rial }}</td>
-      <td class="actions"><a class="btn btn--ghost btn--sm" href="{% url 'personnel:detail' request.location.code r.e.pk %}">حقوق و حضور و غیاب</a></td>
-    </tr>{% empty %}<tr><td colspan="8" class="empty-row muted">کارمندی ثبت نشده است.</td></tr>{% endfor %}
-    </tbody>
-  </table></div>
+<section class="card card--flush">
+  <ul class="name-list">
+    {% for r in active %}<li><a href="{% url 'personnel:detail' request.location.code r.e.pk %}"><bdi>{{ r.e.full_name }}</bdi></a></li>
+    {% empty %}<li class="name-list__empty muted">کارمندی ثبت نشده است.</li>{% endfor %}
+  </ul>
 </section>
+{% if inactive %}
+<details class="card name-group">
+  <summary>غیرفعال‌ها ({{ inactive|length|fa }})</summary>
+  <ul class="name-list name-list--muted">
+    {% for r in inactive %}<li><a href="{% url 'personnel:detail' request.location.code r.e.pk %}"><bdi>{{ r.e.full_name }}</bdi></a></li>{% endfor %}
+  </ul>
+</details>
+{% endif %}
 {% endblock %}

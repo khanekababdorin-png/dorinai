@@ -26,6 +26,10 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 
 - [ ] **owner** — real phone + desktop check of: cash report and picker (T-036, T-037), personnel detail (T-038), staff payments (T-039), future dates / receivable payments (T-040), phone layout after `dorin-update` (T-041), salary cycle (T-042). Only headless Chrome was used.
 - [ ] **owner** — exact ruby brand colours (T-022).
+- [ ] **owner** — T-047 check on phone + desktop: personnel list (names only) → person's window (actions first), half-day start / «ترک کار» wording, choice buttons, counterparty lists, owner dashboard review fold at the bottom.
+- [ ] **owner** — T-047: day 31 with a half day (leaving «صبح ۳۱» = 29.5 days vs «بعدازظهر ۳۰» = 30) — option «الف» / «ب», T-047 §8.
+- [ ] **proposed** — T-047: a way to correct the half of a past employment period's start / end (not in the ✎ editor).
+- [ ] **decided** — T-047 / D-056 pattern on the remaining lists (users, «پوزهای X», files, receivables) — not built yet; choice buttons already everywhere.
 
 ## 3. Owner decisions (questions left in task reports)
 
@@ -34,7 +38,7 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [ ] **owner** — T-029 WARN (a): a POS payment on a day without a report creates a report with all amounts 0 (day looks entered, not «ناقص»); (b) other «اشخاص» rows re-resolve their account.
 - [ ] **owner** — T-029a WARN: a changed row stays on its (possibly deactivated) account without a warning.
 - [ ] **owner** — T-037: «two of three columns» refused also for the owner — keep, or warning only?
-- [ ] **owner** — T-042: unused-leave bonus for everyone without attendance in a full month — intended? Branch manager may edit salary via ✎ (see PILOT A5).
+- [ ] **owner** — T-042: unused-leave bonus for everyone without attendance in a full month — intended? Branch manager may edit salary via ✎ (see PILOT A5). (1405/09/26, T-047: the allowance itself is now the grace rule D-056; the question about the bonus stays.)
 - [ ] **owner** — ui-redesign-v2.md §6 points 1–7 (T-027); old dashboard `/branch/<b>/` still reachable by URL, moves to owner Reports (T-028 → T-034).
 - [ ] **owner** — STATUS §17: legacy receivables void rule (4), old stored values in calculated fields (5), display currency (6), website release upload method (3, D-022 / T-003 §6).
 - [ ] **owner** — end of pilot: decide each row of docs/PILOT_RELAXATIONS.md; D1 (sessions ≤ 30 days + «log out all devices») and B1 (5-day advance = hard block) need code when decided (T-043).

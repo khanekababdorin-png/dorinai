@@ -4,11 +4,11 @@ Pointer only. Details live in the task file.
 
 | Field | Value |
 |---|---|
-| Active task | [T-045 — BACKLOG.md, cleanup check, dead-code list](tasks/T-045-backlog-cleanup.md) |
+| Active task | [T-047 — grace leave rule, half-day dates, name-only lists, dashboard review fold](tasks/T-047-grace-leave-half-day-dates-list-ui.md) |
 | Status | review |
-| Next step owner | Owner (review docs/BACKLOG.md; decide the «needs approval» list in T-045 §7.4; T-044/T-043/T-042 checks still open) |
+| Next step owner | Owner (phone + desktop check of T-047: personnel list / person's window, half-day dates, owner dashboard fold) |
 | Branch | feature/shahin-central-account-files |
-| Updated | 1405/09/26 (2026-12-17) by Claude Code (T-045) |
+| Updated | 1405/09/26 (2026-12-17) by Claude Code (T-047) |
 
 ## Queue (not approved unless marked)
 
@@ -58,6 +58,7 @@ Pointer only. Details live in the task file.
 | T-044 | Owner (D-053): server backup kept as T-030 (03:00, 30 daily + 12 monthly); `db.dump` custom format, `install-backup.sh`, pull-only key option, `pull-server-backup.ps1` → `backups\server` (30), docs/deploy/backup-setup.md | review |
 | T-045 | Owner: docs/BACKLOG.md (all open items, ticked by every task; linked from CLAUDE.md / AGENTS.md), cleanup re-check (T-035 parts already done), 4 unused helpers + 1 unused template removed, uncertain list for the owner | review |
 | T-030…T-034 | UI redesign v2, one task per menu item (see T-027 §7) — ID T-030 now used by the backup task; PM to renumber | approved by owner (D-043), not started |
+| T-047 | Grace leave/off rule, half-day hire / «ترک کار» dates, name-only lists + action-first windows, dashboard review fold (D-056) | review — owner checks on phone and desktop |
 | (queued) | Cleanup item 3 of the T-015 report: expense create/void logic into branch services (R2) | queued — deferred by the owner, not approved |
 | — | Next Phase 1 step: depends on owner decisions in CLAUDE.md §17 (deployment, website release path, legacy receivables, …) | waiting for owner |
 

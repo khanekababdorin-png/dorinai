@@ -140,8 +140,9 @@ class AccessAndMaskingTests(Base):
         self.assertNotIn("1111222233334444", page)
         self.assertNotIn(jalali.to_fa_digits("1111222233334444"), page)
         self.assertNotIn(e.national_id, page)
+        # (Superseded 1405/09/26 (2026-12-17), T-047: the list shows only names — no masked numbers either.)
         for tail in ("4444", "5678", e.national_id[-4:]):
-            self.assertIn(jalali.to_fa_digits(f"•••• {tail}"), page)
+            self.assertNotIn(jalali.to_fa_digits(f"•••• {tail}"), page)
         detail = self.client.get(f"/branch/fatemi/personnel/{e.pk}/").content.decode()
         self.assertIn(jalali.to_fa_digits("1111222233334444"), detail)
         self.assertIn(e.sheba, detail)

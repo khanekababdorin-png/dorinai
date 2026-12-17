@@ -114,7 +114,8 @@ class BalanceTests(Base):
     def test_manager_sees_only_own_branch_balances(self):
         self.login(self.mgr)
         page = self.client.get("/branch/shahin/suppliers/").content.decode()
-        self.assertIn("۱٬۱۱۱٬۰۰۰", page)
+        self.assertIn(f'/branch/shahin/suppliers/{self.sh.pk}/"', page)     # T-047: names only, balance on the account page
+        self.assertNotIn(f'/suppliers/{self.fa.pk}/"', page)
         self.assertNotIn("۲٬۲۲۲٬۰۰۰", page)
         self.assertNotIn("۳٬۳۳۳٬۰۰۰", page)
         self.assertContains(self.client.get(f"/branch/shahin/suppliers/{self.sh.pk}/"), "۱٬۱۱۱٬۰۰۰")

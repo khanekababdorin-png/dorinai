@@ -943,7 +943,56 @@
     }
   }
 
+  // T-047 (owner): every select with 2–3 real options becomes tap-to-select choice buttons (radio style). The select
+  // stays in the form as the value holder (hidden); a tap sets it and fires "change", so every existing handler
+  // (staffForm, GET filters, toggles) works unchanged. Not in tables (compact grids) or with data-no-choice.
+  function choiceSync(sel) {
+    var row = sel._choiceRow;
+    if (!row) return;
+    Array.prototype.forEach.call(row.children, function (b) {
+      var opt = sel.querySelector('option[value="' + b.value.replace(/"/g, '\\"') + '"]');
+      b.setAttribute("aria-pressed", sel.value === b.value ? "true" : "false");
+      b.disabled = sel.disabled || !opt || opt.disabled;
+    });
+  }
+  function enhanceChoices(root) {
+    (root || document).querySelectorAll("select").forEach(function (sel) {
+      if (sel._choiceRow || sel.multiple || sel.size > 1 || sel.hasAttribute("data-no-choice") || sel.closest("table")) return;
+      var opts = Array.prototype.filter.call(sel.options, function (o) { return o.value !== ""; });
+      if (opts.length < 2 || opts.length > 3) return;
+      var row = document.createElement("div");
+      row.className = "choice-row";
+      row.setAttribute("role", "group");
+      if (sel.id) {
+        var lab = document.querySelector('label[for="' + sel.id + '"]');
+        if (lab) row.setAttribute("aria-label", lab.textContent.trim());
+      }
+      opts.forEach(function (o) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.value = o.value;
+        b.textContent = o.textContent;
+        b.addEventListener("click", function () {
+          if (sel.value === o.value) return;
+          sel.value = o.value;
+          sel.dispatchEvent(new Event("change", { bubbles: true }));
+          choiceSync(sel);
+        });
+        row.appendChild(b);
+      });
+      sel._choiceRow = row;
+      sel.classList.add("is-choice");
+      sel.parentNode.insertBefore(row, sel.nextSibling);
+      choiceSync(sel);
+    });
+  }
+  // handlers may change a select's value / disabled options (e.g. staffForm): keep the buttons in step
+  document.addEventListener("change", function () {
+    document.querySelectorAll("select.is-choice").forEach(choiceSync);
+  });
+
   document.addEventListener("DOMContentLoaded", function () {
+    enhanceChoices();
     // Phones: the menu scrolls sideways; keep the current page's item in view.
     // (T-007: also the owner's branch tab bar, so every bar is handled.)
     Array.prototype.forEach.call(document.querySelectorAll(".nav a.is-active"), function (active) {

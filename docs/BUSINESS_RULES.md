@@ -189,7 +189,7 @@ Personnel «پرسنل» (owner decision 1405/09/23, T-011, D-028; `apps/personn
 
 * [DECIDED] (T-011a, owner 1405/09/23, D-029; implemented [DONE-REVIEW]) Salary rules refinement — supersedes the T-011 salary lines above where they differ:
   - Employment periods (`personnel.EmploymentPeriod`): pay only for days inside a period. Pay days in a Jalali month = from max(period start, 1st) to min(last working day, month end), inclusive, every month counted as 30 pay days (day 31 = day 30; month end = day 30). روزانه = حقوق ÷ ۳۰ (rounded down). پایه = روزهای کارکرد × روزانه (a full month of 30 days = the monthly salary itself).
-  - سهم off = سهم مرخصی اختیاری = ⌊روزهای کارکرد ÷ ۱۵⌋ (30 → 2, 15–29 → 1, <15 → 0). پاداش مرخصی = max(0, سهم مرخصی − مرخصی استفاده‌شده) × روزانه. Warning (not block) if off used ≠ سهم off.
+  - سهم off = سهم مرخصی اختیاری = ⌊روزهای کارکرد ÷ ۱۵⌋ (30 → 2, 15–29 → 1, <15 → 0). (Superseded 1405/09/26 (2026-12-17) by T-047 / D-056: grace rule <11 → 0, 11–25 → 1, 26+ → 2.) پاداش مرخصی = max(0, سهم مرخصی − مرخصی استفاده‌شده) × روزانه. Warning (not block) if off used ≠ سهم off.
   - قابل پرداخت = پایه + پاداش مرخصی − غیبت × روزانه − مساعده‌های همان ماه (by payment date).
   - «تسویه حقوق»: the manager picks the SALARY MONTH when saving (`Expense.salary_jyear/salary_jmonth`; default = previous Jalali month; never after the payment's month); it counts under that month. Advances stay in the month they are paid. Settlements saved before T-011a count in the month of their date.
   - Due date = 10th of the next Jalali month; «سررسید گذشته» when the month is not fully paid after it.
@@ -353,7 +353,7 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   worked with no leave and no absence** (managers enter only exceptions; never «ناقص» any more). **Half-day «آف» and
   «مرخصی»**: 0.5 day everywhere (allowance, bonus, deduction); money of a half day = ⌊روزانه ÷ ۲⌋ per half.
   **«آف» never changes the pay** (warning only above the allowance). **«مرخصی» has no monthly cap**: leave above the
-  allowance (2 days in a full month; pro-rated ⌊روزهای کارکرد ÷ ۱۵⌋ in a partial month, T-011a) is **deducted day for
+  allowance (2 days in a full month; pro-rated ⌊روزهای کارکرد ÷ ۱۵⌋ in a partial month, T-011a — (Superseded 1405/09/26 (2026-12-17) by D-056: grace rule `leave_allowance`)) is **deducted day for
   day** (half day = half a day's pay); the unused-leave bonus of T-011 / T-011a stays (half day = 0.5). «غیبت» deducted
   as before. (Supersedes T-011 «optional leave allowance 2 / سقف ۲» and «no attendance → ناقص».)
       قابل پرداخت = پایه + max(سهم مرخصی − مرخصی، ۰) × روزانه − max(مرخصی − سهم مرخصی، ۰) × روزانه − غیبت × روزانه − مساعده‌های ماه
@@ -380,3 +380,18 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   the expense (a payment that created its own expense follows it), and the payment stays on its source's day. Blocking, also for
   the owner (D-040 kept guard). Implemented [DONE-REVIEW] — `central.services.check_payment_caps` (called by
   `owner.record_edit.save_edit`).
+* [DECIDED] (owner 1405/09/26 (2026-12-17), D-056, T-047; implemented [DONE-REVIEW]) (a) **Off AND leave allowance =
+  grace rule** (each, per month, all three branches): روزهای کارکرد **کمتر از ۱۱ → ۰**، **۱۱ تا ۲۵ → ۱ روز**، **۲۶ و
+  بیشتر → ۲ روز**. Half days count 0.5 (10.5 → 0, 25.5 → 1). Replaces ⌊روزهای کارکرد ÷ ۱۵⌋ of T-011a; the rest of D-051
+  (bonus for unused leave, leave above the allowance deducted day for day, off never changes the pay) is unchanged.
+  THE ONE function: `personnel.services.leave_allowance`. (b) **Half-day hire / «ترک کار» dates**: the start date
+  (hire, reactivation) and the last day («ترک کار») each carry a half: «صبح» (first half) or «بعدازظهر» (second half).
+  Start «بعدازظهر» and end «صبح» make that date count **0.5 day in all pay math** (روزهای کارکرد → پایه، سهم آف/مرخصی،
+  تسویه‌ی نهایی); start «صبح» / end «بعدازظهر» = the whole day (default; existing records unchanged). Shown with that
+  wording, e.g. «از بعدازظهر ۵ دی ۱۴۰۵ تا صبح ۱۲ دی ۱۴۰۵». پایه of a partial month = روزهای کارکرد × روزانه with each
+  half day = ⌊روزانه ÷ ۲⌋ (`half_day_pay`, rounded down once). A return «بعدازظهر» on the same date the person left
+  «صبح» is allowed. Functions: `personnel.services.worked_days` (fields `EmploymentPeriod.start_half / end_half`,
+  `Employee.hire_half`, migration personnel/0006, additive). (c) UI pattern (no money effect): lists = one large row
+  per item with only the name, tapping opens the item's window; in the window the main actions first, details below;
+  a choice of 2–3 options = tap-to-select buttons. Owner dashboard: the review items (expenses, partner exits,
+  central invoices waiting) in one collapsed item at the bottom of the page.

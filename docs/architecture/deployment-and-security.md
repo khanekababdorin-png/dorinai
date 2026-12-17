@@ -118,6 +118,8 @@ Rule (owner, 1405/09/21): the current site must not go offline because of VPS wo
 [DONE-REVIEW] As reported at first inspection (date unknown): UFW firewall off; SSH active; root login on; password authentication on.
 This is the INITIAL state, not an approved configuration. Target per §3–4: firewall with only 80/443/SSH open, key-only SSH. No SSH or firewall setting may be changed without a verified alternative access path, a rollback plan and owner approval.
 
+(Superseded 1405/09/26 (2026-12-17): the initial state above no longer applies.) [DONE-REVIEW] (owner report, not checked by an agent) The owner hardened the VPS: UFW on with only 22, 80, 443 open; SSH key-only (password login off) with a new passphrase-protected key, old key removed; server admin password changed; fail2ban (5 failures → 1 hour ban); automatic security updates on. Verified by the owner: key login in a new window, site on phone, `dorin-update` ✅. Root login is key-only (`PermitRootLogin prohibit-password` in the sshd drop-in `00-dorin.conf`); password login is fully disabled. `/root/.ssh/dorin_deploy` is the GitHub deploy key of `dorin-update` and must stay. Details: docs/WORKLOG.md I-011.
+
 ## 8. T-002 plan (added 1405/09/22 (2026-12-13); full text: docs/tasks/T-002-approved-plan.md)
 
 No IP, port, server name or credential is recorded here (D-018).

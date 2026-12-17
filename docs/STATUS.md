@@ -37,6 +37,7 @@ The most important rule: Build DORIN AI as a reliable, owner-controlled business
 2. Online deployment: VPS provider and cost, the DNS record `app` at Radcom, SSH credentials holder, and off-site backup location and retention.
    (Update 1405/09/21: VPS provider and plan chosen — see docs/architecture/deployment-and-security.md §6. Still open: DNS record `app`, deployment, SSH/firewall hardening, off-site backup location and retention (14 vs 30 days proposed).)
    (Update 1405/09/22: backup retention and off-site storage DECIDED — daily 30 days + monthly 12 months; Iranian S3-compatible storage + monthly copy to the owner's external drive; provider/cost need owner approval (docs/WORKLOG.md D-021). SSH/firewall hardening, deployment and the offline architecture (D-020) are still [PROPOSED]: docs/tasks/T-002-approved-plan.md.)
+   (Update 1405/09/26 (2026-12-17): SSH/firewall hardening done by the owner [DONE-REVIEW] — key-only SSH, UFW 22/80/443, fail2ban, automatic security updates (deployment doc §7, WORKLOG I-011).)
 3. How a published website release reaches the live host (khanekababdorin.ir): manual zip upload, automatic upload to Plesk (FTPS/SSH credentials), or serving the public site from the VPS (needs a DNS change). The «ورود کارکنان» link is already in the new site source but is NOT live.
    (Update 1405/09/22: serving the public site from the VPS is chosen (D-022); the upload method for releases is [PROPOSED] (docs/tasks/T-003-approved-plan.md §6).)
 4. Legacy receivables (debts from before the system): registering them is not limited by date. Voiding one follows the edit window, based on the day it was entered. Owner to confirm.
@@ -53,7 +54,7 @@ The most important rule: Build DORIN AI as a reliable, owner-controlled business
 [DONE-REVIEW] انجام‌شده ولی نیازمند بررسی
 * Management app built locally, not deployed; last reported 169 tests; formal owner acceptance per module not recorded: login/roles/user management/audit/PWA; three branch dashboards (expenses, cash closing, receivables, «پوزهای X»); owner dashboard (sales/expenses, partner exits); «حساب با مرکزی» and returns; main financial sources; counterparties and barat; files; expense review; autocomplete; own password (§14, §15).
 * Website source redesign and owner content management (`src/website`, `apps/website`); not on the live host (§14).
-* VPS initial security state: UFW off, root login and password auth on — needs security review (deployment doc §7).
+* VPS initial security state: UFW off, root login and password auth on — needs security review (deployment doc §7). (Superseded 1405/09/26 (2026-12-17): hardened by the owner — WORKLOG I-011.)
 * Live website forms (e.g. review form) need a functional check (PROJECT_MASTER §17).
 
 [DECIDED] تصمیم‌گیری‌شده ولی اجرانشده

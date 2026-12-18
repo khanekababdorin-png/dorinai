@@ -39,7 +39,7 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 ## 3. Owner decisions (questions left in task reports)
 
 - [ ] **owner** — T-024: A2 line-records interpretation; A6 computed-value override and closing delete.
-- [ ] **owner** — T-014a: 3 interpretations (supplier accounts / per-payment choice).
+- [ ] **owner** — T-014a: 3 interpretations (supplier accounts / per-payment choice). (1405/09/27, T-057 / D-067: the per-payment choice is now «مرکزی» / «شعبه» first, required, never swapped.)
 - [ ] **owner** — T-029 WARN (a): a POS payment on a day without a report creates a report with all amounts 0 (day looks entered, not «ناقص»); (b) other «اشخاص» rows re-resolve their account.
   1405/09/26, T-053: the auto-created report's untyped fields now show empty (not «۰»); the day stays «ناقص» (T-029a). Part (a) display solved; (b) still open.
 - [ ] **owner** — T-029a WARN: a changed row stays on its (possibly deactivated) account without a warning.
@@ -58,6 +58,11 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [ ] **owner** — T-053 §9: saving the cash report also confirms an auto-created column (removes «ناقص») even when nothing was typed in it — keep, or keep «ناقص» until something is typed?
 
 - [ ] **owner** — T-055 §9: card shortage alert also for «کارت نقدی» (beside the cash-report alert) — keep, or POS / bank cards only?
+
+- [ ] **owner** — T-057 §5: which other job roles to add (the «…» of the prompt; owner adds them on «نقش‌های شغلی»).
+- [ ] **owner** — T-057 §5: may the branch manager enter پاداش / جریمه (built: yes, like off / leave), or owner only?
+- [ ] **owner** — T-057 §3.1: earlier card payments «بابت حساب شعبه» to central-only suppliers were saved as central payments (old fallback, now fixed); check whether any needs correcting (owner ✎).
+- [ ] **owner** — T-057: check on phone + desktop: card «پرداخت به تأمین‌کننده» (مرکزی / شعبه → person), person panel rows پاداش / جریمه / اضافه‌کاری.
 
 ## 4. Approved or queued work (not started)
 

@@ -127,8 +127,9 @@ class CardFormTests(Base):
             self.assertEqual((e.category, e.amount), ("", 250_000))
             self.assertTrue(e.description)                                    # never empty
             page = self.client.get(card_url(loc, src)).content.decode()
-            self.assertIn("+ پرداخت به مرکزی", page)
-            self.assertNotIn("+ پرداخت به تأمین‌کننده", page)
+            # (Superseded 1405/09/27, T-057 / D-067: label «پرداخت به تأمین‌کننده» with «مرکزی» / «شعبه» first.)
+            self.assertIn("+ پرداخت به تأمین‌کننده", page)
+            self.assertNotIn("+ پرداخت به مرکزی", page)
 
     def test_warning_dates_numeric(self):
         import re

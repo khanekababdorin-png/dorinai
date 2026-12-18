@@ -78,7 +78,7 @@ def sources_home(request):
         pay_form = None
         if request.can_write and edit_day and r.source.is_active:     # T-014: «پرداخت به تأمین‌کننده مرکزی»
             pay_form = SupplierPaymentForm(location=loc, auto_id=f"id_csp{r.source.pk}_%s", initial={
-                "day": day, "client_token": uuid.uuid4().hex, "target": "branch"})
+                "day": day, "client_token": uuid.uuid4().hex})
         panels.append({"r": r, "form": form, "pay_form": pay_form})
     return render(request, "finance/sources.html", {
         "data": data, "panels": panels, "day": day, "is_today": day >= today, "prev_day": day - timedelta(days=1),
@@ -109,7 +109,8 @@ def supplier_payment(request, pk):
     except BusinessError as e:
         messages.error(request, str(e))
         return redirect(_sources_url(loc, d["day"]))
-    where = "بابت حساب مرکزی" if kind == "central" else "بابت حساب شعبه"
+    where = "مرکزی — از بدهی شعبه به مرکزی کم شد" if kind == "central" \
+        else "شعبه — فقط از حساب شعبه با او کم شد، نه از بدهی به مرکزی"          # T-057 (D-067)
     messages.success(request, f"پرداخت {format_amount(doc.amount)} ریال به «{d['counterparty'].name}» ثبت شد ({where}).")
     _warn(request, services.source_balance_warning(src, d["day"], "پرداخت"))
     services.refresh_card_alerts(loc, d["day"])                             # T-055 (D-066)
@@ -442,7 +443,7 @@ def _render_card(request, source, day, post=None, errors=None, open_form="", dup
     if edit_day and source.is_active:
         pay_form = SupplierPaymentForm(post if open_form == "supplier" else None, location=loc,
                                        auto_id="id_card_pay_%s",
-                                       initial={"day": day, "client_token": uuid.uuid4().hex, "target": "branch"})
+                                       initial={"day": day, "client_token": uuid.uuid4().hex})
         if open_form == "supplier":
             pay_form.is_valid()
     return render(request, "finance/card.html", {
@@ -531,7 +532,8 @@ def card_save(request, pk):
             kind, doc = parties_services.pay_supplier(
                 request, location=loc, source=source, counterparty=d["counterparty"], target=d["target"], day=day,
                 amount=d["amount"], note=d["note"], client_token=d["client_token"])
-            where = "بابت حساب مرکزی" if kind == "central" else "بابت حساب شعبه"
+            where = "مرکزی — از بدهی شعبه به مرکزی کم شد" if kind == "central" \
+                else "شعبه — فقط از حساب شعبه با او کم شد، نه از بدهی به مرکزی"
             messages.success(request, f"پرداخت {format_amount(doc.amount)} ریال به «{d['counterparty'].name}» ثبت شد ({where}).")
             _warn(request, services.source_balance_warning(source, day, "پرداخت"))
         elif action == "staff":       # T-039 (D-049): «مساعده» / «تسویه حقوق» = one expense linked to the person

@@ -13,8 +13,8 @@ from apps.branch.services import BusinessError, future_allowed as branch_future_
 from apps.core import jalali
 from apps.core.models import AuditLog
 from . import services
-from .forms import DeactivateForm, EmployeeForm, ReactivateForm, ResignForm
-from .models import AttendanceDay, Employee, EmploymentPeriod
+from .forms import DeactivateForm, EmployeeForm, ReactivateForm, ResignForm, RoleForm
+from .models import AttendanceDay, Employee, EmploymentPeriod, JobRole, SalaryAdjustment
 
 
 def _emp(request, pk):
@@ -105,7 +105,7 @@ def employee_new(request):
 def employee_edit(request, pk):
     e = _emp(request, pk)
     initial = {k: getattr(e, k) for k in services.FIELDS}
-    form = EmployeeForm(request.POST or None, initial=initial)
+    form = EmployeeForm(request.POST or None, initial=initial, current_role=e.role)
     if request.method == "POST" and form.is_valid():
         try:
             services.update_employee(request, employee=e, data=form.cleaned_data)
@@ -223,6 +223,7 @@ def employee_detail(request, pk):
         "split_rows": _split_partners(sal.expenses), "periods": periods, "final": final,
         "final_month": "%d/%02d" % services.month_of(final.period.end_date) if final else "", "describe": services.describe(sal),
         "days_url": _url("days", request, e.pk, jy, jm),                      # T-051: off / leave by date
+        "adj_url": _url("adjustments", request, e.pk, jy, jm),                # T-057: bonus / penalty / overtime
         # T-056 (owner): a clear month selector (month name + year) instead of the month arrows
         "month_value": f"{jy}/{jm:02d}", "month_choices": _month_choices(e, jy, jm, cur),
         "off_leave_days": [d for d in (getattr(sal, "days", None) or []) if d.kind != AttendanceDay.Kind.ABSENCE],
@@ -401,3 +402,113 @@ def attendance_day_void(request, pk, jy, jm, row):
     else:
         messages.success(request, f"{d.get_kind_display()} {jalali.format_date(d.day)} حذف شد (در سوابق می‌ماند).")
     return redirect(back)
+
+
+# ------------------------------------------------------------------ T-057: پاداش / جریمه / اضافه‌کاری, job roles
+
+def _adj_values(p):
+    """(kind, day, salary_month, amount, description) from a POST of the bonus / penalty / overtime form."""
+    from apps.core.money import parse_amount
+    try:
+        day = jalali.parse(p.get("day") or "")
+    except ValueError:
+        raise BusinessError("تاریخ را انتخاب کنید.")
+    kind = p.get("kind", "")
+    amount = None
+    if kind in (SalaryAdjustment.Kind.BONUS, SalaryAdjustment.Kind.PENALTY):
+        try:
+            amount = parse_amount(p.get("amount", ""))
+        except ValueError as err:
+            raise BusinessError(f"مبلغ: {err}")
+    return kind, day, services.parse_month(p.get("salary_month")), amount, p.get("description", "")
+
+
+@branch_access(allow_kitchen=True)
+def adjustments(request, pk, jy, jm):
+    """T-057 (owner, D-068 / D-069): «پاداش»، «جریمه» and — role «صندوقدار» only — «اضافه‌کاری (نیم‌روز)» of ONE salary
+    month. Listed with edit / delete (void); GET ?edit=<row> opens a row in the form. Same pattern as off / leave."""
+    e = _emp(request, pk)
+    if not 1 <= jm <= 12:
+        raise Http404
+    url = _url("adjustments", request, e.pk, jy, jm)
+    edit = None
+    if (request.GET.get("edit") or request.POST.get("row") or "").isdigit():
+        edit = get_object_or_404(SalaryAdjustment, pk=request.GET.get("edit") or request.POST.get("row"), employee=e,
+                                 is_void=False)
+    post = {}
+    if request.method == "POST":
+        if not request.can_write:
+            raise Http404
+        post = request.POST
+        try:
+            kind, day, sm, amount, desc = _adj_values(post)
+            row = services.save_adjustment(request, employee=e, kind=kind, day=day, salary_month=sm, amount=amount,
+                                           description=desc, row=edit)
+        except BusinessError as err:
+            messages.error(request, f"{err} چیزی ذخیره نشد.")
+        else:
+            from apps.core.money import format_amount
+            ot = services.adjustment_amount(row) if row.amount is None else None
+            money = (f"{format_amount(row.amount)} ریال" if row.amount is not None else
+                     "نیم‌روز — " + (f"{format_amount(ot)} ریال (محاسبه‌ی سیستم)" if ot is not None
+                                     else "مبلغ ناقص (حقوق ماهانه ثبت نشده)"))
+            messages.success(request, f"{row.get_kind_display()} {money} — ماه حقوق {row.salary_month_label} ذخیره شد.")
+            return redirect(_url("adjustments", request, e.pk, row.salary_jyear, row.salary_jmonth))
+    sal = services.month_salary(e, jy, jm)
+    py, pm = services.shift_month(jy, jm, -1)
+    ny, nm = services.shift_month(jy, jm, 1)
+    start, _end = services.month_bounds(jy, jm)
+    today = timezone.localdate()
+    kinds = [(k, l) for k, l in SalaryAdjustment.Kind.choices
+             if k != SalaryAdjustment.Kind.OVERTIME or e.is_cashier or (edit and edit.kind == k)]
+    for x in sal.adjustments:
+        x.shown_amount = None if (sal.pay_missing or sal.out_of_period) and x.amount is None \
+            else services.adjustment_amount(x, sal.daily)
+    return render(request, "personnel/adjustments.html", {
+        "e": e, "jy": jy, "jm": jm, "sal": sal, "rows": sal.adjustments, "edit": edit, "post": post, "url": url,
+        "month_label": services.month_label(jy, jm), "kinds": kinds,
+        "months": services.salary_month_choices(today if (jy, jm) <= services.month_of(today) else start),
+        "month_value": f"{jy}/{jm:02d}",
+        "default_day": edit.day if edit else (today if services.month_of(today) == (jy, jm) else start),
+        "half_pay": services.overtime_pay(1, sal.daily) if not sal.pay_missing else None,
+        "prev_url": _url("adjustments", request, e.pk, py, pm), "next_url": _url("adjustments", request, e.pk, ny, nm),
+        "back_url": f"{_url('detail', request, e.pk)}?month={jy}/{jm:02d}"})
+
+
+@branch_access(write=True, allow_kitchen=True)
+def adjustment_void(request, pk, jy, jm, row):
+    """T-057: «حذف» one bonus / penalty / overtime = void (kept and audited)."""
+    e = _emp(request, pk)
+    back = _url("adjustments", request, e.pk, jy, jm)
+    if request.method != "POST":
+        return redirect(back)
+    x = get_object_or_404(SalaryAdjustment, pk=row, employee=e)
+    try:
+        services.void_adjustment(request, row=x)
+    except BusinessError as err:
+        messages.error(request, str(err))
+    else:
+        messages.success(request, f"{x.get_kind_display()} {jalali.format_date(x.day)} حذف شد (در سوابق می‌ماند).")
+    return redirect(back)
+
+
+@owner_required
+def roles(request):
+    """T-057 (owner, D-068): the editable list of job roles — add, rename, reorder, (de)activate; never deleted."""
+    edit = get_object_or_404(JobRole, pk=request.GET.get("edit") or request.POST.get("row")) \
+        if (request.GET.get("edit") or request.POST.get("row") or "").isdigit() else None
+    initial = {"name": edit.name, "sort_order": edit.sort_order, "is_active": edit.is_active} if edit else None
+    form = RoleForm(request.POST or None, initial=initial)
+    if request.method == "POST" and form.is_valid():
+        d = form.cleaned_data
+        try:
+            r = services.save_role(request, name=d["name"], sort_order=d["sort_order"], is_active=d["is_active"],
+                                   role=edit)
+        except BusinessError as err:
+            form.add_error(None, str(err))
+        else:
+            messages.success(request, f"نقش «{r.name}» ذخیره شد.")
+            return redirect(reverse("owner:job_roles"))
+    from django.db.models import Count, Q
+    rows = JobRole.objects.annotate(n=Count("employees", filter=Q(employees__is_active=True)))
+    return render(request, "personnel/roles.html", {"rows": rows, "form": form, "edit": edit})

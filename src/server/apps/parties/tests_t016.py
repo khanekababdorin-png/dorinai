@@ -59,7 +59,7 @@ class EveryPaymentCountedOnceTests(T014aBase):
             parties.pay_supplier(m, location=loc, source=src, counterparty=self.tavakoli, target="branch",
                                  day=D, amount=5 * M, client_token=f"e-{code}")             # e. COUNTED
             parties.pay_supplier(m, location=loc, source=src, counterparty=self.crockery.counterparty,
-                                 day=D, amount=6 * M, client_token=f"f-{code}")             # f. COUNTED (expense+barat)
+                                 target="central", day=D, amount=6 * M, client_token=f"f-{code}")             # f. COUNTED (expense+barat)
             e3 = expense(7 * M, "برات دستی")                                               # g. COUNTED once
             parties.create_barat(m, location=loc, day=D, source_key=f"e:{e3.pk}", amount=7 * M,
                                  client_token=f"g-{code}", account=self.crockery)

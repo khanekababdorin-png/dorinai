@@ -29,6 +29,26 @@ def half_date_label(day, half):
     return f"{Half(half).label} {jalali.format_date(day)}" if day else ""
 
 
+class JobRole(models.Model):
+    """T-057 (owner, D-068): the editable list of job roles («کباب‌زن»، «صندوقدار»، …), managed by the owner. Never
+    deleted: a role no longer used is deactivated (people keep it). `is_cashier` marks THE role «صندوقدار» (set by the
+    data migration, not editable in the UI): only a person with it may get «اضافه‌کاری» (D-069)."""
+    name = models.CharField("نام نقش", max_length=60, unique=True)
+    sort_order = models.PositiveSmallIntegerField("ترتیب", default=0)
+    is_active = models.BooleanField("فعال", default=True)
+    is_cashier = models.BooleanField("صندوقدار (اضافه‌کاری مجاز)", default=False, editable=False)
+
+    class Meta:
+        ordering = ["-is_active", "sort_order", "name", "id"]
+
+    def __str__(self):
+        return self.name
+
+    def snapshot(self):
+        return {"name": self.name, "sort_order": self.sort_order, "is_active": self.is_active,
+                "is_cashier": self.is_cashier}
+
+
 class Employee(models.Model):
     class Nationality(models.TextChoices):
         IRANIAN = "iranian", "ایرانی"
@@ -59,6 +79,8 @@ class Employee(models.Model):
     hire_date = models.DateField("تاریخ شروع به کار", null=True, blank=True)
     hire_half = models.CharField("نیمه‌ی روز شروع", max_length=2, choices=Half.choices, default=Half.AM)   # T-047
     monthly_salary = models.BigIntegerField("حقوق ماهانه (ریال)", null=True, blank=True)
+    role = models.ForeignKey(JobRole, null=True, blank=True, on_delete=models.PROTECT, related_name="employees",
+                             verbose_name="نقش شغلی")       # T-057 (D-068): empty = not entered
     is_active = models.BooleanField("فعال", default=True, db_index=True)
     deactivated_on = models.DateField("تاریخ غیرفعال‌سازی", null=True, blank=True)
     deactivation_reason = models.CharField("دلیل غیرفعال‌سازی", max_length=300, blank=True)
@@ -114,6 +136,11 @@ class Employee(models.Model):
         return f"{self.full_name} (مرکزی)" if self.is_central else self.full_name
 
     @property
+    def is_cashier(self):
+        """T-057 (D-069): «اضافه‌کاری» only for the role «صندوقدار»."""
+        return self.role is not None and self.role.is_cashier
+
+    @property
     def hire_label(self):
         return half_date_label(self.hire_date, self.hire_half)
 
@@ -123,7 +150,8 @@ class Employee(models.Model):
                 "country": self.country,
                 "address": self.address, "relative_phone": self.relative_phone, "phone": self.phone,
                 "card_number": self.card_number, "sheba": self.sheba, "hire_date": self.hire_date.isoformat() if self.hire_date else None, "hire_half": self.hire_half,
-                "monthly_salary": self.monthly_salary, "is_active": self.is_active,
+                "monthly_salary": self.monthly_salary, "role": self.role.name if self.role_id else None,
+                "is_active": self.is_active,
                 "deactivated_on": self.deactivated_on.isoformat() if self.deactivated_on else None,
                 "deactivation_reason": self.deactivation_reason}
 
@@ -230,3 +258,53 @@ class AttendanceDay(models.Model):
     def snapshot(self):
         return {"employee": self.employee_id, "day": self.day.isoformat(), "kind": self.kind, "is_half": self.is_half,
                 "note": self.note, "rule_override": self.rule_override, "is_void": self.is_void}
+
+
+class SalaryAdjustment(models.Model):
+    """T-057 (owner): one «پاداش» (bonus), «جریمه» (penalty) or «اضافه‌کاری» (overtime) of a person for ONE salary
+    month. Display-only pay math (services.month_salary): bonus and overtime ADD to the month's payable, penalty
+    SUBTRACTS (D-068). Bonus / penalty: amount + required description + date + salary month. Overtime (D-069): only for
+    the role «صندوقدار», one «نیم‌روز» per date, no typed amount — the amount is CALCULATED (not stored) as half a day's
+    pay of its salary month (= the month of its date): ⌊(salary ÷ days of that Jalali month)⌋ ÷ 2 (D-057). Never deleted:
+    «حذف» = void (kept, audited)."""
+
+    class Kind(models.TextChoices):
+        BONUS = "bonus", "پاداش"
+        PENALTY = "penalty", "جریمه"
+        OVERTIME = "overtime", "اضافه‌کاری (نیم‌روز)"
+
+    employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name="adjustments")
+    kind = models.CharField("نوع", max_length=10, choices=Kind.choices)
+    day = models.DateField("تاریخ")
+    salary_jyear = models.PositiveSmallIntegerField("سال ماه حقوق")
+    salary_jmonth = models.PositiveSmallIntegerField("ماه حقوق")
+    amount = models.BigIntegerField("مبلغ (ریال)", null=True, blank=True)     # None for overtime (calculated)
+    description = models.CharField("توضیحات", max_length=300, blank=True)
+    created_by = models.ForeignKey(USER, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    updated_at = models.DateTimeField(null=True, blank=True)
+    is_void = models.BooleanField("حذف‌شده", default=False)
+    voided_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    voided_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["day", "id"]
+        constraints = [
+            models.CheckConstraint(name="adjustment_month_valid", condition=Q(salary_jmonth__gte=1, salary_jmonth__lte=12)),
+            models.CheckConstraint(name="adjustment_amount_by_kind",
+                                   condition=(Q(kind="overtime", amount__isnull=True) |
+                                              (Q(kind__in=["bonus", "penalty"]) & Q(amount__gt=0)))),
+            models.UniqueConstraint(fields=["employee", "day"], condition=Q(kind="overtime", is_void=False),
+                                    name="uniq_live_overtime_day"),
+        ]
+
+    @property
+    def salary_month_label(self):
+        from apps.core import jalali
+        return f"{jalali.MONTHS[self.salary_jmonth - 1]} {jalali.to_fa_digits(self.salary_jyear)}"
+
+    def snapshot(self):
+        return {"employee": self.employee_id, "kind": self.kind, "day": self.day.isoformat(),
+                "salary_month": f"{self.salary_jyear}/{self.salary_jmonth:02d}", "amount": self.amount,
+                "description": self.description, "is_void": self.is_void}

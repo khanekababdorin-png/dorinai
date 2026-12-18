@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}پاداش، جریمه و اضافه‌کاری — {{ e.full_name }}{% endblock %}
+{% block content %}
+{# T-057 (owner, D-068 / D-069): bonus / penalty / overtime of ONE salary month — same pattern as off / leave (T-051) #}
+<div class="page-head"><h1>پاداش، جریمه{% if e.is_cashier %} و اضافه‌کاری{% endif %} — <bdi>{{ e.full_name }}</bdi></h1>
+  {% include "branch/_back.html" with url=back_url label="پنجره‌ی کارمند" %}</div>
+
+<nav class="daynav month-head" aria-label="انتخاب ماه حقوق">
+  <a class="btn btn--ghost btn--sm" href="{{ prev_url }}">→ ماه قبل</a>
+  <strong class="month-big">{{ month_label }}</strong>
+  <a class="btn btn--ghost btn--sm" href="{{ next_url }}">ماه بعد ←</a>
+</nav>
+
+<section class="card">
+  <h2>ثبت‌شده برای ماه حقوق {{ month_label }}</h2>
+  <ul class="file-list">
+    {% for r in rows %}<li class="file-item{% if r.is_void %} is-void{% endif %}{% if edit and edit.pk == r.pk %} is-active{% endif %}">
+      <span class="file-item__name">{{ r.day|jdate }} — <strong>{{ r.get_kind_display }}</strong>
+        {% if r.shown_amount is None %}<span class="missing">ناقص</span>{% else %}{% if r.kind == "penalty" %}− {% else %}+ {% endif %}{{ r.shown_amount|rial }} ریال{% if r.amount is None %} <small class="muted">(محاسبه‌ی سیستم)</small>{% endif %}{% endif %}
+        {% if r.is_void %} <span class="pill pill--bad">حذف‌شده</span>{% endif %}
+        {% if r.description %} <span class="muted">— <bdi>{{ r.description }}</bdi></span>{% endif %}</span>
+      {% if request.can_write and not r.is_void %}<span class="file-item__meta">
+        <a class="btn btn--ghost btn--sm" href="{{ url }}?edit={{ r.pk }}#adj-form">ویرایش</a>
+        <form method="post" action="{% url 'personnel:adjustment_void' request.location.code e.pk jy jm r.pk %}" class="inline">{% csrf_token %}<button type="submit" class="btn btn--ghost btn--sm link--danger">حذف</button></form>
+      </span>{% endif %}
+    </li>{% empty %}<li class="muted">برای این ماه چیزی ثبت نشده است.</li>{% endfor %}
+  </ul>
+  <p>جمع این ماه: پاداش + {{ sal.bonus|rial }} — جریمه − {{ sal.penalty|rial }}{% if sal.overtime_halves %} — اضافه‌کاری {{ sal.overtime_halves|fa }} نیم‌روز {% if sal.pay_missing or sal.out_of_period %}<span class="missing">ناقص</span>{% else %}+ {{ sal.overtime_pay|rial }}{% endif %}{% endif %} ریال <span class="muted">(همین در مانده حقوق می‌آید)</span></p>
+</section>
+
+{% if request.can_write %}
+<section class="card" id="adj-form">
+  <h2>{% if edit %}ویرایش {{ edit.get_kind_display }} {{ edit.day|jdate }}{% else %}ثبت تازه{% endif %}</h2>
+  <form method="post" action="{{ url }}" class="form narrow" novalidate data-adj-form>
+    {% csrf_token %}
+    {% if edit %}<input type="hidden" name="row" value="{{ edit.pk }}">{% endif %}
+    <div class="field"><label for="aj-kind">نوع</label>
+      <select id="aj-kind" name="kind" data-adj-kind>{% for v, l in kinds %}<option value="{{ v }}"{% if post.kind == v or not post and edit.kind == v %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+    <div class="field"><label for="aj-day">تاریخ</label>
+      <input id="aj-day" type="text" name="day" value="{% if post.day %}{{ post.day }}{% else %}{{ default_day|jinput }}{% endif %}" class="jdate" dir="ltr" readonly autocomplete="off"></div>
+    <div class="field" data-adj-money><label for="aj-sm">ماه حقوق</label>
+      <select id="aj-sm" name="salary_month" data-no-choice>{% for v, l in months %}<option value="{{ v }}"{% if post.salary_month %}{% if post.salary_month == v %} selected{% endif %}{% elif edit %}{% if edit.salary_jyear|stringformat:"d" == v|slice:":4" and edit.salary_jmonth|stringformat:"02d" == v|slice:"5:" %} selected{% endif %}{% elif v == month_value %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+    <div class="field" data-adj-money><label for="aj-amt">مبلغ (ریال)</label>
+      <input id="aj-amt" type="text" name="amount" class="amount" dir="ltr" inputmode="numeric" autocomplete="off" value="{% if post %}{{ post.amount }}{% elif edit and edit.amount %}{{ edit.amount }}{% endif %}">
+      <div class="amount-preview" data-for="aj-amt" aria-live="polite"></div></div>
+    <p class="hint" data-adj-overtime hidden>اضافه‌کاری = یک نیم‌روز در همان تاریخ؛ مبلغ را سیستم حساب می‌کند: نصف حقوق روزانه‌ی همان ماه{% if half_pay is not None %} (این ماه {{ half_pay|rial }} ریال){% endif %}. ماه حقوق = ماهِ همان تاریخ.</p>
+    <div class="field"><label for="aj-desc">توضیحات <small class="muted" data-adj-desc-hint>(برای پاداش و جریمه لازم است)</small></label>
+      <input id="aj-desc" type="text" name="description" maxlength="300" autocomplete="off" value="{% if post %}{{ post.description }}{% elif edit %}{{ edit.description }}{% endif %}"></div>
+    <div class="form__actions"><button type="submit" class="btn btn--primary">{% if edit %}ذخیره‌ی ویرایش{% else %}ثبت{% endif %}</button>
+      {% if edit %}<a class="btn btn--ghost" href="{{ url }}">انصراف</a>{% endif %}</div>
+  </form>
+  <p class="muted">پاداش به مانده حقوق اضافه و جریمه از آن کم می‌شود.{% if e.is_cashier %} اضافه‌کاری فقط برای صندوقدار است و نصف حقوق روزانه اضافه می‌کند.{% endif %}</p>
+</section>
+{% endif %}
+{% endblock %}

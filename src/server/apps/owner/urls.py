@@ -35,6 +35,7 @@ urlpatterns = [
     path("central/<slug:location_code>/transfer/", owner_transfer, name="central_transfer"),
     path("pos-x/", finance_views.owner_persons, name="persons"),
     path("personnel/", personnel_views.owner_list, name="personnel"),   # T-011a
+    path("personnel/roles/", personnel_views.roles, name="job_roles"),  # T-057 (D-068)
     path("parties/", party_views.party_list, name="parties"),
     path("parties/new/", party_views.party_new, name="party_new"),
     path("parties/<int:pk>/", party_views.party_ledger, name="party_ledger"),

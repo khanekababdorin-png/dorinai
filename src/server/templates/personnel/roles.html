@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}نقش‌های شغلی{% endblock %}
+{% block content %}
+{# T-057 (owner, D-068): the editable list of job roles; never deleted, a role no longer used is deactivated #}
+<div class="page-head"><h1>نقش‌های شغلی</h1>{% url 'owner:personnel' as back_url %}{% include "branch/_back.html" with url=back_url label="پرسنل" %}</div>
+<section class="card">
+  <ul class="file-list">
+    {% for r in rows %}<li class="file-item{% if not r.is_active %} is-void{% endif %}">
+      <span class="file-item__name"><strong><bdi>{{ r.name }}</bdi></strong>{% if r.is_cashier %} <span class="pill">اضافه‌کاری مجاز</span>{% endif %}{% if not r.is_active %} <span class="pill pill--muted">غیرفعال</span>{% endif %} <span class="muted">— {{ r.n|fa }} نفر فعال</span></span>
+      <span class="file-item__meta"><a class="btn btn--ghost btn--sm" href="?edit={{ r.pk }}#role-form">ویرایش</a></span>
+    </li>{% empty %}<li class="muted">نقشی تعریف نشده است.</li>{% endfor %}
+  </ul>
+</section>
+<section class="card" id="role-form">
+  <h2>{% if edit %}ویرایش «{{ edit.name }}»{% else %}افزودن نقش{% endif %}</h2>
+  <form method="post" class="form narrow" novalidate>
+    {% csrf_token %}{% if edit %}<input type="hidden" name="row" value="{{ edit.pk }}">{% endif %}
+    {% for e in form.non_field_errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
+    {% for field in form %}{% include "accounts/_field.html" %}{% endfor %}
+    <div class="form__actions"><button type="submit" class="btn btn--primary">ذخیره</button>{% if edit %} <a class="btn btn--ghost" href="?">انصراف</a>{% endif %}</div>
+  </form>
+  <p class="muted">نقش حذف نمی‌شود؛ اگر دیگر استفاده نمی‌شود «فعال» را بردارید (کارمندانی که آن را دارند همان را نگه می‌دارند). اضافه‌کاری فقط برای نقش «صندوقدار» است.</p>
+</section>
+{% endblock %}

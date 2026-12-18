@@ -18,7 +18,7 @@ from django.forms.models import model_to_dict
 from django.utils import timezone
 
 from apps.branch.services import BusinessError
-from apps.core import audit
+from apps.core import audit, jalali
 
 SKIP = {"id", "created_at", "created_by", "updated_at", "updated_by", "voided_at", "voided_by", "is_void",
         "void_reason", "superseded_at", "superseded_by", "password", "client_token", "origin", "created_side",
@@ -77,8 +77,18 @@ def editable_fields(model):
     return out
 
 
+# T-057 (owner): a half day is never typed — the old monthly counts (Attendance) are chosen from a list in 0.5 steps
+_HALF_STEPS = [(f"{n / 2:.1f}", jalali.to_fa_digits(f"{n // 2}" if n % 2 == 0 else f"{n // 2}٫5")) for n in range(0, 63)]
+WIDGETS = {"attendance": {"off_days": forms.Select(choices=_HALF_STEPS, attrs={"data-no-choice": ""}),
+                          "leave_days": forms.Select(choices=_HALF_STEPS, attrs={"data-no-choice": ""})}}
+
+
 def form_class(model):
-    return forms.modelform_factory(model, fields=editable_fields(model))
+    return forms.modelform_factory(model, fields=editable_fields(model), widgets=WIDGETS.get(key_for_model(model)))
+
+
+def key_for_model(model):
+    return KEY_OF.get(model._meta.label_lower)
 
 
 def snapshot(obj):

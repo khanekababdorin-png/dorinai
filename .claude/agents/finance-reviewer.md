@@ -71,6 +71,22 @@ Check the diff for:
      rows / values; barat ↔ its central payment same amount and date), deletes only SOFTLY (void with reason / deactivate / supersede, never `.delete()`), audits
      `owner.record_edit` / `owner.record_delete` with before/after. A pencil or editor reachable by a non-owner,
      a hard delete, or an edit without audit = BLOCKER. Computed figures are never stored or typed in.
+   - **Supplier payment side (T-057, D-067)** — the cards form «پرداخت به تأمین‌کننده» chooses «مرکزی» or «شعبه» FIRST
+     (`target` required). «مرکزی» = `pay_central_supplier` (expense + barat: card −amount, branch debt to central −amount);
+     «شعبه» = a PAYMENT entry on the branch's OWN account with that person (card −amount, that account only — the debt
+     to central must NOT change). The account comes from `parties.services.account_for_target` (strict). Any path that
+     swaps the side (e.g. `resolve_account`'s fallback used for a card payment), lets «شعبه» touch `CentralPayment` /
+     `Barat` / central balance, or lets «مرکزی» land on a branch account = BLOCKER. `resolve_account` with fallback is
+     allowed only for the cash report's «پوز X» rows (D-032).
+   - **پاداش / جریمه (T-057, D-068)** — `personnel.SalaryAdjustment` bonus / penalty: amount > 0 integer rial, required
+     description, date, salary month; counted ONLY in `month_salary` of THAT salary month (payable + bonus − penalty),
+     once, live rows only (`is_void=False`); never posted to a card / expense / source; void (never `.delete()`), audited
+     `salary_adjustment.*`. Counted in two months, counted when voided, or sign reversed = BLOCKER.
+   - **اضافه‌کاری (T-057, D-069)** — only `Employee.is_cashier` (role «صندوقدار», `JobRole.is_cashier` set by migration,
+     not editable in the UI); one «نیم‌روز» per date (unique live row); `amount` stays NULL (never typed or stored); money =
+     `personnel.services.overtime_pay(halves, daily)` = `half_day_pay(halves × 0.5, daily)`, daily = ⌊salary ÷ days of
+     the salary month⌋ (D-057); salary month = month of the date. A typed / stored overtime amount, hours, a non-cashier
+     path, or a different daily = BLOCKER. A half day is never typed text anywhere (choice / list only) = WARN otherwise.
 7. Also: money as float (must be integer rial), calculations in views/templates, missing data shown as 0 instead of
    «داده ثبت نشده» / «ناقص», business rules changed without a D-entry, new tests missing for changed behaviour.
 

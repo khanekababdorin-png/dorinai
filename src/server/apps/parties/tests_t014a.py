@@ -127,7 +127,7 @@ class BankFormTests(T014aBase):
             self.login(self.mgr[code])
             url = f"/branch/{code}/sources/{src.pk}/supplier-payment/?date={jalali.format_input(D)}"
             page = self.client.get(f"/branch/{code}/sources/?date={jalali.format_input(D)}").content.decode()
-            self.assertIn(f'value="{self.arsh.pk}" data-both="1"', page)
+            self.assertIn(f'value="{self.arsh.pk}" data-acc="branch central"', page)     # T-057: data-acc
             base = {"counterparty": str(self.arsh.pk), "day": jalali.format_input(D), "note": ""}
             self.assertEqual(self.client.post(url, {**base, "amount": "20,000,000", "target": "branch",
                                                     "client_token": f"b-{code}"}).status_code, 302)
@@ -140,8 +140,12 @@ class BankFormTests(T014aBase):
             self.assertEqual(finance.computed_balance(src, D), 50_000_000)       # source −20M −30M, once each
             s = branch_services.day_summary(loc, D)
             self.assertEqual((s.expenses, s.supplier_bank), (50_000_000, 20_000_000))
-            # Tavakoli: branch only, the choice is ignored
+            # Tavakoli: branch only. (Superseded 1405/09/27, T-057 / D-067: the «مرکزی» choice is no longer ignored —
+            # it is refused, nothing saved; «شعبه» records it on the branch account.)
             self.client.post(url, {**base, "counterparty": str(self.tavakoli.pk), "amount": "1,000,000",
                                    "target": "central", "client_token": f"t-{code}"})
+            self.assertEqual(parties.account(self.acc(self.tavakoli, code)).balance, 0)
+            self.client.post(url, {**base, "counterparty": str(self.tavakoli.pk), "amount": "1,000,000",
+                                   "target": "branch", "client_token": f"t2-{code}"})
             self.assertEqual(parties.account(self.acc(self.tavakoli, code)).balance, -1_000_000)
             self.assertEqual(self.branch_debt(loc), -30_000_000)

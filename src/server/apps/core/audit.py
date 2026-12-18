@@ -19,6 +19,11 @@ ACTION_LABELS = {
     "employee.reactivate": "شروع دوباره‌ی کار کارمند",
     "attendance.create": "ثبت حضور و غیاب",
     "attendance.update": "ویرایش حضور و غیاب",
+    "salary_adjustment.create": "ثبت پاداش / جریمه / اضافه‌کاری",          # T-057
+    "salary_adjustment.update": "ویرایش پاداش / جریمه / اضافه‌کاری",
+    "salary_adjustment.void": "حذف پاداش / جریمه / اضافه‌کاری",
+    "job_role.create": "افزودن نقش شغلی",
+    "job_role.update": "ویرایش نقش شغلی",
     "auth.login": "ورود موفق",
     "auth.login_failed": "ورود ناموفق",
     "auth.login_locked": "ورود مسدود (تلاش زیاد)",

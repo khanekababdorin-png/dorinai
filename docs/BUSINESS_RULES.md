@@ -482,3 +482,23 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
 * (T-055, owner via BACKLOG) The cash-report check «a person's row may not fall below what was already paid to central
   from it» counts only the person's rows «بابت حساب مرکزی» (`central.services.check_closing_person_amounts`, the same
   row as `sources_for_day` / `check_payment_caps`); a row on the branch's own supplier account never covers it.
+* [DONE-REVIEW] (owner 1405/09/27 (2026-12-18), D-067, T-057) **Cards «پرداخت به تأمین‌کننده»** (renamed from
+  «پرداخت به مرکزی»; supersedes the label of D-047(5)), all three branches: FIRST «مرکزی» or «شعبه», then the person of
+  that side, then amount. «مرکزی» = expense + barat: the card −amount, the branch's debt to central −amount (D-032).
+  «شعبه» = a payment on the branch's OWN account with that person: the card −amount and that account only; the debt to
+  central never changes. The side is required and never swapped; a side where the person has no active account is
+  refused (supersedes the T-014a fallback «a supplier with one account needs no choice»). Both count once as a branch
+  expense (D-033 unchanged). The cash report's «پوز X» rows keep D-032. Functions: `parties.services.pay_supplier`,
+  `account_for_target`; form `finance.forms.SupplierPaymentForm`.
+* [DONE-REVIEW] (owner 1405/09/27 (2026-12-18), D-068, T-057) **پاداش / جریمه and job role**, all three branches +
+  central: «پاداش» and «جریمه» = amount + required description + date + salary month (`personnel.SalaryAdjustment`);
+  in that salary month قابل پرداخت = … + Σ پاداش + اضافه‌کاری − Σ جریمه (display only; nothing posted to a card).
+  «حذف» = void, kept and audited. Entered by the same people and edit window as off / leave dates. Job role
+  (`Employee.role`) from the owner's editable list «نقش‌های شغلی» (`personnel.JobRole`; never deleted, deactivated).
+  The person panel shows پاداش, جریمه and اضافه‌کاری as rows. Functions: `personnel.services.month_adjustments`,
+  `save_adjustment`, `void_adjustment`, `save_role`, `month_salary`.
+* [DONE-REVIEW] (owner 1405/09/27 (2026-12-18), D-069, T-057) **اضافه‌کاری** only for the role «صندوقدار»
+  (`JobRole.is_cashier`, set by migration): one selectable «نیم‌روز» per date (date + optional note), no amount or hours
+  typed or stored; it adds half a day's pay of its salary month (= the month of its date): `overtime_pay(n, daily)` =
+  `half_day_pay(n × 0.5, daily)`, daily = ⌊salary ÷ days of that Jalali month⌋ (D-057). Every half-day entry in the app
+  is a selectable option, never typed text.

@@ -189,6 +189,12 @@ Required fields → `clean_employee_data` (name + national ID; اتباع name o
 `personnel.services.month_off_leave` (dates win over an older Attendance count); off rule = `off_rule_conflicts`
 (manager refused, owner `override` → `rule_override` + audit); save / delete = `save_attendance_day` /
 `void_attendance_day`; page `personnel.views.attendance_days`. Absence stays `Attendance.absence_days` (`AbsenceForm`). (Superseded 1405/09/26 (2026-12-17): T-052 / D-062 — absence per date → `month_absence`; `AbsenceForm` removed.)
+**Supplier payment side** (T-057, D-067) → `parties.services.pay_supplier(target=«central»|«branch», required)` with
+`account_for_target` (strict; `resolve_account` keeps its fallback only for cash-report «پوز X» rows); person list per
+side `supplier_sides` (`data-acc`). **پاداش / جریمه / اضافه‌کاری** (T-057, D-068 / D-069) → rows
+`personnel.SalaryAdjustment`; month totals `month_adjustments`; overtime money `overtime_pay` (only `Employee.is_cashier`);
+save / delete `save_adjustment` / `void_adjustment`; page `personnel.views.adjustments`; job roles `JobRole` /
+`save_role` / `personnel.views.roles` (owner).
 **Absence per date** (T-052, D-062) → `AttendanceDay.Kind.ABSENCE`; month total = `personnel.services.month_absence`
 (per kind: absence dates replace only the old absence count). **Compact cash / card pages** (T-052, UI only) → date
 chip `templates/branch/_datechip.html`; card past days `finance.cards.past_days` (`real`, `diff` = `CardDay.diff`).

@@ -513,6 +513,45 @@
   });
   document.querySelectorAll("select[data-has-targets]").forEach(toggleTarget);
 
+  // ---- T-057 (D-067): «پرداخت به تأمین‌کننده» — the side («مرکزی» / «شعبه») is chosen first; the person list then
+  // shows only the people with an account on that side (data-acc). The server checks the pair again.
+  function filterPayParty(side) {
+    var form = side.form;
+    var party = form && form.querySelector("select[data-pay-party]");
+    if (!party) return;
+    var v = side.value;
+    var box = party.closest(".field") || party;
+    box.hidden = !v && !box.querySelector(".field__error");
+    Array.prototype.forEach.call(party.options, function (o) {
+      if (!o.value) return;
+      var ok = !!v && (" " + (o.getAttribute("data-acc") || "") + " ").indexOf(" " + v + " ") >= 0;
+      o.hidden = !ok;
+      o.disabled = !ok;
+    });
+    var cur = party.options[party.selectedIndex];
+    if (cur && cur.disabled) party.value = "";
+  }
+  document.addEventListener("change", function (e) {
+    if (e.target.matches && e.target.matches("select[data-pay-side]")) filterPayParty(e.target);
+  });
+  document.querySelectorAll("select[data-pay-side]").forEach(filterPayParty);
+
+  // ---- T-057 (D-069): «اضافه‌کاری» = a «نیم‌روز» with no amount / salary month (calculated); description optional
+  function toggleAdjKind(form) {
+    var kind = form && form.querySelector("[data-adj-kind]");
+    if (!kind) return;
+    var ot = kind.value === "overtime";
+    form.querySelectorAll("[data-adj-money]").forEach(function (b) { b.hidden = ot; });
+    var hint = form.querySelector("[data-adj-overtime]");
+    if (hint) hint.hidden = !ot;
+    var dh = form.querySelector("[data-adj-desc-hint]");
+    if (dh) dh.textContent = ot ? "(اختیاری)" : "(برای پاداش و جریمه لازم است)";
+  }
+  document.addEventListener("change", function (e) {
+    if (e.target.matches && e.target.matches("[data-adj-kind]")) toggleAdjKind(e.target.form);
+  });
+  document.querySelectorAll("form[data-adj-form]").forEach(toggleAdjKind);
+
   // ---- prevent double submission of forms (slow mobile connections)
   document.addEventListener("submit", function (e) {
     var f = e.target;

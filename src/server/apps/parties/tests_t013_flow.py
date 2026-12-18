@@ -166,7 +166,7 @@ class FlowTests(Base):
         # G. bank payment W to central supplier «ظروف X»: ONE form in the source card (T-014)
         self.login(self.mgr[code])
         r = self.client.post(f"/branch/{code}/sources/{src.pk}/supplier-payment/?date={jalali.format_input(D)}", {
-            "counterparty": str(self.crockery.counterparty_id), "amount": "80,000,000", "day": jalali.format_input(D), "note": "ظروف",
+            "counterparty": str(self.crockery.counterparty_id), "target": "central", "amount": "80,000,000", "day": jalali.format_input(D), "note": "ظروف",
             "client_token": f"g-{code}"})
         self.assertEqual(r.status_code, 302)
         computed = OPENING_SRC + POS_IN - EXPENSE - EXIT - W

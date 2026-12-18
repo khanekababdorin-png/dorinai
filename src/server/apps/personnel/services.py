@@ -20,6 +20,8 @@ MONTHLY SALARY (display only — nothing is posted, nothing is stored):
     پاداش مرخصی     = max(0, سهم مرخصی − مرخصی استفاده‌شده) × روزانه
     کسر مرخصی       = max(0, مرخصی استفاده‌شده − سهم مرخصی) × روزانه      (T-042: no monthly leave cap)
     قابل پرداخت     = پایه + پاداش مرخصی − کسر مرخصی − غیبت × روزانه − Σ مساعده‌های ماه (by payment date)
+                      + Σ پاداش + اضافه‌کاری − Σ جریمه   (T-057, owner D-068 / D-069: SalaryAdjustment of THIS salary
+                      month; اضافه‌کاری = half_day_pay(۰٫۵ × تعداد نیم‌روزها, روزانه), only role «صندوقدار»)
     T-042 (owner, D-051): off / leave in half days (0.5); money of a half day = ⌊روزانه ÷ ۲⌋ per half (rounded
     down). Off never changes the pay (warning only above the allowance). No attendance row = a full month with no
     off / leave / absence (managers enter only exceptions) — never «ناقص» any more.
@@ -51,7 +53,8 @@ from apps.core import audit, jalali
 from apps.core.models import Location
 from apps.core.money import format_amount
 from apps.core.suggest import normalize
-from .models import Attendance, AttendanceDay, Employee, EmploymentPeriod, Half, half_date_label
+from .models import (Attendance, AttendanceDay, Employee, EmploymentPeriod, Half, JobRole, SalaryAdjustment,
+                     half_date_label)
 
 # (Superseded 1405/09/26 (2026-12-17), T-048 / D-057: DAYS_FOR_DAILY = 30 — every month now uses its real length.)
 GRACE_ONE = 11                # T-047 (owner, D-056): 11–25 worked days -> 1 off day and 1 leave day
@@ -138,6 +141,11 @@ def clean_employee_data(data: dict, user=None) -> dict:
     d["hire_half"] = d.get("hire_half") or Half.AM          # T-047: «صبح» = whole first day
     if d["hire_half"] not in Half.values:
         errors["hire_half"] = "نیمه‌ی روز شروع را انتخاب کنید (صبح یا بعدازظهر)."
+    role = d.get("role") or None                             # T-057 (D-068): optional, from the owner's list
+    if role is not None and not isinstance(role, JobRole):
+        errors["role"] = "نقش شغلی معتبر نیست."
+        role = None
+    d["role"] = role
     salary = d.get("monthly_salary")
     salary = None if salary in (None, "") else salary       # empty = not entered; 0 is still refused
     d["monthly_salary"] = salary
@@ -151,7 +159,7 @@ def clean_employee_data(data: dict, user=None) -> dict:
 
 
 FIELDS = ("first_name", "last_name", "nationality", "national_id", "doc_type", "doc_number", "country", "address",
-          "relative_phone", "phone", "card_number", "sheba", "hire_date", "hire_half", "monthly_salary")
+          "relative_phone", "phone", "card_number", "sheba", "hire_date", "hire_half", "monthly_salary", "role")
 
 
 def _check_unique_name(location, first, last, exclude=None):
@@ -964,6 +972,11 @@ class MonthSalary:
     warnings: list = field(default_factory=list)
     notes: list = field(default_factory=list)
     expenses: list = field(default_factory=list)
+    adjustments: list = field(default_factory=list)   # T-057: bonus / penalty / overtime rows (voided ones too)
+    bonus: int = 0
+    penalty: int = 0
+    overtime_halves: int = 0
+    overtime_pay: int = 0
     days: list = field(default_factory=list)          # T-051: the month's off / leave date rows
 
     @property
@@ -981,7 +994,7 @@ class MonthSalary:
 
     @property
     def has_movement(self):
-        return bool(self.advances or self.settlements)
+        return bool(self.advances or self.settlements or self.bonus or self.penalty or self.overtime_halves)
 
     # kept name of T-011 templates/tests
     @property
@@ -1014,6 +1027,7 @@ def month_salary(employee, jy, jm, today=None) -> MonthSalary:
     r.advances = adv.filter(is_void=False).aggregate(s=Sum("amount"))["s"] or 0
     r.settlements = sett.filter(is_void=False).aggregate(s=Sum("amount"))["s"] or 0
     r.full_paid = sett.filter(is_void=False, salary_full=True).exists()
+    month_adjustments(r)                                     # T-057 (D-068 / D-069)
     if r.pay_missing:
         # T-049 (owner, D-058): saved without hire date / salary — the payments are listed, nothing is computed
         # (payable / remaining = None = «ناقص», never zero) and a warning names what is missing.
@@ -1023,6 +1037,9 @@ def month_salary(employee, jy, jm, today=None) -> MonthSalary:
     r.worked_days = worked_days(employee, jy, jm)
     if r.worked_days == 0:
         r.out_of_period = True
+        if r.bonus or r.penalty or r.overtime_halves:
+            r.warnings.append("برای این ماه پاداش / جریمه / اضافه‌کاری ثبت شده ولی در دوره‌ی کار نبوده است؛ "
+                              "حساب نمی‌شود. ماه حقوق آن را اصلاح کنید.")
         return r
     r.partial = r.worked_days < r.month_days
     r.base = employee.monthly_salary if not r.partial else half_day_pay(r.worked_days, r.daily)
@@ -1055,7 +1072,9 @@ def month_salary(employee, jy, jm, today=None) -> MonthSalary:
     r.leave_bonus = half_day_pay(r.leave_bonus_days, r.daily)
     r.leave_deduction = half_day_pay(r.leave_extra_days, r.daily)
     r.absence_deduction = half_day_pay(r.absence_days, r.daily)    # T-052: half days; whole days = days × daily
-    r.payable = r.base + r.leave_bonus - r.leave_deduction - r.absence_deduction - r.advances
+    r.overtime_pay = overtime_pay(r.overtime_halves, r.daily)          # T-057 (D-069)
+    r.payable = (r.base + r.leave_bonus - r.leave_deduction - r.absence_deduction - r.advances
+                 + r.bonus + r.overtime_pay - r.penalty)               # T-057 (D-068)
     if r.off_used > r.off_allowed:
         r.warnings.append(f"روز آف استفاده‌شده {days_label(r.off_used)} روز است؛ سهم این ماه "
                           f"{jalali.to_fa_digits(r.off_allowed)} روز است (در حقوق اثری ندارد).")
@@ -1065,6 +1084,140 @@ def month_salary(employee, jy, jm, today=None) -> MonthSalary:
     today = today or timezone.localdate()
     r.overdue = today > r.due and not r.settled
     return r
+
+
+# ------------------------------------------------------------------ T-057: پاداش / جریمه / اضافه‌کاری
+
+def month_adjustments(r):
+    """T-057 — THE ONE read of a salary month's bonus / penalty / overtime (live rows only; voided rows listed)."""
+    rows = list(SalaryAdjustment.objects.filter(employee=r.employee, salary_jyear=r.jy, salary_jmonth=r.jm)
+                .select_related("created_by").order_by("day", "pk"))
+    r.adjustments = rows
+    live = [x for x in rows if not x.is_void]
+    r.bonus = sum(x.amount for x in live if x.kind == SalaryAdjustment.Kind.BONUS)
+    r.penalty = sum(x.amount for x in live if x.kind == SalaryAdjustment.Kind.PENALTY)
+    r.overtime_halves = sum(1 for x in live if x.kind == SalaryAdjustment.Kind.OVERTIME)
+    return r
+
+
+def overtime_pay(halves, daily) -> int:
+    """T-057 (owner, D-069) — THE ONE overtime rule: each «اضافه‌کاری» = one «نیم‌روز» = half a day's pay of its salary
+    month; daily = ⌊salary ÷ days of that Jalali month⌋ (D-057). n halves = half_day_pay(n × ۰٫۵, daily) (rounded down
+    once, like every half day)."""
+    return half_day_pay(Decimal(halves) * HALF, daily)
+
+
+ADJUSTMENT_KINDS = SalaryAdjustment.Kind
+
+
+def adjustment_amount(x, daily=None):
+    """Amount of one row: bonus / penalty = stored; overtime = calculated from its salary month (never stored).
+    None = «ناقص» (salary not entered, D-058) — never shown as 0."""
+    if x.kind != SalaryAdjustment.Kind.OVERTIME:
+        return x.amount
+    if daily is None:
+        if x.employee.monthly_salary is None:
+            return None
+        daily = x.employee.monthly_salary // month_days(x.salary_jyear, x.salary_jmonth)
+    return overtime_pay(1, daily)
+
+
+@transaction.atomic
+def save_adjustment(request, *, employee, kind, day, salary_month=None, amount=None, description="", row=None):
+    """T-057 (owner, D-068 / D-069): create (row=None) or edit one «پاداش» / «جریمه» / «اضافه‌کاری».
+    Bonus / penalty: amount > 0, description REQUIRED, date, salary month. Overtime: ONLY for the role «صندوقدار», one
+    «نیم‌روز» per date, note optional, no amount (calculated), salary month = the month of its date. Same access and edit
+    window as off / leave dates (THE ONE edit-window rule)."""
+    if kind not in SalaryAdjustment.Kind.values:
+        raise BusinessError("نوع را انتخاب کنید (پاداش، جریمه یا اضافه‌کاری).")
+    if not day:
+        raise BusinessError("تاریخ را انتخاب کنید.")
+    _check_day_edit(request.user, employee, day)
+    if row is not None and row.day != day:
+        _check_day_edit(request.user, employee, row.day)
+    description = " ".join((description or "").split())[:300]
+    if kind == SalaryAdjustment.Kind.OVERTIME:
+        if not employee.is_cashier and not (row is not None and row.kind == kind):
+            raise BusinessError("اضافه‌کاری فقط برای نقش «صندوقدار» است؛ نقش شغلی این شخص را در «ویرایش مشخصات» "
+                                "ببینید.")
+        amount, salary_month = None, month_of(day)
+        dup = SalaryAdjustment.objects.filter(employee=employee, day=day, kind=kind, is_void=False)
+        if row is not None:
+            dup = dup.exclude(pk=row.pk)
+        if dup.exists():
+            raise BusinessError(f"برای {jalali.format_date(day)} قبلاً اضافه‌کاری ثبت شده است؛ هر روز یک نیم‌روز.")
+    else:
+        if not amount or amount <= 0:
+            raise BusinessError("مبلغ باید بیشتر از صفر باشد.")
+        if not description:
+            raise BusinessError("توضیحات را بنویسید (برای پاداش و جریمه لازم است).")
+        if not salary_month:
+            raise BusinessError("ماه حقوق را انتخاب کنید.")
+    if not _in_period(employee, day):
+        soft("این تاریخ در دوره‌ی کار این کارمند نیست.")
+    jy, jm = salary_month
+    s_start, s_end = month_bounds(jy, jm)
+    if not any(p.start_date <= s_end and (p.end_date is None or p.end_date >= s_start) for p in employee.periods.all()):
+        soft(f"{month_label(jy, jm)} در دوره‌ی کار این کارمند نیست؛ در حقوق حساب نمی‌شود.")
+    before = row.snapshot() if row is not None else None
+    if row is None:
+        row = SalaryAdjustment(employee=employee, created_by=request.user)
+    else:
+        if row.is_void:
+            raise BusinessError("این ردیف حذف شده است.")
+        row.updated_by, row.updated_at = request.user, timezone.now()
+    row.kind, row.day, row.salary_jyear, row.salary_jmonth = kind, day, jy, jm
+    row.amount, row.description = amount, description
+    try:
+        with transaction.atomic():
+            row.save()
+    except IntegrityError:
+        raise BusinessError(f"برای {jalali.format_date(day)} قبلاً اضافه‌کاری ثبت شده است؛ هر روز یک نیم‌روز.")
+    what = row.get_kind_display()
+    money = "نیم‌روز" if amount is None else f"{format_amount(amount)} ریال"
+    audit.log(request, "salary_adjustment.update" if before else "salary_adjustment.create", obj=row,
+              location=employee.location, before=before, after=row.snapshot(),
+              summary=f"{what} {money} {jalali.format_date(day)} (ماه حقوق {month_label(jy, jm)}) — {employee.full_name}")
+    return row
+
+
+@transaction.atomic
+def void_adjustment(request, *, row):
+    """T-057: «حذف» = void (kept, audited; never deleted)."""
+    if row.is_void:
+        raise BusinessError("این ردیف قبلاً حذف شده است.")
+    _check_day_edit(request.user, row.employee, row.day)
+    before = row.snapshot()
+    row.is_void, row.voided_by, row.voided_at = True, request.user, timezone.now()
+    row.save(update_fields=["is_void", "voided_by", "voided_at"])
+    audit.log(request, "salary_adjustment.void", obj=row, location=row.employee.location, before=before,
+              after=row.snapshot(), summary=f"حذف {row.get_kind_display()} {jalali.format_date(row.day)} — "
+                                            f"{row.employee.full_name}")
+
+
+# ------------------------------------------------------------------ T-057: job roles (owner's editable list)
+
+@transaction.atomic
+def save_role(request, *, name, sort_order=0, is_active=True, role=None):
+    """T-057 (owner, D-068): add / rename / (de)activate a job role. Owner only; never deleted."""
+    if not request.user.is_owner:
+        raise BusinessError("فهرست نقش‌های شغلی را فقط مالک تغییر می‌دهد.")
+    name = " ".join((name or "").split())[:60]
+    if not name:
+        raise BusinessError("نام نقش را بنویسید.")
+    clash = JobRole.objects.filter(name=name)
+    if role is not None:
+        clash = clash.exclude(pk=role.pk)
+    if clash.exists():
+        raise BusinessError(f"نقش «{name}» قبلاً در فهرست هست.")
+    before = role.snapshot() if role is not None else None
+    if role is None:
+        role = JobRole()
+    role.name, role.sort_order, role.is_active = name, sort_order or 0, bool(is_active)
+    role.save()
+    audit.log(request, "job_role.update" if before else "job_role.create", obj=role, before=before,
+              after=role.snapshot(), summary=f"نقش شغلی «{role.name}»" + ("" if role.is_active else " (غیرفعال)"))
+    return role
 
 
 @dataclass

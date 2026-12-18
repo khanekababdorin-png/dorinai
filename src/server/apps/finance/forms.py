@@ -100,27 +100,30 @@ class PersonForm(forms.Form):
                                                 "دیگری نرود. برای حساب دیگر، پوز X جدید بسازید.")
 
 
-class _BothSelect(forms.Select):
-    """Marks suppliers with BOTH an own-branch and a central account (data-both) so app.js shows «بابت»."""
-    both = frozenset()
+class _AccountSelect(forms.Select):
+    """T-057 (D-067): each supplier option carries data-acc = the sides it has an active account on («central» /
+    «branch»), so app.js lists only the people of the side chosen first. The server checks again (pay_supplier)."""
+    sides = {}
 
     def create_option(self, name, value, label, selected, index, subindex=None, attrs=None):
         opt = super().create_option(name, value, label, selected, index, subindex, attrs)
         pk = getattr(value, "value", value)
-        if pk in self.both:
-            opt["attrs"]["data-both"] = "1"
+        if pk in self.sides:
+            opt["attrs"]["data-acc"] = " ".join(sorted(self.sides[pk]))
         return opt
 
 
 class SupplierPaymentForm(forms.Form):
-    """T-014 / T-014a (owner 1405/09/23, D-032, D-033): «پرداخت به تأمین‌کننده» inside a source card (the source is in
-    the URL). One save: «بابت حساب شعبه» = payment on the branch's own account; «بابت حساب مرکزی» = expense + barat
-    (parties.services.pay_supplier). The choice is used only when the supplier has both accounts."""
-    TARGETS = [("branch", "بابت حساب شعبه"), ("central", "بابت حساب مرکزی")]
-    counterparty = forms.ModelChoiceField(label="تأمین‌کننده", queryset=None, empty_label="انتخاب کنید",
-                                          widget=_BothSelect(attrs={"data-has-targets": ""}))
-    target = forms.ChoiceField(label="بابت کدام حساب", choices=TARGETS, initial="branch", required=False,
-                               widget=forms.Select(attrs={"data-target-select": ""}))
+    """T-014 / T-014a (D-032, D-033), T-057 (owner, D-067): «پرداخت به تأمین‌کننده» in a card. FIRST the side —
+    «مرکزی» (expense + barat: lowers the branch's debt to central) or «شعبه» (a payment on the branch's own account with
+    that person: lowers only that debt, never central's) — then the person of that side. The side is required and is
+    never silently swapped (parties.services.pay_supplier)."""
+    TARGETS = [("central", "مرکزی"), ("branch", "شعبه")]
+    target = forms.ChoiceField(label="پرداخت بابت حساب", choices=[("", "انتخاب کنید")] + TARGETS,
+                               widget=forms.Select(attrs={"data-pay-side": ""}),
+                               error_messages={"required": "اول «مرکزی» یا «شعبه» را انتخاب کنید."})
+    counterparty = forms.ModelChoiceField(label="شخص / تأمین‌کننده", queryset=None, empty_label="انتخاب کنید",
+                                          widget=_AccountSelect(attrs={"data-pay-party": "", "data-no-choice": ""}))
     amount = AmountField(label="مبلغ (ریال)", allow_zero=False)
     day = JalaliDateField(label="تاریخ")
     note = forms.CharField(label="توضیحات (اختیاری)", max_length=300, required=False,
@@ -128,9 +131,18 @@ class SupplierPaymentForm(forms.Form):
     client_token = forms.CharField(widget=forms.HiddenInput, max_length=64)
 
     def __init__(self, *args, location=None, **kwargs):
-        from apps.parties.services import supplier_choices, suppliers_with_both
+        from apps.parties.services import supplier_choices, supplier_sides
         super().__init__(*args, **kwargs)
+        self._location = location
         qs = supplier_choices(location)
         self.fields["counterparty"].queryset = qs
-        self.fields["counterparty"].widget.both = frozenset(suppliers_with_both(location, list(qs.values_list("pk", flat=True))))
+        self.fields["counterparty"].widget.sides = supplier_sides(location, list(qs.values_list("pk", flat=True)))
 
+    def clean(self):
+        from apps.parties.services import account_for_target
+        d = super().clean()
+        cp, target = d.get("counterparty"), d.get("target")
+        if cp and target and account_for_target(cp, self._location, target) is None:
+            self.add_error("counterparty", f"«{cp.name}» حساب فعال {'با مرکزی' if target == 'central' else 'با این شعبه'} "
+                                           "ندارد؛ طرف دیگر را انتخاب کنید یا از مالک بخواهید حساب را بسازد.")
+        return d

@@ -67,7 +67,7 @@
     <summary>+ پرداخت به تأمین‌کننده از {{ r.source.name }}</summary>
     <form method="post" action="{% url 'finance:supplier_payment' request.location.code r.source.pk %}?date={{ data.day|jinput }}" class="form" novalidate>
       {% csrf_token %}
-      <p class="hint">یک ثبت از موجودی «{{ r.source.name }}». «بابت حساب شعبه»: فقط از حساب این شعبه با تأمین‌کننده کم می‌شود. «بابت حساب مرکزی»: از بدهی شعبه به مرکزی و از بدهی مرکزی به تأمین‌کننده هم کم می‌شود (برچسب «تسویه مرکزی»). در هر دو حالت جزو هزینه‌های شعبه است.</p>
+      <p class="hint">یک ثبت از موجودی «{{ r.source.name }}». «شعبه»: فقط از حساب این شعبه با تأمین‌کننده کم می‌شود. «مرکزی»: از بدهی شعبه به مرکزی و از بدهی مرکزی به تأمین‌کننده هم کم می‌شود (برچسب «تسویه مرکزی»). در هر دو حالت جزو هزینه‌های شعبه است.</p>
       {% for field in p.pay_form %}{% if field.is_hidden %}{{ field }}{% elif field.name == "amount" %}<div class="field{% if field.errors %} has-error{% endif %}"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}
         <div class="amount-preview" data-for="{{ field.id_for_label }}" aria-live="polite"></div></div>{% else %}{% include "accounts/_field.html" %}{% endif %}{% endfor %}
       <button type="submit" class="btn btn--primary btn--block">ثبت پرداخت به تأمین‌کننده</button>

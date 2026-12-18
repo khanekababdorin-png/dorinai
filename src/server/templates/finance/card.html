@@ -39,7 +39,8 @@
 
     {% if pay_form %}
     <details class="entry-form"{% if open_form == "supplier" %} open{% endif %}>
-      <summary>+ پرداخت به مرکزی</summary>{# T-037 (owner): label only, logic unchanged #}
+      <summary>+ پرداخت به تأمین‌کننده</summary>{# T-057 (owner, D-067): first «مرکزی» / «شعبه», then the person #}
+      <p class="hint">«مرکزی»: از بدهی شعبه به مرکزی کم می‌شود. «شعبه»: فقط از حساب این شعبه با همان شخص کم می‌شود، نه از بدهی به مرکزی.</p>
       <form method="post" action="{% url 'finance:card_save' request.location.code source.pk %}" class="form form--row" novalidate data-no-date-banner>
         {% csrf_token %}<input type="hidden" name="action" value="supplier"><input type="hidden" name="date" value="{{ day|jinput }}">
         {% for field in pay_form %}{% if field.is_hidden %}{{ field }}{% elif field.name == "day" %}{% elif field.name == "amount" %}<div class="field{% if field.errors %} has-error{% endif %}"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}

@@ -843,6 +843,24 @@ def resolve_account(counterparty, location, target=""):
     return branch_acc or central_acc
 
 
+def account_for_target(counterparty, location, target):
+    """T-057 (owner, D-067): the account of the side the user CHOSE — «central» = the supplier's central account,
+    «branch» = the branch's own account with them. Strict: None when that side has no active account (never swapped
+    to the other side, unlike resolve_account, whose fallback stays for the cash report's POS rows, D-032)."""
+    branch_acc, central_acc = supplier_accounts(counterparty, location)
+    return {"central": central_acc, "branch": branch_acc}.get(target)
+
+
+def supplier_sides(location, counterparty_ids):
+    """T-057: {counterparty id: {"central", "branch"}} — the sides each supplier has an active account on (UI filter)."""
+    sides = {}
+    for cp_id, loc_id in PartyAccount.objects.filter(counterparty_id__in=counterparty_ids, is_active=True,
+                                                    counterparty__is_active=True).filter(
+            Q(location=location) | Q(location__isnull=True)).values_list("counterparty_id", "location_id"):
+        sides.setdefault(cp_id, set()).add("branch" if loc_id else "central")
+    return sides
+
+
 def suppliers_with_both(location, counterparty_ids):
     """Ids of the counterparties that have BOTH an own account with `location` and a central account (UI choice)."""
     rows = PartyAccount.objects.filter(counterparty_id__in=counterparty_ids, is_active=True, counterparty__is_active=True)
@@ -947,14 +965,20 @@ def supplier_choices(location):
 
 
 @transaction.atomic
-def pay_supplier(request, *, location, source, counterparty, target="", day, amount, note="", client_token):
+def pay_supplier(request, *, location, source, counterparty, target, day, amount, note="", client_token):
     """T-014a (D-033): form «پرداخت به تأمین‌کننده» in a source card. «بابت حساب مرکزی» = pay_central_supplier
     (expense + barat: source, branch -> central and central -> supplier); «بابت حساب شعبه» = a PAYMENT entry on the
     branch's own account from the source (existing save_entry: source and that account only). Both count as a branch
     expense once (branch.services.day_summary). Returns (kind, document)."""
-    acc = resolve_account(counterparty, location, target)
+    # T-057 (D-067): the side is required and strict. Before T-057 resolve_account silently swapped a «شعبه» payment
+    # to a central-only supplier onto the central account (lowering the branch's debt to central) and ignored a
+    # «مرکزی» choice for a branch-only supplier; now such a payment is refused with a Persian reason.
+    if target not in ("central", "branch"):
+        raise BusinessError("اول «مرکزی» یا «شعبه» را انتخاب کنید.")
+    acc = account_for_target(counterparty, location, target)
     if acc is None:
-        raise BusinessError("این تأمین‌کننده با این شعبه یا با مرکزی حساب فعالی ندارد.")
+        raise BusinessError(f"این شخص حساب فعالی {'با مرکزی' if target == 'central' else 'با این شعبه'} ندارد؛ "
+                            "طرف دیگر را انتخاب کنید یا از مالک بخواهید حساب را بسازد.")
     if acc.is_central:
         barat, _ = pay_central_supplier(request, location=location, source=source, account=acc, day=day,
                                         amount=amount, note=note, client_token=client_token)

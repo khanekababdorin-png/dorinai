@@ -15,4 +15,6 @@ urlpatterns = [
     path(p + "<int:pk>/pay/", views.employee_pay, name="pay"),          # T-039 (D-049)
     path(p + "<int:pk>/days/<int:jy>/<int:jm>/", views.attendance_days, name="days"),               # T-051 (D-061)
     path(p + "<int:pk>/days/<int:jy>/<int:jm>/<int:row>/void/", views.attendance_day_void, name="day_void"),
+    path(p + "<int:pk>/adjustments/<int:jy>/<int:jm>/", views.adjustments, name="adjustments"),     # T-057
+    path(p + "<int:pk>/adjustments/<int:jy>/<int:jm>/<int:row>/void/", views.adjustment_void, name="adjustment_void"),
 ]

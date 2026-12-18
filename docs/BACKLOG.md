@@ -61,6 +61,9 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 
 - [ ] **owner** — T-060: preview the month-to-date strip (cash page, card page, owner dashboard) and «سقف کسری روزانه» (تنظیمات).
 
+- [x] 1405/09/27, T-062 follow-up (D-076: videos excluded, backup ≈ 0.11 GB) — **owner** — T-062: the flash «DorinAI» has 3.8 GB, the backup needs ~15.3 GB (≈16 GB of brand videos in `docs/brand/originals/videos`): bigger flash (4 copies ≈ 61 GB), or exclude the videos?
+- [x] 1405/09/27, T-062 follow-up (D-076: forms / logo kept + .gitignore, DSC_5041 / .shots deleted, zip kept) — **owner** — T-062: untracked files not made by Claude Code in T-060 / T-062 — `docs/forms/` (4 form photos), `site-upload-1218.zip`, `src/server/static/img/logo.png.jpeg`, `src/website/assets/img/DSC_5041.JPG`, deleted `src/website/upload-ready/assets/img/icon-512.png`, ignored `src/website/.shots/` (115 screenshots, website sessions): keep / commit / delete?
+
 - [x] 1405/09/27, T-058 (D-070: free text, no list) — **owner** — T-057 §5: which other job roles to add (the «…» of the prompt; owner adds them on «نقش‌های شغلی»).
 - [ ] **owner** — T-057 §5: may the branch manager enter پاداش / جریمه (built: yes, like off / leave), or owner only?
 - [ ] **owner** — T-057 §3.1: earlier card payments «بابت حساب شعبه» to central-only suppliers were saved as central payments (old fallback, now fixed); check whether any needs correcting (owner ✎).
@@ -104,3 +107,4 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [x] 1405/09/27 (2026-12-18) T-056 — date chip only the date (no arrows / «امروز»), header title + date only; cash report one row per inflow, fixed order, one row colour (second request of T-052 item 1); dark past-day boxes; compact person panel + month selector.
 - [x] 1405/09/26 (2026-12-17) T-055 — threshold 1,500,000 rial + card shortage alert (D-066); date chip on every single-day page; central manager sees branch debt (D-042, PILOT D2); cash-report check counts only central rows.
 - [x] 1405/09/27 (2026-12-18) T-060 — month-to-date strip (D-072), card alert on the month-to-date shortage (D-073, replaces the daily card alert), owner «سقف کسری روزانه» (D-074).
+- [x] 1405/09/27 (2026-12-18) T-062 — flash backup script + launcher (D-075), cleanup of Claude Code's own temp files.

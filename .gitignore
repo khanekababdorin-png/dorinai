@@ -47,3 +47,7 @@ website-work/
 
 # Brand photo originals (T-022, owner 1405/09/23): kept ONLY locally, never deleted, never pushed; included in scripts/backup.ps1
 docs/brand/originals/
+
+# T-062 (owner 1405/09/27): kept locally, never committed
+docs/forms/
+src/server/static/img/logo.png.jpeg

@@ -60,7 +60,7 @@ def home(request):
             "created_by", "person", "closing", "expense__payment_source")[:20]),
         "returns": CentralReturn.objects.filter(location=loc).select_related("created_by")[:20],
         # T-029 (owner): payment of the debt recorded directly here (card expense or counterparty POS)
-        "can_pay": request.can_write and not request.user.is_central_manager,
+        "can_pay": request.can_write and not request.user.acts_central,
         "direct_cards": services.direct_cards(loc), "direct_persons": services.direct_pos_persons(loc),
         "token_card": uuid.uuid4().hex, "token_pos": uuid.uuid4().hex,     # T-029a: one-time form tokens
         "shifts": CashClosing.Shift.choices, "today": today,

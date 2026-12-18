@@ -41,7 +41,9 @@ class UserCreateForm(_PasswordPairMixin, forms.Form):
                                                               "autocapitalize": "none", "spellcheck": "false"}))
     display_name = forms.CharField(label="نام نمایشی", max_length=100, required=False)
     role = forms.ChoiceField(label="نقش", choices=[(Role.BRANCH_MANAGER, Role.BRANCH_MANAGER.label),
-                                                   (Role.CENTRAL_MANAGER, Role.CENTRAL_MANAGER.label)])   # T-024
+                                                   (Role.CENTRAL_MANAGER, Role.CENTRAL_MANAGER.label),   # T-024
+                                                   (Role.PARTNER, Role.PARTNER.label)],                  # T-059
+                             help_text="شریک: مثل مدیر هر سه شعبه و مدیر مرکزی؛ بدون دسترسی به صفحه‌های مالک.")
     location = forms.ModelChoiceField(label="شعبه", queryset=Location.objects.none(), empty_label="— انتخاب شعبه —",
                                       required=False, help_text="فقط برای مدیر شعبه لازم است.")
     password1 = forms.CharField(label="رمز عبور", strip=False, help_text=PASSWORD_HELP,
@@ -64,7 +66,7 @@ class UserCreateForm(_PasswordPairMixin, forms.Form):
         # T-024: a branch manager needs a branch; the central manager has none.
         if self.cleaned_data.get("role") == Role.BRANCH_MANAGER and not self.cleaned_data.get("location"):
             self.add_error("location", "برای مدیر شعبه، انتخاب شعبه الزامی است.")
-        elif self.cleaned_data.get("role") == Role.CENTRAL_MANAGER:
+        elif self.cleaned_data.get("role") in (Role.CENTRAL_MANAGER, Role.PARTNER):   # T-059: no single branch
             self.cleaned_data["location"] = None
         self._clean_password_pair(User(username=self.cleaned_data.get("username", ""),
                                        display_name=self.cleaned_data.get("display_name", "")))
@@ -73,13 +75,24 @@ class UserCreateForm(_PasswordPairMixin, forms.Form):
 
 class UserEditForm(forms.Form):
     display_name = forms.CharField(label="نام نمایشی", max_length=100, required=False)
-    location = forms.ModelChoiceField(label="شعبه", queryset=Location.objects.none(), empty_label="— انتخاب شعبه —")
+    # T-059 (owner, D-071): the role is selectable on edit too (e.g. manager -> «شریک»); a branch manager needs a branch
+    role = forms.ChoiceField(label="نقش", choices=UserCreateForm.base_fields["role"].choices,
+                             help_text=UserCreateForm.base_fields["role"].help_text)
+    location = forms.ModelChoiceField(label="شعبه", queryset=Location.objects.none(), empty_label="— انتخاب شعبه —",
+                                      required=False, help_text="فقط برای مدیر شعبه لازم است.")
 
     def __init__(self, *args, user=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["location"].queryset = _branch_choices()
-        if user is not None and user.role != Role.BRANCH_MANAGER:   # T-024: the central manager has no branch
-            del self.fields["location"]
+
+    def clean(self):
+        super().clean()
+        if self.cleaned_data.get("role") == Role.BRANCH_MANAGER:
+            if not self.cleaned_data.get("location"):
+                self.add_error("location", "برای مدیر شعبه، انتخاب شعبه الزامی است.")
+        else:
+            self.cleaned_data["location"] = None
+        return self.cleaned_data
 
 
 class OwnPasswordChangeForm(_PasswordPairMixin, forms.Form):

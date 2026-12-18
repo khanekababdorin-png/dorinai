@@ -513,3 +513,13 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   already recorded stays counted after a later role change (its note may still be edited on the same date). «Any time»
   = the role date may be any past date while employed (not limited by the edit window; future = owner only); every
   change is audited. New overtime still follows the edit window. Functions: `set_role`, `role_on`, `save_adjustment`.
+* [DONE-REVIEW] (owner 1405/09/27 (2026-12-18), D-071, T-059; permission change approved by the owner) **Role «شریک»**
+  (partner), created / edited by the owner: EXACTLY the branch manager's pages and rights in every branch (own-branch
+  rules apply to each branch: edit window, pilot warnings, ✎ editor, supplier accounts with the branch, «پیام به مالک»)
+  and the central manager's on the central side (central invoices, central staff); a switcher at the top chooses the
+  branch or «مرکزی». No owner page, alert, user management or owner-only approval / edit / override (403 / 404);
+  personnel data masked as for managers. Every write is audited with the partner's username and `actor_role`
+  «شریک»; messages / files show «(شریک)» to the owner. Guard: a partner (both sides of a central invoice) never
+  confirms an invoice they recorded or last edited. The ✎ editor: only records of a branch (never central-kitchen
+  records, like the central manager). Functions: `User.manages_branch`, `User.acts_central`, `can_view_location`,
+  `can_write_location`, `central.services.user_side` / `can_review`.

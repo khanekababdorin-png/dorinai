@@ -60,7 +60,7 @@ def branch_files(request):
 
 def _message_form(request, loc, data=None):
     """«پیام به مالک» is sent only by the branch's own manager (not by the owner viewing the branch page)."""
-    if not (request.user.is_branch_manager and request.user.location_id == loc.pk):
+    if not request.user.manages_branch(loc):       # T-059: the branch's manager or a partner
         return None
     files_qs = Attachment.objects.filter(location=loc, is_void=False).order_by("-created_at")[:30]
     files_qs = Attachment.objects.filter(pk__in=[a.pk for a in files_qs]).order_by("-created_at")

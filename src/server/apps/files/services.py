@@ -139,7 +139,7 @@ def create_message(request, *, location, text, attachment=None):
     """A branch manager of `location` sends a text message to the owner. Only that branch's own manager may send;
     an attached file must be a non-void upload of the same branch."""
     user = request.user
-    if not (user.is_branch_manager and user.location_id == location.pk):
+    if not user.manages_branch(location):          # T-059: the branch's manager or a partner
         raise BusinessError("فقط مدیر همین شعبه می‌تواند به مالک پیام بفرستد.")
     text = _clean_text(text, "متن پیام")
     if attachment is not None and (attachment.location_id != location.pk or attachment.is_void):

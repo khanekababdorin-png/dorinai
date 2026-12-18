@@ -37,6 +37,10 @@ Rule: business calculations live in the app's `services.py`; views and templates
 Enforced on the server (`accounts/permissions.py`: `owner_required`, `branch_access(write=)`,
 `central_office_required`) AND re-checked in services for writes.
 
+Partner «شریک» (T-059, D-071): = branch manager of EVERY branch + central manager (column «Branch manager» for each
+branch, «Central manager» on `/central-office/` and central staff); never owner pages. Tests of «manager of this
+branch» use `User.manages_branch(loc)`; «central side» uses `User.acts_central` (never `is_central_manager` alone).
+
 | Area | Owner | Branch manager | Central manager |
 |---|---|---|---|
 | Users, passwords of others, activation | yes | no | no |

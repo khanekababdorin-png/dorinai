@@ -47,6 +47,14 @@ class AuditLog(models.Model):
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
                               on_delete=models.PROTECT, related_name="+")
     actor_username = models.CharField(max_length=150, blank=True)   # snapshot, survives renames
+    # T-059 (owner, D-071): the actor's role AT THAT TIME (manager vs partner), a snapshot like the username
+    actor_role = models.CharField("نقش کاربر", max_length=32, blank=True)
+
+    ROLE_LABELS = {"owner": "مالک", "branch_manager": "مدیر شعبه", "central_manager": "مدیر مرکزی", "partner": "شریک"}
+
+    @property
+    def actor_role_label(self):
+        return self.ROLE_LABELS.get(self.actor_role, "")
     action = models.CharField("عملیات", max_length=64, db_index=True)
     object_type = models.CharField(max_length=64, blank=True)
     object_id = models.CharField(max_length=64, blank=True)

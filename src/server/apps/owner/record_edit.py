@@ -144,7 +144,7 @@ def can_edit_record(user, obj) -> bool:
     owner only). The central manager: never (it keeps its own invoice pages)."""
     if getattr(user, "is_owner", False):
         return True
-    if not getattr(user, "is_branch_manager", False):
+    if not (getattr(user, "is_branch_manager", False) or getattr(user, "is_partner", False)):   # T-059: partner too
         return False
     key = key_for(obj)
     if key not in MANAGER_KEYS:
@@ -154,7 +154,9 @@ def can_edit_record(user, obj) -> bool:
     if key == "central_return" and getattr(obj.created_by, "is_owner", False):
         return False
     loc = location_of(obj)
-    if loc is None or not user.can_write_location(loc):
+    # T-059: a manager's / partner's ✎ only in a BRANCH they manage (never the central kitchen: the central manager
+    # has no ✎ either)
+    if loc is None or not user.can_write_location(loc) or not user.manages_branch(loc):
         return False
     day = record_date(obj)
     if day is not None:

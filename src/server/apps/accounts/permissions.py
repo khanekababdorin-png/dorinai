@@ -27,8 +27,9 @@ def central_office_required(view):
     @login_required
     @wraps(view)
     def wrapper(request, *args, **kwargs):
-        if not (request.user.is_central_manager or request.user.is_owner):
+        if not (request.user.is_central_manager or request.user.is_owner or request.user.is_partner):
             raise Http404
+        request.user.acting_as = "central"      # T-059 (D-071): a partner here = the central manager's side
         return view(request, *args, **kwargs)
     return wrapper
 
@@ -55,6 +56,7 @@ def branch_access(write=False, allow_kitchen=False):
             if write and not request.user.can_write_location(location):
                 raise PermissionDenied
             request.location = location
+            request.user.acting_as = "branch"       # T-059 (D-071): a partner here = this branch's manager
             request.can_write = request.user.can_write_location(location)
             from apps.branch.services import edit_window_start   # local import: avoids a circular import
             request.edit_from = edit_window_start(request.user, location) if request.can_write else None

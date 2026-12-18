@@ -400,22 +400,22 @@ S = CentralInvoice.Status
 def user_side(user):
     if user.is_owner:
         return CentralInvoice.Side.OWNER
-    if user.is_central_manager:
+    if user.acts_central:               # T-059: a partner on a central-office page = the central side
         return CentralInvoice.Side.CENTRAL
-    if user.is_branch_manager:
+    if user.is_branch_manager or user.is_partner:
         return CentralInvoice.Side.BRANCH
     return None
 
 
 def can_act_for(user, location) -> bool:
     """Owner; the central manager for every branch; a branch manager for its own branch."""
-    return user.is_owner or user.is_central_manager or user.can_write_location(location)
+    return user.is_owner or user.acts_central or user.can_write_location(location)
 
 
 def can_edit_invoice_day(user, location, day) -> bool:
     """THE ONE edit-window rule for both sides (T-012): the branch manager as always (can_edit_day); the central
     manager by the same window (today + BRANCH_EDIT_WINDOW_DAYS earlier, plus the backfill period); owner unlimited."""
-    if user.is_central_manager:
+    if user.acts_central:
         from apps.core import pilot
         if not branch_services.future_allowed(user, day):        # T-040 (D-050): future = owner only
             return False
@@ -445,6 +445,8 @@ def can_review(user, inv) -> bool:
     """Confirm / ask for correction: the OTHER side (or the owner) while the invoice is pending."""
     if inv.is_void or inv.status != S.PENDING or not can_act_for(user, inv.location):
         return False
+    if user.is_partner and user.pk in (inv.created_by_id, inv.updated_by_id):
+        return False        # T-059: a partner (both sides) never confirms an invoice they recorded OR last edited
     return user.is_owner or user_side(user) == inv.confirming_side
 
 
@@ -750,7 +752,7 @@ def pay_direct(request, *, location, day, method, amount, note="", source=None, 
     note = (note or "").strip()[:300]
     if not amount or amount <= 0:
         raise BusinessError("مبلغ باید بیشتر از صفر باشد.")
-    if not can_act_for(request.user, location) or request.user.is_central_manager:
+    if not can_act_for(request.user, location) or request.user.acts_central:
         raise BusinessError("ثبت پرداخت به مرکزی فقط برای مدیر همین شعبه یا مالک مجاز است.")
     check_edit_day(request.user, location, day)
     lock_location(location)          # serialises two submits of the same form: the second one finds the token below

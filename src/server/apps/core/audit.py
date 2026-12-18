@@ -107,6 +107,7 @@ def log(request, action, *, obj=None, location=None, summary="", before=None, af
     return AuditLog.objects.create(
         actor=user,
         actor_username=getattr(user, "username", "") if user else "",
+        actor_role=getattr(user, "role", "") if user else "",          # T-059: manager vs partner
         action=action,
         object_type=obj.__class__.__name__ if obj is not None else "",
         object_id=str(obj.pk) if obj is not None else "",

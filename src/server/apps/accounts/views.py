@@ -108,13 +108,13 @@ def _managed_user(pk):
 def user_edit(request, pk):
     user = _managed_user(pk)
     form = UserEditForm(request.POST or None, user=user,
-                        initial={"display_name": user.display_name, "location": user.location})
+                        initial={"display_name": user.display_name, "role": user.role, "location": user.location})
     if request.method == "POST" and form.is_valid():
         before = _user_snapshot(user)
         with transaction.atomic():
             user.display_name = form.cleaned_data["display_name"]
-            if "location" in form.cleaned_data:
-                user.location = form.cleaned_data["location"]
+            user.role = form.cleaned_data["role"]                    # T-059 (D-071)
+            user.location = form.cleaned_data["location"]
             user.full_clean()
             user.save()
             audit.log(request, "user.update", obj=user, location=user.location,

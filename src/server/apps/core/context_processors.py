@@ -21,6 +21,14 @@ def nav(request):
             # T-012: the central manager's menu = one tab per branch of its dashboard (no other page).
             from apps.central.office_views import office_tab_items
             items = office_tab_items()
+        elif u.is_partner:
+            # T-059 (D-071): the menu of the place chosen in the switcher — a branch's 6 items, or the central menu
+            loc0 = getattr(request, "location", None)
+            if loc0 is not None and loc0.kind == Location.Kind.BRANCH:
+                items = branch_tab_items(loc0)
+            else:
+                from apps.central.office_views import office_tab_items
+                items = office_tab_items()
     current = ""
     rm = getattr(request, "resolver_match", None)
     if rm:
@@ -30,7 +38,9 @@ def nav(request):
     if (u is not None and u.is_authenticated and u.is_owner and loc is not None and loc.kind == Location.Kind.BRANCH
             and current.startswith(BRANCH_NAMESPACES)):      # T-049: the central kitchen's personnel has no branch tabs
         tabs = [{"label": l, "url": url, "active": current.startswith(p)} for l, url, p in branch_tab_items(loc)]
-    if u is not None and u.is_authenticated and u.is_central_manager:     # T-012: tabs share one URL name
+    central_menu = u is not None and u.is_authenticated and (u.is_central_manager or (
+        u.is_partner and not (loc is not None and loc.kind == Location.Kind.BRANCH)))
+    if central_menu:     # T-012: tabs share one URL name (T-059: a partner on the central side too)
         nav_items = [{"label": l, "url": url, "active": request.path.startswith(url)} for l, url, _ in items]
     else:
         nav_items = [{"label": l, "url": url, "active": current.startswith(p)} for l, url, p in items]
@@ -49,7 +59,19 @@ def nav(request):
             nav_items = [{"label": n["label"], "url": n["url"], "active": n["label"] == active_g["label"]}
                          for n in nav_items]
     return {"nav_items": nav_items, "owner_tabs": owner_tabs,
-            "branch_tabs": tabs}
+            "branch_tabs": tabs, "partner_switch": partner_switch(u, loc, request.path) if u is not None else []}
+
+
+def partner_switch(u, loc, path):
+    """T-059 (owner, D-071): the partner's compact switcher at the top — each live branch + «مرکزی»."""
+    if not (u.is_authenticated and u.is_partner):
+        return []
+    on_branch = loc is not None and loc.kind == Location.Kind.BRANCH
+    out = [{"label": l.name, "url": reverse("branch:cash", args=[l.code]), "active": on_branch and loc.pk == l.pk}
+           for l in Location.objects.filter(kind=Location.Kind.BRANCH, is_active=True, branch_ops_enabled=True)]
+    out.append({"label": "مرکزی", "url": reverse("office:home"), "active": not on_branch and (
+        path.startswith("/central-office/") or (loc is not None and loc.kind == Location.Kind.KITCHEN))})
+    return out
 
 
 def _same_area(path, url):

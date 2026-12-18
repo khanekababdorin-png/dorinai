@@ -8,6 +8,7 @@ class Role(models.TextChoices):
     OWNER = "owner", "مالک"
     BRANCH_MANAGER = "branch_manager", "مدیر شعبه"
     CENTRAL_MANAGER = "central_manager", "مدیر مرکزی"   # T-012: central dashboard (invoices to branches only)
+    PARTNER = "partner", "شریک"     # T-059 (owner, D-071): manager of ALL branches + central manager; never owner pages
 
 
 class User(AbstractUser):
@@ -45,6 +46,24 @@ class User(AbstractUser):
         return self.is_active and self.role == Role.BRANCH_MANAGER
 
     @property
+    def is_partner(self):
+        """T-059 (owner, D-071): EXACTLY the branch manager's rights in every branch (Shahrara, Fatemi, Shahin) and the
+        central manager's on the central side; no owner page, alert, user management or owner-only action."""
+        return self.is_active and self.role == Role.PARTNER
+
+    def manages_branch(self, location) -> bool:
+        """T-059: the branch's own manager, or a partner (every branch). THE ONE «manager of this branch» test."""
+        if location is None or location.kind != location.Kind.BRANCH:
+            return False
+        return (self.is_branch_manager and self.location_id == location.id) or self.is_partner
+
+    @property
+    def acts_central(self) -> bool:
+        """T-059: acting as the CENTRAL side now — the central manager, or a partner on a central-office page
+        (permissions.central_office_required sets `acting_as`)."""
+        return self.is_central_manager or (self.is_partner and getattr(self, "acting_as", "") == "central")
+
+    @property
     def is_central_manager(self):
         """T-012: the central manager's dashboard (central invoices of every branch; no balances)."""
         return self.is_active and self.role == Role.CENTRAL_MANAGER
@@ -69,6 +88,8 @@ class User(AbstractUser):
             return True
         if self.role == Role.CENTRAL_MANAGER:          # T-049 (D-058): the central kitchen's own pages (personnel)
             return location.kind == location.Kind.KITCHEN
+        if self.role == Role.PARTNER:                  # T-059 (D-071): every branch + the central kitchen
+            return location.kind in (location.Kind.BRANCH, location.Kind.KITCHEN)
         return self.role == Role.BRANCH_MANAGER and self.location_id == location.id
 
     def can_write_location(self, location) -> bool:
@@ -79,6 +100,8 @@ class User(AbstractUser):
             return True
         if self.is_central_manager:
             return location.kind == location.Kind.KITCHEN
+        if self.is_partner:                            # T-059 (D-071): as each branch's manager / the central manager
+            return location.kind in (location.Kind.BRANCH, location.Kind.KITCHEN)
         return self.is_branch_manager and self.location_id == location.id
 
 

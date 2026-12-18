@@ -48,7 +48,7 @@ from .models import Barat, Counterparty, CounterpartyEntry, CounterpartyOpening,
 def can_view_account(user, acc) -> bool:
     if user.is_owner:
         return True
-    return bool(user.is_branch_manager and not acc.is_central and acc.location_id == user.location_id)
+    return bool(not acc.is_central and acc.location is not None and user.manages_branch(acc.location))   # T-059
 
 
 def _check_account_write(user, acc, *days):
@@ -711,7 +711,7 @@ def barat_sources(location, day, only_available=True) -> list[BaratSource]:
 
 
 def _check_barat_write(user, location, *days):
-    if not (user.is_owner or (user.is_branch_manager and user.location_id == location.pk)):
+    if not (user.is_owner or user.manages_branch(location)):
         raise BusinessError("ثبت پرداخت به تأمین‌کننده‌ی مرکزی فقط برای شعبه‌ی خود مجاز است.")
     for d in days:
         check_edit_day(user, location, d)
@@ -983,7 +983,7 @@ def pay_supplier(request, *, location, source, counterparty, target, day, amount
         barat, _ = pay_central_supplier(request, location=location, source=source, account=acc, day=day,
                                         amount=amount, note=note, client_token=client_token)
         return "central", barat
-    if not (request.user.is_owner or (request.user.is_branch_manager and request.user.location_id == location.pk)):
+    if not (request.user.is_owner or request.user.manages_branch(location)):
         raise BusinessError("ثبت پرداخت فقط برای شعبه‌ی خود مجاز است.")
     if not client_token or len(client_token) > 64:
         raise BusinessError("فرم نامعتبر است؛ صفحه را دوباره باز کنید.")

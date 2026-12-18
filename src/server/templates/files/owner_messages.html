@@ -22,7 +22,7 @@
   <ul class="msg-list">
   {% for m in page %}
     <li class="msg-item{% if not m.is_read %} msg-item--unread{% endif %}" id="m{{ m.pk }}">
-      <div class="msg-item__meta"><strong>شعبه {{ m.location.name }}</strong> <span class="muted small">— {{ m.created_by.label }} — {{ m.created_at|jdatetime }}</span>
+      <div class="msg-item__meta"><strong>شعبه {{ m.location.name }}</strong> <span class="muted small">— {{ m.created_by.label }}{% if m.created_by.role == "partner" %} (شریک){% endif %} — {{ m.created_at|jdatetime }}</span>
         {% if m.is_read %}<span class="pill pill--muted">خوانده شد</span>{% else %}<span class="pill pill--warn">خوانده نشده</span>{% endif %}</div>
       <div class="msg-item__text">{{ m.text|linebreaksbr }}</div>
       {% if m.attachment %}<div class="small"><a href="{% url 'files:download' m.location.code m.attachment.pk %}?inline=1">📎 <bdi>{{ m.attachment.title|default:m.attachment.original_name }}</bdi></a></div>{% endif %}

@@ -91,6 +91,12 @@ Check the diff for:
      `personnel.services.overtime_pay(halves, daily)` = `half_day_pay(halves × 0.5, daily)`, daily = ⌊salary ÷ days of
      the salary month⌋ (D-057); salary month = month of the date. A typed / stored overtime amount, hours, a non-cashier
      path, or a different daily = BLOCKER. A half day is never typed text anywhere (choice / list only) = WARN otherwise.
+   - **Partner «شریک» (T-059, D-071)** — `Role.PARTNER` = branch manager of EVERY branch + central manager; never
+     owner. «Manager of this branch» checks must use `User.manages_branch(loc)` (not `is_branch_manager and
+     location_id ==`, which locks the partner out, nor a bare `is_partner` that skips the branch kind); «central side»
+     checks must use `User.acts_central` (set by `central_office_required`). A partner reaching an owner page / owner-only
+     action, a partner confirming a central invoice they recorded, a write without the partner's username in the audit,
+     or partner rights wider than a manager's in a branch = BLOCKER.
 7. Also: money as float (must be integer rial), calculations in views/templates, missing data shown as 0 instead of
    «داده ثبت نشده» / «ناقص», business rules changed without a D-entry, new tests missing for changed behaviour.
 

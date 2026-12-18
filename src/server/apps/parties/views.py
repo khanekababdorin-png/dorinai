@@ -90,7 +90,7 @@ def _ledger_page(request, acc, urls):
         loc = next((b for b in branches if b.code == code), None) if acc.is_central else None
         date_from, date_to = form.cleaned_data["date_from"], form.cleaned_data["date_to"]
     led = services.ledger(acc, location=loc, date_from=date_from, date_to=date_to)
-    can_write = (request.user.is_owner or (not acc.is_central and request.user.location_id == acc.location_id)) \
+    can_write = (request.user.is_owner or (not acc.is_central and request.user.manages_branch(acc.location))) \
         and acc.is_active and acc.counterparty.is_active
     for r in led.rows:
         r.editable = (isinstance(r.obj, CounterpartyEntry) and not r.is_void and can_write

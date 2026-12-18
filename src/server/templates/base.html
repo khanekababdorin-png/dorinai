@@ -26,7 +26,7 @@
     </a>
     <div class="topbar__meta">
       {% if app_version %}<span class="ver-badge">{{ app_version }}</span>{% endif %}{# T-041: larger, so updates are noticed #}
-      <span class="topbar__ctx">{% block context_label %}{% if user.is_owner %}داشبورد مالک{% elif user.is_central_manager %}داشبورد مرکزی{% elif user.location %}شعبه {{ user.location.name }}{% endif %}{% endblock %}</span>
+      <span class="topbar__ctx">{% block context_label %}{% if user.is_owner %}داشبورد مالک{% elif user.is_central_manager %}داشبورد مرکزی{% elif user.is_partner %}شریک{% if request.location %} — {% if request.location.kind == "kitchen" %}مرکزی{% else %}شعبه {{ request.location.name }}{% endif %}{% endif %}{% elif user.location %}شعبه {{ user.location.name }}{% endif %}{% endblock %}</span>
     </div>
     <div class="topbar__clock" data-clock data-now="{{ clock_now_ms }}" aria-label="تاریخ و ساعت ایران">
       <span class="topbar__date" data-clock-date>{{ clock_date }}</span>
@@ -40,6 +40,11 @@
       </form>
     </div>
   </header>
+  {% if partner_switch %}{# T-059 (D-071): the partner's branch switcher #}
+  <nav class="nav nav--tabs nav--switch" aria-label="انتخاب شعبه / مرکزی">
+    {% for item in partner_switch %}<a href="{{ item.url }}"{% if item.active %} class="is-active" aria-current="page"{% endif %}>{{ item.label }}</a>{% endfor %}
+  </nav>
+  {% endif %}
   {% if nav_items %}
   <nav class="nav" aria-label="منوی اصلی">
     {% for item in nav_items %}<a href="{{ item.url }}"{% if item.active %} class="is-active" aria-current="page"{% endif %}>{{ item.label }}</a>{% endfor %}

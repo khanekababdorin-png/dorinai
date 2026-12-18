@@ -17,7 +17,7 @@
     {% for h in page %}
       <tr>
         <td data-label="زمان">{{ h.created_at|jdatetime }}</td>
-        <td data-label="کاربر">{% if h.actor_username %}<bdi dir="ltr">{{ h.actor_username }}</bdi>{% else %}—{% endif %}</td>
+        <td data-label="کاربر">{% if h.actor_username %}<bdi dir="ltr">{{ h.actor_username }}</bdi>{% if h.actor_role_label %} <span class="pill{% if h.actor_role == 'partner' %} pill--warn{% else %} pill--muted{% endif %}">{{ h.actor_role_label }}</span>{% endif %}{% else %}—{% endif %}</td>
         <td data-label="عملیات">{{ h.action|action_label }}</td>
         <td data-label="شعبه">{{ h.location.name|default:"—" }}</td>
         <td data-label="شرح"><bdi>{{ h.summary }}</bdi></td>

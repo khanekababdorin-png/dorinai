@@ -62,6 +62,8 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [x] 1405/09/27, T-058 (D-070: free text, no list) — **owner** — T-057 §5: which other job roles to add (the «…» of the prompt; owner adds them on «نقش‌های شغلی»).
 - [ ] **owner** — T-057 §5: may the branch manager enter پاداش / جریمه (built: yes, like off / leave), or owner only?
 - [ ] **owner** — T-057 §3.1: earlier card payments «بابت حساب شعبه» to central-only suppliers were saved as central payments (old fallback, now fixed); check whether any needs correcting (owner ✎).
+- [ ] **owner** — T-059: a partner may NOT confirm a central invoice they recorded themselves (both sides) — keep this guard?
+- [ ] **owner** — T-059: check as a partner on phone + desktop: switcher, each branch's menu, central pages; create the partner user.
 - [ ] **owner** — T-058: check on phone + desktop: role field with suggestions, «نقش جدید از تاریخ», role history in the person window, overtime refused on a non-cashier date.
 - [ ] **proposed** — T-058: role suggestions on the CENTRAL staff form for the central manager (the suggest URL is branch-only; not opened to avoid sharing branch texts).
 - [ ] **owner** — T-057: check on phone + desktop: card «پرداخت به تأمین‌کننده» (مرکزی / شعبه → person), person panel rows پاداش / جریمه / اضافه‌کاری.

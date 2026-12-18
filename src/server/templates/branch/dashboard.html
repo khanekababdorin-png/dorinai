@@ -74,11 +74,11 @@
 </section>
 
 <section class="card" id="month-sales">
-  <div class="card__head">
-    <h2>فروش از ابتدای ماه تا {{ day|jdate }}</h2>
-    <a class="btn btn--ghost btn--sm" href="{% url 'branch:closing_list' request.location.code %}">همه‌ی گزارش‌ها و مطالبات</a>
+  <div class="card__head titlebar">{# T-056 (owner): title right, date left, nothing else #}
+    <h2>فروش از ابتدای ماه تا</h2>
+    {% include "branch/_daynav.html" %}
   </div>
-  {% include "branch/_daynav.html" %}
+  <div class="head-tools"><a class="btn btn--ghost btn--sm" href="{% url 'branch:closing_list' request.location.code %}">همه‌ی گزارش‌ها و مطالبات</a></div>
   <div class="month-total">
     <span>جمع فروش از {{ month.start|jdate }} تا {{ day|jdate }}:</span>
     {% if month.total is None %}<strong class="missing">داده ثبت نشده</strong>

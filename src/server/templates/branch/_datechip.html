@@ -1,7 +1,5 @@
 {% load fa %}{# T-052 (owner): the date sits next to the section title and clearly looks changeable (tap = calendar). #}
+{# T-056 (owner, strict): ONLY the date — no «امروز» word, no → / ← arrows; the full date always visible; tap = calendar. #}
 <form method="get" class="datechip{% if not is_today %} datechip--past{% endif %}" aria-label="تاریخ">{% if daynav_loc %}<input type="hidden" name="loc" value="{{ daynav_loc }}">{% endif %}
-  <a class="datechip__step" href="?date={{ prev_day|jinput }}{% if daynav_loc %}&loc={{ daynav_loc }}{% endif %}" title="روز قبل" aria-label="روز قبل">→</a>
-  <input type="text" name="date" value="{{ day|jinput }}" class="jdate datechip__in" dir="ltr" aria-label="تاریخ — برای تغییر بزنید" title="{{ day|jdate:'weekday' }} — برای تغییر بزنید" readonly autocomplete="off">
-  {% if not is_today %}<a class="datechip__step" href="?date={{ next_day|jinput }}{% if daynav_loc %}&loc={{ daynav_loc }}{% endif %}" title="روز بعد" aria-label="روز بعد">←</a>
-  <a class="datechip__today" href="?{% if daynav_loc %}loc={{ daynav_loc }}{% endif %}" title="امروز نیست — برگشت به امروز">امروز نیست ↺</a>{% endif %}
+  <input type="text" name="date" value="{{ day|jinput }}" class="jdate datechip__in" dir="ltr" size="10" aria-label="تاریخ — برای تغییر بزنید" title="{{ day|jdate:'weekday' }} — برای تغییر بزنید" readonly autocomplete="off">
 </form>

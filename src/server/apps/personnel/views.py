@@ -207,8 +207,6 @@ def employee_detail(request, pk):
     status, final = services.employment_status(e)         # T-050 (D-060): one rule for the shown status
     if final is None and last_resign and not e.is_active:
         final = services.final_settlement(e, last_resign)
-    py, pm = services.shift_month(jy, jm, -1)
-    ny, nm = services.shift_month(jy, jm, 1)
     cur = services.month_of(timezone.localdate())
     departed = services.departed_period(e)        # T-039: the same rule as the service (last period = «ترک کار»)
     # T-049: the central kitchen has no cards — its staff are paid from a configured branch's cards («پرسنل»)
@@ -225,8 +223,28 @@ def employee_detail(request, pk):
         "split_rows": _split_partners(sal.expenses), "periods": periods, "final": final,
         "final_month": "%d/%02d" % services.month_of(final.period.end_date) if final else "", "describe": services.describe(sal),
         "days_url": _url("days", request, e.pk, jy, jm),                      # T-051: off / leave by date
-        "prev_month": f"{py}/{pm:02d}", "next_month": f"{ny}/{nm:02d}" if (ny, nm) <= cur else "",
+        # T-056 (owner): a clear month selector (month name + year) instead of the month arrows
+        "month_value": f"{jy}/{jm:02d}", "month_choices": _month_choices(e, jy, jm, cur),
+        "off_leave_days": [d for d in (getattr(sal, "days", None) or []) if d.kind != AttendanceDay.Kind.ABSENCE],
+        "absence_days": [d for d in (getattr(sal, "days", None) or []) if d.kind == AttendanceDay.Kind.ABSENCE],
         "history": AuditLog.objects.filter(object_type="Employee", object_id=str(e.pk)).select_related("actor")})
+
+
+def _month_choices(e, jy, jm, cur):
+    """T-056: [(value "YYYY/MM", «آذر ۱۴۰۵»)] newest first — from the current month back to the hire month (at most
+    36 months; 13 when no hire date), always including the shown month."""
+    if e.hire_date:
+        hy, hm = services.month_of(e.hire_date)
+        n = min(max((cur[0] * 12 + cur[1]) - (hy * 12 + hm) + 1, 1), 36)
+    else:
+        n = 13
+    out = [(f"{y}/{m:02d}", services.month_label(y, m))
+           for y, m in (services.shift_month(*cur, -k) for k in range(n))]
+    value = f"{jy}/{jm:02d}"
+    if value not in {v for v, _ in out}:
+        out.append((value, services.month_label(jy, jm)))
+        out.sort(key=lambda x: x[0], reverse=True)
+    return out
 
 
 def _split_partners(rows):

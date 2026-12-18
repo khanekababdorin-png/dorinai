@@ -11,7 +11,7 @@
 {% if request.can_write and not can_edit_day %}<div class="msg msg--warning">این تاریخ خارج از بازه‌ی ویرایش شماست؛ فقط مشاهده.</div>{% endif %}
 
 <section class="card box box--card" id="card">
-  <div class="box__head">{# T-052: «EO» right, the date left #}
+  <div class="box__head titlebar">{# T-052: «EO» right, the date left; T-056: nothing else #}
     <h2 class="box__title">{{ source.card_label }} <small>(ریال)</small></h2>
     {% include "branch/_datechip.html" %}
   </div>

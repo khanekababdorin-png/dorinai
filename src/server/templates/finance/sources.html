@@ -4,9 +4,11 @@
 {% block content %}
 {# T-007 (owner 1405/09/23, layout only): tab 2 of every branch. One panel per main source of the branch (data.rows = #}
 {# its PaymentSource rows, never a hardcoded list). Every figure comes from finance.services.branch_sources as before. #}
-<div class="page-head">
+<div class="page-head titlebar">{# T-056 (owner): title right, date left, nothing else #}
   <h1>خرج‌کردها و موجودی کارت‌ها — شعبه {{ request.location.name }}</h1>
   {% include "branch/_datechip.html" %}
+</div>
+<div class="head-tools">
   {% if user.is_owner %}{% url 'owner:sources' as back_url %}{% include "branch/_back.html" with url=back_url label="منابع شعب" %}{% else %}{% url 'branch:cash' request.location.code as back_url %}{% include "branch/_back.html" with url=back_url %}{% endif %}
 </div>
 

@@ -6,6 +6,7 @@ Counterparty / supplier accounts and barats (owner requests 1405/09/22 and 1405/
 - barat: one real payment, two effects (central -> supplier and branch -> central), no double counting, no duplicates
 - access: owner everything; branch manager only its own branch's supplier accounts and barats
 """
+from apps.core.templatetags.fa import jdate
 import datetime
 
 from django.test import TestCase, override_settings
@@ -128,7 +129,7 @@ class CentralAccountTests(Base):
         url = f"/owner/parties/account/{self.gc.pk}/"
         page = self.client.get(url).content.decode()
         for text in ("گردش حساب و سوابق پرداختی", "حساب مرکزی", "شعبه شاهین", "شعبه شهرآرا", "شعبه فاطمی",
-                     jalali.format_date(self.yesterday), "پرداخت از پوز X"):
+                     jdate(self.yesterday), "پرداخت از پوز X"):     # T-056: shown dates use non-breaking spaces
             self.assertIn(text, page)
         self.assertEqual(self.client.get(url, {"branch": "fatemi"}).context["led"].payments, 50_000)
         bad = self.client.get(url, {"date_from": jalali.format_input(self.today), "date_to": jalali.format_input(self.yesterday)})

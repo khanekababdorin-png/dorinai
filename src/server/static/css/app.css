@@ -555,9 +555,9 @@ input[type=radio] { width: auto; min-height: 0; }
 .daygrid .is-calc { color: var(--ink-3); }
 .daygrid input.dg-in { width: 100%; min-height: 40px; text-align: left; }
 .daygrid .amount-preview { font-size: .72rem; min-height: 0; }
-.daygrid .dg--calc td, .daygrid .dg--recv td { background: var(--cream-50); }
-.daygrid .dg--key th, .daygrid .dg--key td { font-weight: 900; font-size: 1.05rem; }
-.daygrid .dg--key { border-top: 2px solid var(--burgundy-700); }
+/* T-056 (owner, strict): ONE uniform row colour — no tinted calculated / total / editing / group rows */
+.daygrid tbody tr, .daygrid tbody th, .daygrid tbody td { background: var(--surface, #fff); }
+.daygrid .dg--key th, .daygrid .dg--key td { font-weight: 900; }
 .daygrid output[data-sign="minus"] { color: var(--bad); }
 .daygrid output[data-sign="plus"] { color: var(--good); }   /* T-052 (owner): اضافه green */
 .daygrid output[data-sign="zero"] { color: var(--good); }
@@ -565,7 +565,7 @@ input[type=radio] { width: auto; min-height: 0; }
 /* each row: its value, or (after its own «ویرایش») its input; the inputs are always in the form */
 .daygrid tr:not(.is-editing) .dg-in, .daygrid tr:not(.is-editing) .amount-preview { display: none; }
 .daygrid tr.is-editing .dg-val, .daygrid tr.is-editing .dg-edit { display: none; }
-.daygrid tr.is-editing { background: var(--warn-bg); }
+/* (Superseded T-056: an editing row is no longer tinted — one row colour) */
 .dg-edit { display: inline-block; font-size: .78rem; font-weight: 600; margin-inline-start: 6px; text-decoration: none;
   padding: 2px 6px; border: 1px solid var(--line); border-radius: 6px; white-space: nowrap; }
 .dg--entry th { font-weight: 400; font-size: .88rem; padding-inline-start: 16px; }
@@ -685,11 +685,25 @@ input[type=radio] { width: auto; min-height: 0; }
 @media (max-width: 640px) { .icon-btn { min-width: 40px; min-height: 40px; } }
 
 /* T-036 (owner): cash report — counterparty POS groups with a picker; only added rows are shown */
-.daygrid tr.dg--group th { background: var(--cream-50); font-weight: 800; }
+.daygrid tr.dg--group th { font-weight: 600; }
+.daygrid tr.dg--group.is-hidden { display: none; }
+/* T-056: a row's extra inputs (each «وجه مانده» / «پرداختی وجه مانده» and its new lines) stay closed under that ONE
+   row until its ☰ / + icon is tapped; they then read as part of that row (no own colour, no own border line) */
+.daygrid tr.dg-sub[data-sub="rc"], .daygrid tr.dg-sub[data-sub="rp"] { display: none; }
+/* ☰ shows only the saved entries; «+» opens the new-entry lines (a typed line is never folded out of sight) */
+.daygrid[data-list-rc] tr.dg--entry[data-sub="rc"], .daygrid[data-list-rp] tr.dg--entry[data-sub="rp"],
+.daygrid[data-open-rc] tr.dg--new[data-sub="rc"], .daygrid[data-open-rp] tr.dg--new[data-sub="rp"] { display: table-row; }
+.daygrid tr.dg-sub th, .daygrid tr.dg-sub td { border-top-style: dashed; }
+.dg-more { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; min-height: 30px;
+  margin-inline-start: 4px; padding: 0 6px; border: 1px solid var(--gold-300); border-radius: 8px; background: none;
+  color: var(--ink-2); font: inherit; font-size: .8rem; cursor: pointer; }
+.pos-pick { display: inline; }
+.pos-pick select { display: block; width: 100%; margin-top: 4px; }
+.pos-pick select[hidden] { display: none !important; }
+.dg-none { font-size: .78rem; font-weight: 400; }
 .daygrid tr.dg--person.is-hidden { display: none; }
-.pos-pick { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; font-weight: 400; }
-.pos-pick input, .pos-pick select { flex: 1 1 180px; min-width: 0; min-height: 40px; max-width: 100%; }
-.pos-pick .muted { font-size: .8rem; }
+/* (Superseded T-056: the picker is a «+» icon inside the row; its list opens below the label) */
+.pos-pick select { min-width: 0; min-height: 40px; max-width: 100%; font-weight: 400; }
 .dg-remove { display: inline-block; font-size: .78rem; margin-inline-start: 6px; color: var(--bad); background: none;
   border: 0; cursor: pointer; padding: 2px 4px; }
 .dup-warn ul { margin: 6px 0; padding-inline-start: 18px; }
@@ -857,29 +871,38 @@ select.is-choice { display: none; }
 
 /* T-052 (owner): compact cash / card pages, mobile first ------------------------------------------------------- */
 /* the date next to the section title, clearly changeable (tap = calendar) */
-.datechip { display: inline-flex; align-items: center; gap: 4px; margin: 0; flex-wrap: nowrap; }
+/* T-056 (owner, strict): the chip is ONLY the date — full, never cut off (it never shrinks; the title wraps instead) */
+.datechip { display: inline-flex; align-items: center; margin: 0; flex: 0 0 auto; }
 .datechip .jdate-wrap { width: auto; display: inline-flex; align-items: center; position: relative; }
-.datechip input.datechip__in { width: 9.2em; min-width: 0; min-height: 36px; padding: 4px 30px 4px 10px; font-weight: 800;
-  font-size: 1rem; text-align: center; border: 2px solid var(--logo-gold, #c9a227); border-radius: 999px; background: #fff;
-  color: var(--burgundy-800); cursor: pointer; }
+.datechip input.datechip__in { width: auto; min-width: 8.6em; box-sizing: content-box; min-height: 36px;
+  padding: 4px 34px 4px 12px; font-weight: 800; font-size: 1rem; text-align: center; letter-spacing: 0;
+  border: 2px solid var(--logo-gold, #c9a227); border-radius: 999px; background: #fff; color: var(--burgundy-800);
+  cursor: pointer; text-overflow: clip; }
 .datechip .jdate-btn { position: absolute; inset-inline-start: 6px; background: none; border: 0; color: var(--burgundy-800);
   padding: 0; min-width: 0; min-height: 0; line-height: 0; cursor: pointer; }
-.datechip__step { display: inline-flex; align-items: center; justify-content: center; min-width: 34px; min-height: 34px;
-  border-radius: 999px; border: 1px solid var(--logo-gold, #c9a227); color: inherit; text-decoration: none; font-weight: 800; }
-.datechip__today { font-size: .8rem; font-weight: 700; color: var(--warn); text-decoration: none; white-space: nowrap;
-  background: var(--warn-bg); border-radius: 999px; padding: 4px 8px; }
 .datechip--past input.datechip__in { background: var(--warn-bg); border-color: var(--warn); }
+/* the chip sits at the LEFT edge (RTL): the calendar opens toward the page, never off the screen */
+.datechip .jdp { inset-inline-start: auto; inset-inline-end: 0; }
+/* T-056: header = page / section title on the right, date on the left, nothing else; other buttons go below */
+.titlebar { display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 8px; }
+.titlebar > h1, .titlebar > h2 { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.head-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: -6px 0 12px; }
+/* T-056: a Jalali date in a table / list is never broken over two lines */
+.table td[data-label="تاریخ"], .daybox__date { white-space: nowrap; }
 /* each past day = one slim, bold box */
 .daybox-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 420px; overflow-y: auto; }
-.daybox { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 10px; padding: 7px 12px;
-  border: 2px solid var(--gold-300); border-radius: 10px; color: var(--ink); text-decoration: none; font-weight: 700; }
-.daybox:hover, .daybox:focus-visible, .daybox.is-current { border-color: var(--burgundy-700); background: var(--cream-50); }
-.daybox__date { font-size: .9rem; }
-.daybox__main { font-size: 1.15rem; font-weight: 900; text-align: left; font-variant-numeric: tabular-nums; }
-.daybox__main--missing { font-size: .85rem; font-weight: 700; color: var(--warn); }
-.daybox__sub { grid-column: 2; text-align: left; font-size: .8rem; font-weight: 700; }
-.daybox__sub.is-bad { color: var(--bad); }
-.daybox__sub.is-good { color: var(--good); }
+/* T-056 (owner): dark background, high-contrast text, bolder font */
+.daybox { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 10px; padding: 8px 12px;
+  border: 2px solid #2b0f15; border-radius: 10px; background: #2b0f15; color: #fff; text-decoration: none; font-weight: 800; }
+.daybox:hover, .daybox:focus-visible { background: #41161f; border-color: var(--logo-gold, #c9a227); color: #fff; }
+.daybox.is-current { border-color: var(--logo-gold, #c9a227); box-shadow: inset 0 0 0 1px var(--logo-gold, #c9a227); }
+.daybox__date { font-size: .95rem; font-weight: 800; color: #fff; }
+.daybox__main { font-size: 1.2rem; font-weight: 900; text-align: left; font-variant-numeric: tabular-nums; color: #fff; }
+.daybox__main--missing, .daybox .missing { font-size: .9rem; font-weight: 800; color: #ffd166; }
+.daybox .pill--warn { background: #ffd166; color: #2b0f15; }
+.daybox__sub { grid-column: 2; text-align: left; font-size: .88rem; font-weight: 800; }
+.daybox__sub.is-bad { color: #ff9b9b; }
+.daybox__sub.is-good { color: #8ff0b4; }
 /* the real-balance correction opens with ✎ */
 .real-more > summary { list-style: none; display: inline-block; cursor: pointer; padding: 0 6px; color: var(--ruby-700); }
 .real-more > summary::-webkit-details-marker { display: none; }
@@ -887,7 +910,7 @@ select.is-choice { display: none; }
   /* one horizontal row per cash item: edit / remove as small icons beside the label */
   .dg-edit { display: inline-block; width: auto; margin: 0 4px 0 0; padding: 2px 6px; }
   .dg-txt { display: none; }
-  .datechip input.datechip__in { width: 8.4em; font-size: .95rem; }
+  .datechip input.datechip__in { min-width: 8.2em; font-size: .95rem; padding-inline: 10px 32px; }
   .box > .box__head { flex-wrap: nowrap; }
   .box > .box__head h2 { font-size: 1rem; }
 }
@@ -901,3 +924,29 @@ select.is-choice { display: none; }
 .debt-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .debt-strip__amt { font-size: 1.35rem; font-weight: 900; color: var(--burgundy-800); }
 
+
+/* T-056 (owner): personnel person panel — one compact single-line row per item, details on tap; fits one phone screen */
+.plines { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.pline { border: 1px solid var(--line); border-radius: 10px; background: var(--surface, #fff); }
+.pline > summary, li.pline--empty { list-style: none; display: flex; align-items: center; justify-content: space-between;
+  gap: 8px; min-height: 44px; padding: 6px 10px; cursor: pointer; }
+.pline > summary::-webkit-details-marker { display: none; }
+.pline > summary::after { content: "▾"; font-size: .75rem; color: var(--ink-3); margin-inline-start: 4px; }
+.pline[open] > summary::after { content: "▴"; }
+.pline__t { flex: 1 1 auto; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pline__v { flex: 0 0 auto; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pline__body { padding: 4px 10px 10px; border-top: 1px dashed var(--line); font-size: .9rem; }
+.pline__list { margin: 4px 0; padding-inline-start: 18px; }
+.pline.is-void .pline__v { text-decoration: line-through; color: var(--ink-3); }
+.pline--total { border: 2px solid var(--burgundy-700); }
+.pline--total .pline__v { font-size: 1.1rem; color: var(--burgundy-800); }
+.pline--top { margin-bottom: 6px; }
+.kv--tight { grid-template-columns: 1fr; gap: 0; }
+.kv--tight > div { padding: 4px 0; }
+.month-pick { margin: 0; flex: 0 0 auto; }
+.month-pick select { min-height: 40px; font-weight: 800; padding: 4px 10px; border: 2px solid var(--logo-gold, #c9a227);
+  border-radius: 999px; background: #fff; color: var(--burgundy-800); }
+.pcard { padding-top: 10px; padding-bottom: 10px; }
+.pcard .card__head { margin-bottom: 6px; }
+details.card.fold > summary { cursor: pointer; list-style: none; }
+details.card.fold > summary h2 { display: inline; font-size: 1rem; }

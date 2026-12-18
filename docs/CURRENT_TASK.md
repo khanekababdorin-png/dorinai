@@ -4,11 +4,11 @@ Pointer only. Details live in the task file.
 
 | Field | Value |
 |---|---|
-| Active task | [T-055 — 1,500,000 rial threshold + cards, date chip everywhere, central manager sees debt, central-row check](tasks/T-055-threshold-date-chip-cards-debt.md) |
+| Active task | [T-056 — Owner UI fixes: date chip, one cash row per inflow, dark past-day boxes, compact person panel](tasks/T-056-owner-ui-fixes-date-cash-rows-person-panel.md) |
 | Status | review |
-| Next step owner | Owner (preview T-055; T-053 §9 question still open) |
+| Next step owner | Owner (preview T-056 on phone + desktop; T-055 preview and T-053 §9 / T-055 §9 questions still open) |
 | Branch | feature/shahin-central-account-files |
-| Updated | 1405/09/26 (2026-12-17) by Claude Code (T-055) |
+| Updated | 1405/09/27 (2026-12-18) by Claude Code (T-056) |
 
 ## Queue (not approved unless marked)
 

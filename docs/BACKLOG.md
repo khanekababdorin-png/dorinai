@@ -33,6 +33,7 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [ ] **owner** — T-050 check on phone + desktop: owner central dashboard tab «پرسنل مرکزی», person window «همه‌ی پرداخت‌ها», list group «ترک کار — تسویه‌نشده».
 - [ ] **owner** — T-051 check on phone + desktop: «ثبت آف / مرخصی (با تاریخ)» page (big month name, list with edit / delete, refusal text, owner confirm).
 - [ ] **owner** — T-052 preview on phone + desktop: cash / card pages (date beside the title, one row per item, past-day boxes), «حساب با مرکزی» without notes, owner cash menu, absence on the «آف / مرخصی / غیبت» page.
+- [ ] **owner** — T-056 preview on phone + desktop: date chip (only the date, full, calendar not cut off) on every daily page; cash report one row per inflow in the new order (☰ / + icons, counterparty «+»); dark past-day boxes; compact person panel with the month selector. Not checked in a browser by Claude Code.
 - [ ] **decided** — T-047 / D-056 pattern on the remaining lists (users, «پوزهای X», files, receivables) — not built yet; choice buttons already everywhere.
 
 ## 3. Owner decisions (questions left in task reports)
@@ -89,4 +90,5 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [x] 1405/09/26 (2026-12-17) T-052 — compact cash / card pages, absence per date (D-062).
 - [x] 1405/09/26 (2026-12-17) T-053 — no guessed «۰» on auto-created cash reports; staff payment titles on the cards; owner confirmed «کل صندوق» in the cash past-days box.
 - [x] 1405/09/26 (2026-12-17) T-054 — D-063 card carry-over kept, D-064 empty fields never block, D-065 cash shortage warning + owner alert.
+- [x] 1405/09/27 (2026-12-18) T-056 — date chip only the date (no arrows / «امروز»), header title + date only; cash report one row per inflow, fixed order, one row colour (second request of T-052 item 1); dark past-day boxes; compact person panel + month selector.
 - [x] 1405/09/26 (2026-12-17) T-055 — threshold 1,500,000 rial + card shortage alert (D-066); date chip on every single-day page; central manager sees branch debt (D-042, PILOT D2); cash-report check counts only central rows.

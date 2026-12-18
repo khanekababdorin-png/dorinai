@@ -200,6 +200,12 @@ changes a day's figures must call `refresh_day` or it); owner list / «دیدم�
 `refresh_card_alerts` (same threshold, same `CashShortageAlert` with `source`); a new write path that changes a card's
 day figures must call `refresh_card_alerts`. Date chip for every single-day page → `templates/branch/_datechip.html`
 (`_daynav.html` includes it).
+**Page header with a date** (T-056, UI only) → `.titlebar` = title (right) + `_datechip.html` (left) ONLY — no arrows,
+no «امروز»; other buttons in `.head-tools` below. Shown dates `|jdate` use non-breaking spaces (never wrap).
+**Cash report row order** (T-056, display only) → `branch.cash._ordered` (`ROW_ORDER`): own POS, واریزی, نقدی,
+counterparty POS شعبه, counterparty POS مرکزی, وجه مانده, پرداختی وجه مانده, rest; one row per inflow — receivable
+entries / new lines (`dg-sub`) and the counterparty picker open from icons in the row (`app.js` `posSync`).
+**Person panel month** (T-056) → `personnel.views._month_choices` (hire month … current, max 36).
 **Staff payment title on the cards** (T-053) → `personnel.services.staff_payment_title` (name + type + salary month).
 Auto-created cash report (T-029a) fields show empty, not «۰» (T-053) → `branch.cash.cash_grid` (`input_cell` show_zero).
 **Personnel status / all payments** (T-050, D-060) → shown status «فعال» / «ترک کار — تسویه‌نشده» / «غیرفعال» =

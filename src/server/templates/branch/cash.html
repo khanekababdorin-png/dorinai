@@ -9,12 +9,12 @@
 {% if not can_edit_day and request.can_write %}<div class="msg msg--warning">این تاریخ خارج از بازه‌ی ویرایش شماست؛ فقط مشاهده.</div>{% endif %}
 
 <section class="card sheet box" id="cash">
-  <div class="sheet__head box__head">
+  <div class="sheet__head box__head titlebar">{# T-056 (owner): title right, date left, nothing else #}
     <h2>گزارش صندوق <small class="muted">(ریال)</small></h2>
     {% include "branch/_datechip.html" %}
-    {% if final %}<span class="pill {% if changed_after_final %}pill--warn{% else %}pill--good{% endif %}" title="فقط نمایشی؛ قفل نمی‌کند">ثبت نهایی{% if changed_after_final %} — بعد از آن ویرایش شده{% endif %}</span>
-      <small class="muted">{{ final.actor.label|default:final.actor_username }} · {{ final.created_at|jdatetime }}</small>{% endif %}
   </div>
+  {% if final %}<div class="head-tools"><span class="pill {% if changed_after_final %}pill--warn{% else %}pill--good{% endif %}" title="فقط نمایشی؛ قفل نمی‌کند">ثبت نهایی{% if changed_after_final %} — بعد از آن ویرایش شده{% endif %}</span>
+      <small class="muted">{{ final.actor.label|default:final.actor_username }} · {{ final.created_at|jdatetime }}</small></div>{% endif %}
   {% for e in grid.errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
   {# T-052 (owner): no extra notes — the column head already says «(خودکار)» #}
   <form method="post" action="{% url 'branch:cash_save' request.location.code %}" class="form" novalidate data-no-date-banner>
@@ -24,7 +24,9 @@
     <div class="dg-switch" role="tablist" aria-label="ستون">
       {% for c in grid.columns %}<button type="button" class="btn btn--ghost btn--sm{% if c.col == show_col %} is-active{% endif %}" data-dg-show="{{ c.col }}">{{ c.label }}{% if c.calc %} (خودکار){% endif %}</button>{% endfor %}
     </div>
-    <table class="daygrid" data-show="{{ show_col }}">
+    {# T-056 (owner, strict): ONE row per inflow in a fixed order, one row colour; extra inputs (each «وجه مانده» / #}
+    {# «پرداختی وجه مانده», adding a counterparty) open from the icons inside that row — never extra rows by default. #}
+    <table class="daygrid" data-show="{{ show_col }}"{% if grid.rc_open %} data-open-rc{% endif %}{% if grid.rp_open %} data-open-rp{% endif %}>
       {# T-041: explicit columns — on phones the hidden shift columns get width 0 (rows with colspan kept all 4 tracks) #}
       <colgroup><col class="c0">{% for c in grid.columns %}<col class="c{{ c.col }}">{% endfor %}</colgroup>
       <thead><tr><th scope="col">موضوع</th>{% for c in grid.columns %}<th scope="col" class="c{{ c.col }}{% if c.calc %} is-calc{% endif %}">{{ c.label }}{% if c.calc %} <small>(خودکار)</small>{% endif %}{% if c.closing %} <a class="dg-open" href="{% url 'branch:closing_detail' request.location.code c.closing.pk %}" title="جزئیات این ستون">⋯</a>{% endif %}</th>{% endfor %}</tr></thead>
@@ -32,25 +34,32 @@
       {% for row in grid.rows %}
         {% if row.kind == "group" %}
         {# T-036 (owner): two groups of counterparty POS; only added rows / rows with an amount are listed. #}
-        <tr id="row-{{ row.key }}" class="dg dg--group" data-group="{{ row.group }}">
-          <th scope="rowgroup" colspan="4"><bdi>{{ row.label }}</bdi>
+        {# T-056: the group label is a row only while the group has no counterparty row; its «+» moves into the first one #}
+        <tr id="row-{{ row.key }}" class="dg dg--group{% if not row.shown %} is-hidden{% endif %}" data-group="{{ row.group }}" data-group-head="{{ row.group }}">
+          <th scope="row"><bdi>{{ row.label }}</bdi>
             {% if can_edit_day and grid.editable_cols %}
             {# T-049 (owner): a list of the DEFINED counterparties only (no free text) — choosing one opens its row #}
-            <div class="pos-pick">
+            <span class="pos-pick" data-pos-wrap="{{ row.group }}">
               {% if row.options %}
-              <select id="pl-{{ row.group }}" data-pos-pick="{{ row.group }}" aria-label="افزودن {{ row.label }}">
-                <option value="">+ افزودن ردیف — انتخاب طرف‌حساب</option>
+              <button type="button" class="dg-plus" data-pos-open="{{ row.group }}" title="افزودن {{ row.label }}" aria-label="افزودن {{ row.label }}">+</button>
+              <select id="pl-{{ row.group }}" data-pos-pick="{{ row.group }}" aria-label="افزودن {{ row.label }}" hidden>
+                <option value="">انتخاب طرف‌حساب</option>
                 {% for o in row.options %}<option value="{{ o.key }}"{% if o.shown %} disabled{% endif %}>{{ o.label }}</option>{% endfor %}
               </select>
-              {% else %}<span class="muted">طرف‌حسابی با حساب {% if row.group == "central" %}مرکزی{% else %}این شعبه{% endif %} تعریف نشده است (تعریف: «تأمین‌کنندگان» / مالک).</span>{% endif %}
-            </div>
+              {% else %}<span class="muted dg-none">طرف‌حسابی تعریف نشده</span>{% endif %}
+            </span>
             {% endif %}
           </th>
+          {% for c in grid.columns %}<td class="c{{ c.col }}"><span class="muted">—</span></td>{% endfor %}
         </tr>
         {% else %}
-        <tr id="row-{{ row.key }}" data-row="{{ row.key }}"{% if row.group %} data-group="{{ row.group }}"{% endif %} class="dg dg--{{ row.kind }}{% if not row.shown %} is-hidden{% endif %}{% if row.role == 'total_register' or row.role == 'total_slips' or row.role == 'over_short' %} dg--key{% endif %}{% if row.kind == 'field' or row.kind == 'person' %}{% if can_edit_day and grid.editable_cols %}{% if grid.empty or row.key in editing %} is-editing{% endif %}{% endif %}{% endif %}">
+        <tr id="row-{{ row.key }}" data-row="{{ row.key }}"{% if row.group %} data-group="{{ row.group }}"{% endif %} class="dg dg--{{ row.kind }}{% if not row.shown %} is-hidden{% endif %}{% if row.role == 'total_register' or row.role == 'total_slips' or row.role == 'over_short' %} dg--key{% endif %}{% if row.role == 'receivable_created' or row.role == 'receivable_paid' %} dg--recv-main{% endif %}{% if row.kind == 'field' or row.kind == 'person' %}{% if can_edit_day and grid.editable_cols %}{% if grid.empty or row.key in editing %} is-editing{% endif %}{% endif %}{% endif %}">
           <th scope="row"><bdi>{{ row.label }}</bdi>
-            {% if row.kind == "recv" and can_edit_day and grid.editable_cols %}{% if row.role == "receivable_created" or row.role == "receivable_paid" %}<button type="button" class="dg-plus" data-dg-add="{% if row.role == 'receivable_created' %}rc{% else %}rp{% endif %}" title="افزودن ردیف {{ row.label }}" aria-label="افزودن ردیف {{ row.label }}">+</button>{% endif %}{% endif %}
+            {% if row.kind == "recv" %}{% if row.role == "receivable_created" or row.role == "receivable_paid" %}
+              {% if row.role == "receivable_created" %}{% with n=rc_entries|length %}{% if n %}<button type="button" class="dg-more" data-dg-more="rc" title="فهرست {{ row.label }}" aria-label="فهرست {{ row.label }} ({{ n|fa }})">☰ {{ n|fa }}</button>{% endif %}{% endwith %}
+              {% else %}{% with n=rp_entries|length %}{% if n %}<button type="button" class="dg-more" data-dg-more="rp" title="فهرست {{ row.label }}" aria-label="فهرست {{ row.label }} ({{ n|fa }})">☰ {{ n|fa }}</button>{% endif %}{% endwith %}{% endif %}
+              {% if can_edit_day and grid.editable_cols %}<button type="button" class="dg-plus" data-dg-add="{% if row.role == 'receivable_created' %}rc{% else %}rp{% endif %}" title="افزودن {{ row.label }}" aria-label="افزودن ردیف {{ row.label }}">+</button>{% endif %}
+            {% endif %}{% endif %}
             {% if can_edit_day and grid.editable_cols and not grid.empty %}{% if row.kind == "field" or row.kind == "person" %}
               <a class="dg-edit" href="?date={{ day|jinput }}&amp;edit={{ row.key }}#row-{{ row.key }}" data-dg-edit="{{ row.key }}" title="ویرایش این ردیف" aria-label="ویرایش {{ row.label }}">✎<span class="dg-txt"> ویرایش</span></a>
               {% if row.key in editing %}<input type="hidden" name="open_row" value="{{ row.key }}">{% endif %}
@@ -81,24 +90,24 @@
         {% endif %}
         {# each «وجه مانده» / «پرداختی وجه مانده» entry in its own row, with its own edit (void) link #}
         {% if row.role == "receivable_created" %}{% for r in rc_entries %}
-        <tr class="dg dg--entry"><th scope="row"><bdi>· {{ r.customer_label }}</bdi> <a class="dg-edit" href="{% url 'branch:receivable_detail' request.location.code r.pk %}" title="ویرایش / ابطال" aria-label="ویرایش / ابطال">✎<span class="dg-txt"> ویرایش</span></a></th>
+        <tr class="dg dg--entry dg-sub" data-sub="rc"><th scope="row"><bdi>· {{ r.customer_label }}</bdi> <a class="dg-edit" href="{% url 'branch:receivable_detail' request.location.code r.pk %}" title="ویرایش / ابطال" aria-label="ویرایش / ابطال">✎<span class="dg-txt"> ویرایش</span></a></th>
           {% for c in grid.columns %}<td class="c{{ c.col }}">{% if c.col == r.closing.shift %}{{ r.amount|rial }}{% endif %}</td>{% endfor %}</tr>
         {% endfor %}
         {% if can_edit_day and grid.editable_cols %}{% for l in grid.rc_lines %}
         {# T-037 (owner): a new «وجه مانده» is a row of the table: name / phone + one amount per column #}
-        <tr class="dg dg--new dg--new-rc is-editing" data-new="rc">
+        <tr class="dg dg--new dg--new-rc is-editing dg-sub" data-sub="rc" data-new="rc">
           <th scope="row"><input type="text" name="rc_name" value="{{ l.name }}" placeholder="نام مشتری (اختیاری)" aria-label="نام مشتری" autocomplete="off" data-suggest="receivable.customer_name">
             <input type="text" name="rc_phone" value="{{ l.phone }}" placeholder="شماره تماس (اختیاری)" aria-label="شماره تماس" dir="ltr" inputmode="tel" autocomplete="off"></th>
           {% for c in l.cells %}<td class="c{{ c.col }}">{% if c.editable %}<input type="text" name="{{ c.name }}" value="{{ c.raw }}" class="amount dg-in dg-line" dir="ltr" inputmode="numeric" autocomplete="off" data-dcol="{{ c.col }}" data-line="rc" aria-label="مبلغ وجه مانده — {% if c.col == 1 %}ناهار{% elif c.col == 2 %}شام{% else %}جمع{% endif %}"><div class="amount-preview" aria-live="polite"></div>{% else %}<input type="hidden" name="{{ c.name }}" value=""><span class="muted">—</span>{% endif %}</td>{% endfor %}
         </tr>
         {% endfor %}{% endif %}{% endif %}
         {% if row.role == "receivable_paid" %}{% for p in rp_entries %}
-        <tr class="dg dg--entry"><th scope="row"><bdi>· {{ p.receivable.customer_label }}</bdi> <a class="dg-edit" href="{% url 'branch:receivable_detail' request.location.code p.receivable_id %}" title="ویرایش / ابطال" aria-label="ویرایش / ابطال">✎<span class="dg-txt"> ویرایش</span></a></th>
+        <tr class="dg dg--entry dg-sub" data-sub="rp"><th scope="row"><bdi>· {{ p.receivable.customer_label }}</bdi> <a class="dg-edit" href="{% url 'branch:receivable_detail' request.location.code p.receivable_id %}" title="ویرایش / ابطال" aria-label="ویرایش / ابطال">✎<span class="dg-txt"> ویرایش</span></a></th>
           {% for c in grid.columns %}<td class="c{{ c.col }}">{% if c.col == p.closing.shift %}{{ p.amount|rial }}{% endif %}</td>{% endfor %}</tr>
         {% endfor %}
         {% if can_edit_day and grid.editable_cols %}{% for l in grid.rp_lines %}{# T-040: also without an earlier «وجه مانده» #}
         {# T-037 (owner): a new «پرداختی وجه مانده» is a row of the table: the customer debt + one amount per column #}
-        <tr class="dg dg--new dg--new-rp is-editing" data-new="rp">
+        <tr class="dg dg--new dg--new-rp is-editing dg-sub" data-sub="rp" data-new="rp">
           <th scope="row"><select name="rp_receivable" aria-label="طلب مشتری">
               <option value="">— انتخاب طلب مشتری —</option>
               {% for r in grid.open_receivables %}<option value="{{ r.pk }}"{% if l.receivable == r.pk|stringformat:"d" %} selected{% endif %}>{{ r.customer_label }} | {{ r.created_on|jinput }} | مانده: {{ r.remaining|amount_text }} ریال</option>{% endfor %}

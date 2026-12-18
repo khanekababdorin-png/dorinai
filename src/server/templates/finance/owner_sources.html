@@ -2,9 +2,9 @@
 {% load fa %}
 {% block title %}منابع مالی شعب{% endblock %}
 {% block content %}
-<div class="page-head"><h1>منابع مالی شعب</h1>
-  {% include "branch/_datechip.html" %}
-  <a class="btn btn--ghost btn--sm" href="{% url 'owner:persons' %}">پوزهای X همه‌ی شعب</a></div>
+<div class="page-head titlebar"><h1>منابع مالی شعب</h1>
+  {% include "branch/_datechip.html" %}</div>
+<div class="head-tools"><a class="btn btn--ghost btn--sm" href="{% url 'owner:persons' %}">پوزهای X همه‌ی شعب</a></div>
 {# T-041 (owner): one sub-tab per branch, then «مرکزی» #}
 <nav class="subtabs" aria-label="شعبه">{% for t in tabs %}<a href="?loc={{ t.code }}&date={{ day|jinput }}"{% if t.active %} class="is-active" aria-current="page"{% endif %}>{{ t.label }}</a>{% endfor %}</nav>
 

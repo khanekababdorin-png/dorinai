@@ -114,7 +114,9 @@ class OwnerSourcesTabsTests(Base):
     def test_day_navigation_keeps_the_tab(self):
         page = self.client.get("/owner/sources/?loc=fatemi").content.decode()
         self.assertIn('<input type="hidden" name="loc" value="fatemi">', page)
-        self.assertIn("&loc=fatemi", page)
+        # (Superseded 1405/09/27 (2026-12-18), T-056: the → / ← day links with «&loc=» were removed by the owner; the
+        # hidden «loc» field above keeps the tab when a day is picked)
+        self.assertNotIn("datechip__step", page)
 
     def test_managers_cannot_open_it(self):
         self.login(self.mgr["shahin"])

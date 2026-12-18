@@ -115,7 +115,8 @@ class UiPatternTests(Base):
         self.login(self.mgr["fatemi"])
         page = self.client.get(f"/branch/fatemi/personnel/{e.pk}/").content.decode()
         self.assertLess(page.index("ثبت آف / مرخصی / غیبت (با تاریخ)"), page.index("مشخصات کامل"))   # T-051 wording
-        self.assertLess(page.index("مساعده / تسویه حقوق"), page.index("حقوق ماه "))
+        # (Superseded 1405/09/27 (2026-12-18), T-056: the month heading is «حقوق ماه» + a month selector)
+        self.assertLess(page.index("مساعده / تسویه حقوق"), page.index("<h2>حقوق ماه</h2>"))
         self.assertIn('name="hire_half"', self.client.get(f"/branch/fatemi/personnel/{e.pk}/edit/").content.decode())
 
     def test_other_branch_detail_still_404(self):

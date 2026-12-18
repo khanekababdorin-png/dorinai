@@ -2,9 +2,11 @@
 {% load fa %}
 {% block title %}حساب با مرکزی{% endblock %}
 {% block content %}
-<div class="page-head">
+<div class="page-head titlebar">{# T-056 (owner): title right, date left, nothing else #}
   <h1>حساب {{ request.location.name }} با مرکزی</h1>
   {% include "branch/_datechip.html" %} {# T-055: «مانده تا تاریخ» #}
+</div>
+<div class="head-tools">
   {% if user.is_owner %}{% url 'owner:central' as back_url %}{% include "branch/_back.html" with url=back_url label="همه‌ی شعب" %}{% else %}{% url 'branch:cash' request.location.code as back_url %}{% include "branch/_back.html" with url=back_url %}{% endif %}
 </div>
 

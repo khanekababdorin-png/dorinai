@@ -97,11 +97,33 @@ def _grouped(person_rows):
     out = []
     for g in ("branch", "central"):
         rows = [r for r in person_rows if r.group == g]
+        # T-056 (owner): the group label is NOT an extra row — it is listed only while the group has no row of its
+        # own (then it is that inflow's one row); the picker «+» moves into the group's first row (app.js)
         out.append(GridRow(kind="group", label=GROUP_LABELS[g], role="", key=f"g_{g}", group=g,
+                           shown=not any(r.shown for r in rows),
                            options=[{"key": r.key, "label": r.label, "shown": r.shown}
                                     for r in rows if r.selectable]))
         out += rows
     return out
+
+
+# T-056 (owner, strict — second request): the fixed order of «گزارش صندوق»: the branch's own POS, deposits («واریزی»),
+# cash, counterparty POS of the branches, counterparty POS of central, «وجه مانده», «پرداختی وجه مانده», then the rest
+# (their own sort order). Display only — every figure and the save are unchanged.
+ROW_ORDER = {R.POS: 0, R.DEPOSIT: 1, R.CASH: 2, "g_branch": 3, "g_central": 4, R.RECEIVABLE_CREATED: 5,
+             R.RECEIVABLE_PAID: 6}
+
+
+def _row_rank(row):
+    if row.kind in ("group", "person"):
+        return ROW_ORDER[f"g_{row.group or 'branch'}"]
+    return ROW_ORDER.get(row.role, len(ROW_ORDER))
+
+
+def _ordered(rows):
+    """Rows in the fixed order above; a stable sort keeps each part's own order (fields by sort order, a group's
+    label row before its counterparty rows)."""
+    return sorted(rows, key=_row_rank)
 
 
 def _key_name(col, key):
@@ -157,6 +179,20 @@ class CashGrid:
     def empty(self):
         """No report yet for the day: every row opens for entry at once (no edit button needed)."""
         return not self.closings
+
+    @staticmethod
+    def _typed(lines, heads):
+        return any(any((l.get(h) or "").strip() for h in heads) or any(c["raw"].strip() for c in l["cells"])
+                   for l in lines)
+
+    @property
+    def rc_open(self):
+        """T-056: the «وجه مانده» entry lines open by themselves only when something was typed in them (form error)."""
+        return self._typed(self.rc_lines, ("name", "phone"))
+
+    @property
+    def rp_open(self):
+        return self._typed(self.rp_lines, ("receivable", "name"))
 
     @property
     def editable_cols(self):
@@ -250,8 +286,7 @@ def cash_grid(loc, day, post=None, errors=None) -> CashGrid:
         person_rows = _grouped(person_rows)
 
     rows = []
-    last_pos = max((i for i, f in enumerate(fields) if f.role == R.POS and f.kind == K.MANUAL), default=-1)
-    for i, f in enumerate(fields):
+    for f in fields:
         if f.kind == K.PERSON_LINES:
             continue
         if f.kind == K.MANUAL:
@@ -276,10 +311,7 @@ def cash_grid(loc, day, post=None, errors=None) -> CashGrid:
                 row.cells.append(Cell(col=col, editable=False, value=stored,
                                       closing_pk=closings[col].pk if col in closings else 0))
         rows.append(row)
-        if i == last_pos:
-            rows.extend(person_rows)
-    if last_pos < 0:
-        rows = person_rows + rows
+    rows = _ordered(rows + person_rows)
 
     grid = CashGrid(day=day, closings=closings, derived=derived, sum_total=sum_total, columns=columns, rows=rows,
                     persons=people, both=both, open_receivables=services.open_receivables(loc),

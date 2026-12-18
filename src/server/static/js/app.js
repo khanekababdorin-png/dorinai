@@ -210,6 +210,14 @@
     var kind = b.getAttribute("data-dg-add");
     var rows = document.querySelectorAll('table.daygrid tr[data-new="' + kind + '"]');
     if (!rows.length) return;
+    // T-056 (owner): the entry lines stay closed under their ONE row; the first «+» only opens them
+    var table = rows[0].closest("table.daygrid");
+    if (table && !table.hasAttribute("data-open-" + kind)) {
+      table.setAttribute("data-open-" + kind, "");
+      var f0 = rows[0].querySelector("input:not([type=hidden]), select");
+      if (f0) f0.focus();
+      return;
+    }
     var last = rows[rows.length - 1], clone = last.cloneNode(true);
     clone.querySelectorAll('input:not([type="hidden"])').forEach(function (i) { i.value = ""; i.removeAttribute("placeholder-hint"); });
     clone.querySelectorAll("select").forEach(function (s) { s.selectedIndex = 0; });
@@ -273,10 +281,38 @@
     if (!pick) return;
     var opt = posOption(group, pick.value);
     pick.value = "";
+    pick.hidden = true;
     if (!opt) return;
     opt.disabled = true;
     posShow(opt.value);
+    posSync(group);
   }
+  // T-056 (owner, strict): ONE row per counterparty POS — the group label is a row only while the group has no row;
+  // otherwise its «+» (the picker) sits inside the group's first row.
+  function posSync(group) {
+    var head = document.querySelector('table.daygrid tr[data-group-head="' + group + '"]');
+    var wrap = document.querySelector('[data-pos-wrap="' + group + '"]');
+    if (!head) return;
+    var first = document.querySelector('table.daygrid tr[data-row][data-group="' + group + '"]:not(.is-hidden)');
+    head.classList.toggle("is-hidden", !!first);
+    if (wrap) (first || head).querySelector("th").appendChild(wrap);
+  }
+  ["branch", "central"].forEach(posSync);
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("[data-pos-open]");
+    if (b) {
+      e.preventDefault();
+      var sel = document.getElementById("pl-" + b.getAttribute("data-pos-open"));
+      if (sel) { sel.hidden = !sel.hidden; if (!sel.hidden) sel.focus(); }
+      return;
+    }
+    var m = e.target.closest && e.target.closest("[data-dg-more]");
+    if (m) {
+      e.preventDefault();
+      var t = m.closest("table.daygrid"), k = "data-list-" + m.getAttribute("data-dg-more");
+      if (t) { if (t.hasAttribute(k)) t.removeAttribute(k); else t.setAttribute(k, ""); }
+    }
+  });
   document.addEventListener("click", function (e) {
     var rm = e.target.closest && e.target.closest("[data-pos-remove]");
     if (!rm) return;
@@ -296,6 +332,7 @@
     });
     var grid = tr.closest("table.daygrid");
     if (grid) { grid.setAttribute("data-touched", "1"); markDirty(tr.querySelector("input.dg-in")); }
+    posSync(tr.getAttribute("data-group"));
     updateDayGrid();
   });
   document.addEventListener("change", function (e) {

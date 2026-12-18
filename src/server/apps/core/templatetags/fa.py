@@ -31,13 +31,17 @@ def amount_text(value):
     return "" if value in (None, "") else format_amount(value)
 
 
+NBSP = "\u00a0"
+
+
 @register.filter
 def jdate(value, arg=""):
     if not value:
         return ""
     if hasattr(value, "hour"):
         value = timezone.localtime(value).date() if timezone.is_aware(value) else value.date()
-    return jalali.format_date(value, with_weekday=(arg == "weekday"))
+    # T-056 (owner): a shown date is never broken over two lines (tables, boxes) — non-breaking spaces
+    return jalali.format_date(value, with_weekday=(arg == "weekday")).replace(" ", NBSP)
 
 
 @register.filter

@@ -2,9 +2,11 @@
 {% load fa %}
 {% block title %}هزینه‌ها{% endblock %}
 {% block content %}
-<div class="page-head">
+<div class="page-head titlebar">{# T-056 (owner): title right, date left, nothing else #}
   <h1>هزینه‌ها</h1>
   {% include "branch/_datechip.html" %}
+</div>
+<div class="head-tools">
   {% url 'branch:cash' request.location.code as back_url %}{% include "branch/_back.html" with url=back_url %}
   {% if request.can_write %}<a class="btn btn--primary" href="{% url 'branch:expense_create' request.location.code %}">+ ثبت هزینه</a>{% endif %}
 </div>

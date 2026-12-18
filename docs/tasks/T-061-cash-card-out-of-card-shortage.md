@@ -37,3 +37,23 @@ docs (WORKLOG D-077 / W-077, BUSINESS_RULES, DEVELOPER_GUIDE, BACKLOG, CHANGELOG
 ## 4. Verify
 `manage.py test apps.finance.tests_t061 apps.finance.tests_t060`; owner dashboard / card page of «کارت نقدی»: no
 month-to-date card cell, no red alert; «سقف کسری روزانه»: no «کارت نقدی» row.
+
+## 7. Implementation report
+- `finance.services.card_shortage_applies(source)` = THE ONE test (kind ≠ CASH). Used by `month_to_date` (no cell),
+  `card_mtd_warning` (returns ""), `card_mtd_alerts`, the owner allowances page (no row) and `branch.services.set_allowance`
+  (refuses a cash source; local import). No migration, no stored data changed.
+- Version 1.4 pilot: `src/server/VERSION`, CHANGELOG section (T-056..T-062), tests_t039 / tests_t042; tag `v1.4-pilot`
+  pushed. Code commit `38de9a9`.
+- Item 3 (owner's user settings `~/.claude/settings.json`, outside the repo, not committed): `permissions.blockReadsOutsideWorkingDirectories: true`
+  + `permissions.additionalDirectories` = Claude Code temp folder and the exact Gyan.FFmpeg winget folder (the settings
+  schema says no allow rule lifts the block, so additional working directories are the only way; globs / `%VAR%` not
+  documented, so full paths). `theme` kept.
+
+## 8. Test result
+1405/09/27 (2026-12-18), final code: `553 run, 553 passed, 0 failed (--parallel); check: no issues; makemigrations --check: no changes`.
+Related: `apps.finance.tests_t061 apps.finance.tests_t060 apps.personnel.tests_t039` 21 OK.
+
+## 9. Review notes
+- finance-reviewer: PASS. WARN (fixed): `set_allowance` had its own copy of the kind test → now calls `card_shortage_applies`.
+- Owner to confirm the interpretation in §2 (no «کارت نقدی» row in «سقف کسری روزانه»).
+- Not checked in a browser (tests only).

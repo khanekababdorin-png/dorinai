@@ -6,7 +6,7 @@ Pointer only. Details live in the task file.
 |---|---|
 | Active task | [T-061 — «کارت نقدی» out of the card-shortage logic + version 1.4](tasks/T-061-cash-card-out-of-card-shortage.md) |
 | Status | review |
-| Next step owner | Owner (T-061: /task-close; T-060 preview) |
+| Next step owner | Owner (T-061: accept + confirm §2 interpretation; T-060 preview) |
 | Branch | feature/shahin-central-account-files |
 | Updated | 1405/09/27 (2026-12-18) by Claude Code (T-061) |
 

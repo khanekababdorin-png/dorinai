@@ -47,3 +47,4 @@ These rules apply to any Claude Code session working in `src/website`. They add 
 
 ## Reporting
 * Report to the owner in short, simple Persian.
+* Every final report starts with the tag `[SITE]` alone on its first line (owner, 1405/09/27 (2026-12-18)).

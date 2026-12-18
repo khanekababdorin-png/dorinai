@@ -6,6 +6,7 @@
 {# stays listed in the box with ✎, the computed summary BELOW (like the paper), past days under the box.            #}
 {# T-052 (owner): compact — no separate big date block; the date sits next to the card title (box head) #}
 <div class="page-head"><h1>کارت‌ها — شعبه {{ request.location.name }}</h1></div>
+{% include "finance/_mtd_strip.html" %}
 
 <nav class="subtabs" aria-label="کارت">{% for c in cards %}<a href="{% url 'finance:card' request.location.code c.pk %}?date={{ day|jinput }}"{% if c.pk == source.pk %} class="is-active" aria-current="page"{% endif %}>{{ c.card_label }}{% if not c.is_active %} <small>(غیرفعال)</small>{% endif %}</a>{% endfor %}</nav>
 {% if request.can_write and not can_edit_day %}<div class="msg msg--warning">این تاریخ خارج از بازه‌ی ویرایش شماست؛ فقط مشاهده.</div>{% endif %}

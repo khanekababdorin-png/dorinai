@@ -115,6 +115,7 @@ def owner_groups():
         ("پرسنل و فایل‌ها", [("پرسنل شعب", reverse("owner:personnel"), ("owner:personnel",)),
                              ("فایل‌ها", reverse("owner:files"), ("owner:files", "files:"))]),
         ("تنظیمات", [("کاربران و آنلاین‌ها", reverse("accounts:user_list"), ("accounts:",)),
+                     ("سقف کسری روزانه", reverse("owner:allowances"), ("owner:allowances",)),     # T-060 (D-074)
                      ("سایت", reverse("website:home"), ("website:",)),
                      ("سوابق عملیات", reverse("owner:audit_log"), ("owner:audit_log", "owner:record"))]),
     ]

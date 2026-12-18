@@ -97,6 +97,15 @@ Check the diff for:
      checks must use `User.acts_central` (set by `central_office_required`). A partner reaching an owner page / owner-only
      action, a partner confirming a central invoice they recorded, a write without the partner's username in the audit,
      or partner rights wider than a manager's in a branch = BLOCKER.
+   - **Month-to-date strip / allowances (T-060, D-072..D-074)** — read only: the strip and the card alert never write
+     a figure or an alert row (`card_month_to_date`, `cash_month_to_date`, `month_to_date`, `card_mtd_alerts`). Missing
+     days are skipped and counted, never 0; a cell with no counted day shows «داده ثبت نشده». Card cumulative must be
+     chained on real balances (sum of `CardDay.diff` across a day without a real balance double counts) = BLOCKER.
+     Card allowed = `daily_allowance(loc, source)` × Jalali day of the month; alert only when cumulative shortage >
+     allowed; surplus never. Cash keeps the DAILY rule with `shortage_threshold(location)` (the branch's cash
+     allowance). A per-day card alert reintroduced, an allowance read anywhere but `daily_allowance`, an allowance
+     written by anyone but the owner (`set_allowance` checks), a change without `allowance.set` audit (old / new), or
+     toman stored instead of rial (page enters toman, stores × 10) = BLOCKER.
 7. Also: money as float (must be integer rial), calculations in views/templates, missing data shown as 0 instead of
    «داده ثبت نشده» / «ناقص», business rules changed without a D-entry, new tests missing for changed behaviour.
 

@@ -634,50 +634,75 @@ def card_balance(source, day: date):
     return (real.amount, True) if real is not None else (computed_balance(source, day), False)
 
 
-# ------------------------------------------------------------------ T-055: card shortage alert (owner, D-066)
+# ------------------------------------------------------------------ T-060: month-to-date card shortage (owner, D-072/D-073)
+# (Superseded 1405/09/27 (2026-12-18), T-060 / D-073: the DAILY card alert of T-055 / D-066 — card_shortage,
+#  refresh_card_shortage_alert, refresh_card_alerts, card_shortage_warning — is removed; the card alert is now the
+#  month-to-date one below, computed on read. Old CashShortageAlert card rows stay stored, no longer shown.)
 
-def card_shortage(source, day):
-    """T-055 (owner, D-066): the card's shortage on `day` in rial (> 0) = −(real − system balance) = −CardDay.diff, the
-    same «کسر / اضافه» as the card page; only when the real balance is entered. None = no shortage / no real balance."""
-    d = card_day(source, day).diff
-    return -d if d is not None and d < 0 else None
+def card_month_to_date(source, day):
+    """T-060 (owner, D-072/D-073): the card's cumulative «کسر / اضافه» from the 1st of the Jalali month to `day`, over
+    the days whose real balance is entered; other days are skipped (never 0) and counted as missing (days before the
+    card's opening do not exist and are not missing).
+    Money counted ONCE: each counted day's figure = its real balance − (the previous real balance + the system's
+    movements since then) — with the previous real balance = last night's, this IS the card page's «کسر / اضافه»
+    (CardDay.diff). After a day without a real balance the card page compares with the pure system balance (D-063),
+    which repeats earlier shortages; summing that would count them twice, so the chain uses the last real balance
+    instead (before the first counted day: the last real balance at any date, else the opening). The sum telescopes to
+    last real − reference − movements, so a shortage is counted once.
+    allowed = the card's daily allowance (branch.services.daily_allowance) × the day number of the month; over =
+    cumulative shortage above it. Surplus never alerts. Read only."""
+    from apps.branch.services import MtdCell, daily_allowance, mtd_days
+    days = mtd_days(day)
+    op = current_opening(source)
+    start = op.start_date if op else None
+    if start is not None:
+        days = [d for d in days if d >= start]
+    live = source.real_balances.filter(superseded_at__isnull=True)
+    if start is not None:
+        live = live.filter(day__gte=start)
+    reals = dict(live.filter(day__gte=days[0], day__lte=day).values_list("day", "amount")) if days else {}
+    prev = live.filter(day__lt=days[0]).order_by("-day").first() if days else None
+    ref_amount, ref_day = (prev.amount, prev.day) if prev else (None, None)
+    total = 0
+    for d in sorted(reals):
+        system = computed_balance(source, d)              # opening + every movement up to d (no real balances)
+        expected = system if ref_day is None else ref_amount + system - computed_balance(source, ref_day)
+        total += reals[d] - expected
+        ref_amount, ref_day = reals[d], d
+    counted = len(reals)
+    day_no = jalali.to_jalali(day)[2]
+    allowed = daily_allowance(source.location, source) * day_no
+    cell = MtdCell(label=source.card_label, total=total if counted else None, counted=counted,
+                   missing=len(days) - counted, source=source, allowed=allowed)
+    cell.over = cell.shortage > allowed
+    return cell
 
 
-def refresh_card_shortage_alert(source, day):
-    """T-055: keeps the card's CashShortageAlert in step (same threshold as the cash report — ONE setting). Returns the
-    shortage when an alert is due."""
-    from django.db import IntegrityError
-    from apps.branch.models import CashShortageAlert
-    from apps.branch.services import shortage_alert_due
-    sh = card_shortage(source, day)
-    due = shortage_alert_due(sh)
-    a = CashShortageAlert.objects.filter(source=source, business_date=day).first()
-    if a is None and due:
-        try:
-            with transaction.atomic():
-                CashShortageAlert.objects.create(location=source.location, source=source, business_date=day, amount=sh)
-            return sh
-        except IntegrityError:
-            a = CashShortageAlert.objects.get(source=source, business_date=day)
-    if a is not None and a.amount != (sh or 0):
-        a.amount = sh or 0
-        a.save(update_fields=["amount", "updated_at"])
-    return sh if due else None
-
-
-def refresh_card_alerts(location, day):
-    """T-055: every card of the branch on `day` (called after a cash-report save and after card-page saves / edits)."""
+def month_to_date(location, day):
+    """T-060 (D-072): the strip of one branch — the cash report first, then every card (active ones, and inactive ones
+    with a real balance in the month). Read only; nothing is stored."""
+    from apps.branch.services import cash_month_to_date
     from .cards import card_sources
+    cells = [cash_month_to_date(location, day)]
     for s in card_sources(location):
-        refresh_card_shortage_alert(s, day)
+        c = card_month_to_date(s, day)
+        if s.is_active or c.counted:
+            cells.append(c)
+    return cells
 
 
-def card_shortage_warning(source, day):
-    """T-055: the manager's Persian warning after a save on the card, or ""."""
-    from apps.branch.services import shortage_alert_due, shortage_threshold
-    sh = card_shortage(source, day)
-    if not shortage_alert_due(sh):
+def card_mtd_alerts(strips):
+    """T-060 (D-073): the owner dashboard's card alerts — every card cell above its allowance, from the strips
+    already built ([(location, cells)]); live, so an allowance change applies at once."""
+    return [(loc, c) for loc, cells in strips for c in cells if c.source is not None and c.over]
+
+
+def card_mtd_warning(source, day):
+    """T-060 (D-073): the manager's Persian warning after a save on the card, or ""."""
+    c = card_month_to_date(source, day)
+    if not c.over:
         return ""
-    return (f"هشدار کسری کارت: کسری «{source.card_label}» در {jalali.format_date(day)} {format_amount(sh)} ریال است "
-            f"(بیشتر از {format_amount(shortage_threshold())} ریال مجاز). ذخیره شد و به مالک اطلاع داده شد.")
+    return (f"هشدار کسری کارت: کسری تجمعی «{source.card_label}» از اول ماه تا {jalali.format_date(day)} "
+            f"{format_amount(c.shortage)} ریال است (بیشتر از {format_amount(c.allowed)} ریال مجاز تا امروز ماه). "
+            "ذخیره شد و مالک در داشبورد می‌بیند.")
 

@@ -101,49 +101,6 @@ class ShortageTests(Base):
         self.assertEqual(settings.CASH_SHORTAGE_ALERT_RIAL, 1_500_000)
 
 
-
-class CardShortageTests(Base):
-    """T-055 (owner, D-066): the same rule for cards — shortage (real − system balance) above the ONE setting =
-    warning on save (never blocks) + owner alert labelled with the card; up to it / surplus: none."""
-
-    def card(self, code):
-        from apps.branch.models import PaymentSource
-        from apps.finance import services as finance
-        from apps.parties.tests_t013_flow import req
-        src = PaymentSource.objects.get(location=self.locs[code], code="cash")
-        finance.set_opening(req(self.owner), source=src, amount=10_000_000, start_date=D, note="آزمون")
-        return src
-
-    def real(self, code, src, amount):
-        from apps.core import jalali
-        self.login(self.mgr[code])
-        r = self.client.post(f"/branch/{code}/cards/{src.pk}/save/",
-                             {"action": "real", "date": jalali.format_input(D), "amount": amount})
-        self.assertEqual(r.status_code, 302)
-        return [str(m) for m in get_messages(r.wsgi_request)]
-
-    def test_card_shortage_alert_every_branch(self):
-        from apps.finance import services as finance
-        for code in BRANCHES:
-            src = self.card(code)
-            computed = finance.card_day(src, D).computed
-            msgs = self.real(code, src, str(computed - 2_000_000))          # کسری 2,000,000 > 1,500,000
-            self.assertTrue(any("هشدار کسری کارت" in m for m in msgs), msgs)
-            a = CashShortageAlert.objects.get(source=src, business_date=D)
-            self.assertEqual(a.amount, 2_000_000)
-        self.login(self.owner)
-        page = self.client.get("/owner/").content.decode()
-        self.assertIn("کارت «", page)
-        self.assertEqual(len([a for a in services.open_shortage_alerts() if a.source_id]), len(BRANCHES))
-        a = CashShortageAlert.objects.filter(source__isnull=False).first()
-        self.client.post(f"/owner/shortage/{a.pk}/seen/")
-        self.assertNotIn(a, services.open_shortage_alerts())
-
-    def test_card_small_shortage_and_surplus_no_alert(self):
-        from apps.finance import services as finance
-        src = self.card("shahin")
-        computed = finance.card_day(src, D).computed
-        for amount in (computed - 1_500_000, computed + 3_000_000):          # exactly the limit / surplus
-            msgs = self.real("shahin", src, str(amount))
-            self.assertFalse(any("هشدار کسری کارت" in m for m in msgs), msgs)
-        self.assertFalse(CashShortageAlert.objects.filter(source=src, amount__gt=0).exists())
+# (Superseded 1405/09/27 (2026-12-18), T-060 / D-073: class CardShortageTests (T-055 / D-066, the DAILY card alert with
+#  a stored CashShortageAlert per card and day) is removed with that rule. The month-to-date card alert that replaces
+#  it is tested in apps/finance/tests_t060.py; the old class is in the git history.)

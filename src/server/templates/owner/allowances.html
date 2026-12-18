@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}سقف کسری روزانه{% endblock %}
+{% block content %}
+{# T-060 (owner, D-074): owner only. Shown / entered in TOMAN, stored in rial (× 10). Applies at once; every change is #}
+{# in «سوابق عملیات» (who / when / old / new). Cards: allowed month-to-date shortage = this × day of the month.       #}
+<div class="page-head"><h1>سقف کسری روزانه</h1></div>
+<p class="muted">مبلغ‌ها به <strong>تومان</strong>. کارت‌ها: کسری مجاز تجمعی = سقف روزانه × روز ماه (مثلاً روز ۵ = ۵ برابر). صندوق: همان قانون روزانه. اگر چیزی تعیین نشود، پیش‌فرض {{ default_toman|rial }} تومان است. تغییر از همین حالا اعمال می‌شود و در سوابق عملیات ثبت می‌شود.</p>
+<form method="post" class="form" novalidate>
+  {% csrf_token %}
+  {% for b in branches %}
+  <section class="card">
+    <h2>شعبه {{ b.location.name }}</h2>
+    <table class="table table--cards">
+      <thead><tr><th scope="col">صندوق / کارت</th><th scope="col">سقف کسری روزانه (تومان)</th></tr></thead>
+      <tbody>{% for r in b.rows %}
+        <tr><th scope="row"><label for="al-{{ r.key }}">{{ r.label }}</label></th>
+          <td class="field{% if r.key in errors %} has-error{% endif %}">
+            <input id="al-{{ r.key }}" type="text" class="amount" dir="ltr" inputmode="numeric" name="{{ r.key }}" value="{% if r.raw is not None %}{{ r.raw }}{% else %}{{ r.toman|amount_text }}{% endif %}" autocomplete="off">
+            {% for k, e in errors.items %}{% if k == r.key %}<div class="field__error">{{ e }}</div>{% endif %}{% endfor %}
+          </td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </section>
+  {% empty %}<p class="missing">شعبه‌ی فعالی نیست.</p>
+  {% endfor %}
+  {% if branches %}<div class="form__actions"><button type="submit" class="btn">ذخیره</button></div>{% endif %}
+</form>
+{% endblock %}

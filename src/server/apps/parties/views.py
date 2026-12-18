@@ -138,8 +138,7 @@ def _entry_page(request, acc, urls, entry=None):
                                 payment_source=d.get("payment_source"))
         messages.success(request, f"{e.get_kind_display()} {format_amount(e.amount)} ریال در {acc} ثبت شد.")
         if e.payment_source_id:            # D-034 (T-016a): never blocked; warning only
-            from apps.finance.services import refresh_card_alerts, source_balance_warning
-            refresh_card_alerts(e.payment_source.location, e.entry_date)          # T-055 (D-066)
+            from apps.finance.services import source_balance_warning
             msg = source_balance_warning(e.payment_source, e.entry_date, "پرداخت")
             if msg:
                 messages.warning(request, msg)
@@ -159,9 +158,6 @@ def _entry_void_page(request, entry, urls):
     if request.method == "POST" and form.is_valid():
         try:
             services.void_entry(request, entry, form.cleaned_data["reason"])
-            if entry.payment_source_id:                                             # T-055 (D-066)
-                from apps.finance.services import refresh_card_alerts
-                refresh_card_alerts(entry.payment_source.location, entry.entry_date)
         except BusinessError as e:
             messages.error(request, str(e))
         else:

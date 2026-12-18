@@ -79,6 +79,7 @@ def _show_col(request, grid):
 
 
 def _render_cash(request, day, post=None, errors=None):
+    from apps.finance.services import month_to_date                 # local import: finance imports branch
     from . import cash
     loc = request.location
     today = _today()
@@ -104,6 +105,7 @@ def _render_cash(request, day, post=None, errors=None):
         "days": cash.past_days(loc, upto), "upto": upto, "upto_is_today": upto == today,
         "older": upto - timedelta(days=45),
         "can_edit_day": request.can_write and services.can_edit_day(request.user, loc, day),
+        "mtd": month_to_date(loc, day),                               # T-060 (D-072): read-only strip
     })
 
 
@@ -205,7 +207,6 @@ def expense_create(request):
             review.on_expense_saved(request, e)    # owner oversight: marks only, never waits or blocks
         messages.success(request, f"هزینه‌ی {format_amount(e.amount)} ریال ثبت شد.")
         _warn_source_balance(request, e)
-        _card_alerts(loc, e.expense_date)                                  # T-055 (D-066)
         if request.POST.get("next") == "dashboard":
             return redirect("branch:dashboard", location_code=loc.code)
         if request.POST.get("next") == "sources":       # tab 2 «خرج‌کردها و موجودی کارت‌ها» (T-007)
@@ -239,7 +240,6 @@ def _own_expense(request, pk):
 def expense_edit(request, pk):
     loc = request.location
     e = _own_expense(request, pk)
-    old_day = e.expense_date                                           # T-055: card alerts of both days
     if e.is_void:
         raise Http404
     if not services.can_edit_day(request.user, loc, e.expense_date):
@@ -268,18 +268,10 @@ def expense_edit(request, pk):
         else:
             messages.success(request, "تغییرات هزینه ذخیره شد.")
             _warn_source_balance(request, e)
-            _card_alerts(loc, e.expense_date, old_day)                    # T-055 (D-066)
             return redirect(f"{_url('branch:expense_list', loc)}?date={jalali.format_input(e.expense_date)}")
     return render(request, "branch/expense_form.html", {"form": form, "title": "ویرایش هزینه", "expense": e,
                                                         "files": attachments_for(e), "link": f"expense:{e.pk}",
                                                         "history": _history("Expense", e.pk)})
-
-
-def _card_alerts(loc, *days):
-    """T-055 (owner, D-066): an expense changes its card's figures -> keep the card shortage alerts in step."""
-    from apps.finance.services import refresh_card_alerts
-    for d in {d for d in days if d}:
-        refresh_card_alerts(loc, d)
 
 
 @follow_next
@@ -306,7 +298,6 @@ def expense_void(request, pk):
             audit.log(request, "expense.void", obj=e, location=loc, before=before, after=e.snapshot(),
                       summary=f"ابطال هزینه {format_amount(e.amount)} ریال. دلیل: {e.void_reason}")
             central_services.sync_auto_payment(request, e)     # T-029: its linked central payment is voided too
-        _card_alerts(loc, e.expense_date)                                  # T-055 (D-066)
         messages.success(request, "هزینه باطل شد (حذف نشده و در سوابق باقی می‌ماند).")
         return redirect(f"{_url('branch:expense_list', loc)}?date={jalali.format_input(e.expense_date)}")
     return render(request, "branch/void_confirm.html", {
@@ -327,13 +318,12 @@ def expense_delete(request, pk):
         messages.error(request, services.expense_delete_message())
         return redirect(back)
     if request.method == "POST" and request.POST.get("confirm") == "1":
-        amount, desc, day_of_deleted = e.amount, e.description, e.expense_date
+        amount, desc = e.amount, e.description
         try:
             services.hard_delete_expense(request, e, request.POST.get("reason", ""))
         except services.BusinessError as err:
             messages.error(request, str(err))
             return redirect(back)
-        _card_alerts(loc, day_of_deleted)                                  # T-055 (D-066)
         messages.success(request, f"هزینه‌ی {format_amount(amount)} ریال («{desc}») به‌طور کامل حذف شد؛ "
                                   "موجودی‌ها دوباره حساب شدند.")
         return redirect(back)

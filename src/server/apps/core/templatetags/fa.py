@@ -26,6 +26,14 @@ def rial(value):
 
 
 @register.filter
+def signed_rial(value):
+    """T-060 (D-072): like `rial` with an explicit «+» for a surplus (a shortage already shows «−»)."""
+    if value is None or value == "":
+        return rial(value)
+    return format_html('<span class="num" dir="ltr">{}{}</span>', "+" if value > 0 else "", format_amount(value))
+
+
+@register.filter
 def amount_text(value):
     """Plain formatted amount (for input values)."""
     return "" if value in (None, "") else format_amount(value)

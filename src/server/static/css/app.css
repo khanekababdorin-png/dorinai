@@ -950,3 +950,19 @@ select.is-choice { display: none; }
 .pcard .card__head { margin-bottom: 6px; }
 details.card.fold > summary { cursor: pointer; list-style: none; }
 details.card.fold > summary h2 { display: inline; font-size: 1rem; }
+
+/* T-060 (owner, D-072/D-073): month-to-date strip — one row, scrolls sideways on a phone */
+.mtd { margin: 0 0 12px; }
+.mtd__head { font-size: .85rem; color: var(--ink-2); margin-bottom: 4px; }
+.mtd__scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.mtd__table { border-collapse: separate; border-spacing: 4px 0; width: 100%; }
+.mtd__table th { font-size: .78rem; font-weight: 600; color: var(--ink-2); text-align: center; padding: 2px 6px; white-space: nowrap; }
+.mtd__table th.mtd__branch { text-align: start; }
+.mtd__cell { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 4px 8px; text-align: center; white-space: nowrap; vertical-align: top; }
+.mtd__cell--good { background: var(--good-bg); border-color: #bfe0cc; color: var(--good); }
+.mtd__cell--bad { background: var(--bad-bg); border-color: #f1c6c1; color: var(--bad); }
+.mtd__label { display: block; font-size: .75rem; color: var(--ink-2); }
+.mtd__amt { display: block; font-weight: 700; }
+.mtd__note { display: block; font-size: .72rem; color: var(--ink-3); }
+.mtd__miss { color: var(--warn); }
+.mtd--owner .mtd__table { border-spacing: 4px 4px; }

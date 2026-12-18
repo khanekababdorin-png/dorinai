@@ -57,7 +57,9 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 
 - [ ] **owner** — T-053 §9: saving the cash report also confirms an auto-created column (removes «ناقص») even when nothing was typed in it — keep, or keep «ناقص» until something is typed?
 
-- [ ] **owner** — T-055 §9: card shortage alert also for «کارت نقدی» (beside the cash-report alert) — keep, or POS / bank cards only?
+- [ ] **owner** — T-055 §9: card shortage alert also for «کارت نقدی» (beside the cash-report alert) — keep, or POS / bank cards only? (T-060 / D-073: the card alert is now month-to-date; «کارت نقدی» still has its own cell and alert — question unchanged.)
+
+- [ ] **owner** — T-060: preview the month-to-date strip (cash page, card page, owner dashboard) and «سقف کسری روزانه» (تنظیمات).
 
 - [x] 1405/09/27, T-058 (D-070: free text, no list) — **owner** — T-057 §5: which other job roles to add (the «…» of the prompt; owner adds them on «نقش‌های شغلی»).
 - [ ] **owner** — T-057 §5: may the branch manager enter پاداش / جریمه (built: yes, like off / leave), or owner only?
@@ -101,3 +103,4 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [x] 1405/09/26 (2026-12-17) T-054 — D-063 card carry-over kept, D-064 empty fields never block, D-065 cash shortage warning + owner alert.
 - [x] 1405/09/27 (2026-12-18) T-056 — date chip only the date (no arrows / «امروز»), header title + date only; cash report one row per inflow, fixed order, one row colour (second request of T-052 item 1); dark past-day boxes; compact person panel + month selector.
 - [x] 1405/09/26 (2026-12-17) T-055 — threshold 1,500,000 rial + card shortage alert (D-066); date chip on every single-day page; central manager sees branch debt (D-042, PILOT D2); cash-report check counts only central rows.
+- [x] 1405/09/27 (2026-12-18) T-060 — month-to-date strip (D-072), card alert on the month-to-date shortage (D-073, replaces the daily card alert), owner «سقف کسری روزانه» (D-074).

@@ -1,0 +1,6 @@
+{% load fa %}<td class="mtd__cell{% if c.source and c.total is not None %}{% if c.over %} mtd__cell--bad{% else %} mtd__cell--good{% endif %}{% endif %}"{% if c.source %} title="مجاز تا امروز ماه: {{ c.allowed|amount_text }} ریال"{% endif %}>
+  {% if label %}<span class="mtd__label">{{ c.label }}</span>{% endif %}
+  <span class="mtd__amt">{{ c.total|signed_rial }}</span>
+  {% if c.source and c.total is not None %}<small class="mtd__note">مجاز: {{ c.allowed|rial }}</small>{% endif %}
+  {% if c.missing %}<small class="mtd__note mtd__miss">{{ c.missing|fa }} روز ثبت نشده</small>{% endif %}
+</td>

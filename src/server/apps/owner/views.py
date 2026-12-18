@@ -39,6 +39,8 @@ def dashboard(request):
     from apps.finance.services import central_expense_exits, partner_exits, pending_exit_count
     live = [b["location"] for b in branches if b["summary"] is not None]
     pe_start, pe_boxes, pe_total = partner_exits(day, live)
+    from apps.finance.services import card_mtd_alerts, month_to_date
+    mtd = [(loc, month_to_date(loc, day)) for loc in live]          # T-060 (D-072): one row per branch
     from apps.central.services import branches_debt, pending_invoices
     from apps.parties.services import central_supplier_debts
     return render(request, "owner/dashboard.html", {
@@ -48,7 +50,8 @@ def dashboard(request):
         "ce_boxes": central_expense_exits(day, live),     # T-010a: separate, never summed with partners
         "pending_reviews": pending_count(), "pending_exits": pending_exit_count(),
         # T-054 (D-065): cash shortages above the threshold, until the owner marks them seen
-        "shortage_alerts": services.open_shortage_alerts(), "shortage_threshold": services.shortage_threshold(),
+        "shortage_alerts": services.open_shortage_alerts(),
+        "mtd_rows": mtd, "card_alerts": card_mtd_alerts(mtd),          # T-060 (D-072, D-073): live
         "pending_invoices": pending_invoices(),         # T-042: each with its branch
         "day": day, "is_today": day == today, "prev_day": day - timedelta(days=1),
         "next_day": day + timedelta(days=1), "branches": branches,
@@ -63,6 +66,55 @@ def shortage_seen(request, pk):
     if request.method == "POST":
         services.mark_shortage_seen(request, get_object_or_404(CashShortageAlert, pk=pk))
     return redirect("owner:dashboard")
+
+
+@owner_required
+def allowances(request):
+    """T-060 (owner, D-074): «سقف کسری روزانه» — every card / POS and each branch's cash; entered and shown in TOMAN,
+    stored in rial (× 10). Owner only (managers and partners: owner_required refuses). Saves only changed values."""
+    from apps.core.money import parse_amount
+    from apps.finance.cards import card_sources
+    branches = []
+    for loc in Location.objects.filter(kind=Location.Kind.BRANCH, is_active=True, branch_ops_enabled=True):
+        rows = [{"key": f"cash-{loc.pk}", "label": "صندوق (گزارش صندوق)", "source": None,
+                 "amount": services.daily_allowance(loc)}]
+        rows += [{"key": f"src-{s.pk}", "label": s.card_label + ("" if s.is_active else " (غیرفعال)"), "source": s,
+                  "amount": services.daily_allowance(loc, s)} for s in card_sources(loc)]
+        for r in rows:
+            r["toman"] = r["amount"] // 10
+        branches.append({"location": loc, "rows": rows})
+    errors = {}
+    if request.method == "POST":
+        plan = []
+        for b in branches:
+            for r in b["rows"]:
+                raw = request.POST.get(r["key"], "")
+                try:
+                    toman = parse_amount(raw)
+                    parse_amount(toman * 10)                    # the stored rial value within the sanity limit too
+                except ValueError as e:
+                    errors[r["key"]] = str(e)
+                    r["raw"] = raw
+                    continue
+                if toman * 10 != r["amount"]:
+                    plan.append((b["location"], r["source"], toman * 10))
+        if errors:
+            messages.error(request, "موارد قرمز را اصلاح کنید؛ چیزی ذخیره نشد.")
+        else:
+            from django.db import transaction
+            try:                                   # finance-reviewer WARN: all rows or none
+                with transaction.atomic():
+                    changed = sum(services.set_allowance(request, loc, src, amount) for loc, src, amount in plan)
+            except services.BusinessError as e:
+                messages.error(request, f"{e} چیزی ذخیره نشد.")
+            else:
+                if changed:
+                    messages.success(request, f"{changed} سقف کسری ذخیره شد و از همین حالا اعمال می‌شود.")
+                else:
+                    messages.info(request, "تغییری برای ذخیره نبود.")
+                return redirect("owner:allowances")
+    return render(request, "owner/allowances.html", {
+        "branches": branches, "errors": errors, "default_toman": services.default_allowance() // 10})
 
 
 @owner_required

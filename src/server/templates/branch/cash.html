@@ -6,6 +6,7 @@
 {# «ثبت نهایی», which is display only); edit log; past days below. Cash-report UI lives only on this page.            #}
 {# T-052 (owner): compact — no separate big date block; the date sits next to the section title #}
 <div class="page-head"><h1>گزارش صندوق — شعبه {{ request.location.name }}</h1></div>
+{% include "finance/_mtd_strip.html" %}
 {% if not can_edit_day and request.can_write %}<div class="msg msg--warning">این تاریخ خارج از بازه‌ی ویرایش شماست؛ فقط مشاهده.</div>{% endif %}
 
 <section class="card sheet box" id="cash">

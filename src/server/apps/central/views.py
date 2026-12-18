@@ -318,8 +318,6 @@ def payment_void(request, pk):
     if request.method == "POST" and form.is_valid():
         try:
             services.void_direct(request, p, form.cleaned_data["reason"])   # T-029: both sides together
-            from apps.finance.services import refresh_card_alerts           # T-055 (D-066)
-            refresh_card_alerts(p.location, p.paid_on)
         except BusinessError as e:
             messages.error(request, str(e))
         else:
@@ -364,8 +362,6 @@ def pay_direct(request):
     where = (f"هزینه روی «{source.card_label}» در صفحه‌ی کارت‌ها" if method == services.DIRECT_CARD
              else "ردیف «پوز» در گزارش صندوق همان روز")
     messages.success(request, f"پرداخت {format_amount(pay.amount)} ریال به مرکزی ثبت شد و {where} خودکار ساخته شد.")
-    from apps.finance.services import refresh_card_alerts                   # T-055 (D-066)
-    refresh_card_alerts(loc, pay.paid_on)
     return redirect(_home(loc) + "#payments")
 
 

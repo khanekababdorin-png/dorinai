@@ -441,3 +441,26 @@ class CashShortageAlert(models.Model):
                 "amount": self.amount,
                 "seen_amount": self.seen_amount}
 
+
+
+class ShortageAllowance(models.Model):
+    """T-060 (owner, D-074): the DAILY shortage allowance (rial) of one card / POS (`source` set) or of a branch's cash
+    report (`source` empty). Set only by the owner on «سقف کسری روزانه» (branch.services.set_allowance, audited with
+    old / new). No row = settings.CASH_SHORTAGE_ALERT_RIAL. One live row per card / per branch cash; a change updates
+    the row in place (the history is the AuditLog). Never deleted."""
+    location = models.ForeignKey(Location, on_delete=models.PROTECT, related_name="shortage_allowances")
+    source = models.ForeignKey(PaymentSource, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    amount = models.BigIntegerField()                    # rial per day (entered in toman, × 10)
+    updated_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["location"], condition=Q(source__isnull=True),
+                                    name="uniq_allowance_cash"),
+            models.UniqueConstraint(fields=["source"], condition=Q(source__isnull=False),
+                                    name="uniq_allowance_card")]
+
+    def snapshot(self):
+        return {"location": self.location_id, "source": self.source_id, "amount": self.amount}

@@ -443,9 +443,54 @@ def covered_split_q(prefix="closing__"):
 
 # ------------------------------------------------------------------ T-054: cash shortage alert (owner, D-065)
 
-def shortage_threshold() -> int:
-    """T-054 (D-065): THE ONE threshold (rial) — settings.CASH_SHORTAGE_ALERT_RIAL (default 200,000 = 20,000 toman)."""
+def default_allowance() -> int:
+    """T-060 (D-074): the daily shortage allowance (rial) when the owner set none — settings.CASH_SHORTAGE_ALERT_RIAL."""
     return settings.CASH_SHORTAGE_ALERT_RIAL
+
+
+def daily_allowance(location, source=None) -> int:
+    """T-060 (owner, D-074): THE ONE daily shortage allowance (rial) of a card / POS (`source`) or of the branch's cash
+    report (`source` None): the owner's «سقف کسری روزانه» value, else default_allowance()."""
+    from .models import ShortageAllowance
+    q = ShortageAllowance.objects.filter(source=source) if source is not None else \
+        ShortageAllowance.objects.filter(location=location, source__isnull=True)
+    a = q.first()
+    return a.amount if a is not None else default_allowance()
+
+
+def shortage_threshold(location=None) -> int:
+    """T-054 (D-065/D-066): the cash report's daily threshold (rial). T-060 (D-074): per branch = that branch's cash
+    allowance (daily_allowance); without a branch = the default."""
+    return daily_allowance(location) if location is not None else default_allowance()
+
+
+@transaction.atomic
+def set_allowance(request, location, source, amount):
+    """T-060 (D-074): the owner sets the daily allowance (rial) of a card (`source`) or a branch's cash (`source` None).
+    Owner only; applies at once (read live); audited with old / new. Returns True when something changed."""
+    from .models import ShortageAllowance
+    _owner_only(request)
+    if amount is None or amount < 0:
+        raise BusinessError("سقف کسری باید عدد صحیح و منفی‌نبودن باشد.")
+    if source is not None and source.location_id != location.pk:
+        raise BusinessError("این کارت مال این شعبه نیست.")
+    q = ShortageAllowance.objects.select_for_update()
+    a = (q.filter(source=source) if source is not None else q.filter(location=location, source__isnull=True)).first()
+    old = a.amount if a is not None else default_allowance()
+    if old == amount:
+        return False
+    before = a.snapshot() if a is not None else {"location": location.pk, "source": getattr(source, "pk", None),
+                                                 "amount": None, "default": old}
+    if a is None:
+        a = ShortageAllowance.objects.create(location=location, source=source, amount=amount, updated_by=request.user)
+    else:
+        a.amount, a.updated_by = amount, request.user
+        a.save(update_fields=["amount", "updated_by", "updated_at"])
+    what = f"کارت «{source.card_label}»" if source is not None else "صندوق"
+    audit.log(request, "allowance.set", obj=a, location=location, before=before, after=a.snapshot(),
+              summary=f"سقف کسری روزانه‌ی {what} شعبه {location.name}: {format_amount(old)} ← "
+                      f"{format_amount(amount)} ریال")
+    return True
 
 
 def day_shortage(location, day):
@@ -459,9 +504,9 @@ def day_shortage(location, day):
     return -t.over_short
 
 
-def shortage_alert_due(amount) -> bool:
-    """A shortage above the threshold (up to it is acceptable, no alert)."""
-    return amount is not None and amount > shortage_threshold()
+def shortage_alert_due(amount, location=None) -> bool:
+    """A cash shortage above the branch's threshold (up to it is acceptable, no alert). T-060: per branch (D-074)."""
+    return amount is not None and amount > shortage_threshold(location)
 
 
 def refresh_shortage_alert(location, day):
@@ -469,7 +514,7 @@ def refresh_shortage_alert(location, day):
     threshold; updates the amount; 0 when there is no shortage any more). Returns the shortage when an alert is due."""
     from .models import CashShortageAlert
     sh = day_shortage(location, day)
-    due = shortage_alert_due(sh)
+    due = shortage_alert_due(sh, location)
     a = CashShortageAlert.objects.filter(location=location, business_date=day, source__isnull=True).first()
     if a is None and due:
         from django.db import IntegrityError
@@ -486,17 +531,22 @@ def refresh_shortage_alert(location, day):
 
 
 def open_shortage_alerts():
-    """T-054: the alerts the owner has not seen: amount above the threshold and different from the amount seen."""
-    from apps.finance.services import refresh_card_shortage_alert       # local import: finance imports branch
+    """T-054: the cash alerts the owner has not seen: amount above the branch's threshold and different from the amount
+    seen. T-060 (D-073): CASH only — the daily card alert (D-066) is replaced by the month-to-date card alert
+    (finance.services.card_mtd_alerts, computed live); old card rows stay stored but are no longer shown."""
     from .cash import day_total
     from .models import CashShortageAlert
-    # T-055: a card's figure depends on many records -> EVERY card alert row is re-read live here (finance-reviewer W2)
-    for a in CashShortageAlert.objects.filter(source__isnull=False).select_related("source"):
-        refresh_card_shortage_alert(a.source, a.business_date)
-    rows = list(CashShortageAlert.objects.filter(amount__gt=shortage_threshold()).select_related("location", "source"))
-    out = [a for a in rows if shortage_alert_due(a.amount) and a.seen_amount != a.amount]
+    rows = list(CashShortageAlert.objects.filter(source__isnull=True, amount__gt=0).select_related("location"))
+    limits = {}
+    out = []
+    for a in rows:
+        if a.location_id not in limits:
+            limits[a.location_id] = shortage_threshold(a.location)
+        if a.amount > limits[a.location_id] and a.seen_amount != a.amount:
+            a.allowed = limits[a.location_id]
+            out.append(a)
     for a in out:              # finance-reviewer W2: a day with one shift only / auto-created report = «ناقص»
-        a.incomplete = (not a.source_id) and not day_total(a.location, a.business_date).complete
+        a.incomplete = not day_total(a.location, a.business_date).complete
     return out
 
 
@@ -516,10 +566,55 @@ def mark_shortage_seen(request, alert):
 def shortage_warning(location, day):
     """T-054: the manager's Persian warning after a save, or ""."""
     sh = day_shortage(location, day)
-    if not shortage_alert_due(sh):
+    if not shortage_alert_due(sh, location):
         return ""
     return (f"هشدار کسری صندوق: کسری {jalali.format_date(day)} {format_amount(sh)} ریال است (بیشتر از "
-            f"{format_amount(shortage_threshold())} ریال مجاز). گزارش ذخیره شد و به مالک اطلاع داده شد.")
+            f"{format_amount(shortage_threshold(location))} ریال مجاز). گزارش ذخیره شد و به مالک اطلاع داده شد.")
+
+
+# ------------------------------------------------------------------ T-060: month-to-date strip (owner, D-072)
+
+@dataclass
+class MtdCell:
+    """T-060 (D-072): one cell of the month-to-date strip. `total` = sum of the daily «کسر / اضافه» (+ surplus,
+    − shortage) of the counted days; days without a real figure are skipped (never 0) and counted in `missing`.
+    Cards only (D-073): `allowed` = daily allowance × day of the month, `over` = shortage above it."""
+    label: str
+    total: int | None            # None = no day counted («داده ثبت نشده»)
+    counted: int
+    missing: int
+    source: object = None        # the card; None = the cash report
+    allowed: int | None = None
+    over: bool = False
+
+    @property
+    def shortage(self) -> int:
+        return -self.total if self.total is not None and self.total < 0 else 0
+
+
+def mtd_days(day):
+    """T-060: the days of the strip — the 1st of `day`'s Jalali month up to `day` (inclusive)."""
+    start = jalali.month_start(day)
+    return [start + timedelta(days=i) for i in range((day - start).days + 1)]
+
+
+def cash_month_to_date(location, day) -> MtdCell:
+    """T-060 (owner, D-072): the cash report's cumulative «کسر و اضافه» from the 1st of the Jalali month to `day`: the
+    day's «جمع» figure (cash.day_total, the same as the grid). A day counts only when it has a live report with «کل فیش»
+    entered (the D-065 rule: before the Sepidz receipt there is no real figure); other days are missing. Read only."""
+    from .cash import day_total                                    # local import: cash imports this module
+    days = mtd_days(day)
+    with_report = set(CashClosing.objects.filter(location=location, is_void=False, business_date__gte=days[0],
+                                                 business_date__lte=day).values_list("business_date", flat=True))
+    total, counted = 0, 0
+    for d in days:
+        if d not in with_report:
+            continue
+        t = day_total(location, d)
+        if t.has_report and t.over_short is not None and t.slips:
+            total += t.over_short
+            counted += 1
+    return MtdCell(label="صندوق", total=total if counted else None, counted=counted, missing=len(days) - counted)
 
 
 def refresh_day(request, location, day):
@@ -537,8 +632,7 @@ def refresh_day(request, location, day):
         if request is not None:
             sync_closing_barats(request, c)
     refresh_shortage_alert(location, day)                      # T-054 (D-065)
-    from apps.finance.services import refresh_card_alerts         # T-055: the report feeds the cards («واریز»)
-    refresh_card_alerts(location, day)
+    # T-060 (D-073): the card alert is month-to-date and computed on read — no stored card alert to refresh
 
 
 def derived_shift(location, day):

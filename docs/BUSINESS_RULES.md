@@ -474,6 +474,7 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   Functions: `branch.services.day_shortage`, `refresh_shortage_alert`, `open_shortage_alerts`, `mark_shortage_seen`.
 * [DONE-REVIEW] (owner 1405/09/26 (2026-12-17), D-066, T-055; changes D-065) (a) **Cash shortage acceptable up to
   1,500,000 rial (150,000 toman)** — `CASH_SHORTAGE_ALERT_RIAL` (supersedes the 200,000 rial of D-065). (b) **Cards**:
+  (Superseded 1405/09/27 (2026-12-18) by D-073: the daily card alert of (b) is replaced by the month-to-date card alert.)
   a card's shortage = −(real − system balance) of the day (the card page's «کسر / اضافه», `finance.services.card_shortage`),
   only once the real balance is entered; up to the same setting acceptable; above it saving is never blocked, the
   manager sees a Persian warning after the save and the owner the same alert («کسری صندوق و کارت‌ها», labelled with
@@ -523,3 +524,23 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   confirms an invoice they recorded or last edited. The ✎ editor: only records of a branch (never central-kitchen
   records, like the central manager). Functions: `User.manages_branch`, `User.acts_central`, `can_view_location`,
   `can_write_location`, `central.services.user_side` / `can_review`.
+* [DONE-REVIEW] (owner 1405/09/27 (2026-12-18), D-072, T-060) **Month-to-date strip** (read only), all branches: one
+  row from the 1st of the selected Jalali month to the selected date — cumulative «کسر / اضافه» (+ surplus, − shortage)
+  of the cash report and of each card / POS; on top of the cash page and the card page, one row per branch on the owner
+  dashboard. Days without a real figure are skipped (never 0) and the cell says «N روز ثبت نشده». Cash: a day counts
+  with a live report and «کل فیش» entered (the day's «جمع» «کسر و اضافه»). Card: each counted day = its real balance −
+  (the previous real balance + system movements since then) — equal to the card page's «کسر / اضافه» when last night's
+  real balance exists; after a gap the previous real balance is used so a shortage is counted ONCE (the card page itself
+  compares with the pure system balance there, D-063). Days before a card's opening are not counted as missing.
+  Functions: `branch.services.cash_month_to_date`, `finance.services.card_month_to_date`, `month_to_date`.
+* [DONE-REVIEW] (owner 1405/09/27 (2026-12-18), D-073, T-060; replaces the card part of D-066) **Card alert =
+  month-to-date**: allowed = the card's daily allowance × day number of the month; cumulative shortage ≤ allowed →
+  green, no alert; above → red cell, Persian warning to the manager after a card save (never blocks), owner dashboard
+  alert «کسری تجمعی کارت‌ها» (card, cumulative, allowed; live, no «دیدم»). Surplus never alerts. No daily card alert.
+  The cash report keeps its daily alert (D-065 / D-066(a)). Functions: `finance.services.card_mtd_warning`,
+  `card_mtd_alerts`.
+* [DONE-REVIEW] (owner 1405/09/27 (2026-12-18), D-074, T-060) **«سقف کسری روزانه»** (owner menu «تنظیمات»): a daily
+  allowance per card / POS and per branch cash, entered / shown in toman, stored in rial (× 10); none set = 
+  `CASH_SHORTAGE_ALERT_RIAL` (1,500,000 rial). The branch's cash daily alert uses its cash allowance. Applies at once
+  (read live); every change audited `allowance.set` (who, when, old, new). Owner only (managers, partners, central
+  manager: refused on the page and in the service). Functions: `branch.services.daily_allowance`, `set_allowance`.

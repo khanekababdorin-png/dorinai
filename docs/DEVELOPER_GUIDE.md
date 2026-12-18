@@ -208,9 +208,14 @@ chip `templates/branch/_datechip.html`; card past days `finance.cards.past_days`
 `CASH_SHORTAGE_ALERT_RIAL`); day figure `day_shortage`; alert rows `branch.CashShortageAlert` kept in step by
 `refresh_shortage_alert` (from `refresh_day`, `set_override`, `void_payment`, `void_receivable` — a new write path that
 changes a day's figures must call `refresh_day` or it); owner list / «دیدم» = `open_shortage_alerts` / `mark_shortage_seen`.
-**Card shortage alert** (T-055, D-066) → `finance.services.card_shortage` / `refresh_card_shortage_alert` /
-`refresh_card_alerts` (same threshold, same `CashShortageAlert` with `source`); a new write path that changes a card's
-day figures must call `refresh_card_alerts`. Date chip for every single-day page → `templates/branch/_datechip.html`
+(Superseded 1405/09/27 (2026-12-18), T-060 / D-073: the daily **Card shortage alert** of T-055 — `card_shortage` /
+`refresh_card_shortage_alert` / `refresh_card_alerts` — is removed; no write path needs a card refresh any more.)
+**Shortage allowance** (T-060, D-074) → `branch.services.daily_allowance(location, source=None)` = THE ONE daily
+allowance (owner's `branch.ShortageAllowance`, else `default_allowance()` = `CASH_SHORTAGE_ALERT_RIAL`); cash threshold
+`shortage_threshold(location)`; owner edits only via `set_allowance` (audited). **Month-to-date strip / card alert**
+(T-060, D-072, D-073) → `branch.services.cash_month_to_date`, `finance.services.card_month_to_date` (chained real
+balances — never sum `CardDay.diff` across a gap), `month_to_date`, `card_mtd_alerts`, `card_mtd_warning`; computed on
+read, nothing stored; partial `templates/finance/_mtd_strip.html`. Date chip for every single-day page → `templates/branch/_datechip.html`
 (`_daynav.html` includes it).
 **Page header with a date** (T-056, UI only) → `.titlebar` = title (right) + `_datechip.html` (left) ONLY — no arrows,
 no «امروز»; other buttons in `.head-tools` below. Shown dates `|jdate` use non-breaking spaces (never wrap).

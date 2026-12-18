@@ -4,11 +4,11 @@ Pointer only. Details live in the task file.
 
 | Field | Value |
 |---|---|
-| Active task | [T-059 — User role «شریک» (partner): all branches + central, no owner pages](tasks/T-059-partner-role.md) |
+| Active task | [T-060 — Month-to-date strip, card alert on the month-to-date shortage, owner «سقف کسری روزانه»](tasks/T-060-month-to-date-strip-card-allowance.md) |
 | Status | review |
-| Next step owner | Owner (create a partner user and check; T-059 self-confirm question; T-058 / T-057 previews) |
+| Next step owner | Owner (T-060 preview + §3 interpretations; T-059 partner check; T-058 / T-057 previews) |
 | Branch | feature/shahin-central-account-files |
-| Updated | 1405/09/27 (2026-12-18) by Claude Code (T-059) |
+| Updated | 1405/09/27 (2026-12-18) by Claude Code (T-060) |
 
 ## Queue (not approved unless marked)
 

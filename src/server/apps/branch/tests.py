@@ -5,6 +5,7 @@ They run against a temporary test database that Django creates and destroys — 
     python manage.py test
 """
 import datetime
+import re
 
 from django.contrib.auth.hashers import identify_hasher
 from django.test import TestCase, override_settings
@@ -343,7 +344,9 @@ class FlowTests(TestCase):
     def test_06_owner_sees_shahin_data_and_missing_labels(self):
         self.login(self.owner)
         page = self.client.get("/owner/").content.decode()
-        self.assertEqual(page.count("داده ثبت نشده"), 8)   # 3 branches × 2 + 2 totals, nothing entered
+        # T-060 (D-072): the month-to-date strip has its own «داده ثبت نشده» cells; counted here without it
+        cards = re.sub(r'<section class="mtd mtd--owner".*?</section>', "", page, flags=re.S)
+        self.assertEqual(cards.count("داده ثبت نشده"), 8)   # 3 branches × 2 + 2 totals, nothing entered
         self.assertNotIn(">۰<", page)
         for banned in ("تراز", "سود", "زیان"):
             self.assertNotIn(banned, page)
@@ -361,7 +364,8 @@ class FlowTests(TestCase):
         self.assertIn(format_amount(37000000), page)         # Shahin sales (shift 1): 37M + 0.5M − 0.5M returns
         self.assertIn("فقط شیفت اول ثبت شده است", page)
         self.assertIn("فقط ۱ شعبه از ۳ شعبه", page)          # totals flagged incomplete
-        self.assertEqual(page.count("داده ثبت نشده"), 4)    # Shahrara and Fatemi still empty
+        cards = re.sub(r'<section class="mtd mtd--owner".*?</section>', "", page, flags=re.S)       # T-060
+        self.assertEqual(cards.count("داده ثبت نشده"), 4)    # Shahrara and Fatemi still empty
 
     # 9. security ------------------------------------------------------------
     def test_09_passwords_hashed_and_only_owner_manages_users(self):

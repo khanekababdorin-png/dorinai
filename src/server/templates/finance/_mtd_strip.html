@@ -1,0 +1,8 @@
+{% load fa %}{# T-060 (owner, D-072/D-073): month-to-date strip — ONE row, read only. Needs `mtd` (cells) and `day`. #}
+<section class="mtd" aria-label="جمع کسر و اضافه از اول ماه">
+  <div class="mtd__head">کسر / اضافه‌ی تجمعی از اول ماه تا {{ day|jdate }} <small class="muted">(ریال)</small></div>
+  <div class="mtd__scroll"><table class="mtd__table">
+    <thead><tr>{% for c in mtd %}<th scope="col">{{ c.label }}</th>{% endfor %}</tr></thead>
+    <tbody><tr>{% for c in mtd %}{% include "finance/_mtd_cell.html" %}{% endfor %}</tr></tbody>
+  </table></div>
+</section>

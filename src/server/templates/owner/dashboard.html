@@ -6,13 +6,32 @@
   <h1>داشبورد مالک</h1>
   {% include "branch/_datechip.html" %}
 </div>
-{% if shortage_alerts %}{# T-054 (owner, D-065): cash shortage above the threshold — until «دیدم» #}
+{% if mtd_rows %}{# T-060 (owner, D-072): month-to-date strip, one row per branch (read only) #}
+<section class="mtd mtd--owner" aria-label="کسر و اضافه‌ی تجمعی از اول ماه">
+  <div class="mtd__head">کسر / اضافه‌ی تجمعی از اول ماه تا {{ day|jdate }} <small class="muted">(ریال)</small> · <a href="{% url 'owner:allowances' %}">سقف کسری روزانه</a></div>
+  <div class="mtd__scroll"><table class="mtd__table"><tbody>
+    {% for loc, cells in mtd_rows %}<tr><th scope="row" class="mtd__branch">شعبه {{ loc.name }}</th>{% for c in cells %}{% include "finance/_mtd_cell.html" with label=True %}{% endfor %}</tr>{% endfor %}
+  </tbody></table></div>
+</section>
+{% endif %}
+{% if card_alerts %}{# T-060 (owner, D-073): month-to-date card shortage above its allowance — live, replaces the daily card alert #}
+<section class="card shortage-alerts" role="alert" aria-label="کسری تجمعی کارت‌ها">
+  <h2>کسری تجمعی کارت‌ها از اول ماه — بیشتر از مجاز ({{ card_alerts|length|fa }})</h2>
+  <ul class="entry-list">
+    {% for loc, c in card_alerts %}<li class="entry-row">
+      <span class="entry-row__title">شعبه {{ loc.name }} — <a href="{% url 'finance:card' loc.code c.source.pk %}?date={{ day|jinput }}#card">کارت «{{ c.label }}»</a> <small class="muted">تا {{ day|jdate }}{% if c.missing %} · {{ c.missing|fa }} روز ثبت نشده{% endif %}</small></span>
+      <span class="entry-row__amt num-col shortage-alerts__amt">کسری {{ c.shortage|rial }} <small class="muted">/ مجاز {{ c.allowed|rial }}</small></span>
+    </li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% if shortage_alerts %}{# T-054 (owner, D-065): cash shortage above the branch's daily allowance — until «دیدم» (T-060: cash only) #}
 <section class="card shortage-alerts" role="alert" aria-label="کسری صندوق">
-  <h2>کسری صندوق و کارت‌ها — بیشتر از {{ shortage_threshold|rial }} ریال ({{ shortage_alerts|length|fa }})</h2>
+  <h2>کسری روزانه‌ی صندوق — بیشتر از سقف شعبه ({{ shortage_alerts|length|fa }})</h2>
   <ul class="entry-list">
     {% for a in shortage_alerts %}<li class="entry-row">
       <span class="entry-row__title">شعبه {{ a.location.name }} — {% if a.source %}<a href="{% url 'finance:card' a.location.code a.source.pk %}?date={{ a.business_date|jinput }}#card">کارت «{{ a.source.card_label }}» — {{ a.business_date|jdate }}</a>{% else %}<a href="{% url 'branch:cash' a.location.code %}?date={{ a.business_date|jinput }}#cash">صندوق — {{ a.business_date|jdate }}</a>{% endif %}{% if a.seen_amount is not None %} <small class="muted">(بعد از دیدن تغییر کرده)</small>{% endif %}</span>
-      <span class="entry-row__amt num-col shortage-alerts__amt">کسری {{ a.amount|rial }}{% if a.incomplete %} <small class="pill pill--warn" title="فقط یک شیفت ثبت شده یا گزارش خودکار است">ناقص</small>{% endif %}</span>
+      <span class="entry-row__amt num-col shortage-alerts__amt">کسری {{ a.amount|rial }} <small class="muted">/ مجاز {{ a.allowed|rial }}</small>{% if a.incomplete %} <small class="pill pill--warn" title="فقط یک شیفت ثبت شده یا گزارش خودکار است">ناقص</small>{% endif %}</span>
       <span class="entry-row__act"><form method="post" action="{% url 'owner:shortage_seen' a.pk %}" class="inline">{% csrf_token %}<button type="submit" class="btn btn--ghost btn--sm">دیدم</button></form></span>
     </li>{% endfor %}
   </ul>

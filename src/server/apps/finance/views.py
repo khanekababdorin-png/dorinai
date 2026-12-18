@@ -113,7 +113,6 @@ def supplier_payment(request, pk):
         else "شعبه — فقط از حساب شعبه با او کم شد، نه از بدهی به مرکزی"          # T-057 (D-067)
     messages.success(request, f"پرداخت {format_amount(doc.amount)} ریال به «{d['counterparty'].name}» ثبت شد ({where}).")
     _warn(request, services.source_balance_warning(src, d["day"], "پرداخت"))
-    services.refresh_card_alerts(loc, d["day"])                             # T-055 (D-066)
     return redirect(_sources_url(loc, d["day"]))
 
 
@@ -163,7 +162,6 @@ def exit_form(request, pk):
         except BusinessError as e:
             form.add_error(None, str(e))
         else:
-            services.refresh_card_alerts(loc, ex.exit_date)                 # T-055 (D-066)
             messages.success(request, "خروج ثبت شد و فقط از موجودی همین منبع کم شد.")
             _warn(request, services.source_balance_warning(src, ex.exit_date, "خروج"))
             return redirect(_sources_url(loc, ex.exit_date))
@@ -187,7 +185,6 @@ def exit_void(request, pk):
         except BusinessError as e:
             messages.error(request, str(e))
         else:
-            services.refresh_card_alerts(loc, ex.exit_date)                 # T-055 (D-066)
             messages.success(request, "خروج باطل شد؛ مبلغ آن به موجودی منبع برگشت.")
         return redirect(back)
     return render(request, "branch/void_confirm.html", {
@@ -454,7 +451,8 @@ def _render_card(request, source, day, post=None, errors=None, open_form="", dup
         "exit_titles": services.exit_titles(loc, source=source) if edit_day else [],
         **(_staff_context(loc, day) if edit_day and source.is_active else {}),
         "pay_form": pay_form, "post": post or {}, "errors": errors or {}, "open_form": open_form,
-        "real_obj": services.current_real(source, day), "duplicates": duplicates or []})
+        "real_obj": services.current_real(source, day), "duplicates": duplicates or [],
+        "mtd": services.month_to_date(loc, day)})                     # T-060 (D-072): read-only strip
 
 
 def _staff_context(loc, day):
@@ -582,8 +580,8 @@ def card_save(request, pk):
     except BusinessError as e:
         messages.error(request, str(e))
         return _render_card(request, source, day, post=p, errors=errors, open_form=action)
-    # T-055 (owner, D-066): card shortage above the threshold = a warning (never blocks) + the owner's alert
-    services.refresh_card_alerts(loc, day)
-    _warn(request, services.card_shortage_warning(source, day))
+    # T-060 (owner, D-073): month-to-date card shortage above its allowance = a warning (never blocks); the owner sees
+    # it live on the owner dashboard (replaces the daily card warning of D-066)
+    _warn(request, services.card_mtd_warning(source, day))
     anchor = "summary" if action == "real" else "entries"
     return redirect(_card_url(loc, source, day, anchor))

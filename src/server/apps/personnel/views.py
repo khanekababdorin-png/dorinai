@@ -325,7 +325,6 @@ def employee_pay(request, pk):
     x = parts[0]
     from apps.finance import services as finance_services
     bw = finance_services.expense_balance_warning(parts[-1])
-    finance_services.refresh_card_alerts(request.location, day)            # T-055 (D-066)
     if bw:
         messages.warning(request, bw)
     month = (x.salary_jyear, x.salary_jmonth) if x.salary_jyear else services.month_of(x.expense_date)

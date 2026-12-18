@@ -27,6 +27,7 @@ function that implements each: [docs/DEVELOPER_GUIDE.md](docs/DEVELOPER_GUIDE.md
 * No autonomous financial/operational actions; AI is read-only advisor. No dependence on one AI vendor (D-019); do not introduce Gemini.
 * Do not modify the live website, DNS or hosting without explicit approval. No paid services/packages without approval.
 * Before changes: inspect, state impact and risks, ask when a decision is needed. After: list files, how to verify, report errors honestly.
+* Every final report starts with the tag `[APP]` alone on its first line, followed by the task number (e.g. `T-059`).
 
 ## 4. Git and commits (D-015)
 * Work and commit ONLY on the current feature branch (now `feature/shahin-central-account-files`). Never merge into `main`, never force-push, never `--no-verify`.

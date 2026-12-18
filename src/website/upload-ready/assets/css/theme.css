@@ -15,7 +15,10 @@
 }
 
 /* ---------- page ---------- */
-body{background:var(--lattice),var(--r-night);color:var(--paper)}
+/* approved background (owner, 1405/09/27 (2026-12-18)): the VIP-box boteh pattern, real repeat unit from the
+   print file, rotated 90° clockwise; gold lines 16% on dark ruby. Replaces the v1 lattice on the page. */
+body{background:url("../img/bg-boteh@2x.webp") 0 0/360px 360px repeat,var(--r-night);color:var(--paper)}
+@media (max-width:600px){body{background-size:180px 180px,auto}}
 :focus-visible{outline-color:var(--g-hi)}
 .lattice-layer{display:none}
 

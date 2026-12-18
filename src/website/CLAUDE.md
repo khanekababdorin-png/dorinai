@@ -11,9 +11,12 @@ These rules apply to any Claude Code session working in `src/website`. They add 
 
 ## Brand rules
 * Colours: dark ruby crimson + the logo gold.
-* Background: the v1 background pattern.
+* Background: (Superseded 1405/09/27 (2026-12-18): «the v1 background pattern».) Now the owner-approved boteh
+  pattern from the VIP box print file (`docs/brand/originals/pattern`), its real repeat unit rotated 90° clockwise:
+  `assets/img/bg-boteh@2x.webp`, 360px on desktop, 180px on phones (≤600px). Do not redraw or recolour it.
 * Hero images: the owner's food-tray photos.
-* Forbidden: crown, arch/dome frames, boteh / eslimi ornaments.
+* Forbidden: crown, arch/dome frames, boteh / eslimi ornaments — the ONLY exception is the approved background
+  pattern above (owner, 1405/09/27 (2026-12-18)); every other boteh/eslimi design stays banned.
 * Persian RTL, responsive (phone ≈390px first, tablet, desktop); never break the desktop design.
 
 ## Host files — never delete

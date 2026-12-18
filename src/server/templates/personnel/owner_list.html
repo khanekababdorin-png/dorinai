@@ -6,7 +6,7 @@
 {# T-049: the central kitchen now has person pages too (central dashboard «پرسنل مرکزی»).                          #}
 <div class="page-head"><h1>پرسنل شعب</h1></div>
 <nav class="subtabs" aria-label="محل کار">{% for t in tabs %}<a href="?loc={{ t.code }}"{% if t.active %} class="is-active" aria-current="page"{% endif %}>{{ t.label }} <small>({{ t.count|fa }})</small></a>{% endfor %}</nav>
-{% if current and current.loc.branch_ops_enabled or current and current.loc.kind == "kitchen" %}<div class="btn-row"><a class="btn btn--primary" href="{% url 'personnel:new' current.code %}">+ کارمند جدید</a> <a class="btn btn--ghost" href="{% url 'owner:job_roles' %}">نقش‌های شغلی</a></div>{% endif %}
+{% if current and current.loc.branch_ops_enabled or current and current.loc.kind == "kitchen" %}<div class="btn-row"><a class="btn btn--primary" href="{% url 'personnel:new' current.code %}">+ کارمند جدید</a></div>{% endif %}
 <section class="card card--flush">
   <ul class="name-list">
     {% for r in rows %}<li{% if r.status == "inactive" %} class="is-muted"{% endif %}>

@@ -82,8 +82,12 @@ Check the diff for:
      description, date, salary month; counted ONLY in `month_salary` of THAT salary month (payable + bonus − penalty),
      once, live rows only (`is_void=False`); never posted to a card / expense / source; void (never `.delete()`), audited
      `salary_adjustment.*`. Counted in two months, counted when voided, or sign reversed = BLOCKER.
-   - **اضافه‌کاری (T-057, D-069)** — only `Employee.is_cashier` (role «صندوقدار», `JobRole.is_cashier` set by migration,
-     not editable in the UI); one «نیم‌روز» per date (unique live row); `amount` stays NULL (never typed or stored); money =
+   - **اضافه‌کاری (T-057, D-069; eligibility changed by T-058, D-070)** — allowed ONLY on a date whose dated role
+     `personnel.services.role_on(employee, day)` is «صندوقدار» per `is_cashier_title` (normalized: Arabic ي / ك, ZWNJ /
+     spaces ignored), checked inside `save_adjustment` for create AND edit (the edited date). The role is free text with
+     history `RoleChange` (never deleted; same-date change corrects the row, audited `employee.role`). An overtime path
+     that checks today's role instead of the overtime date, skips the check on edit, or a role history that can be
+     deleted / rewritten without audit = BLOCKER. One «نیم‌روز» per date (unique live row); `amount` stays NULL (never typed or stored); money =
      `personnel.services.overtime_pay(halves, daily)` = `half_day_pay(halves × 0.5, daily)`, daily = ⌊salary ÷ days of
      the salary month⌋ (D-057); salary month = month of the date. A typed / stored overtime amount, hours, a non-cashier
      path, or a different daily = BLOCKER. A half day is never typed text anywhere (choice / list only) = WARN otherwise.

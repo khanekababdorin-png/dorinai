@@ -53,7 +53,7 @@ from apps.core import audit, jalali
 from apps.core.models import Location
 from apps.core.money import format_amount
 from apps.core.suggest import normalize
-from .models import (Attendance, AttendanceDay, Employee, EmploymentPeriod, Half, JobRole, SalaryAdjustment,
+from .models import (Attendance, AttendanceDay, Employee, EmploymentPeriod, Half, RoleChange, SalaryAdjustment,
                      half_date_label)
 
 # (Superseded 1405/09/26 (2026-12-17), T-048 / D-057: DAYS_FOR_DAILY = 30 — every month now uses its real length.)
@@ -141,11 +141,7 @@ def clean_employee_data(data: dict, user=None) -> dict:
     d["hire_half"] = d.get("hire_half") or Half.AM          # T-047: «صبح» = whole first day
     if d["hire_half"] not in Half.values:
         errors["hire_half"] = "نیمه‌ی روز شروع را انتخاب کنید (صبح یا بعدازظهر)."
-    role = d.get("role") or None                             # T-057 (D-068): optional, from the owner's list
-    if role is not None and not isinstance(role, JobRole):
-        errors["role"] = "نقش شغلی معتبر نیست."
-        role = None
-    d["role"] = role
+    d["role"] = " ".join(str(d.get("role") or "").split())[:60]     # T-058 (D-070): free text, optional
     salary = d.get("monthly_salary")
     salary = None if salary in (None, "") else salary       # empty = not entered; 0 is still refused
     d["monthly_salary"] = salary
@@ -159,7 +155,7 @@ def clean_employee_data(data: dict, user=None) -> dict:
 
 
 FIELDS = ("first_name", "last_name", "nationality", "national_id", "doc_type", "doc_number", "country", "address",
-          "relative_phone", "phone", "card_number", "sheba", "hire_date", "hire_half", "monthly_salary", "role")
+          "relative_phone", "phone", "card_number", "sheba", "hire_date", "hire_half", "monthly_salary")
 
 
 def _check_unique_name(location, first, last, exclude=None):
@@ -189,11 +185,13 @@ def create_employee(request, *, location, data):
         EmploymentPeriod.objects.create(employee=e, start_date=e.hire_date, start_half=e.hire_half, created_by=request.user)
     audit.log(request, "employee.create", obj=e, location=location, after=e.snapshot(),
               summary=f"ثبت کارمند «{e.full_name}»")
+    if d["role"]:       # T-058 (D-070): the first role starts with the hire date (or today)
+        set_role(request, employee=e, title=d["role"], from_date=e.hire_date or timezone.localdate())
     return e
 
 
 @transaction.atomic
-def update_employee(request, *, employee, data):
+def update_employee(request, *, employee, data, role_from=None):
     _check_write(request.user, employee.location)
     d = clean_employee_data(data, request.user)
     if employee.is_active:
@@ -220,6 +218,10 @@ def update_employee(request, *, employee, data):
         first.save(update_fields=["start_date", "start_half"])
     audit.log(request, "employee.update", obj=employee, location=employee.location, before=before,
               after=employee.snapshot(), summary=f"ویرایش کارمند «{employee.full_name}»")
+    current = current_role(employee)
+    if d["role"] and (current is None or normalize(current.title) != normalize(d["role"])
+                      or (role_from and role_from != current.from_date)):
+        set_role(request, employee=employee, title=d["role"], from_date=role_from or timezone.localdate())
     return employee
 
 
@@ -241,6 +243,72 @@ def deactivate_employee(request, *, employee, day, reason):
     _close(request, employee, period, day, EmploymentPeriod.EndKind.DEACTIVATE, reason, inactive_from=day)
     audit.log(request, "employee.deactivate", obj=employee, location=employee.location, before=before,
               after=employee.snapshot(), summary=f"غیرفعال‌سازی کارمند «{employee.full_name}». دلیل: {reason}")
+
+
+# ------------------------------------------------------------------ T-058: job role (free text, dated history)
+
+CASHIER_ROLE = "صندوقدار"
+
+
+def _role_key(title) -> str:
+    """Normalized role text for matching: Arabic ي / ك → Persian, digits, ZWNJ and every space removed
+    («صندوق‌دار» = «صندوق دار» = «صندوقدار»)."""
+    return normalize(title).replace(" ", "")
+
+
+def is_cashier_title(title) -> bool:
+    """T-058 (owner, D-070): the role is «صندوقدار» (normalized match)."""
+    return bool(title) and _role_key(title) == _role_key(CASHIER_ROLE)
+
+
+def role_history(employee):
+    """All role rows, oldest first (each = role from that date until the next row)."""
+    return list(employee.role_changes.order_by("from_date", "pk"))
+
+
+def role_on(employee, day):
+    """T-058 — THE ONE answer to «what was this person's role on `day`»: the latest row with from_date ≤ day."""
+    return employee.role_changes.filter(from_date__lte=day).order_by("-from_date", "-pk").first()
+
+
+def current_role(employee):
+    """The role today; when every row starts in the future, the earliest one (just entered ahead)."""
+    return role_on(employee, timezone.localdate()) or employee.role_changes.order_by("from_date", "pk").first()
+
+
+def was_ever_cashier(employee) -> bool:
+    return any(is_cashier_title(r.title) for r in employee.role_changes.all())
+
+
+@transaction.atomic
+def set_role(request, *, employee, title, from_date):
+    """T-058 (owner, D-070): the manager (or the owner; central manager for central staff) sets the person's role from
+    `from_date`, at any time while employed. A row on the same date is corrected (audited), else a new history row.
+    Future date = owner only (D-050). Never deleted."""
+    _check_write(request.user, employee.location)
+    if not employee.is_active:
+        raise BusinessError("نقش شغلی فقط برای کارمندی که در حال کار است تغییر می‌کند.")
+    title = " ".join(str(title or "").split())[:60]
+    if not title:
+        raise BusinessError("نقش شغلی را بنویسید.")
+    if not from_date:
+        raise BusinessError("تاریخ شروع نقش را انتخاب کنید.")
+    check_future_day(request.user, from_date)
+    if employee.hire_date and from_date < employee.hire_date:
+        soft("تاریخ شروع نقش پیش از تاریخ شروع به کار است.")
+    row = employee.role_changes.filter(from_date=from_date).first()
+    before = row.snapshot() if row is not None else None
+    if row is None:
+        row = RoleChange(employee=employee, from_date=from_date, created_by=request.user)
+    elif row.title == title:
+        return row
+    else:
+        row.updated_by, row.updated_at = request.user, timezone.now()
+    row.title = title
+    row.save()
+    audit.log(request, "employee.role", obj=row, location=employee.location, before=before, after=row.snapshot(),
+              summary=f"نقش شغلی «{title}» از {jalali.format_date(from_date)} — {employee.full_name}")
+    return row
 
 
 # ------------------------------------------------------------------ expenses: suggestions and link
@@ -1137,9 +1205,11 @@ def save_adjustment(request, *, employee, kind, day, salary_month=None, amount=N
         _check_day_edit(request.user, employee, row.day)
     description = " ".join((description or "").split())[:300]
     if kind == SalaryAdjustment.Kind.OVERTIME:
-        if not employee.is_cashier and not (row is not None and row.kind == kind):
-            raise BusinessError("اضافه‌کاری فقط برای نقش «صندوقدار» است؛ نقش شغلی این شخص را در «ویرایش مشخصات» "
-                                "ببینید.")
+        r = role_on(employee, day)               # T-058 (D-070): the role ON THAT DATE must be «صندوقدار»
+        same_row = row is not None and row.kind == kind and row.day == day     # editing only the note of a saved row
+        if not same_row and (r is None or not is_cashier_title(r.title)):
+            raise BusinessError(f"اضافه‌کاری فقط برای روزهایی است که نقش این شخص «صندوقدار» بوده است؛ نقش او در "
+                                f"{jalali.format_date(day)}: «{r.title if r else 'ثبت نشده'}».")
         amount, salary_month = None, month_of(day)
         dup = SalaryAdjustment.objects.filter(employee=employee, day=day, kind=kind, is_void=False)
         if row is not None:
@@ -1195,29 +1265,7 @@ def void_adjustment(request, *, row):
                                             f"{row.employee.full_name}")
 
 
-# ------------------------------------------------------------------ T-057: job roles (owner's editable list)
-
-@transaction.atomic
-def save_role(request, *, name, sort_order=0, is_active=True, role=None):
-    """T-057 (owner, D-068): add / rename / (de)activate a job role. Owner only; never deleted."""
-    if not request.user.is_owner:
-        raise BusinessError("فهرست نقش‌های شغلی را فقط مالک تغییر می‌دهد.")
-    name = " ".join((name or "").split())[:60]
-    if not name:
-        raise BusinessError("نام نقش را بنویسید.")
-    clash = JobRole.objects.filter(name=name)
-    if role is not None:
-        clash = clash.exclude(pk=role.pk)
-    if clash.exists():
-        raise BusinessError(f"نقش «{name}» قبلاً در فهرست هست.")
-    before = role.snapshot() if role is not None else None
-    if role is None:
-        role = JobRole()
-    role.name, role.sort_order, role.is_active = name, sort_order or 0, bool(is_active)
-    role.save()
-    audit.log(request, "job_role.update" if before else "job_role.create", obj=role, before=before,
-              after=role.snapshot(), summary=f"نقش شغلی «{role.name}»" + ("" if role.is_active else " (غیرفعال)"))
-    return role
+# (Superseded 1405/09/27, T-058 / D-070: save_role and the owner's job-role list removed; see set_role.)
 
 
 @dataclass

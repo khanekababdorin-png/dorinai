@@ -14,7 +14,7 @@
   {# T-051 / T-052 (owner, D-061, D-062): off, leave and absence per DATE on their own page #}
   <div class="act"><a class="act__btn" href="{{ days_url }}">ثبت آف / مرخصی / غیبت (با تاریخ) <small>{{ sal.label }}</small></a></div>
   {# T-057 (owner, D-068 / D-069): bonus / penalty, and for «صندوقدار» overtime #}
-  <div class="act"><a class="act__btn" href="{{ adj_url }}">پاداش / جریمه{% if e.is_cashier %} / اضافه‌کاری{% endif %} <small>{{ sal.label }}</small></a></div>
+  <div class="act"><a class="act__btn" href="{{ adj_url }}">پاداش / جریمه{% if cashier_ever %} / اضافه‌کاری{% endif %} <small>{{ sal.label }}</small></a></div>
   {% if pay %}<details class="act" id="act-pay">
     <summary class="act__btn">مساعده / تسویه حقوق</summary>
     <div class="act__body">
@@ -119,7 +119,7 @@
     <li><details class="pline"><summary><span class="pline__t">جریمه</span><b class="pline__v">− {{ sal.penalty|rial }}</b></summary>
       <div class="pline__body"><ul class="pline__list">{% for x in sal.adjustments %}{% if x.kind == "penalty" %}<li{% if x.is_void %} class="is-void"{% endif %}>{{ x.day|jdate }} — {{ x.amount|rial }} — <bdi>{{ x.description }}</bdi>{% if x.is_void %} <span class="pill pill--bad">حذف‌شده</span>{% endif %}</li>{% endif %}{% endfor %}</ul>
         <a href="{{ adj_url }}">مشاهده / ویرایش</a></div></details></li>
-    {% if e.is_cashier or sal.overtime_halves %}
+    {% if cashier_ever or sal.overtime_halves %}
     <li><details class="pline"><summary><span class="pline__t">اضافه‌کاری</span><b class="pline__v">{{ sal.overtime_halves|fa }} نیم‌روز{% if not sal.pay_missing and not sal.out_of_period %} · + {{ sal.overtime_pay|rial }}{% endif %}</b></summary>
       <div class="pline__body"><ul class="pline__list">{% for x in sal.adjustments %}{% if x.kind == "overtime" %}<li{% if x.is_void %} class="is-void"{% endif %}>{{ x.day|jdate }} — نیم‌روز{% if x.description %} — <bdi>{{ x.description }}</bdi>{% endif %}{% if x.is_void %} <span class="pill pill--bad">حذف‌شده</span>{% endif %}</li>{% endif %}{% empty %}<li class="muted">ثبت نشده</li>{% endfor %}</ul>
         <a href="{{ adj_url }}">مشاهده / ویرایش</a></div></details></li>
@@ -168,6 +168,14 @@
   </table></div>
 </details>
 
+{# T-058 (owner, D-070): dated role history — one compact row each, newest first #}
+<details class="card fold" id="roles">
+  <summary><h2>نقش شغلی{% if role_now %}: <bdi>{{ role_now.title }}</bdi>{% endif %}</h2></summary>
+  <ul class="file-list">{% for r in roles %}<li class="file-item"><span class="file-item__name"><bdi>{{ r.title }}</bdi></span>
+    <span class="file-item__meta muted">از {{ r.from_date|jdate }}{% if forloop.first and r == role_now %} <span class="pill pill--good">فعلی</span>{% endif %}</span></li>{% empty %}<li class="muted">نقش شغلی ثبت نشده است.</li>{% endfor %}</ul>
+  {% if request.can_write and e.is_active %}<a href="{% url 'personnel:edit' request.location.code e.pk %}">تغییر نقش (در ویرایش مشخصات)</a>{% endif %}
+</details>
+
 <details class="card fold">
   <summary><h2>دوره‌های کار</h2></summary>
   <ul class="file-list">{% for p in periods %}<li class="file-item"><span class="file-item__name">از {{ p.start_label }} تا {% if p.end_date %}{{ p.end_label }}{% else %}اکنون{% endif %}</span>
@@ -190,7 +198,7 @@
     <div><dt>شماره شبا</dt><dd dir="ltr">{{ e.sheba|default:"وارد نشده" }}</dd></div>
     <div><dt>شروع به کار</dt><dd>{{ e.hire_label }}</dd></div>
     <div><dt>حقوق ماهانه</dt><dd>{{ e.monthly_salary|rial }}</dd></div>
-    <div><dt>نقش شغلی</dt><dd>{% if e.role %}<bdi>{{ e.role.name }}</bdi>{% else %}وارد نشده{% endif %}</dd></div>
+    <div><dt>نقش شغلی</dt><dd>{% if role_now %}<bdi>{{ role_now.title }}</bdi>{% else %}وارد نشده{% endif %}</dd></div>
   </dl>
   {% if e.missing_info %}<p class="muted">وارد نشده: {{ e.missing_info|join:"، " }}</p>{% endif %}
 </details>

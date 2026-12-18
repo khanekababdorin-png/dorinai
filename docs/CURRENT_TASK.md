@@ -4,11 +4,11 @@ Pointer only. Details live in the task file.
 
 | Field | Value |
 |---|---|
-| Active task | [T-057 — Cards «پرداخت به تأمین‌کننده» (مرکزی / شعبه first), پاداش / جریمه, job role + cashier overtime](tasks/T-057-supplier-payment-side-bonus-penalty-overtime.md) |
+| Active task | [T-058 — Job role as free text with dated history; overtime only on cashier dates](tasks/T-058-free-text-role-history.md) |
 | Status | review |
-| Next step owner | Owner (preview T-057 on phone + desktop; T-057 §5 questions; T-056 preview still open) |
+| Next step owner | Owner (preview T-058 + T-057 on phone + desktop; T-057 §5 questions; T-056 preview still open) |
 | Branch | feature/shahin-central-account-files |
-| Updated | 1405/09/27 (2026-12-18) by Claude Code (T-057) |
+| Updated | 1405/09/27 (2026-12-18) by Claude Code (T-058) |
 
 ## Queue (not approved unless marked)
 
@@ -61,6 +61,7 @@ Pointer only. Details live in the task file.
 | T-047 | Grace leave/off rule, half-day hire / «ترک کار» dates, name-only lists + action-first windows, dashboard review fold (D-056) | review — owner checks on phone and desktop |
 | T-048 | Real Jalali month lengths for pay; full month = fixed salary; daily = salary ÷ days of that month (D-057) | review — owner checks |
 | T-049 | Central staff paid by Fatemi (one record, lowers Fatemi's debt to central), personnel with missing data (pilot A10), cash-report counterparty picker (D-058) | review — owner phone + desktop check |
+| T-057 | Cards «پرداخت به تأمین‌کننده» (مرکزی / شعبه first), پاداش / جریمه, job role + cashier overtime (D-067..D-069; roles changed by T-058) | review — owner phone + desktop preview, §5 questions |
 | T-056 | Owner UI fixes: date chip, one cash row per inflow, dark past-day boxes, compact person panel | review — owner phone + desktop preview |
 | (queued) | Cleanup item 3 of the T-015 report: expense create/void logic into branch services (R2) | queued — deferred by the owner, not approved |
 | — | Next Phase 1 step: depends on owner decisions in CLAUDE.md §17 (deployment, website release path, legacy receivables, …) | waiting for owner |

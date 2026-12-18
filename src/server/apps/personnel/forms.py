@@ -2,7 +2,7 @@ from django import forms
 
 from apps.core import jalali
 from apps.core.fields import AmountField, JalaliDateField
-from .models import Employee, Half, JobRole
+from .models import Employee, Half
 
 # T-047 (owner): half of a date as tap-to-select choice buttons (radio). Start: «بعدازظهر» = half day; end: «صبح».
 START_HALF = (("am", "صبح (روز کامل)"), ("pm", "بعدازظهر (نیم‌روز)"))
@@ -47,23 +47,16 @@ class EmployeeForm(forms.Form):
     hire_date = JalaliDateField(label="تاریخ شروع به کار (اختیاری؛ بدون آن حقوق محاسبه نمی‌شود)", required=False)   # T-049
     hire_half = _half("شروع از", START_HALF, Half.AM)
     monthly_salary = AmountField(label="حقوق ماهانه (ریال) (اختیاری؛ بدون آن حقوق محاسبه نمی‌شود)", allow_zero=False, required=False)
-    # T-057 (owner, D-068): job role from the owner's editable list (active roles + the person's current one)
-    role = forms.ModelChoiceField(label="نقش شغلی (اختیاری)", queryset=JobRole.objects.none(), required=False,
-                                  empty_label="— انتخاب نشده —", widget=forms.Select(attrs={"data-no-choice": ""}))
+    # T-058 (owner, D-070): job role = free text with suggestions from roles already used; on edit a changed role
+    # starts «از تاریخ» (default today) and is kept as a dated history row
+    role = forms.CharField(label="نقش شغلی (اختیاری، مثلاً کباب‌زن، صندوقدار)", max_length=60, required=False,
+                           widget=forms.TextInput(attrs={**_TXT, "data-suggest": "employee.role"}))
+    role_from = JalaliDateField(label="نقش جدید از تاریخ (اگر نقش را عوض می‌کنید؛ خالی = امروز)", required=False)
 
-    def __init__(self, *args, current_role=None, **kwargs):
-        from django.db.models import Q
+    def __init__(self, *args, editing=False, **kwargs):
         super().__init__(*args, **kwargs)
-        q = Q(is_active=True) | (Q(pk=current_role.pk) if current_role else Q(pk__in=[]))
-        self.fields["role"].queryset = JobRole.objects.filter(q).order_by("sort_order", "name")
-
-
-class RoleForm(forms.Form):
-    """T-057 (owner, D-068): one job role of the editable list."""
-    name = forms.CharField(label="نام نقش", max_length=60, widget=forms.TextInput(attrs=_TXT))
-    sort_order = forms.IntegerField(label="ترتیب", min_value=0, max_value=999, required=False,
-                                    widget=forms.TextInput(attrs=_LTR))
-    is_active = forms.BooleanField(label="فعال", required=False, initial=True)
+        if not editing:                  # a new person: the role starts with the hire date
+            del self.fields["role_from"]
 
 
 class DeactivateForm(forms.Form):

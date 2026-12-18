@@ -24,6 +24,7 @@ ACTION_LABELS = {
     "salary_adjustment.void": "حذف پاداش / جریمه / اضافه‌کاری",
     "job_role.create": "افزودن نقش شغلی",
     "job_role.update": "ویرایش نقش شغلی",
+    "employee.role": "نقش شغلی کارمند (از تاریخ)",                       # T-058
     "auth.login": "ورود موفق",
     "auth.login_failed": "ورود ناموفق",
     "auth.login_locked": "ورود مسدود (تلاش زیاد)",

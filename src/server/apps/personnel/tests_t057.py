@@ -6,7 +6,7 @@ from datetime import timedelta
 
 from apps.core.models import AuditLog, Location
 from apps.personnel import services as ps
-from apps.personnel.models import JobRole, SalaryAdjustment
+from apps.personnel.models import SalaryAdjustment
 from .tests import Base, data, req
 
 BRANCHES = ("shahin", "shahrara", "fatemi")
@@ -16,8 +16,9 @@ class T057Base(Base):
     def setUp(self):
         super().setUp()
         self.kitchen = Location.objects.get(kind=Location.Kind.KITCHEN)
-        self.cashier = JobRole.objects.get(name="صندوقدار")
-        self.kebab = JobRole.objects.get(name="کباب‌زن")
+        # (Superseded 1405/09/27, T-058 / D-070: roles are free text, no JobRole list.)
+        self.cashier = "صندوقدار"
+        self.kebab = "کباب‌زن"
         # the current month (inside the managers' edit window); a past day of it, never before the 1st
         self.ym = ps.month_of(self.today)
         start = ps.month_bounds(*self.ym)[0]
@@ -28,32 +29,7 @@ class T057Base(Base):
                                   amount=amount, description=description)
 
 
-class RolesTests(T057Base):
-    def test_seeded_roles_owner_edits_list_managers_cannot(self):
-        self.assertTrue(self.cashier.is_cashier)
-        self.assertFalse(self.kebab.is_cashier)
-        r = ps.save_role(req(self.owner), name="ظرف‌شور", sort_order=3)
-        ps.save_role(req(self.owner), name="ظرف‌شوی", sort_order=3, is_active=False, role=r)
-        r.refresh_from_db()
-        self.assertEqual((r.name, r.is_active), ("ظرف‌شوی", False))
-        with self.assertRaises(ps.BusinessError):
-            ps.save_role(req(self.owner), name="صندوقدار")                  # duplicate
-        with self.assertRaises(ps.BusinessError):
-            ps.save_role(req(self.mgr["fatemi"]), name="پیک")
-        self.assertTrue(AuditLog.objects.filter(action="job_role.update", object_id=str(r.pk)).exists())
-        self.login(self.owner)
-        self.assertEqual(self.client.get("/owner/personnel/roles/").status_code, 200)
-        self.login(self.mgr["fatemi"])
-        self.assertNotEqual(self.client.get("/owner/personnel/roles/").status_code, 200)
-
-    def test_role_on_the_employee_form_every_branch(self):
-        for code in BRANCHES:
-            e = ps.create_employee(req(self.mgr[code]), location=self.locs[code], data=data(role=self.kebab))
-            self.assertEqual(e.role, self.kebab)
-            self.login(self.mgr[code])
-            page = self.client.get(f"/branch/{code}/personnel/{e.pk}/edit/").content.decode()
-            self.assertIn('name="role"', page)
-            self.assertIn("صندوقدار", page)
+# (Superseded 1405/09/27, T-058 / D-070: RolesTests of the owner's role list removed — see tests_t058.py.)
 
 
 class BonusPenaltyTests(T057Base):

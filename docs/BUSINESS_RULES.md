@@ -502,3 +502,14 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   typed or stored; it adds half a day's pay of its salary month (= the month of its date): `overtime_pay(n, daily)` =
   `half_day_pay(n × 0.5, daily)`, daily = ⌊salary ÷ days of that Jalali month⌋ (D-057). Every half-day entry in the app
   is a selectable option, never typed text.
+  (Superseded 1405/09/27 (2026-12-18) by D-070: the role list and `JobRole.is_cashier` are gone; overtime is allowed
+  on dates whose dated role is «صندوقدار».)
+* [DONE-REVIEW] (owner 1405/09/27 (2026-12-18), D-070, T-058; changes D-068(2) / D-069) **Job role = free text** typed
+  by the manager in the personnel form, with suggestions from roles already used (suggest key `employee.role`); no
+  owner list. The role may be changed any time while employed; each change = a dated history row («از تاریخ», default
+  today; the same date corrects that row; never deleted; audited `employee.role`), listed in the person window. The
+  role on a date = the latest row from on or before it (`personnel.services.role_on`). **«اضافه‌کاری» only on dates
+  whose role is «صندوقدار»** (`is_cashier_title`: Arabic ي / ك → Persian, ZWNJ / spaces / tatweel ignored); overtime
+  already recorded stays counted after a later role change (its note may still be edited on the same date). «Any time»
+  = the role date may be any past date while employed (not limited by the edit window; future = owner only); every
+  change is audited. New overtime still follows the edit window. Functions: `set_role`, `role_on`, `save_adjustment`.

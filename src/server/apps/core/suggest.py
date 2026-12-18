@@ -59,6 +59,8 @@ REGISTRY = {
     "central_payment.note": SuggestField("branch", (Source("central.CentralPayment", "note", _NOT_VOID),)),
     "exit.note": SuggestField("branch", (Source("finance.SourceExit", "note", _NOT_VOID),)),
     "file.title": SuggestField("branch", (Source("files.Attachment", "title", _NOT_VOID),)),
+    # T-058 (owner, D-070): job roles already used (all branches + central; a role is not personal data)
+    "employee.role": SuggestField("branch", (Source("personnel.RoleChange", "title", location_field="employee__location"),)),
     # supplier accounts with a branch (never the central accounts' texts) and barats
     "party_entry.description": SuggestField("branch", (Source("parties.CounterpartyEntry", "description",
                                                               _NOT_VOID + (("location__isnull", False),)),)),

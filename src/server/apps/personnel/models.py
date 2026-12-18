@@ -29,24 +29,8 @@ def half_date_label(day, half):
     return f"{Half(half).label} {jalali.format_date(day)}" if day else ""
 
 
-class JobRole(models.Model):
-    """T-057 (owner, D-068): the editable list of job roles («کباب‌زن»، «صندوقدار»، …), managed by the owner. Never
-    deleted: a role no longer used is deactivated (people keep it). `is_cashier` marks THE role «صندوقدار» (set by the
-    data migration, not editable in the UI): only a person with it may get «اضافه‌کاری» (D-069)."""
-    name = models.CharField("نام نقش", max_length=60, unique=True)
-    sort_order = models.PositiveSmallIntegerField("ترتیب", default=0)
-    is_active = models.BooleanField("فعال", default=True)
-    is_cashier = models.BooleanField("صندوقدار (اضافه‌کاری مجاز)", default=False, editable=False)
-
-    class Meta:
-        ordering = ["-is_active", "sort_order", "name", "id"]
-
-    def __str__(self):
-        return self.name
-
-    def snapshot(self):
-        return {"name": self.name, "sort_order": self.sort_order, "is_active": self.is_active,
-                "is_cashier": self.is_cashier}
+# (Superseded 1405/09/27 (2026-12-18), T-058 / D-070: the owner's job-role list `JobRole` of T-057 is removed; the job
+# role is free text with a dated history, `RoleChange` below.)
 
 
 class Employee(models.Model):
@@ -79,8 +63,6 @@ class Employee(models.Model):
     hire_date = models.DateField("تاریخ شروع به کار", null=True, blank=True)
     hire_half = models.CharField("نیمه‌ی روز شروع", max_length=2, choices=Half.choices, default=Half.AM)   # T-047
     monthly_salary = models.BigIntegerField("حقوق ماهانه (ریال)", null=True, blank=True)
-    role = models.ForeignKey(JobRole, null=True, blank=True, on_delete=models.PROTECT, related_name="employees",
-                             verbose_name="نقش شغلی")       # T-057 (D-068): empty = not entered
     is_active = models.BooleanField("فعال", default=True, db_index=True)
     deactivated_on = models.DateField("تاریخ غیرفعال‌سازی", null=True, blank=True)
     deactivation_reason = models.CharField("دلیل غیرفعال‌سازی", max_length=300, blank=True)
@@ -136,11 +118,6 @@ class Employee(models.Model):
         return f"{self.full_name} (مرکزی)" if self.is_central else self.full_name
 
     @property
-    def is_cashier(self):
-        """T-057 (D-069): «اضافه‌کاری» only for the role «صندوقدار»."""
-        return self.role is not None and self.role.is_cashier
-
-    @property
     def hire_label(self):
         return half_date_label(self.hire_date, self.hire_half)
 
@@ -150,8 +127,7 @@ class Employee(models.Model):
                 "country": self.country,
                 "address": self.address, "relative_phone": self.relative_phone, "phone": self.phone,
                 "card_number": self.card_number, "sheba": self.sheba, "hire_date": self.hire_date.isoformat() if self.hire_date else None, "hire_half": self.hire_half,
-                "monthly_salary": self.monthly_salary, "role": self.role.name if self.role_id else None,
-                "is_active": self.is_active,
+                "monthly_salary": self.monthly_salary, "is_active": self.is_active,
                 "deactivated_on": self.deactivated_on.isoformat() if self.deactivated_on else None,
                 "deactivation_reason": self.deactivation_reason}
 
@@ -264,7 +240,7 @@ class SalaryAdjustment(models.Model):
     """T-057 (owner): one «پاداش» (bonus), «جریمه» (penalty) or «اضافه‌کاری» (overtime) of a person for ONE salary
     month. Display-only pay math (services.month_salary): bonus and overtime ADD to the month's payable, penalty
     SUBTRACTS (D-068). Bonus / penalty: amount + required description + date + salary month. Overtime (D-069): only for
-    the role «صندوقدار», one «نیم‌روز» per date, no typed amount — the amount is CALCULATED (not stored) as half a day's
+    dates when the person's role was «صندوقدار» (T-058, D-070: RoleChange), one «نیم‌روز» per date, no typed amount — the amount is CALCULATED (not stored) as half a day's
     pay of its salary month (= the month of its date): ⌊(salary ÷ days of that Jalali month)⌋ ÷ 2 (D-057). Never deleted:
     «حذف» = void (kept, audited)."""
 
@@ -308,3 +284,24 @@ class SalaryAdjustment(models.Model):
         return {"employee": self.employee_id, "kind": self.kind, "day": self.day.isoformat(),
                 "salary_month": f"{self.salary_jyear}/{self.salary_jmonth:02d}", "amount": self.amount,
                 "description": self.description, "is_void": self.is_void}
+
+
+class RoleChange(models.Model):
+    """T-058 (owner, D-070): the person's job role = free text typed by the manager (suggestions from roles already used),
+    with a dated HISTORY: each row = the role FROM `from_date` until the next row. The role on a date = the latest row
+    with from_date ≤ that date (services.role_on). «اضافه‌کاری» only on dates whose role is «صندوقدار» (normalized match).
+    Never deleted; a change on the same date corrects that row (audited)."""
+    employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name="role_changes")
+    title = models.CharField("نقش شغلی", max_length=60)
+    from_date = models.DateField("از تاریخ")
+    created_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")  # null = migration
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    updated_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["from_date", "id"]
+        constraints = [models.UniqueConstraint(fields=["employee", "from_date"], name="uniq_role_change_date")]
+
+    def snapshot(self):
+        return {"employee": self.employee_id, "title": self.title, "from_date": self.from_date.isoformat()}

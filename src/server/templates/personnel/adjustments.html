@@ -3,7 +3,7 @@
 {% block title %}پاداش، جریمه و اضافه‌کاری — {{ e.full_name }}{% endblock %}
 {% block content %}
 {# T-057 (owner, D-068 / D-069): bonus / penalty / overtime of ONE salary month — same pattern as off / leave (T-051) #}
-<div class="page-head"><h1>پاداش، جریمه{% if e.is_cashier %} و اضافه‌کاری{% endif %} — <bdi>{{ e.full_name }}</bdi></h1>
+<div class="page-head"><h1>پاداش، جریمه{% if cashier_ever %} و اضافه‌کاری{% endif %} — <bdi>{{ e.full_name }}</bdi></h1>
   {% include "branch/_back.html" with url=back_url label="پنجره‌ی کارمند" %}</div>
 
 <nav class="daynav month-head" aria-label="انتخاب ماه حقوق">
@@ -50,7 +50,7 @@
     <div class="form__actions"><button type="submit" class="btn btn--primary">{% if edit %}ذخیره‌ی ویرایش{% else %}ثبت{% endif %}</button>
       {% if edit %}<a class="btn btn--ghost" href="{{ url }}">انصراف</a>{% endif %}</div>
   </form>
-  <p class="muted">پاداش به مانده حقوق اضافه و جریمه از آن کم می‌شود.{% if e.is_cashier %} اضافه‌کاری فقط برای صندوقدار است و نصف حقوق روزانه اضافه می‌کند.{% endif %}</p>
+  <p class="muted">پاداش به مانده حقوق اضافه و جریمه از آن کم می‌شود.{% if cashier_ever %} اضافه‌کاری فقط در روزهایی که نقش او «صندوقدار» بوده ثبت می‌شود و نصف حقوق روزانه اضافه می‌کند.{% endif %}</p>
 </section>
 {% endif %}
 {% endblock %}

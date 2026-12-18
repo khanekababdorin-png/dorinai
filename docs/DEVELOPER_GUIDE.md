@@ -193,8 +193,10 @@ Required fields → `clean_employee_data` (name + national ID; اتباع name o
 `account_for_target` (strict; `resolve_account` keeps its fallback only for cash-report «پوز X» rows); person list per
 side `supplier_sides` (`data-acc`). **پاداش / جریمه / اضافه‌کاری** (T-057, D-068 / D-069) → rows
 `personnel.SalaryAdjustment`; month totals `month_adjustments`; overtime money `overtime_pay` (only `Employee.is_cashier`);
-save / delete `save_adjustment` / `void_adjustment`; page `personnel.views.adjustments`; job roles `JobRole` /
-`save_role` / `personnel.views.roles` (owner).
+save / delete `save_adjustment` / `void_adjustment`; page `personnel.views.adjustments`. (Superseded T-058: `JobRole` /
+`save_role` / owner page removed.) **Job role** (T-058, D-070) → free text with dated history `personnel.RoleChange`;
+`set_role` (from the employee form, `update_employee(role_from)`), role on a date `role_on`, overtime eligibility
+`is_cashier_title(role_on(day).title)` inside `save_adjustment`; suggest key `employee.role`.
 **Absence per date** (T-052, D-062) → `AttendanceDay.Kind.ABSENCE`; month total = `personnel.services.month_absence`
 (per kind: absence dates replace only the old absence count). **Compact cash / card pages** (T-052, UI only) → date
 chip `templates/branch/_datechip.html`; card past days `finance.cards.past_days` (`real`, `diff` = `CardDay.diff`).

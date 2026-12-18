@@ -13,8 +13,8 @@ from apps.branch.services import BusinessError, future_allowed as branch_future_
 from apps.core import jalali
 from apps.core.models import AuditLog
 from . import services
-from .forms import DeactivateForm, EmployeeForm, ReactivateForm, ResignForm, RoleForm
-from .models import AttendanceDay, Employee, EmploymentPeriod, JobRole, SalaryAdjustment
+from .forms import DeactivateForm, EmployeeForm, ReactivateForm, ResignForm
+from .models import AttendanceDay, Employee, EmploymentPeriod, SalaryAdjustment
 
 
 def _emp(request, pk):
@@ -105,10 +105,13 @@ def employee_new(request):
 def employee_edit(request, pk):
     e = _emp(request, pk)
     initial = {k: getattr(e, k) for k in services.FIELDS}
-    form = EmployeeForm(request.POST or None, initial=initial, current_role=e.role)
+    cur = services.current_role(e)                       # T-058 (D-070)
+    initial["role"] = cur.title if cur else ""
+    form = EmployeeForm(request.POST or None, initial=initial, editing=True)
     if request.method == "POST" and form.is_valid():
         try:
-            services.update_employee(request, employee=e, data=form.cleaned_data)
+            services.update_employee(request, employee=e, data=form.cleaned_data,
+                                     role_from=form.cleaned_data.get("role_from"))
         except BusinessError as err:
             _apply_errors(form, err)
         else:
@@ -224,6 +227,8 @@ def employee_detail(request, pk):
         "final_month": "%d/%02d" % services.month_of(final.period.end_date) if final else "", "describe": services.describe(sal),
         "days_url": _url("days", request, e.pk, jy, jm),                      # T-051: off / leave by date
         "adj_url": _url("adjustments", request, e.pk, jy, jm),                # T-057: bonus / penalty / overtime
+        "roles": list(reversed(services.role_history(e))), "role_now": services.current_role(e),   # T-058
+        "cashier_ever": services.was_ever_cashier(e),
         # T-056 (owner): a clear month selector (month name + year) instead of the month arrows
         "month_value": f"{jy}/{jm:02d}", "month_choices": _month_choices(e, jy, jm, cur),
         "off_leave_days": [d for d in (getattr(sal, "days", None) or []) if d.kind != AttendanceDay.Kind.ABSENCE],
@@ -460,13 +465,14 @@ def adjustments(request, pk, jy, jm):
     start, _end = services.month_bounds(jy, jm)
     today = timezone.localdate()
     kinds = [(k, l) for k, l in SalaryAdjustment.Kind.choices
-             if k != SalaryAdjustment.Kind.OVERTIME or e.is_cashier or (edit and edit.kind == k)]
+             if k != SalaryAdjustment.Kind.OVERTIME or services.was_ever_cashier(e) or (edit and edit.kind == k)]
     for x in sal.adjustments:
         x.shown_amount = None if (sal.pay_missing or sal.out_of_period) and x.amount is None \
             else services.adjustment_amount(x, sal.daily)
     return render(request, "personnel/adjustments.html", {
         "e": e, "jy": jy, "jm": jm, "sal": sal, "rows": sal.adjustments, "edit": edit, "post": post, "url": url,
         "month_label": services.month_label(jy, jm), "kinds": kinds,
+        "cashier_ever": services.was_ever_cashier(e),
         "months": services.salary_month_choices(today if (jy, jm) <= services.month_of(today) else start),
         "month_value": f"{jy}/{jm:02d}",
         "default_day": edit.day if edit else (today if services.month_of(today) == (jy, jm) else start),
@@ -492,23 +498,4 @@ def adjustment_void(request, pk, jy, jm, row):
     return redirect(back)
 
 
-@owner_required
-def roles(request):
-    """T-057 (owner, D-068): the editable list of job roles — add, rename, reorder, (de)activate; never deleted."""
-    edit = get_object_or_404(JobRole, pk=request.GET.get("edit") or request.POST.get("row")) \
-        if (request.GET.get("edit") or request.POST.get("row") or "").isdigit() else None
-    initial = {"name": edit.name, "sort_order": edit.sort_order, "is_active": edit.is_active} if edit else None
-    form = RoleForm(request.POST or None, initial=initial)
-    if request.method == "POST" and form.is_valid():
-        d = form.cleaned_data
-        try:
-            r = services.save_role(request, name=d["name"], sort_order=d["sort_order"], is_active=d["is_active"],
-                                   role=edit)
-        except BusinessError as err:
-            form.add_error(None, str(err))
-        else:
-            messages.success(request, f"نقش «{r.name}» ذخیره شد.")
-            return redirect(reverse("owner:job_roles"))
-    from django.db.models import Count, Q
-    rows = JobRole.objects.annotate(n=Count("employees", filter=Q(employees__is_active=True)))
-    return render(request, "personnel/roles.html", {"rows": rows, "form": form, "edit": edit})
+# (Superseded 1405/09/27, T-058 / D-070: the owner's «نقش‌های شغلی» page `roles` removed.)

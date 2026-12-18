@@ -153,7 +153,14 @@ main>section.band{background:transparent}
 @media (min-width:900px){.hm-portals{grid-template-columns:repeat(3,1fr)}}
 .hm-portal{position:relative;display:block;aspect-ratio:1;container-type:inline-size;text-decoration:none;border-radius:16px;padding:3px;background:linear-gradient(160deg,var(--g-hi),var(--g-deep));box-shadow:0 2px 0 rgba(255,255,255,.3) inset,0 26px 36px -14px rgba(0,0,0,.8),0 8px 0 -2px #14030A;transition:transform .5s cubic-bezier(.2,.7,.2,1)}
 .hm-portal img{width:100%;height:100%;object-fit:cover;border-radius:13px;transition:filter .3s}
-.hm-portal>.hm-pt{position:absolute;inset:auto 3px 3px;display:flex;align-items:flex-end;justify-content:center;padding:34% 8px 9%;border-radius:0 0 13px 13px;white-space:nowrap;font-weight:800;color:var(--g-hi);font-size:clamp(16px,9cqw,28px);text-shadow:0 1px 8px rgba(0,0,0,.8);background:linear-gradient(to top,rgba(36,3,13,.94) 0%,rgba(36,3,13,.7) 45%,rgba(36,3,13,0) 100%);pointer-events:none}
+/* round 2 (owner, 1405/09/27): clip/photo inside .hm-media, 50% dark-ruby overlay, VIP photo slow Ken Burns */
+.hm-portal>.hm-media{position:relative;display:block;width:100%;height:100%;border-radius:13px;overflow:hidden;background:#24030D}
+.hm-media img,.hm-media video{display:block;width:100%;height:100%;object-fit:cover;border-radius:0;transition:filter .3s}
+.hm-portal:has(.hm-media)::after{content:"";position:absolute;inset:3px;border-radius:13px;background:rgba(36,3,13,.5);pointer-events:none}
+.hm-portal:hover video{filter:brightness(1.12)}
+.hm-kb{animation:hm-kb 8s cubic-bezier(.45,0,.55,1) infinite alternate;transform-origin:50% 50%;will-change:transform}
+@keyframes hm-kb{0%{transform:scale(1) translate(0,0)}100%{transform:scale(1.15) translate(-4%,-3%)}}
+.hm-portal>.hm-pt{z-index:1;position:absolute;inset:auto 3px 3px;display:flex;align-items:flex-end;justify-content:center;padding:34% 8px 9%;border-radius:0 0 13px 13px;white-space:nowrap;font-weight:800;color:var(--g-hi);font-size:clamp(16px,9cqw,28px);text-shadow:0 1px 8px rgba(0,0,0,.8);background:linear-gradient(to top,rgba(36,3,13,.94) 0%,rgba(36,3,13,.7) 45%,rgba(36,3,13,0) 100%);pointer-events:none}
 .hm-portal:hover{transform:translateY(-8px) rotateX(6deg)}
 .hm-portal:hover img{filter:brightness(1.12)}
 
@@ -176,6 +183,7 @@ main{overflow-x:clip}
   .hm-glow,.hm-title{animation:none}
   .hm-dish{transform:none!important;opacity:1!important}
   .hm-portal,.hm-org-art img,.btn{transition:none}
+  .hm-kb{animation:none}
 }
 
 /* T-030 SEO: کارت تک‌شعبه، لینک نام شعبه‌ها */

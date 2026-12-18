@@ -474,6 +474,9 @@ def set_allowance(request, location, source, amount):
         raise BusinessError("سقف کسری باید عدد صحیح و منفی‌نبودن باشد.")
     if source is not None and source.location_id != location.pk:
         raise BusinessError("این کارت مال این شعبه نیست.")
+    from apps.finance.services import card_shortage_applies       # local import: finance imports this module
+    if source is not None and not card_shortage_applies(source):   # T-061 (D-077): cash = cash report only
+        raise BusinessError("«کارت نقدی» پول نقد است و سقف کسری کارت ندارد؛ کسری نقد فقط در گزارش صندوق است.")
     q = ShortageAllowance.objects.select_for_update()
     a = (q.filter(source=source) if source is not None else q.filter(location=location, source__isnull=True)).first()
     old = a.amount if a is not None else default_allowance()

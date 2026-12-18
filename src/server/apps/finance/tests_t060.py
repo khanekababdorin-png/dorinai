@@ -28,8 +28,17 @@ class MtdBase(Base):
         super().setUp()
         self.partner = User.objects.create_user("t_partner", password=PW, role=Role.PARTNER)
 
+    def bank_card(self, code):
+        """T-061 (D-077): the card-shortage rule never covers the cash source («کارت نقدی»), so these tests use a bank
+        card (POS / deposit) — the branch's first one, or an invented test POS when the branch has none."""
+        from .cards import card_sources
+        loc = self.locs[code]
+        src = next((s for s in card_sources(loc) if s.kind != PaymentSource.Kind.CASH and s.is_active), None)
+        return src or PaymentSource.objects.create(location=loc, code="t_pos", name="پوز آزمون",
+                                                   kind=PaymentSource.Kind.POS, sort_order=99)
+
     def card(self, code):
-        src = PaymentSource.objects.get(location=self.locs[code], code="cash")
+        src = self.bank_card(code)
         services.set_opening(req(self.owner), source=src, amount=OPENING, start_date=M1, note="آزمون")
         return src
 
@@ -148,7 +157,7 @@ class CashMonthToDateTests(MtdBase):
 
 class AllowancePageTests(MtdBase):
     def test_owner_edits_in_toman_stored_in_rial_and_logged(self):
-        src = PaymentSource.objects.get(location=self.locs["fatemi"], code="cash")
+        src = self.bank_card("fatemi")
         self.login(self.owner)
         r = self.client.get("/owner/allowances/")
         self.assertContains(r, "۱۵۰٬۰۰۰")                                     # default 1,500,000 rial = 150,000 toman

@@ -639,6 +639,14 @@ def card_balance(source, day: date):
 #  refresh_card_shortage_alert, refresh_card_alerts, card_shortage_warning — is removed; the card alert is now the
 #  month-to-date one below, computed on read. Old CashShortageAlert card rows stay stored, no longer shown.)
 
+def card_shortage_applies(source) -> bool:
+    """T-061 (owner, D-077): the card-shortage rule covers bank cards / POS / deposits only. The cash source («کارت
+    نقدی», kind CASH) is physical cash: no cell in the month-to-date card strip, no card-shortage alert or warning and no
+    card allowance — its shortage is covered only by the cash report (cash_month_to_date / D-065). Its balance and
+    expenses are unchanged. Same rule for every branch and the central kitchen (by kind, never per branch)."""
+    return source.kind != PaymentSource.Kind.CASH
+
+
 def card_month_to_date(source, day):
     """T-060 (owner, D-072/D-073): the card's cumulative «کسر / اضافه» from the 1st of the Jalali month to `day`, over
     the days whose real balance is entered; other days are skipped (never 0) and counted as missing (days before the
@@ -680,11 +688,13 @@ def card_month_to_date(source, day):
 
 def month_to_date(location, day):
     """T-060 (D-072): the strip of one branch — the cash report first, then every card (active ones, and inactive ones
-    with a real balance in the month). Read only; nothing is stored."""
+    with a real balance in the month). T-061 (D-077): the cash source («کارت نقدی») has no cell. Read only."""
     from apps.branch.services import cash_month_to_date
     from .cards import card_sources
     cells = [cash_month_to_date(location, day)]
     for s in card_sources(location):
+        if not card_shortage_applies(s):                     # T-061 (D-077)
+            continue
         c = card_month_to_date(s, day)
         if s.is_active or c.counted:
             cells.append(c)
@@ -694,11 +704,15 @@ def month_to_date(location, day):
 def card_mtd_alerts(strips):
     """T-060 (D-073): the owner dashboard's card alerts — every card cell above its allowance, from the strips
     already built ([(location, cells)]); live, so an allowance change applies at once."""
-    return [(loc, c) for loc, cells in strips for c in cells if c.source is not None and c.over]
+    return [(loc, c) for loc, cells in strips for c in cells
+            if c.source is not None and card_shortage_applies(c.source) and c.over]
 
 
 def card_mtd_warning(source, day):
-    """T-060 (D-073): the manager's Persian warning after a save on the card, or ""."""
+    """T-060 (D-073): the manager's Persian warning after a save on the card, or "". T-061 (D-077): never for the
+    cash source («کارت نقدی»)."""
+    if not card_shortage_applies(source):
+        return ""
     c = card_month_to_date(source, day)
     if not c.over:
         return ""

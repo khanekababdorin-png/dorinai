@@ -544,3 +544,8 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   `CASH_SHORTAGE_ALERT_RIAL` (1,500,000 rial). The branch's cash daily alert uses its cash allowance. Applies at once
   (read live); every change audited `allowance.set` (who, when, old, new). Owner only (managers, partners, central
   manager: refused on the page and in the service). Functions: `branch.services.daily_allowance`, `set_allowance`.
+* [DONE-REVIEW] (owner 1405/09/27 (2026-12-18), D-077, T-061; changes D-073 / D-074 for the cash source only)
+  **«کارت نقدی» is physical cash, not a bank card**: the cash source (kind «نقدی») has no cell in the month-to-date card
+  strip, no card-shortage warning / owner alert and no card allowance; cash shortage is covered only by the cash report
+  (D-065). Its balance, real balance and expenses are unchanged. All branches + central (by kind). Function:
+  `finance.services.card_shortage_applies`.

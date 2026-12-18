@@ -74,12 +74,14 @@ def allowances(request):
     stored in rial (× 10). Owner only (managers and partners: owner_required refuses). Saves only changed values."""
     from apps.core.money import parse_amount
     from apps.finance.cards import card_sources
+    from apps.finance.services import card_shortage_applies
     branches = []
     for loc in Location.objects.filter(kind=Location.Kind.BRANCH, is_active=True, branch_ops_enabled=True):
         rows = [{"key": f"cash-{loc.pk}", "label": "صندوق (گزارش صندوق)", "source": None,
                  "amount": services.daily_allowance(loc)}]
         rows += [{"key": f"src-{s.pk}", "label": s.card_label + ("" if s.is_active else " (غیرفعال)"), "source": s,
-                  "amount": services.daily_allowance(loc, s)} for s in card_sources(loc)]
+                  "amount": services.daily_allowance(loc, s)} for s in card_sources(loc)
+                 if card_shortage_applies(s)]                  # T-061 (D-077): no allowance for «کارت نقدی»
         for r in rows:
             r["toman"] = r["amount"] // 10
         branches.append({"location": loc, "rows": rows})

@@ -57,7 +57,7 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 
 - [ ] **owner** — T-053 §9: saving the cash report also confirms an auto-created column (removes «ناقص») even when nothing was typed in it — keep, or keep «ناقص» until something is typed?
 
-- [ ] **owner** — T-055 §9: card shortage alert also for «کارت نقدی» (beside the cash-report alert) — keep, or POS / bank cards only? (T-060 / D-073: the card alert is now month-to-date; «کارت نقدی» still has its own cell and alert — question unchanged.)
+- [x] 1405/09/27, T-061 (D-077: POS / bank cards only; «کارت نقدی» = cash report only) — **owner** — T-055 §9: card shortage alert also for «کارت نقدی» (beside the cash-report alert) — keep, or POS / bank cards only? (T-060 / D-073: the card alert is now month-to-date; «کارت نقدی» still has its own cell and alert — question unchanged.)
 
 - [ ] **owner** — T-060: preview the month-to-date strip (cash page, card page, owner dashboard) and «سقف کسری روزانه» (تنظیمات).
 
@@ -108,3 +108,4 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [x] 1405/09/26 (2026-12-17) T-055 — threshold 1,500,000 rial + card shortage alert (D-066); date chip on every single-day page; central manager sees branch debt (D-042, PILOT D2); cash-report check counts only central rows.
 - [x] 1405/09/27 (2026-12-18) T-060 — month-to-date strip (D-072), card alert on the month-to-date shortage (D-073, replaces the daily card alert), owner «سقف کسری روزانه» (D-074).
 - [x] 1405/09/27 (2026-12-18) T-062 — flash backup script + launcher (D-075), cleanup of Claude Code's own temp files.
+- [x] 1405/09/27 (2026-12-18) T-061 — «کارت نقدی» out of the card-shortage logic (D-077); version 1.4 pilot (`v1.4-pilot`).

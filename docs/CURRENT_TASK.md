@@ -4,11 +4,11 @@ Pointer only. Details live in the task file.
 
 | Field | Value |
 |---|---|
-| Active task | [T-062 — Cleanup + flash backup script](tasks/T-062-cleanup-flash-backup.md) |
+| Active task | [T-061 — «کارت نقدی» out of the card-shortage logic + version 1.4](tasks/T-061-cash-card-out-of-card-shortage.md) |
 | Status | review |
-| Next step owner | Owner (T-062: flash too small / videos question, untracked files; T-060 preview + §3 interpretations) |
+| Next step owner | Owner (T-061: /task-close; T-060 preview) |
 | Branch | feature/shahin-central-account-files |
-| Updated | 1405/09/27 (2026-12-18) by Claude Code (T-062) |
+| Updated | 1405/09/27 (2026-12-18) by Claude Code (T-061) |
 
 ## Queue (not approved unless marked)
 

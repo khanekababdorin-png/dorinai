@@ -265,8 +265,9 @@ class CentralPageTests(Base):
                 r = self.client.get(url)
                 self.assertEqual(r.status_code, 200, url)
             page = self.client.get(f"/branch/{code}/central/").content.decode()
-            pos = [page.index(f'id="{x}"') for x in ("balance", "history", "invoices", "payments", "returns")]
-            self.assertEqual(pos, sorted(pos))                                   # history right after balance, returns last
+            # (Superseded 1405/09/29 (2026-12-20), T-065 / D-081: the history is ONE button at the very bottom)
+            pos = [page.index(f'id="{x}"') for x in ("balance", "invoices", "payments", "returns", "history")]
+            self.assertEqual(pos, sorted(pos))                                   # history last
             self.assertIn("+ پرداخت با کارت", page)
         self.assertEqual(self.client.get("/owner/central/").status_code, 200)
 

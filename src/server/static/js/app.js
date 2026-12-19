@@ -1172,7 +1172,15 @@
   // server's redirect keeps it) and the SAME scroll position, with the entry box that was used open again, so the
   // next entry can be typed at once. One marker in sessionStorage (this tab only); display only, nothing is sent.
   var RETURN_KEY = "dorin.return", RETURN_TTL = 30 * 60 * 1000;
-  var ENTRY_BOXES = "details.entry-form, details.inline-form";
+  var ENTRY_BOXES = "details.entry-form, details.inline-form, details[data-keep-open]";   // T-065: + data-keep-open
+  // a box is remembered by its id (e.g. «منتظر تأیید», whose title holds a changing count), else by its own title —
+  // stable even when the page after saving has a different set of boxes
+  function boxKey(box) {
+    if (!box) return "";
+    if (box.id) return "#" + box.id;
+    var s = box.querySelector("summary");
+    return s ? s.textContent.trim() : "";
+  }
   function readReturn() {
     try { return JSON.parse(sessionStorage.getItem(RETURN_KEY) || "null"); } catch (e) { return null; }
   }
@@ -1186,20 +1194,19 @@
   function rememberSubmit(form) {
     var r = readReturn();
     if (r && Date.now() - r.t < RETURN_TTL && r.to === location.pathname && r.path !== location.pathname) return;
-    var box = form.closest(ENTRY_BOXES), sum = box && box.querySelector("summary");
-    writeReturn({ open: sum ? sum.textContent.trim() : "" });     // the box's own title: stable if boxes differ
+    writeReturn({ open: boxKey(form.closest(ENTRY_BOXES)) });
   }
   // A link to an edit / void / delete / detail page (✎, 🗑, «ویرایش», «ابطال», …) remembers where it was pressed.
   function isEditLink(a) {
     if (a.matches(".pencil, .icon-btn, .dg-edit, .entry-row__del")) return true;
     var href = a.getAttribute("href") || "";
-    return /[?&]next=/.test(href) || /\/(edit|void|delete|new|override(\/\d+)?)\/?(\?|#|$)/.test(href.split("#")[0]);
+    return /[?&]next=/.test(href) || /\/(edit|void|delete|new|reject|override(\/\d+)?)\/?(\?|#|$)/.test(href.split("#")[0]);
   }
   document.addEventListener("click", function (e) {
     var a = e.target.closest && e.target.closest("a[href]");
     if (!a || e.defaultPrevented || a.target === "_blank" || e.ctrlKey || e.metaKey || e.shiftKey) return;
     if (a.origin !== location.origin || a.pathname === location.pathname || !isEditLink(a)) return;
-    writeReturn({ to: a.pathname, open: "" });
+    writeReturn({ to: a.pathname, open: boxKey(a.closest(ENTRY_BOXES)) });
   });
   // The page's messages («ذخیره شد», warnings) sit at its top; when the user is brought back further down they float
   // at the bottom of the screen instead: «ذخیره شد» hides after a few seconds, a warning / error stays until tapped.
@@ -1226,8 +1233,7 @@
     clearReturn();
     if (r.open) {
       Array.prototype.forEach.call(document.querySelectorAll(ENTRY_BOXES), function (b) {
-        var s = b.querySelector("summary");
-        if (s && s.textContent.trim() === r.open) b.open = true;
+        if (boxKey(b) === r.open) b.open = true;
       });
     }
     if (location.hash) {          // the server's «#entries» jump is replaced by the remembered position
@@ -1265,6 +1271,9 @@
     toggleSourceNote();
     document.querySelectorAll("form").forEach(toggleSalaryMonth);
     restoreScroll();
+    // T-065: a link to a closed panel (e.g. the owner dashboard's «بررسی» → #awaiting) opens that panel
+    var target = location.hash.length > 1 ? document.getElementById(location.hash.slice(1)) : null;
+    if (target && target.tagName === "DETAILS") target.open = true;
     restoreReturn();              // T-064: after a save / leaving an edit page (wins over the Back position)
   });
 

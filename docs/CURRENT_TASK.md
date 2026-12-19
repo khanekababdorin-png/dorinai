@@ -4,11 +4,11 @@ Pointer only. Details live in the task file.
 
 | Field | Value |
 |---|---|
-| Active task | [T-064 — UI: expense rows, return to the same place, strip below the entry box](tasks/T-064-ui-return-and-rows.md) |
+| Active task | [T-065 — «حساب با مرکزی»: one «منتظر تأیید» button, confirmed invoices as slim rows, history at the bottom](tasks/T-065-central-invoices-ui.md) |
 | Status | review |
-| Next step owner | Owner (T-064: phone / desktop check; T-063: phone / desktop check + 2 questions in §9; T-061: accept) |
+| Next step owner | Owner (T-065 and T-064: phone / desktop check; T-063: 2 questions in §9; T-061: accept) |
 | Branch | feature/shahin-central-account-files |
-| Updated | 1405/09/28 (2026-12-19) by Claude Code (T-064); previous: T-063 (review) |
+| Updated | 1405/09/29 (2026-12-20) by Claude Code (T-065); previous: T-064 (review) |
 
 ## Queue (not approved unless marked)
 

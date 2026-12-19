@@ -14,71 +14,53 @@
 
 {% include "central/_balance.html" %}
 
-<section class="card box box--history" id="history">
-  <h2 class="box__title">سوابق حساب{% if as_of %} تا {{ as_of|jdate }}{% endif %}</h2>
-  <div class="table-wrap table-wrap--scroll"><table class="table table--cards">
-    <thead><tr><th>تاریخ</th><th>شرح</th><th class="num-col">فاکتور (بدهکار)</th><th class="num-col">پرداخت / برگشت (بستانکار)</th><th class="num-col">مانده</th></tr></thead>
-    <tbody>
-    {% for r in rows %}
-      <tr{% if r.obj.is_void or r.before_opening or r.unconfirmed %} class="is-void"{% endif %}>
-        <td data-label="تاریخ">{{ r.date|jdate }}</td>
-        <td data-label="شرح">{% if r.kind == "opening" %}<strong>مانده افتتاحیه</strong> — {{ r.obj.get_direction_display }}{% if r.obj.note %} <span class="muted">(<bdi>{{ r.obj.note }}</bdi>)</span>{% endif %}{% elif r.kind == "invoice" %}<a href="{% url 'central:invoice_detail' request.location.code r.obj.pk %}">فاکتور{% if r.obj.origin == "transfer" %} (حواله {{ r.obj.external_ref }}){% endif %}: <bdi>{{ r.obj.description }}</bdi></a>{% elif r.kind == "return" %}<a href="{% url 'central:return_detail' request.location.code r.obj.pk %}">برگشت کالا {{ r.obj.number }}: <bdi>{{ r.obj.description }}</bdi></a>{% elif r.kind == "central_staff" %}پرداخت به پرسنل مرکزی از «<bdi>{{ r.obj.payment_source.name }}</bdi>»: <bdi>{{ r.obj.description }}</bdi>{% elif r.kind == "central_expense" %}هزینه‌ی مرکزی پرداخت‌شده از منبع «<bdi>{{ r.obj.source.name }}</bdi>» ({{ r.obj.get_title_display }}){% if r.obj.note %}: <bdi>{{ r.obj.note }}</bdi>{% endif %}{% else %}<a href="{% url 'central:payment_detail' request.location.code r.obj.pk %}">پرداخت: <bdi>{{ r.obj.source_label }}</bdi></a>{% endif %}{% if r.obj.is_void %} <span class="pill pill--bad">باطل‌شده</span>{% elif r.unconfirmed %} <span class="pill pill--muted">{{ r.obj.status_label }} — در مانده حساب نشده</span>{% endif %}{% if r.before_opening %} <span class="pill pill--muted">پیش از مانده افتتاحیه — داخل آن حساب شده</span>{% endif %}</td>
-        <td data-label="فاکتور" class="num-col">{% if r.debit %}{{ r.debit|rial }}{% endif %}</td>
-        <td data-label="پرداخت" class="num-col">{% if r.credit %}{{ r.credit|rial }}{% endif %}</td>
-        <td data-label="مانده" class="num-col">{{ r.running|rial }}</td>
-      </tr>
-    {% empty %}<tr><td colspan="5" class="empty-row">سابقه‌ای نیست.</td></tr>{% endfor %}
-    </tbody>
-  </table></div>
-</section>
-
-{% if awaiting %}
-<section class="card" id="awaiting">
-  <h2>فاکتورهای مرکزی شعبه {{ request.location.name }} در انتظار تأیید شما</h2>
-  <p class="muted">این فاکتورها را مدیر مرکزی ثبت کرده است. با «تأیید»، مبلغ به بدهی شعبه به مرکزی اضافه می‌شود. اگر درست نیست، «درخواست اصلاح» را با دلیل بزنید.</p>
-  <div class="table-wrap"><table class="table table--cards">
-    <thead><tr><th>تاریخ</th><th>شرح</th><th class="num-col">مبلغ (ریال)</th><th></th></tr></thead>
-    <tbody>{% for i in awaiting %}<tr>
-      <td data-label="تاریخ">{{ i.invoice_date|jdate }}</td>
-      <td data-label="شرح"><span class="pill">شعبه {{ request.location.name }}</span> <a href="{% url 'central:invoice_detail' request.location.code i.pk %}"><bdi>{{ i.description }}</bdi></a> <span class="pill pill--muted">{{ i.status_label }}</span>{% if i.note %}<div class="muted"><bdi>{{ i.note }}</bdi></div>{% endif %}</td>
-      <td data-label="مبلغ" class="num-col">{{ i.amount|rial }}</td>
-      <td class="actions"><form method="post" action="{% url 'central:invoice_confirm' request.location.code i.pk %}">{% csrf_token %}<button class="btn btn--primary btn--sm" type="submit">تأیید</button></form>
-        <a class="btn btn--ghost btn--sm" href="{% url 'central:invoice_reject' request.location.code i.pk %}">درخواست اصلاح</a></td>
-    </tr>{% endfor %}</tbody>
-  </table></div>
-</section>
-{% endif %}
-{% if needs_fix %}
-<section class="card">
-  <h2>فاکتورهای ثبت‌شده‌ی شعبه که مرکزی درخواست اصلاح کرده</h2>
-  <ul class="file-list">{% for i in needs_fix %}<li class="file-item"><span class="file-item__name"><a href="{% url 'central:invoice_detail' request.location.code i.pk %}"><bdi>{{ i.description }}</bdi></a> — {{ i.amount|rial }} ریال — {{ i.invoice_date|jdate }}</span>
-    <span class="file-item__meta">دلیل مرکزی: <bdi>{{ i.review_note }}</bdi></span></li>{% endfor %}</ul>
-</section>
-{% endif %}
-
-
-
-
-
+{# T-065 (owner, D-081): «فاکتورهای ورودی از مرکزی» + «فاکتورهای منتظر تأیید» = ONE «منتظر تأیید» button with a count #}
+{# badge (invoices waiting for YOUR confirmation); it opens them with تأیید / درخواست اصلاح, and the other not-yet- #}
+{# confirmed invoices read only. Below it: confirmed invoices as slim rows (items right, amount left, date tab on top). #}
 <section class="card box box--invoices" id="invoices">
   <div class="card__head">
-    <h2 class="box__title">فاکتورهای ورودی از مرکزی</h2>
+    <h2 class="box__title">فاکتورهای مرکزی</h2>
     {% if request.can_write %}<a class="btn btn--primary btn--sm" href="{% url 'central:invoice_new' request.location.code %}">+ ثبت فاکتور</a>{% endif %}
   </div>
-  <p class="muted">فاکتور مواد اولیه، سردخانه، انبار و سایر اقلام ارسالی از مرکزی. فقط فاکتور «تأییدشده» به بدهی شعبه اضافه می‌شود: فاکتوری که مرکزی ثبت کند را شعبه تأیید می‌کند و فاکتوری که شعبه ثبت کند را مدیر مرکزی.</p>
-  <div class="table-wrap"><table class="table table--cards">
-    <thead><tr><th>تاریخ</th><th>شرح</th><th>نوع</th><th class="num-col">مبلغ (ریال)</th></tr></thead>
-    <tbody>
-    {% for i in invoices %}
-      <tr{% if i.is_void %} class="is-void"{% endif %}>
-        <td data-label="تاریخ">{{ i.invoice_date|jdate }}</td>
-        <td data-label="شرح"><a href="{% url 'central:invoice_detail' request.location.code i.pk %}"><bdi>{{ i.description }}</bdi></a>{% if i.is_void %} <span class="pill pill--bad">باطل‌شده</span>{% elif i.status != "confirmed" %} <span class="pill {% if i.status == 'needs_correction' %}pill--warn{% else %}pill--muted{% endif %}">{{ i.status_label }}</span>{% endif %}</td>
-        <td data-label="نوع">{{ i.get_category_display }}</td>
-        <td data-label="مبلغ" class="num-col">{{ i.amount|rial }}</td>
-      </tr>
-    {% empty %}<tr><td colspan="4" class="empty-row">فاکتوری ثبت نشده است.</td></tr>{% endfor %}
-    </tbody>
-  </table></div>
+  <details class="pending-box" id="awaiting" data-keep-open>
+    <summary class="btn btn--ghost pending-box__btn">منتظر تأیید <span class="count-badge{% if not awaiting %} count-badge--zero{% endif %}" aria-label="{{ awaiting|length|fa }} فاکتور منتظر تأیید شما">{{ awaiting|length|fa }}</span></summary>
+    <div class="pending-box__body">
+      <h3 class="box__sub">در انتظار تأیید شما</h3>
+      {% if awaiting %}
+      <p class="muted">با «تأیید»، مبلغ به بدهی شعبه به مرکزی اضافه می‌شود. اگر درست نیست، «درخواست اصلاح» را با دلیل بزنید.</p>
+      <ul class="pending-list">{% for i in awaiting %}
+        <li class="pending-item">
+          <div class="pending-item__main"><a href="{% url 'central:invoice_detail' request.location.code i.pk %}"><bdi>{{ i.description }}</bdi></a>
+            <small class="muted">{{ i.get_category_display }} · {{ i.invoice_date|jdate }} · {{ i.status_label }}</small>
+            {% if i.note %}<div class="muted"><bdi>{{ i.note }}</bdi></div>{% endif %}</div>
+          <div class="pending-item__amt num-col">{{ i.amount|rial }}</div>
+          <div class="pending-item__act"><form method="post" action="{% url 'central:invoice_confirm' request.location.code i.pk %}">{% csrf_token %}<button class="btn btn--primary btn--sm" type="submit">تأیید</button></form>
+            <a class="btn btn--ghost btn--sm" href="{% url 'central:invoice_reject' request.location.code i.pk %}">درخواست اصلاح</a></div>
+        </li>{% endfor %}</ul>
+      {% else %}<p class="muted">فاکتوری منتظر تأیید شما نیست.</p>{% endif %}
+      {% if pending_other %}
+      <h3 class="box__sub">تأییدنشده‌های دیگر <small class="muted">(فقط نمایش)</small></h3>
+      <ul class="pending-list">{% for i in pending_other %}
+        <li class="pending-item">
+          <div class="pending-item__main"><a href="{% url 'central:invoice_detail' request.location.code i.pk %}"><bdi>{{ i.description }}</bdi></a>
+            <span class="pill {% if i.status == 'needs_correction' %}pill--warn{% else %}pill--muted{% endif %}">{{ i.status_label }}</span>
+            <small class="muted">{{ i.get_category_display }} · {{ i.invoice_date|jdate }}</small>
+            {% if i.review_note %}<div class="muted">دلیل: <bdi>{{ i.review_note }}</bdi></div>{% endif %}</div>
+          <div class="pending-item__amt num-col">{{ i.amount|rial }}</div>
+        </li>{% endfor %}</ul>
+      {% endif %}
+    </div>
+  </details>
+
+  <h3 class="box__sub">فاکتورهای تأییدشده</h3>
+  <ul class="inv-list">
+  {% for i in approved %}
+    <li><a class="inv-row" href="{% url 'central:invoice_detail' request.location.code i.pk %}">
+      <span class="inv-row__date">{{ i.invoice_date|jdate }}</span>
+      <span class="inv-row__items"><bdi>{{ i.description }}</bdi> <small>{{ i.get_category_display }}</small></span>
+      <span class="inv-row__amt">{{ i.amount|rial }}</span></a></li>
+  {% empty %}<li class="muted">فاکتور تأییدشده‌ای نیست.</li>{% endfor %}
+  </ul>
 </section>
 
 <section class="card box box--payments" id="payments">
@@ -152,4 +134,6 @@
     </tbody>
   </table></div>
 </section>
+
+{% include "central/_history.html" %}{# T-065: at the very bottom of the page #}
 {% endblock %}

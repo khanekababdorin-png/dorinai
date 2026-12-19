@@ -83,6 +83,7 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [ ] **decided** — B1: advance leaving < 5 days' pay becomes a hard block after the pilot (D-051(c)).
 - [ ] **decided** — mandatory expense category comes back after the pilot (D-042 / PILOT B12).
 - [x] 1405/09/29 (2026-12-20) T-064 — owner accepted option A: card-page expense rows keep one ✎; category / «تسویه حقوق کامل» are fixed from the expense list's general editor ✎ (task file §9).
+- [ ] **owner** — T-065 §9: voided central invoices now show only in «سوابق حساب» (and their own page), not in the invoice box — accept, or add a small read-only «باطل‌شده» list?
 - [ ] **queued, not approved** — T-015 cleanup item 3 (R2): expense create/void logic into branch services.
 - [ ] **decided** — deployment pieces still open: DNS record `app`, PostgreSQL install, public website to the VPS (D-022) (STATUS §19).
 
@@ -116,3 +117,4 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [x] 1405/09/27 (2026-12-18) T-061 — «کارت نقدی» out of the card-shortage logic (D-077); version 1.4 pilot (`v1.4-pilot`).
 - [x] 1405/09/28 (2026-12-19) T-063 — UI fixes (D-078): image viewer that closes, pull-to-refresh, strip without «مجاز», new header, «پیام به مالک» box removed.
 - [x] 1405/09/28 (2026-12-19) T-064 — UI (D-080): card rows title only / one ✎ / 🗑 under the amount; return to the same page, date and scroll position after save / edit / delete; month strip below the entry box, card selector on top.
+- [x] 1405/09/29 (2026-12-20) T-065 — UI (D-081): «حساب با مرکزی» one «منتظر تأیید» button with count, confirmed invoices as slim rows with a date tab, «سوابق حساب» one button at the bottom.

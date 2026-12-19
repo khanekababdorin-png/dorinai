@@ -569,3 +569,9 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   same page, date and scroll position with the used entry box open (`static/js/app.js` `restoreReturn`; the date comes
   from the server's existing `?next=` / redirect); the month-to-date strip (D-072) now sits BELOW the entry box of the
   cash page and the card page; card selector on top of the card page; form helper text below the boxes.
+* [DONE-REVIEW] (owner 1405/09/29 (2026-12-20), D-081, T-065; UI only, no money / access change) **«حساب با مرکزی»
+  page**: ONE «منتظر تأیید» button with the number of invoices waiting for the viewer's confirmation (same rule as
+  before: `central.services.awaiting`); it opens them with «تأیید» / «درخواست اصلاح» and the other not-yet-confirmed
+  invoices (read only, with the correction reason). Below it the confirmed invoices as slim rows (items right, amount
+  left, date tab on top). The account history is closed behind ONE «سوابق حساب» button at the very bottom.
+  Only confirmed invoices count in the balance, unchanged.

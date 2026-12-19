@@ -48,14 +48,20 @@ def home(request):
     as_of = _day(request) if request.GET.get("date") else None
     today = timezone.localdate()
     rows = services.ledger(loc, as_of)
+    awaiting = services.awaiting(request.user, loc)                 # T-012: invoices waiting for MY confirmation
+    mine = {i.pk for i in awaiting}
+    # T-065 (owner, D-081): ONE «منتظر تأیید» button (badge = len(awaiting)) opens the invoices to confirm / reject and,
+    # read only, the other not-yet-confirmed ones; below it the CONFIRMED invoices as slim rows. Lists only, no figures.
+    open_invoices = CentralInvoice.objects.filter(location=loc, is_void=False).exclude(
+        status=CentralInvoice.Status.CONFIRMED).select_related("created_by")
     return render(request, "central/home.html", {
         "balance": services.balance(loc, as_of), "as_of": as_of, "day": as_of or today, "is_today": not as_of or as_of >= today,
         "prev_day": (as_of or today) - timedelta(days=1), "next_day": (as_of or today) + timedelta(days=1),
         "rows": list(reversed(rows)),
-        "invoices": CentralInvoice.objects.filter(location=loc).select_related("created_by")[:20],
-        "awaiting": services.awaiting(request.user, loc),            # T-012: invoices waiting for MY confirmation
-        "needs_fix": CentralInvoice.objects.filter(location=loc, is_void=False, created_side="branch",
-                                                   status=CentralInvoice.Status.NEEDS_CORRECTION),
+        "awaiting": awaiting,
+        "pending_other": [i for i in open_invoices if i.pk not in mine],
+        "approved": CentralInvoice.objects.filter(location=loc, is_void=False,
+                                                  status=CentralInvoice.Status.CONFIRMED)[:30],
         "payments": _with_direct(CentralPayment.objects.filter(location=loc).select_related(
             "created_by", "person", "closing", "expense__payment_source")[:20]),
         "returns": CentralReturn.objects.filter(location=loc).select_related("created_by")[:20],

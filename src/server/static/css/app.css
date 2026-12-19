@@ -911,6 +911,36 @@ select.is-choice { display: none; }
 .daybox__sub { grid-column: 2; text-align: left; font-size: .88rem; font-weight: 800; }
 .daybox__sub.is-bad { color: #ff9b9b; }
 .daybox__sub.is-good { color: #8ff0b4; }
+/* T-065 (owner, D-081): «حساب با مرکزی» — ONE «منتظر تأیید» button with a count badge, confirmed invoices as slim
+   dark rows (items right, amount left, the date as a small tab on top), the history behind ONE button at the bottom */
+.pending-box { margin: 0 0 14px; }
+.pending-box > summary, .history-box > summary { list-style: none; display: inline-flex; align-items: center; gap: 8px;
+  cursor: pointer; min-height: 44px; font-weight: 800; }
+.pending-box > summary::-webkit-details-marker, .history-box > summary::-webkit-details-marker { display: none; }
+.count-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 26px;
+  padding: 0 7px; border-radius: 999px; background: var(--bad); color: #fff; font-size: .9rem; font-weight: 900; }
+.count-badge--zero { background: var(--line); color: var(--ink-2); }
+.pending-box__body { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--gold-300); border-radius: 12px; }
+.pending-list { list-style: none; margin: 0 0 10px; padding: 0; }
+.pending-item { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; align-items: center; padding: 8px 0;
+  border-bottom: 1px solid var(--line); }
+.pending-item__main small { display: block; }
+.pending-item__amt { font-weight: 800; white-space: nowrap; text-align: left; }
+.pending-item__act { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
+.pending-item__act form { display: inline; }
+.inv-list { list-style: none; margin: 0; padding: 12px 0 0; display: grid; gap: 16px; max-height: 520px; overflow-y: auto; }
+.inv-row { position: relative; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 10px;
+  padding: 12px 12px 8px; border: 2px solid #2b0f15; border-radius: 10px; background: #2b0f15; color: #fff;
+  text-decoration: none; font-weight: 800; }
+.inv-row:hover, .inv-row:focus-visible { background: #41161f; border-color: var(--logo-gold, #c9a227); color: #fff; }
+.inv-row__date { position: absolute; top: -11px; inset-inline-start: 10px; padding: 1px 8px; border-radius: 6px 6px 0 0;
+  background: var(--logo-gold, #c9a227); color: #2b0f15; font-size: .75rem; font-weight: 800; white-space: nowrap; }
+.inv-row__items { min-width: 0; overflow-wrap: anywhere; }
+.inv-row__items small { font-weight: 600; opacity: .8; margin-inline-start: 4px; }
+.inv-row__amt { font-size: 1.15rem; font-weight: 900; text-align: left; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.history-box { padding: 12px; }
+.history-box[open] > summary { margin-bottom: 10px; }
+
 /* the real-balance correction opens with ✎ */
 .real-more > summary { list-style: none; display: inline-block; cursor: pointer; padding: 0 6px; color: var(--ruby-700); }
 .real-more > summary::-webkit-details-marker { display: none; }

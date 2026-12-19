@@ -65,6 +65,9 @@ Who writes what in a task file: PM = header, Goal, Acceptance criteria, Constrai
 - Tool use (owner, 1405/09/26 (2026-12-17), T-049) — fewer permission prompts: read and search files with the built-in
   Read, Grep and Glob tools, not shell `grep` / `sed` / `cat`; in shell commands never use `cd` and never build paths
   from variables — use plain relative paths inside the repo (e.g. `.venv/Scripts/python.exe src/server/manage.py test`).
+- Shell hygiene (owner, 1405/09/28 (2026-12-19)) — to avoid permission prompts: no `cd … &&` / `;` chains; no paths
+  built from variables; no `cmd /c`; create or change files only with the Edit/Write tools (never `sed`, `awk`,
+  `cat >>`, `echo >`); temp files only inside the repo and gitignored, e.g. named `*.tmp` (never system temp).
 
 ## 5. Documentation rules
 

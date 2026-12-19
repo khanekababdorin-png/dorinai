@@ -4,11 +4,11 @@ Pointer only. Details live in the task file.
 
 | Field | Value |
 |---|---|
-| Active task | [T-063 — UI fixes: file viewer, pull-to-refresh, strip without «مجاز», header, no «پیام به مالک» box](tasks/T-063-ui-fixes.md) |
+| Active task | [T-064 — UI: expense rows, return to the same place, strip below the entry box](tasks/T-064-ui-return-and-rows.md) |
 | Status | review |
-| Next step owner | Owner (T-063: phone / desktop check + 2 questions in §9; T-061: accept + confirm §2 interpretation; T-060 preview) |
+| Next step owner | Owner (T-064: phone / desktop check; T-063: phone / desktop check + 2 questions in §9; T-061: accept) |
 | Branch | feature/shahin-central-account-files |
-| Updated | 1405/09/28 (2026-12-19) by Claude Code (T-063); previous: T-061 (review) |
+| Updated | 1405/09/28 (2026-12-19) by Claude Code (T-064); previous: T-063 (review) |
 
 ## Queue (not approved unless marked)
 

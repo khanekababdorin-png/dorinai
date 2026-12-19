@@ -130,6 +130,10 @@ bdi, .plain { unicode-bidi: plaintext; }
 .msg--success { background: var(--good-bg); color: var(--good); border-color: #bfe0cc; }
 .msg--error { background: var(--bad-bg); color: var(--bad); border-color: #f1c6c1; }
 .msg--info, .msg--warning { background: var(--gold-100); color: var(--warn); border-color: var(--gold-300); }  /* T-037: softer, brand palette */
+/* T-064 (owner): after returning to the same scroll position, the page's messages float at the bottom of the screen */
+.messages--float { position: fixed; z-index: 60; bottom: 12px; inset-inline: 12px; max-width: 560px; margin: 0 auto;
+  cursor: pointer; }
+.messages--float .msg { box-shadow: 0 6px 20px rgba(0,0,0,.18); }
 
 /* ---- forms ---- */
 .form { display: block; }
@@ -678,6 +682,11 @@ input[type=radio] { width: auto; min-height: 0; }
 .entry-row__by { font-size: .75rem; margin-inline-start: 4px; }
 .entry-row__amt { flex: 0 0 auto; font-weight: 700; white-space: nowrap; }
 .entry-row__act { flex: 0 0 auto; display: inline-flex; align-items: center; }
+/* T-064 (owner): the amount is the far-left item; a small 🗑 sits under it */
+.entry-row__amt { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.entry-row__del { font-size: .72rem; line-height: 1; padding: 3px 4px; border-radius: 6px; text-decoration: none;
+  color: var(--bad); opacity: .7; }
+.entry-row__del:hover, .entry-row__del:focus-visible { opacity: 1; background: rgba(0,0,0,.08); }
 .icon-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; min-height: 32px;
   border-radius: 6px; text-decoration: none; color: inherit; opacity: .75; }
 .icon-btn:hover, .icon-btn:focus-visible { opacity: 1; background: rgba(0,0,0,.08); }

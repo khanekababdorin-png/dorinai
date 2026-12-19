@@ -6,8 +6,7 @@
 {# stays listed in the box with ✎, the computed summary BELOW (like the paper), past days under the box.            #}
 {# T-052 (owner): compact — no separate big date block; the date sits next to the card title (box head) #}
 <div class="page-head"><h1>کارت‌ها — شعبه {{ request.location.name }}</h1></div>
-{% include "finance/_mtd_strip.html" %}
-
+{# T-064 (owner, D-080): the card selector on top, the chosen card's box right under it, the month strip below the box #}
 <nav class="subtabs" aria-label="کارت">{% for c in cards %}<a href="{% url 'finance:card' request.location.code c.pk %}?date={{ day|jinput }}"{% if c.pk == source.pk %} class="is-active" aria-current="page"{% endif %}>{{ c.card_label }}{% if not c.is_active %} <small>(غیرفعال)</small>{% endif %}</a>{% endfor %}</nav>
 {% if request.can_write and not can_edit_day %}<div class="msg msg--warning">این تاریخ خارج از بازه‌ی ویرایش شماست؛ فقط مشاهده.</div>{% endif %}
 
@@ -41,7 +40,6 @@
     {% if pay_form %}
     <details class="entry-form"{% if open_form == "supplier" %} open{% endif %}>
       <summary>+ پرداخت به تأمین‌کننده</summary>{# T-057 (owner, D-067): first «مرکزی» / «شعبه», then the person #}
-      <p class="hint">«مرکزی»: از بدهی شعبه به مرکزی کم می‌شود. «شعبه»: فقط از حساب این شعبه با همان شخص کم می‌شود، نه از بدهی به مرکزی.</p>
       <form method="post" action="{% url 'finance:card_save' request.location.code source.pk %}" class="form form--row" novalidate data-no-date-banner>
         {% csrf_token %}<input type="hidden" name="action" value="supplier"><input type="hidden" name="date" value="{{ day|jinput }}">
         {% for field in pay_form %}{% if field.is_hidden %}{{ field }}{% elif field.name == "day" %}{% elif field.name == "amount" %}<div class="field{% if field.errors %} has-error{% endif %}"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}
@@ -49,6 +47,7 @@
         <input type="hidden" name="day" value="{{ day|jinput }}">
         <button type="submit" class="btn btn--primary">ثبت پرداخت</button>
       </form>
+      <p class="hint">«مرکزی»: از بدهی شعبه به مرکزی کم می‌شود. «شعبه»: فقط از حساب این شعبه با همان شخص کم می‌شود، نه از بدهی به مرکزی.</p>{# T-064: below the boxes #}
     </details>
     {% endif %}
 
@@ -97,15 +96,17 @@
   <div class="box__part" id="entries">
     <h3 class="box__sub">خرج‌کردهای این روز</h3>
     {# T-036 (owner): each saved row on ONE line — title + amount + a small ✎; details only on the edit page. #}
+    {# T-064 (owner): title only on the right (no expense category), ONE ✎ (the row's edit page, else the general #}
+    {# editor), the amount at the far left with a small 🗑 under it. #}
     <ul class="entry-list">
     {% for x in entries %}
       <li class="entry-row">
-        <span class="entry-row__title"><bdi>{% if x.subject and x.subject != x.category %}{% if x.category %}{{ x.category }} — {% endif %}{{ x.subject }}{% elif x.category %}{{ x.category }}{% else %}بدون دسته{% endif %}</bdi>
+        <span class="entry-row__title"><bdi>{{ x.subject|default:x.category|default:"بدون شرح" }}</bdi>
           {% if x.badge %}<span class="pill pill--muted">{{ x.badge }}</span>{% endif %}
           {% if x.review %}<span class="pill pill--{{ x.review_kind }}">{{ x.review }}</span>{% endif %}
           {% if x.by %}<small class="entry-row__by muted" title="ثبت‌کننده">{{ x.by }}</small>{% endif %}</span>
-        <span class="entry-row__amt num-col">{{ x.amount|rial }}</span>
-        <span class="entry-row__act">{% if can_edit_day and x.edit_url %}<a class="icon-btn" href="{{ x.edit_url }}" title="ویرایش" aria-label="ویرایش {{ x.subject|default:x.category }}">✎</a>{% endif %}{% if can_edit_day and x.delete_url and x.obj.expense_date|deletable:request %}<a class="icon-btn icon-btn--danger" href="{{ x.delete_url }}" title="حذف کامل" aria-label="حذف کامل {{ x.subject|default:x.category }}">🗑</a>{% endif %}{% owner_pencil x.obj %}</span>
+        <span class="entry-row__act">{% if can_edit_day and x.edit_url %}<a class="icon-btn" href="{{ x.edit_url }}" title="ویرایش" aria-label="ویرایش {{ x.subject|default:x.category }}">✎</a>{% else %}{% owner_pencil x.obj %}{% endif %}</span>
+        <span class="entry-row__amt num-col">{{ x.amount|rial }}{% if can_edit_day and x.delete_url and x.obj.expense_date|deletable:request %}<a class="entry-row__del" href="{{ x.delete_url }}" title="حذف کامل" aria-label="حذف کامل {{ x.subject|default:x.category }}">🗑</a>{% endif %}</span>
       </li>
     {% empty %}<li class="empty-row muted">برای این روز خرج‌کردی ثبت نشده است.</li>{% endfor %}
     </ul>
@@ -134,6 +135,7 @@
     </table>
   </div>
 </section>
+{% include "finance/_mtd_strip.html" %}
 
 {# T-052 (owner): each past day = one slim, bold box — date + real balance (or «ناقص») + small کسر / اضافه #}
 <section class="card box box--days" aria-label="روزهای گذشته">

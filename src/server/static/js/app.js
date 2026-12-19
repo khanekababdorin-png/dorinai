@@ -563,6 +563,7 @@
     if (f.method.toLowerCase() !== "post") return;
     if (f.dataset.submitted) { e.preventDefault(); return; }
     f.dataset.submitted = "1";
+    rememberSubmit(f);
     // T-036: a disabled button is not sent with the form, so the clicked button's name/value (e.g. decision=approved,
     // final=1, confirm_duplicate=1) is copied into a hidden field first — this was the cause of «تصمیم نامعتبر».
     var s = e.submitter;
@@ -1166,6 +1167,83 @@
   });
   document.addEventListener("touchcancel", ptrReset);
 
+  // ---- T-064 (owner): return to the SAME place, app-wide. After a save / edit / void / delete — and when leaving an
+  // edit page («بازگشت», «انصراف», the menu back to it) — the user lands on the SAME page, at the SAME date (the
+  // server's redirect keeps it) and the SAME scroll position, with the entry box that was used open again, so the
+  // next entry can be typed at once. One marker in sessionStorage (this tab only); display only, nothing is sent.
+  var RETURN_KEY = "dorin.return", RETURN_TTL = 30 * 60 * 1000;
+  var ENTRY_BOXES = "details.entry-form, details.inline-form";
+  function readReturn() {
+    try { return JSON.parse(sessionStorage.getItem(RETURN_KEY) || "null"); } catch (e) { return null; }
+  }
+  function clearReturn() { try { sessionStorage.removeItem(RETURN_KEY); } catch (e) {} }
+  function writeReturn(r) {
+    r.path = location.pathname; r.y = window.scrollY; r.t = Date.now();
+    try { sessionStorage.setItem(RETURN_KEY, JSON.stringify(r)); } catch (e) {}
+  }
+  // A POST form is sent. On a page that was opened from another page (an edit / delete page reached by ✎ / 🗑) the
+  // marker of that other page is kept, so the redirect after saving brings the user back THERE.
+  function rememberSubmit(form) {
+    var r = readReturn();
+    if (r && Date.now() - r.t < RETURN_TTL && r.to === location.pathname && r.path !== location.pathname) return;
+    var box = form.closest(ENTRY_BOXES), sum = box && box.querySelector("summary");
+    writeReturn({ open: sum ? sum.textContent.trim() : "" });     // the box's own title: stable if boxes differ
+  }
+  // A link to an edit / void / delete / detail page (✎, 🗑, «ویرایش», «ابطال», …) remembers where it was pressed.
+  function isEditLink(a) {
+    if (a.matches(".pencil, .icon-btn, .dg-edit, .entry-row__del")) return true;
+    var href = a.getAttribute("href") || "";
+    return /[?&]next=/.test(href) || /\/(edit|void|delete|new|override(\/\d+)?)\/?(\?|#|$)/.test(href.split("#")[0]);
+  }
+  document.addEventListener("click", function (e) {
+    var a = e.target.closest && e.target.closest("a[href]");
+    if (!a || e.defaultPrevented || a.target === "_blank" || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    if (a.origin !== location.origin || a.pathname === location.pathname || !isEditLink(a)) return;
+    writeReturn({ to: a.pathname, open: "" });
+  });
+  // The page's messages («ذخیره شد», warnings) sit at its top; when the user is brought back further down they float
+  // at the bottom of the screen instead: «ذخیره شد» hides after a few seconds, a warning / error stays until tapped.
+  function floatMessages() {
+    var box = document.querySelector(".messages");
+    if (!box || !box.children.length) return;
+    var rc = box.getBoundingClientRect();
+    if (rc.bottom > 0 && rc.top < window.innerHeight) return;
+    box.classList.add("messages--float");
+    box.setAttribute("title", "برای بستن بزنید");
+    box.addEventListener("click", function () { box.classList.remove("messages--float"); }, { once: true });
+    if (!box.querySelector(".msg--warning, .msg--error, .msg--info")) {
+      setTimeout(function () { box.classList.remove("messages--float"); }, 5000);
+    }
+  }
+  function restoreReturn() {
+    var r = readReturn();
+    if (!r) return;
+    if (Date.now() - r.t > RETURN_TTL) { clearReturn(); return; }
+    if (location.pathname !== r.path) {
+      if (location.pathname !== r.to) clearReturn();    // the user went somewhere else: forget it
+      return;
+    }
+    clearReturn();
+    if (r.open) {
+      Array.prototype.forEach.call(document.querySelectorAll(ENTRY_BOXES), function (b) {
+        var s = b.querySelector("summary");
+        if (s && s.textContent.trim() === r.open) b.open = true;
+      });
+    }
+    if (location.hash) {          // the server's «#entries» jump is replaced by the remembered position
+      try { history.replaceState(history.state, "", location.pathname + location.search); } catch (e) {}
+    }
+    var y = r.y || 0;
+    window.scrollTo(0, y);
+    window.addEventListener("load", function () { window.scrollTo(0, y); floatMessages(); }, { once: true });
+    if (document.readyState === "complete") floatMessages();
+  }
+  // Back to the page from the browser's page cache (it is shown exactly as it was left): the marker is used up.
+  window.addEventListener("pageshow", function (e) {
+    var r = e.persisted ? readReturn() : null;
+    if (r && r.path === location.pathname) clearReturn();
+  });
+
   document.addEventListener("DOMContentLoaded", function () {
     enhanceChoices();
     // Phones: the menu scrolls sideways; keep the current page's item in view.
@@ -1187,6 +1265,7 @@
     toggleSourceNote();
     document.querySelectorAll("form").forEach(toggleSalaryMonth);
     restoreScroll();
+    restoreReturn();              // T-064: after a save / leaving an edit page (wins over the Back position)
   });
 
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {

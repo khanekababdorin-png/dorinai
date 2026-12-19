@@ -82,6 +82,7 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [ ] **decided / PM** — UI redesign v2, one task per menu item, T-030…T-034 (D-042, D-043); PM to renumber (T-030 is now the backup task). Includes the owner «محدودیت» switch (T-034).
 - [ ] **decided** — B1: advance leaving < 5 days' pay becomes a hard block after the pilot (D-051(c)).
 - [ ] **decided** — mandatory expense category comes back after the pilot (D-042 / PILOT B12).
+- [ ] **owner** — T-064 §9: card-page expense rows now have one ✎ (edit page); category / «تسویه حقوق کامل» are fixed only from the expense list's general editor ✎ — accept, or show a second ✎ for those rows?
 - [ ] **queued, not approved** — T-015 cleanup item 3 (R2): expense create/void logic into branch services.
 - [ ] **decided** — deployment pieces still open: DNS record `app`, PostgreSQL install, public website to the VPS (D-022) (STATUS §19).
 
@@ -114,3 +115,4 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [x] 1405/09/27 (2026-12-18) T-062 — flash backup script + launcher (D-075), cleanup of Claude Code's own temp files.
 - [x] 1405/09/27 (2026-12-18) T-061 — «کارت نقدی» out of the card-shortage logic (D-077); version 1.4 pilot (`v1.4-pilot`).
 - [x] 1405/09/28 (2026-12-19) T-063 — UI fixes (D-078): image viewer that closes, pull-to-refresh, strip without «مجاز», new header, «پیام به مالک» box removed.
+- [x] 1405/09/28 (2026-12-19) T-064 — UI (D-080): card rows title only / one ✎ / 🗑 under the amount; return to the same page, date and scroll position after save / edit / delete; month strip below the entry box, card selector on top.

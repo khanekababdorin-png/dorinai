@@ -526,7 +526,8 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   `can_write_location`, `central.services.user_side` / `can_review`.
 * [DONE-REVIEW] (owner 1405/09/27 (2026-12-18), D-072, T-060) **Month-to-date strip** (read only), all branches: one
   row from the 1st of the selected Jalali month to the selected date — cumulative «کسر / اضافه» (+ surplus, − shortage)
-  of the cash report and of each card / POS; on top of the cash page and the card page, one row per branch on the owner
+  of the cash report and of each card / POS; on top of the cash page and the card page (Superseded 1405/09/28
+  (2026-12-19), D-080: below the entry box on both pages), one row per branch on the owner
   dashboard. Days without a real figure are skipped (never 0) and the cell says «N روز ثبت نشده». Cash: a day counts
   with a live report and «کل فیش» entered (the day's «جمع» «کسر و اضافه»). Card: each counted day = its real balance −
   (the previous real balance + system movements since then) — equal to the card page's «کسر / اضافه» when last night's
@@ -562,3 +563,9 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   explicitly closes the period (an end date, or empty = off, in `DORIN_BRANCH_BACKFILL_UNTIL`; default `"open"`).
   Future dates stay owner only (D-050). Pilot list: docs/PILOT_RELAXATIONS.md C2. Function:
   `branch.services.backfill_period` (inside THE ONE edit-window rule `edit_window_start`).
+* [DONE-REVIEW] (owner 1405/09/28 (2026-12-19), D-080, T-064; UI only, no money / access change) **Layout and
+  «return to the same place»**: card page saved rows show only the title (no expense category), ONE ✎, the amount at
+  the far left with a small 🗑 under it; after any save / edit / delete or leaving an edit page the user is back on the
+  same page, date and scroll position with the used entry box open (`static/js/app.js` `restoreReturn`; the date comes
+  from the server's existing `?next=` / redirect); the month-to-date strip (D-072) now sits BELOW the entry box of the
+  cash page and the card page; card selector on top of the card page; form helper text below the boxes.

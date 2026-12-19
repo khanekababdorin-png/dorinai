@@ -66,12 +66,23 @@ def _setting_date(value):
     return date.fromisoformat(value)
 
 
+BACKFILL_OPEN = "open"
+
+
 def backfill_period(today=None):
     """(first day, last day) of the backfill period while it is open (T-006 / D-024), else None.
-    Open while today <= BRANCH_BACKFILL_UNTIL; closes by itself afterwards."""
+    Open while today <= BRANCH_BACKFILL_UNTIL; closes by itself afterwards.
+    D-079 (owner, T-063): BRANCH_BACKFILL_UNTIL = "open" (the default) = no end date -> (first day, None), open until
+    the owner closes it (an end date, or empty = off)."""
     today = today or timezone.localdate()
-    start, until = _setting_date(settings.BRANCH_BACKFILL_FROM), _setting_date(settings.BRANCH_BACKFILL_UNTIL)
-    if start is None or until is None or today > until:
+    start = _setting_date(settings.BRANCH_BACKFILL_FROM)
+    raw_until = str(settings.BRANCH_BACKFILL_UNTIL or "").strip().lower()
+    if start is None:
+        return None
+    if raw_until == BACKFILL_OPEN:
+        return start, None
+    until = _setting_date(settings.BRANCH_BACKFILL_UNTIL)
+    if until is None or today > until:
         return None
     return start, until
 
@@ -128,6 +139,9 @@ def edit_window_message():
     n = settings.BRANCH_EDIT_WINDOW_DAYS
     span = "امروز" if n == 0 else ("امروز و دیروز" if n == 1 else f"امروز و {jalali.to_fa_digits(n)} روز قبل")
     bf = backfill_period()
+    if bf is not None and bf[1] is None:        # D-079: open until the owner closes it
+        return (f"مدیر شعبه می‌تواند از {jalali.format_input(bf[0])} تا امروز ثبت یا ویرایش کند (دوره‌ی تکمیل سوابق، "
+                f"تا وقتی مالک آن را ببندد). تاریخ آینده مجاز نیست.")
     if bf is not None:
         return (f"تا {jalali.format_input(bf[1])} مدیر شعبه می‌تواند از {jalali.format_input(bf[0])} تا امروز ثبت یا "
                 f"ویرایش کند (دوره‌ی تکمیل سوابق)؛ بعد از آن فقط {span}. تاریخ آینده مجاز نیست.")

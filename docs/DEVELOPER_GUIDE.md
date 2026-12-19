@@ -56,7 +56,8 @@ branch» use `User.manages_branch(loc)`; «central side» uses `User.acts_centra
 Edit window (THE ONE rule, `branch.services.edit_window_start` / `can_edit_day` / `check_edit_day`):
 manager = today and `BRANCH_EDIT_WINDOW_DAYS` (default 1) earlier; during the backfill period
 (`BRANCH_BACKFILL_FROM`..`BRANCH_BACKFILL_UNTIL`, default 1405/09/01..1405/09/27, `backfill_period`) also every day
-from the start. Future dates: never, for anyone. Owner: any past date. Personnel months: `personnel.services.can_edit_month`.
+from the start. (Superseded 1405/09/28 (2026-12-19), D-079: default `BRANCH_BACKFILL_UNTIL = "open"` = no end date,
+`backfill_period` → (start, None), until the owner sets an end date or empty = off.) Future dates: never, for anyone. Owner: any past date. Personnel months: `personnel.services.can_edit_month`.
 Details: CLAUDE.md §14 «Access separation», D-023, D-024.
 
 Login lockout (THE ONE rule, `accounts.services.login_lock_minutes_left`, T-035 / D-045): `LOGIN_MAX_FAILURES` (5)

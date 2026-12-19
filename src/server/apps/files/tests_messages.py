@@ -43,8 +43,9 @@ class MessageTests(TestCase):
         for code in BRANCHES:
             self.login(self.mgrs[code])
             page = self.client.get(f"/branch/{code}/files/").content.decode()
-            self.assertIn("پیام به مالک", page, code)
-            self.assertIn('name="text"', page, code)
+            # T-063 (owner): the «پیام به مالک» box is gone from the files page (UI only; the endpoint and data stay)
+            self.assertNotIn("پیام به مالک", page, code)
+            self.assertNotIn('name="text"', page, code)
             r = self.send(code, f"پیام آزمایشی {code}")
             self.assertEqual(r.status_code, 302, code)
             m = BranchMessage.objects.get(text=f"پیام آزمایشی {code}")
@@ -53,10 +54,9 @@ class MessageTests(TestCase):
         for code in BRANCHES:
             self.login(self.mgrs[code])
             page = self.client.get(f"/branch/{code}/files/").content.decode()
-            self.assertIn(f"پیام آزمایشی {code}", page)
             for other in BRANCHES:
+                self.assertNotIn(f"پیام آزمایشی {other}", page, (code, other))   # T-063: no message list on this page
                 if other != code:
-                    self.assertNotIn(f"پیام آزمایشی {other}", page, (code, other))
                     self.assertEqual(self.client.get(f"/branch/{other}/files/").status_code, 404)
                     self.assertEqual(self.send(other, "نفوذ").status_code, 404)
         self.assertFalse(BranchMessage.objects.filter(text="نفوذ").exists())
@@ -106,9 +106,9 @@ class MessageTests(TestCase):
         self.assertIsNotNone(m2.read_by_owner_at)                   # a reply also marks it read
         self.assertTrue(AuditLog.objects.filter(action="message.reply", object_id=str(m2.pk)).exists())
         self.assertTrue(AuditLog.objects.filter(action="message.read", object_id=str(m.pk)).exists())
-        # the manager of that branch sees the reply; other branches do not
+        # T-063 (owner): the message box (with the replies) is no longer on the branch files page; other branches never
         self.login(self.mgrs["fatemi"])
-        self.assertIn("دریافت شد", self.client.get("/branch/fatemi/files/").content.decode())
+        self.assertNotIn("دریافت شد", self.client.get("/branch/fatemi/files/").content.decode())
         self.login(self.mgrs["shahin"])
         self.assertNotIn("دریافت شد", self.client.get("/branch/shahin/files/").content.decode())
 

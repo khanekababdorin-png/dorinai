@@ -61,6 +61,10 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 
 - [ ] **owner** — T-060: preview the month-to-date strip (cash page, card page, owner dashboard) and «سقف کسری روزانه» (تنظیمات).
 
+- [ ] **owner** — T-063: check on a phone (390px) and desktop — new header, image viewer (✕ / back / tap outside), pull-to-refresh at the top of a page (not checked in a browser by Claude Code).
+- [ ] **owner** — T-063 §9: with the «پیام به مالک» box removed the branch manager no longer sees the owner's replies to old messages — OK? PDFs open in the device's own viewer (inside the page only if the security headers are relaxed for PDFs — needs approval).
+- [ ] **owner** — T-063 / D-079: the backfill period is now open with no end date (default `"open"`). When deploying, check that the server `.env` does not set `DORIN_BRANCH_BACKFILL_UNTIL` to an old date (that would close it there). Closing it later = owner decision (PILOT_RELAXATIONS C2).
+
 - [x] 1405/09/27, T-062 follow-up (D-076: videos excluded, backup ≈ 0.11 GB) — **owner** — T-062: the flash «DorinAI» has 3.8 GB, the backup needs ~15.3 GB (≈16 GB of brand videos in `docs/brand/originals/videos`): bigger flash (4 copies ≈ 61 GB), or exclude the videos?
 - [x] 1405/09/27, T-062 follow-up (D-076: forms / logo kept + .gitignore, DSC_5041 / .shots deleted, zip kept) — **owner** — T-062: untracked files not made by Claude Code in T-060 / T-062 — `docs/forms/` (4 form photos), `site-upload-1218.zip`, `src/server/static/img/logo.png.jpeg`, `src/website/assets/img/DSC_5041.JPG`, deleted `src/website/upload-ready/assets/img/icon-512.png`, ignored `src/website/.shots/` (115 screenshots, website sessions): keep / commit / delete?
 
@@ -109,3 +113,4 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [x] 1405/09/27 (2026-12-18) T-060 — month-to-date strip (D-072), card alert on the month-to-date shortage (D-073, replaces the daily card alert), owner «سقف کسری روزانه» (D-074).
 - [x] 1405/09/27 (2026-12-18) T-062 — flash backup script + launcher (D-075), cleanup of Claude Code's own temp files.
 - [x] 1405/09/27 (2026-12-18) T-061 — «کارت نقدی» out of the card-shortage logic (D-077); version 1.4 pilot (`v1.4-pilot`).
+- [x] 1405/09/28 (2026-12-19) T-063 — UI fixes (D-078): image viewer that closes, pull-to-refresh, strip without «مجاز», new header, «پیام به مالک» box removed.

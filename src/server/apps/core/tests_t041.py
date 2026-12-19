@@ -47,9 +47,10 @@ class LoginAndHeaderTests(Base):
         for user in (self.owner, self.mgr["shahin"], self.central):
             self.login(user)
             page = self.client.get("/", follow=True).content.decode()
-            self.assertIn('class="brand__logo"', page)
+            # T-063 (owner): the header has no logo and no «سامانه مدیریت» any more; the wordmark stays (centre)
+            self.assertNotIn('class="brand__logo"', page)
             self.assertIn("img/logo-nastaliq.png", page)
-            self.assertIn('<span class="brand__sub">سامانه مدیریت</span>', page)
+            self.assertNotIn('<span class="brand__sub">سامانه مدیریت</span>', page)
             self.assertIn(f'<span class="ver-badge">{app_version_label()}</span>', page)
             self.assertNotIn("DORIN AI", page)
 

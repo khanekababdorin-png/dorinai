@@ -1062,6 +1062,110 @@
     document.querySelectorAll("select.is-choice").forEach(choiceSync);
   });
 
+  // ---- T-063 (owner): image viewer. «مشاهده» / 📎 of an image (a[data-viewer]) opens it over the page instead of a
+  // bare image page with no way back. Closes with ✕, the phone's / browser's back button, Esc, or a tap outside the
+  // image. Without JS the link still opens the image in a new tab.
+  var viewer = null;
+  function viewerClose(fromHistory) {
+    if (!viewer || viewer.hidden) return;
+    viewer.hidden = true;
+    viewer.querySelector("img").removeAttribute("src");
+    document.body.classList.remove("has-viewer");
+    if (viewer._opener) { try { viewer._opener.focus(); } catch (err) { /* gone */ } }
+    if (!fromHistory && history.state && history.state.viewer) history.back();
+  }
+  function viewerBuild() {
+    viewer = document.createElement("div");
+    viewer.className = "viewer";
+    viewer.hidden = true;
+    viewer.setAttribute("role", "dialog");
+    viewer.setAttribute("aria-modal", "true");
+    viewer.innerHTML = '<div class="viewer__bar"><button type="button" class="viewer__close" aria-label="بستن">✕</button>' +
+      '<span class="viewer__title"></span><a class="viewer__dl" href="">دریافت</a></div>' +
+      '<div class="viewer__body"><img alt=""></div>';
+    document.body.appendChild(viewer);
+    viewer.addEventListener("click", function (e) {
+      if (e.target.closest(".viewer__close") || (!e.target.closest("img") && !e.target.closest("a"))) viewerClose(false);
+    });
+  }
+  document.addEventListener("click", function (e) {
+    var a = e.target.closest && e.target.closest("a[data-viewer]");
+    if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    if (!viewer) viewerBuild();
+    var url = a.getAttribute("href");
+    viewer.querySelector(".viewer__title").textContent = a.getAttribute("data-viewer") || "";
+    viewer.querySelector(".viewer__dl").setAttribute("href", url.replace(/[?&]inline=1/, ""));
+    viewer.querySelector("img").setAttribute("src", url);
+    viewer.querySelector("img").setAttribute("alt", a.getAttribute("data-viewer") || "");
+    viewer._opener = a;
+    viewer.hidden = false;
+    document.body.classList.add("has-viewer");
+    history.pushState({ viewer: true }, "");      // the back button closes the viewer, not the page
+    viewer.querySelector(".viewer__close").focus();
+  });
+  window.addEventListener("popstate", function () { viewerClose(true); });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && viewer && !viewer.hidden) viewerClose(false);
+  });
+
+  // ---- T-063 (owner): pull-to-refresh. Pulling down at the very top of a page reloads it (phone, tablet, installed
+  // app). Never while the page is scrolled, never when the pull starts inside a form, a field, a sideways-scrolling
+  // strip or the image viewer, and never while a form holds unsaved data.
+  var PTR_DIST = 80;
+  var ptr = { y0: null, x0: 0, dy: 0, el: null };
+  function ptrIndicator() {
+    if (!ptr.el) {
+      ptr.el = document.createElement("div");
+      ptr.el.className = "ptr";
+      ptr.el.setAttribute("aria-hidden", "true");
+      ptr.el.textContent = "↻";
+      document.body.appendChild(ptr.el);
+    }
+    return ptr.el;
+  }
+  function ptrBlocked(t) {
+    if (!t || !t.closest) return true;
+    if (t.closest("input, textarea, select, button, [contenteditable], .viewer, .mtd__scroll, .table-wrap, .jdp, .suggest")) return true;
+    var f = t.closest("form");
+    return !!(f && !f.closest(".topbar"));
+  }
+  function ptrReset() {
+    ptr.y0 = null; ptr.dy = 0;
+    if (ptr.el) { ptr.el.style.transform = ""; ptr.el.style.opacity = ""; ptr.el.classList.remove("is-ready"); }
+  }
+  document.addEventListener("touchstart", function (e) {
+    ptr.y0 = null;
+    // data-no-ptr: this page answers a form submit (e.g. errors shown again) — a reload would offer to send it again
+    if (e.touches.length !== 1 || window.scrollY > 0 || dirtyForm || document.body.hasAttribute("data-no-ptr") ||
+        document.body.classList.contains("has-viewer")) return;
+    if (ptrBlocked(e.target)) return;
+    ptr.y0 = e.touches[0].clientY; ptr.x0 = e.touches[0].clientX; ptr.dy = 0;
+  }, { passive: true });
+  document.addEventListener("touchmove", function (e) {
+    if (ptr.y0 === null) return;
+    var dy = e.touches[0].clientY - ptr.y0, dx = Math.abs(e.touches[0].clientX - ptr.x0);
+    if (window.scrollY > 0 || dy < 0 || dx > Math.abs(dy)) { ptrReset(); return; }   // scrolling, or a sideways swipe
+    ptr.dy = dy;
+    var el = ptrIndicator(), shown = Math.min(dy, PTR_DIST * 1.5);
+    el.style.transform = "translateY(" + (shown * 0.8 - 40) + "px)";
+    el.style.opacity = String(Math.min(1, dy / PTR_DIST));
+    el.classList.toggle("is-ready", dy >= PTR_DIST);
+  }, { passive: true });
+  document.addEventListener("touchend", function () {
+    if (ptr.y0 === null) return;
+    if (ptr.dy >= PTR_DIST && window.scrollY <= 0 && !dirtyForm) {
+      var el = ptrIndicator();
+      el.classList.add("is-loading");
+      el.style.transform = "translateY(24px)";
+      ptr.y0 = null;
+      window.location.reload();
+      return;
+    }
+    ptrReset();
+  });
+  document.addEventListener("touchcancel", ptrReset);
+
   document.addEventListener("DOMContentLoaded", function () {
     enhanceChoices();
     // Phones: the menu scrolls sideways; keep the current page's item in view.

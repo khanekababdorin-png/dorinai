@@ -6,7 +6,7 @@
     <div class="msg-item__meta muted small">{{ m.created_by.label }}{% if m.created_by.role == "partner" %} (شریک){% endif %} — {{ m.created_at|jdatetime }}
       {% if m.owner_reply %}<span class="pill pill--good">پاسخ داده شد</span>{% elif m.is_read %}<span class="pill pill--muted">خوانده شد</span>{% else %}<span class="pill pill--warn">خوانده نشده</span>{% endif %}</div>
     <div class="msg-item__text">{{ m.text|linebreaksbr }}</div>
-    {% if m.attachment %}<div class="small"><a href="{% url 'files:download' m.location.code m.attachment.pk %}?inline=1">📎 <bdi>{{ m.attachment.title|default:m.attachment.original_name }}</bdi></a></div>{% endif %}
+    {% if m.attachment %}<div class="small"><a href="{% url 'files:download' m.location.code m.attachment.pk %}?inline=1" target="_blank" rel="noopener"{% if m.attachment.is_image %} data-viewer="{{ m.attachment.title|default:m.attachment.original_name }}"{% endif %}>📎 <bdi>{{ m.attachment.title|default:m.attachment.original_name }}</bdi></a></div>{% endif %}
     {% if m.owner_reply %}<div class="msg-item__reply"><strong>پاسخ مالک</strong> <span class="muted small">— {{ m.owner_replied_at|jdatetime }}</span><div>{{ m.owner_reply|linebreaksbr }}</div></div>{% endif %}
   </li>
 {% endfor %}

@@ -59,6 +59,25 @@ class BackfillTests(Base):
         with override_settings(BRANCH_BACKFILL_UNTIL=""):
             self.assertIsNone(bs.backfill_period())
 
+    def test_open_without_end_date_until_owner_closes(self):
+        """D-079 (owner 1405/09/28, T-063): default "open" = no end date; managers keep recording past days (from
+        BRANCH_BACKFILL_FROM); an end date or an empty value (owner's choice) closes it again; future stays forbidden."""
+        from django.conf import settings
+        self.assertEqual(settings.BRANCH_BACKFILL_UNTIL, "open")                          # the default
+        far = datetime.date(2030, 1, 1)
+        with override_settings(BRANCH_BACKFILL_FROM="1405/09/01", BRANCH_BACKFILL_UNTIL="open"):
+            self.assertEqual(bs.backfill_period(far), (datetime.date(2026, 11, 22), None))
+            self.assertEqual(bs.edit_window_start(self.mgr, self.shahin), datetime.date(2026, 11, 22))
+            self.assertIn("تا وقتی مالک آن را ببندد", bs.edit_window_message())
+        with override_settings(BRANCH_BACKFILL_FROM="1405/09/01", BRANCH_BACKFILL_UNTIL=" OPEN "):
+            self.assertIsNotNone(bs.backfill_period(far))
+        with override_settings(BRANCH_BACKFILL_FROM=(TODAY - D(days=20)).isoformat(), BRANCH_BACKFILL_UNTIL="open"):
+            self.login(self.mgr)
+            self.assertTrue(self.expense(self.today - D(days=15)))                        # past day: allowed
+            self.assertFalse(self.expense(self.today + D(days=1)))                        # future: still owner only
+        with override_settings(**CLOSED):
+            self.assertIsNone(bs.backfill_period())                                       # owner closed it
+
     @override_settings(**OPEN)
     def test_manager_backfills_every_record_type_while_open(self):
         old = self.today - D(days=15)

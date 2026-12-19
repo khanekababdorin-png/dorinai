@@ -303,7 +303,6 @@ form.inline { display: inline; margin: 0; }
 @media (max-width: 720px) {
   .grid-2 { grid-template-columns: 1fr 1fr; }
   .branch-cards { grid-template-columns: 1fr; }
-  .topbar__name { display: none; }
   .topbar { flex-wrap: wrap; }
   .shift-grid--3 { grid-template-columns: 1fr; }
   .cf { grid-template-columns: 30px 1fr; }
@@ -966,3 +965,47 @@ details.card.fold > summary h2 { display: inline; font-size: 1rem; }
 .mtd__note { display: block; font-size: .72rem; color: var(--ink-3); }
 .mtd__miss { color: var(--warn); }
 .mtd--owner .mtd__table { border-spacing: 4px 4px; }
+
+/* ---- T-063 (owner): header — right: branch / dashboard name + user name (bold, large); centre: the wordmark
+   «خانه کباب دُرین» + the version (a bit smaller); left: clock + account buttons. No logo, no «سامانه مدیریت». ---- */
+.topbar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; }
+.topbar__who { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; line-height: 1.35; }
+.topbar__who .topbar__ctx { font-size: 1.15rem; font-weight: 800; color: var(--cream-100); opacity: 1; }
+.topbar__who .topbar__name { font-size: 1.05rem; font-weight: 800; color: var(--gold-300); }
+.topbar .brand { flex-direction: column; justify-content: center; gap: 4px; justify-self: center; }
+.topbar .ver-badge { font-size: .74rem; padding: 1px 10px; }
+.topbar__side { display: flex; align-items: center; justify-content: flex-end; gap: 12px; justify-self: end; }
+.topbar__side .topbar__clock { margin-inline-start: 0; }
+@media (max-width: 720px) {
+  .topbar { gap: 6px; }
+  .topbar__who .topbar__ctx { font-size: 1rem; }
+  .topbar__who .topbar__name { font-size: .95rem; }
+  .topbar .brand__word { height: 28px; }
+  .topbar .ver-badge { font-size: .68rem; padding: 1px 8px; }
+  .topbar__side { flex-direction: column; align-items: flex-end; gap: 4px; }
+  .topbar__side .topbar__user { margin-inline-start: 0; gap: 6px; }
+  .topbar__side .btn--sm { padding: 3px 8px; min-height: 30px; font-size: .78rem; }
+}
+
+/* ---- T-063 (owner): image viewer on the files pages — closes with ✕, the back button, Esc or a tap outside ---- */
+.viewer { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; background: rgba(20, 6, 10, .92); }
+.viewer[hidden] { display: none; }
+.viewer__bar { display: flex; align-items: center; gap: 10px; padding: 10px 12px;
+  padding-top: max(10px, env(safe-area-inset-top)); color: var(--cream-100); }
+.viewer__title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.viewer__bar a { color: var(--gold-300); }
+.viewer__close { flex: none; width: 48px; height: 48px; border-radius: 50%; border: 1.5px solid var(--gold-300);
+  background: rgba(0, 0, 0, .35); color: #fff; font-size: 1.5rem; line-height: 1; cursor: pointer; }
+.viewer__body { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 8px;
+  padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+.viewer__body img { max-width: 100%; max-height: 100%; object-fit: contain; background: #fff; border-radius: 4px; }
+body.has-viewer { overflow: hidden; }
+
+/* ---- T-063 (owner): pull-to-refresh indicator (pull down at the very top of a page) ---- */
+html { overscroll-behavior-y: contain; }   /* our own pull-to-refresh replaces the browser's, the same on every device */
+.ptr { position: fixed; top: 0; left: 50%; z-index: 999; width: 40px; height: 40px; margin-left: -20px; border-radius: 50%;
+  display: grid; place-items: center; background: var(--surface); color: var(--burgundy-800); font-size: 1.3rem;
+  box-shadow: 0 2px 10px rgba(58, 11, 25, .25); transform: translateY(-50px); opacity: 0; pointer-events: none; }
+.ptr.is-ready { background: var(--gold-300); }
+.ptr.is-loading { animation: ptr-spin .8s linear infinite; }
+@keyframes ptr-spin { to { rotate: 360deg; } }

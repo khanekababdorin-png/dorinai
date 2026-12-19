@@ -53,6 +53,7 @@ is never blocked by `soft()` (D-040). Items marked «separate» are NOT covered 
 |---|---|---|---|---|---|
 | C1 | Expense review and partner-exit review by the owner are **control only**: saving never waits, the amounts count at once | T-036 / D-046(b) | `branch.review.on_expense_saved`, `finance.services.on_exit_saved` | owner decides | separate |
 | C2 | Backfill period: managers may enter from 1405/09/01 up to today | T-006 / D-024 | `BRANCH_BACKFILL_FROM` / `BRANCH_BACKFILL_UNTIL` (default until 1405/09/27 (2026-12-18)) | ends by itself after the date | env |
+|  | (Superseded 1405/09/28 (2026-12-19), owner D-079 / T-063: the period has **no end date** — managers may record and edit past days from `BRANCH_BACKFILL_FROM` (1405/09/01) until the owner explicitly closes it. Code: `branch.services.backfill_period` (`BRANCH_BACKFILL_UNTIL = "open"`, the new default). Close again (owner approval): set `DORIN_BRANCH_BACKFILL_UNTIL` to an end date, or empty = off; tests that rely on old days open the period themselves.) | | | | env |
 
 ## D. Sessions and access
 

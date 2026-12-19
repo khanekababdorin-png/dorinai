@@ -174,8 +174,10 @@ CASH_SHORTAGE_ALERT_RIAL = int(env("DORIN_CASH_SHORTAGE_ALERT_RIAL", "1500000"))
 # Backfill period (owner decision 1405/09/22, T-006 / D-024): until BRANCH_BACKFILL_UNTIL (inclusive) a branch manager
 # may also create/edit records dated from BRANCH_BACKFILL_FROM up to today. After that date the rule above applies
 # again by itself. Jalali (1405/09/27) or ISO (2026-12-18); an empty value switches the backfill off.
+# (Superseded 1405/09/28 (2026-12-19), owner D-079 / T-063: default "open" = no end date — the period stays open until
+# the owner explicitly closes it (an end date, or empty = off, in DORIN_BRANCH_BACKFILL_UNTIL). Was 1405/09/27.)
 BRANCH_BACKFILL_FROM = env("DORIN_BRANCH_BACKFILL_FROM", "1405/09/01")
-BRANCH_BACKFILL_UNTIL = env("DORIN_BRANCH_BACKFILL_UNTIL", "1405/09/27")
+BRANCH_BACKFILL_UNTIL = env("DORIN_BRANCH_BACKFILL_UNTIL", "open")
 
 # Login lockout (T-035, rule: apps.accounts.services.login_lock_minutes_left): LOGIN_MAX_FAILURES wrong passwords for
 # the same username FROM THE SAME IP within LOGIN_LOCK_MINUTES lock that pair for LOGIN_LOCK_MINUTES after the last

@@ -82,7 +82,7 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [ ] **decided / PM** — UI redesign v2, one task per menu item, T-030…T-034 (D-042, D-043); PM to renumber (T-030 is now the backup task). Includes the owner «محدودیت» switch (T-034).
 - [ ] **decided** — B1: advance leaving < 5 days' pay becomes a hard block after the pilot (D-051(c)).
 - [ ] **decided** — mandatory expense category comes back after the pilot (D-042 / PILOT B12).
-- [ ] **owner** — T-064 §9: card-page expense rows now have one ✎ (edit page); category / «تسویه حقوق کامل» are fixed only from the expense list's general editor ✎ — accept, or show a second ✎ for those rows?
+- [x] 1405/09/29 (2026-12-20) T-064 — owner accepted option A: card-page expense rows keep one ✎; category / «تسویه حقوق کامل» are fixed from the expense list's general editor ✎ (task file §9).
 - [ ] **queued, not approved** — T-015 cleanup item 3 (R2): expense create/void logic into branch services.
 - [ ] **decided** — deployment pieces still open: DNS record `app`, PostgreSQL install, public website to the VPS (D-022) (STATUS §19).
 

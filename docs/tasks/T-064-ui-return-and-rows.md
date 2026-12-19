@@ -48,6 +48,8 @@ Item 1 and 3: nothing earlier.
   can. That general editor ✎ is still on the expense list page (`branch/_expense_table.html`), so no path is lost from
   the app, only from the card page. Options for the owner: accept (fix those from the expense list), or show the second
   ✎ again for those rows.
+  **Owner decision 1405/09/29 (2026-12-20): accepted (option A).** The card page keeps ONE ✎; an expense's category and
+  the «تسویه حقوق کامل» flag are edited from the expense list (general editor ✎). No code change.
 * WARN 2 — fixed: the entry box to reopen is remembered by its own title, not by its position, so a page with a
   different set of boxes never opens the wrong one.
 

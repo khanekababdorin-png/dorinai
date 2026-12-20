@@ -218,6 +218,9 @@ def update_employee(request, *, employee, data, role_from=None):
         first.save(update_fields=["start_date", "start_half"])
     audit.log(request, "employee.update", obj=employee, location=employee.location, before=before,
               after=employee.snapshot(), summary=f"ویرایش کارمند «{employee.full_name}»")
+    if (before.get("first_name"), before.get("last_name")) != (employee.first_name, employee.last_name):
+        from .documents import schedule_rename     # T-067 (D-087): documents folder follows the new name
+        schedule_rename(employee, request)
     current = current_role(employee)
     if d["role"] and (current is None or normalize(current.title) != normalize(d["role"])
                       or (role_from and role_from != current.from_date)):

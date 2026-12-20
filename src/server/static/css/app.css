@@ -287,6 +287,16 @@ form.inline { display: inline; margin: 0; }
 .bcard { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px 18px; border-top: 4px solid var(--burgundy-700); }
 .bcard--total { border-top-color: var(--gold-500); background: linear-gradient(180deg, var(--gold-100), var(--surface) 60%); }
 .bcard__title { margin: 0 0 8px; font-size: 1.1rem; }
+.bcard--central { border-top-color: var(--gold-500); }                               /* T-067 */
+.docs-form { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; margin: 12px 0; }
+.docs-form legend { font-weight: 800; padding: 0 6px; }
+.docs-form__row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 0; border-bottom: 1px dashed var(--line); }
+.docs-form__row:last-child { border-bottom: 0; }
+.docs-form__label { flex: 1 1 100%; font-weight: 700; }
+.docs-form__btn { cursor: pointer; position: relative; overflow: hidden; }
+.docs-form__file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.docs-form__chosen { font-size: .82rem; }
+.bcard__links { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; }
 .bcard__rows { margin: 0; }
 .bcard__row { display: grid; grid-template-columns: 120px 1fr; gap: 8px; padding: 10px 0; border-bottom: 1px dashed var(--line); align-items: baseline; }
 .bcard__row:last-child { border-bottom: 0; }
@@ -1042,7 +1052,10 @@ details.card.fold > summary h2 { display: inline; font-size: 1rem; }
 .topbar__who .topbar__ctx { font-size: 1.15rem; font-weight: 800; color: var(--cream-100); opacity: 1; }
 .topbar__who .topbar__name { font-size: 1.05rem; font-weight: 800; color: var(--gold-300); }
 .topbar .brand { flex-direction: column; justify-content: center; gap: 4px; justify-self: center; }
-.topbar .ver-badge { font-size: .74rem; padding: 1px 10px; }
+/* T-067 (owner): the version is a small outlined tag beside the header title (no longer under the wordmark) */
+.topbar__title { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.topbar .ver-badge { font-size: .62rem; font-weight: 700; line-height: 1.5; padding: 0 7px; color: var(--gold-300);
+  background: transparent; border: 1px solid rgba(242,216,153,.55); opacity: .9; vertical-align: middle; }
 .topbar__side { display: flex; align-items: center; justify-content: flex-end; gap: 12px; justify-self: end; }
 .topbar__side .topbar__clock { margin-inline-start: 0; }
 @media (max-width: 720px) {
@@ -1050,7 +1063,7 @@ details.card.fold > summary h2 { display: inline; font-size: 1rem; }
   .topbar__who .topbar__ctx { font-size: 1rem; }
   .topbar__who .topbar__name { font-size: .95rem; }
   .topbar .brand__word { height: 28px; }
-  .topbar .ver-badge { font-size: .68rem; padding: 1px 8px; }
+  .topbar .ver-badge { font-size: .56rem; padding: 0 5px; }
   .topbar__side { flex-direction: column; align-items: flex-end; gap: 4px; }
   .topbar__side .topbar__user { margin-inline-start: 0; gap: 6px; }
   .topbar__side .btn--sm { padding: 3px 8px; min-height: 30px; font-size: .78rem; }

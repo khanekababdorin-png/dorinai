@@ -69,8 +69,23 @@
         </dd>
       </div>
     </dl>
+    {% if b.summary is not None %}{# T-067 (owner): straight to the branch's pages #}
+    <p class="bcard__links"><a class="btn btn--ghost btn--sm" href="{% url 'branch:cash' b.location.code %}">گزارش صندوق</a>
+      <a class="btn btn--ghost btn--sm" href="{% url 'central:home' b.location.code %}">حساب با مرکزی</a></p>{% endif %}
   </article>
   {% endfor %}
+
+  <article class="bcard bcard--central">{# T-067 (owner): the fourth card — مرکزی (counts / links only, no new figure) #}
+    <h2 class="bcard__title">مرکزی</h2>
+    <dl class="bcard__rows">
+      <div class="bcard__row">
+        <dt>فاکتورهای منتظر تأیید</dt>
+        <dd>{% if pending_invoices %}<span class="bcard__value">{{ pending_invoices|length|fa }}</span>{% else %}<span class="muted">فاکتوری منتظر نیست</span>{% endif %}{% if pending_changes %} <div class="bcard__note muted">{{ pending_changes|length|fa }} پیشنهاد اصلاح</div>{% endif %}</dd>
+      </div>
+    </dl>
+    <p class="bcard__links"><a class="btn btn--ghost btn--sm" href="{% url 'office:home' %}">داشبورد مرکزی</a>
+      <a class="btn btn--ghost btn--sm" href="{% url 'owner:central' %}">حساب شعب با مرکزی</a></p>
+  </article>
 
   <article class="bcard bcard--total">
     <h2 class="bcard__title">مجموع سه شعبه</h2>

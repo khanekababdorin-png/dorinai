@@ -12,7 +12,7 @@ def nav(request):
     items = []
     if u is not None and u.is_authenticated:
         if u.is_owner:
-            groups = owner_groups()
+            groups = owner_groups()      # headings: «شعب و مرکزی» opens a branch's «حساب با مرکزی» (T-067)
             items = [(g["label"], g["items"][0][1], g["prefixes"]) for g in groups]
         elif u.is_branch_manager and u.location and u.location.branch_ops_enabled:
             # T-028 (owner 1405/09/24): the manager's menu = the 6 branch items (same list as the owner's tab bar).
@@ -47,7 +47,7 @@ def nav(request):
     owner_tabs = []
     if u is not None and u.is_authenticated and u.is_owner:
         # T-024 (owner menu): the items of the active heading, as tabs on the same page
-        groups = owner_groups()
+        groups = owner_groups(_branch_section(loc, current))
         active_g = _owner_active_group(groups, current, request)
         if active_g is not None:
             kitchen = loc is not None and loc.kind == Location.Kind.KITCHEN   # T-050: central staff = central dashboard
@@ -92,11 +92,28 @@ def _owner_active_group(groups, current, request):
     return None
 
 
-def owner_groups():
+def _branch_section(loc, current):
+    """T-067: index of the branch menu item (branch_tab_items) the current branch page belongs to, else None."""
+    if loc is None or loc.kind != Location.Kind.BRANCH or not current.startswith(BRANCH_NAMESPACES):
+        return None
+    for i, (_, _, prefixes) in enumerate(branch_tab_items(loc)):
+        if current.startswith(prefixes):
+            return i
+    return None
+
+
+BRANCHES_DEFAULT_SECTION = 2        # T-067: «شعب و مرکزی» → a branch opens its «حساب با مرکزی» (not the cash report)
+
+
+def owner_groups(section=None):
     """T-024 (owner decision 4, 1405/09/24; T-028: + «گزارش صندوق»): the owner's menu headings; every heading is one page whose items
-    are tabs. [{"label", "items": [(label, url, url-name prefixes)], "prefixes": all prefixes, "paths": url paths}]"""
+    are tabs. [{"label", "items": [(label, url, url-name prefixes)], "prefixes": all prefixes, "paths": url paths}]
+    T-067 (owner bug): under «شعب و مرکزی» picking another branch keeps the section the owner is on (e.g. «حساب با
+    مرکزی» of شاهین → «حساب با مرکزی» of فاطمی); off a branch page it opens the branch's «حساب با مرکزی». It used to
+    open the cash report every time (and the menu then jumped to «گزارش صندوق»)."""
     live = list(Location.objects.filter(kind=Location.Kind.BRANCH, is_active=True, branch_ops_enabled=True))
-    branches = [(f"شعبه {loc.name}", reverse("branch:cash", args=[loc.code]), ("branch:",)) for loc in live]
+    idx = BRANCHES_DEFAULT_SECTION if section is None else section
+    branches = [(f"شعبه {loc.name}", branch_tab_items(loc)[idx][1], ("branch:",)) for loc in live]
     # T-028 (owner): «گزارش صندوق» → pick branch → the branch's cash report page (the same page as the manager's).
     cash = [(f"شعبه {loc.name}", reverse("branch:cash", args=[loc.code]), ("branch:cash",)) for loc in live]
     raw = [

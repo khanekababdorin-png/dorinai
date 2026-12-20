@@ -7,6 +7,8 @@
 #      - -Manual: your normal "dorin" login (root, your passphrase key; ssh asks for the passphrase).
 #   2. unpacks it into backups\server\<YYYY-MM-DD>\ and checks every file against the SHA256SUMS made on the server.
 #      A folder is only kept when all checksums match; otherwise nothing changes and the script exits with an error.
+#   2b. (T-067) unpacks the personnel documents folder of uploads.tar.gz into the same date folder
+#      (scripts\extract_personnel.py), so a person's name can be searched in Explorer and their folder opened.
 #   3. keeps the newest 30 date folders in backups\server\ (older date folders are deleted; nothing else is touched).
 # One line per run in backups\server\pull.log. The backups hold real business data: backups\ is never committed (.gitignore).
 # Usage (PowerShell, from D:\dorinai):
@@ -108,13 +110,29 @@ try {
     }
     $sizeMb = [math]::Round(((Get-ChildItem -LiteralPath $final -File | Measure-Object Length -Sum).Sum / 1MB), 1)
 
+    # T-067 (D-087): personnel documents unpacked as readable folders (<day>\<personnel>\<full name>\...), so a
+    # person's name can be searched in Explorer. Never fatal: the verified uploads.tar.gz stays either way.
+    $personnelNote = ""
+    $Py = Join-Path $Root ".venv\Scripts\python.exe"
+    $upl = Join-Path $final "uploads.tar.gz"
+    if ((Test-Path -LiteralPath $upl) -and (Test-Path $Py)) {
+        try {
+            $pyOut = & $Py -I (Join-Path $PSScriptRoot "extract_personnel.py") $upl $final
+            $personnelNote = "; " + (($pyOut | Out-String).Trim())
+        } catch {
+            $personnelNote = "; personnel unpack failed: $($_.Exception.Message)"
+        }
+    } elseif (Test-Path -LiteralPath $upl) {
+        $personnelNote = "; personnel folder not unpacked (no .venv python)"
+    }
+
     # retention: newest $Keep date folders
     $removed = 0
     Get-ChildItem -LiteralPath $Dest -Directory | Where-Object { $_.Name -match $DayRx } |
         Sort-Object Name -Descending | Select-Object -Skip $Keep | ForEach-Object {
             Remove-Item -LiteralPath $_.FullName -Recurse -Force; $removed++
         }
-    Write-Log "OK ($mode): $Day -> $final ($sizeMb MB; checked: $($checked -join ', ')); old folders removed: $removed"
+    Write-Log "OK ($mode): $Day -> $final ($sizeMb MB; checked: $($checked -join ', ')); old folders removed: $removed$personnelNote"
     $exitCode = 0
 } catch {
     Write-Log "FAILED ($mode): $($_.Exception.Message)"

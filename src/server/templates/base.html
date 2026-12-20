@@ -19,12 +19,12 @@
     {# T-063 (owner): right = branch / dashboard name + the user's name (bold, large); centre = «خانه کباب دُرین» #}
     {# (the gold Nastaliq wordmark) + the version, a bit smaller; left = clock and account buttons. No logo, no «سامانه مدیریت». #}
     <div class="topbar__who">
-      <span class="topbar__ctx">{% block context_label %}{% if user.is_owner %}داشبورد مالک{% elif user.is_central_manager %}داشبورد مرکزی{% elif user.is_partner %}شریک{% if request.location %} — {% if request.location.kind == "kitchen" %}مرکزی{% else %}شعبه {{ request.location.name }}{% endif %}{% endif %}{% elif user.location %}شعبه {{ user.location.name }}{% endif %}{% endblock %}</span>
+      <span class="topbar__title"><span class="topbar__ctx">{% block context_label %}{% if user.is_owner %}داشبورد مالک{% elif user.is_central_manager %}داشبورد مرکزی{% elif user.is_partner %}شریک{% if request.location %} — {% if request.location.kind == "kitchen" %}مرکزی{% else %}شعبه {{ request.location.name }}{% endif %}{% endif %}{% elif user.location %}شعبه {{ user.location.name }}{% endif %}{% endblock %}</span>
+        {% if app_version %}<span class="ver-badge">{{ app_version }}</span>{% endif %}</span>{# T-067 (owner): small tag beside the title #}
       <span class="topbar__name">{{ user.label }}</span>
     </div>
     <a class="brand" href="{% url 'core:home' %}">
       <img class="brand__word" src="{% static 'img/logo-nastaliq.png' %}" width="728" height="287" alt="خانه کباب دُرین">
-      {% if app_version %}<span class="ver-badge">{{ app_version }}</span>{% endif %}
     </a>
     <div class="topbar__side">
       <div class="topbar__clock" data-clock data-now="{{ clock_now_ms }}" aria-label="تاریخ و ساعت ایران">

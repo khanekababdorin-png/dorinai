@@ -1127,7 +1127,8 @@
   }
   function ptrBlocked(t) {
     if (!t || !t.closest) return true;
-    if (t.closest("input, textarea, select, button, [contenteditable], .viewer, .mtd__scroll, .table-wrap, .jdp, .suggest")) return true;
+    // T-067: + .nav — a swipe on a menu bar (to reach «حساب با مرکزی» on a phone) must never reload the page
+    if (t.closest("input, textarea, select, button, [contenteditable], .viewer, .mtd__scroll, .table-wrap, .jdp, .suggest, .nav")) return true;
     var f = t.closest("form");
     return !!(f && !f.closest(".topbar"));
   }
@@ -1276,6 +1277,51 @@
     if (target && target.tagName === "DETAILS") target.open = true;
     restoreReturn();              // T-064: after a save / leaving an edit page (wins over the Back position)
   });
+
+  // ---- T-067 (owner, D-087): personnel documents — a photo from the camera / gallery is shrunk on the phone before
+  // sending (longest side 1600 px, JPEG 0.8). PDFs, HEIC and anything the browser cannot draw are sent unchanged.
+  var DOC_MAX_SIDE = 1600, docPending = 0;
+  function shrinkImage(file, done) {
+    if (!/^image\/(jpeg|png|webp)$/.test(file.type) || !window.DataTransfer || !document.createElement("canvas").toBlob) { done(null); return; }
+    var url = URL.createObjectURL(file), img = new Image();
+    img.onload = function () {
+      var w = img.naturalWidth, h = img.naturalHeight, k = Math.min(1, DOC_MAX_SIDE / Math.max(w, h));
+      var c = document.createElement("canvas");
+      c.width = Math.round(w * k); c.height = Math.round(h * k);
+      var ctx = c.getContext("2d");
+      ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      c.toBlob(function (blob) {
+        done(blob && blob.size < file.size ? new File([blob], (file.name || "photo").replace(/\.[^.]*$/, "") + ".jpg", { type: "image/jpeg" }) : null);
+      }, "image/jpeg", 0.8);
+    };
+    img.onerror = function () { URL.revokeObjectURL(url); done(null); };
+    img.src = url;
+  }
+  function kb(n) { return toFa(String(Math.max(1, Math.round(n / 1024)))) + " KB"; }
+  document.addEventListener("change", function (e) {
+    var input = e.target;
+    if (!input.matches || !input.matches("input[type=file][data-compress]") || !input.files.length) return;
+    var row = input.closest(".docs-form__row"), out = row && row.querySelector("[data-chosen]");
+    var file = input.files[0];
+    docPending++;
+    if (out) out.textContent = "در حال آماده‌سازی…";
+    shrinkImage(file, function (small) {
+      if (small) { var dt = new DataTransfer(); dt.items.add(small); input.files = dt.files; }
+      var f = input.files[0];
+      if (out) out.textContent = "✓ انتخاب شد (" + kb(f.size) + ")";
+      docPending--;
+    });
+  });
+  document.addEventListener("submit", function (e) {
+    if (docPending > 0 && e.target.querySelector("input[data-compress]")) {
+      e.preventDefault();
+      var form = e.target, wait = setInterval(function () {
+        if (docPending <= 0) { clearInterval(wait); form.submit(); }
+      }, 150);
+    }
+  }, true);
 
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
     navigator.serviceWorker.register("/sw.js").catch(function () {});

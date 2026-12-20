@@ -4,11 +4,11 @@ Pointer only. Details live in the task file.
 
 | Field | Value |
 |---|---|
-| Active task | [T-066 — card reset, two-sided edit of confirmed central invoices, smart guess](tasks/T-066-reset-invoice-edits-smart-guess.md) |
+| Active task | [T-067 — owner menu bug, 4 dashboard cards, personnel documents, version tag, speed investigation](tasks/T-067-owner-menu-docs-badge-speed.md) |
 | Status | review |
-| Next step owner | Owner (T-066: phone / desktop check incl. cash day tools; T-065 / T-064: check; T-063: 2 questions) |
+| Next step owner | Owner (T-067: phone / desktop check + 2 questions, approve speed fixes; T-066: phone / desktop check incl. cash day tools; T-065 / T-064: check; T-063: 2 questions) |
 | Branch | feature/shahin-central-account-files |
-| Updated | 1405/09/29 (2026-12-20) by Claude Code (T-066); previous: T-065 (review) |
+| Updated | 1405/09/29 (2026-12-20) by Claude Code (T-067); previous: T-066 (review) |
 
 ## Queue (not approved unless marked)
 

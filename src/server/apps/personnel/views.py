@@ -3,7 +3,9 @@ another branch -> 404, central manager -> no access; writes need the branch's ow
 T-049 (owner, D-058): the SAME pages serve the central kitchen's staff («پرسنل مرکزی» in the central dashboard) —
 there the central manager and the owner view and write (allow_kitchen); branch managers get 404."""
 from django.contrib import messages
-from django.http import Http404
+from django.db import transaction
+from django.http import FileResponse, Http404
+from django.views.decorators.http import require_POST
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -12,9 +14,9 @@ from apps.accounts.permissions import branch_access, owner_required
 from apps.branch.services import BusinessError, future_allowed as branch_future_allowed
 from apps.core import jalali
 from apps.core.models import AuditLog
-from . import services
+from . import documents, services
 from .forms import DeactivateForm, EmployeeForm, ReactivateForm, ResignForm
-from .models import AttendanceDay, Employee, EmploymentPeriod, SalaryAdjustment
+from .models import AttendanceDay, Employee, EmployeeDocument, EmploymentPeriod, SalaryAdjustment
 
 
 def _emp(request, pk):
@@ -89,16 +91,23 @@ def _office_tabs(request):
 @branch_access(write=True, allow_kitchen=True)
 def employee_new(request):
     form = EmployeeForm(request.POST or None)
-    if request.method == "POST" and form.is_valid():
+    if request.method == "POST" and form.is_valid() and _docs_valid(request, form):
+        request._docs_written = []
         try:
-            e = services.create_employee(request, location=request.location, data=form.cleaned_data)
+            with transaction.atomic():
+                e = services.create_employee(request, location=request.location, data=form.cleaned_data)
+                n = documents.save_uploads(request, e, request.FILES)        # T-067 (D-087)
         except BusinessError as err:
+            documents.discard_written(request)                              # rolled back: no orphan files
             _apply_errors(form, err)
+        except Exception:
+            documents.discard_written(request)
+            raise
         else:
-            messages.success(request, f"کارمند «{e.full_name}» ثبت شد.")
+            messages.success(request, f"کارمند «{e.full_name}» ثبت شد." + (f" {jalali.to_fa_digits(n)} مدرک بارگذاری شد." if n else ""))
             return redirect(_url("detail", request, e.pk))
     return render(request, "personnel/form.html", {"form": form, "title": "ثبت کارمند جدید",
-                                                   "back_url": _url("list", request)})
+                                                   "back_url": _url("list", request), **_docs_context()})
 
 
 @branch_access(write=True, allow_kitchen=True)
@@ -108,17 +117,83 @@ def employee_edit(request, pk):
     cur = services.current_role(e)                       # T-058 (D-070)
     initial["role"] = cur.title if cur else ""
     form = EmployeeForm(request.POST or None, initial=initial, editing=True)
-    if request.method == "POST" and form.is_valid():
+    if request.method == "POST" and form.is_valid() and _docs_valid(request, form):
+        request._docs_written = []
         try:
-            services.update_employee(request, employee=e, data=form.cleaned_data,
-                                     role_from=form.cleaned_data.get("role_from"))
+            with transaction.atomic():
+                services.update_employee(request, employee=e, data=form.cleaned_data,
+                                         role_from=form.cleaned_data.get("role_from"))
+                n = documents.save_uploads(request, e, request.FILES)        # T-067 (D-087)
         except BusinessError as err:
+            documents.discard_written(request)                              # rolled back: no orphan files
             _apply_errors(form, err)
+        except Exception:
+            documents.discard_written(request)
+            raise
         else:
-            messages.success(request, "مشخصات کارمند ذخیره شد.")
+            messages.success(request, "مشخصات کارمند ذخیره شد." + (f" {jalali.to_fa_digits(n)} مدرک بارگذاری شد." if n else ""))
             return redirect(_url("detail", request, e.pk))
     return render(request, "personnel/form.html", {"form": form, "title": f"ویرایش کارمند «{e.full_name}»",
-                                                   "employee": e, "back_url": _url("detail", request, e.pk)})
+                                                   "employee": e, "back_url": _url("detail", request, e.pk),
+                                                   **_docs_context(e)})
+
+
+def _docs_context(employee=None):
+    """T-067 (owner, D-087): the «مدارک» block of the add / edit form (camera or gallery on a phone)."""
+    have = {}
+    if employee is not None:
+        for d in documents.documents_of(employee):
+            have.setdefault(d.kind, []).append(d)
+    return {"doc_kinds": [{"value": k, "label": l, "have": have.get(k, [])} for k, l in EmployeeDocument.Kind.choices],
+            "doc_accept": documents.ACCEPT_ATTR, "multipart": True}
+
+
+def _docs_valid(request, form):
+    """Checks every chosen document BEFORE anything is saved (type, first bytes, size)."""
+    ok = True
+    for k, label in EmployeeDocument.Kind.choices:
+        for f in request.FILES.getlist(f"doc_{k}"):
+            try:
+                documents.check_document(f)
+            except BusinessError as err:
+                form.add_error(None, f"{label}: {err}")
+                ok = False
+    return ok
+
+
+@branch_access(allow_kitchen=True)
+def document_file(request, pk, doc):
+    """T-067 (D-087): streams one document after the access check (no public URL). Voided ones: owner only."""
+    e = _emp(request, pk)
+    d = get_object_or_404(EmployeeDocument, pk=doc, employee=e)
+    if d.is_void and not request.user.is_owner:
+        raise Http404
+    inline = request.GET.get("inline") == "1" and d.content_type in ("image/jpeg", "image/png", "image/webp", "application/pdf")
+    try:
+        fh = d.file.open("rb")
+    except FileNotFoundError:
+        raise Http404
+    resp = FileResponse(fh, as_attachment=not inline, filename=f"{e.full_name} - {d.file_name}",
+                        content_type=d.content_type)
+    resp["X-Content-Type-Options"] = "nosniff"
+    resp["Cache-Control"] = "private, no-store"
+    if inline and d.content_type.startswith("image/"):
+        resp["Content-Security-Policy"] = "sandbox; default-src 'none'; img-src 'self'"
+    return resp
+
+
+@require_POST
+@branch_access(write=True, allow_kitchen=True)
+def document_void(request, pk, doc):
+    e = _emp(request, pk)
+    d = get_object_or_404(EmployeeDocument, pk=doc, employee=e)
+    try:
+        documents.void_document(request, d, request.POST.get("reason", ""))
+    except BusinessError as err:
+        messages.error(request, str(err))
+    else:
+        messages.success(request, f"«{d.get_kind_display()}» باطل شد (فایل پاک نمی‌شود).")
+    return redirect(_url("detail", request, e.pk) + "#docs")
 
 
 @branch_access(write=True, allow_kitchen=True)
@@ -233,6 +308,7 @@ def employee_detail(request, pk):
         "month_value": f"{jy}/{jm:02d}", "month_choices": _month_choices(e, jy, jm, cur),
         "off_leave_days": [d for d in (getattr(sal, "days", None) or []) if d.kind != AttendanceDay.Kind.ABSENCE],
         "absence_days": [d for d in (getattr(sal, "days", None) or []) if d.kind == AttendanceDay.Kind.ABSENCE],
+        "docs": documents.documents_of(e, include_void=request.user.is_owner),       # T-067 (D-087)
         "history": AuditLog.objects.filter(object_type="Employee", object_id=str(e.pk)).select_related("actor")})
 
 

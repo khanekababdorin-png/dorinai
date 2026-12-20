@@ -71,6 +71,9 @@ class Employee(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     updated_at = models.DateTimeField(null=True, blank=True)
+    # T-067 (owner): the person's documents folder under MEDIA_ROOT/پرسنل/ — set at the first upload, renamed with
+    # the person (documents.py). Empty = no documents yet.
+    doc_folder = models.CharField("پوشه‌ی مدارک", max_length=150, blank=True)
 
     class Meta:
         ordering = ["-is_active", "last_name", "first_name", "id"]
@@ -305,3 +308,44 @@ class RoleChange(models.Model):
 
     def snapshot(self):
         return {"employee": self.employee_id, "title": self.title, "from_date": self.from_date.isoformat()}
+
+
+class EmployeeDocument(models.Model):
+    """T-067 (owner, D-087): a scanned document / photo of a person (کارت ملی، کارت شناسایی، شناسنامه، عکس).
+
+    - Stored on DORIN's own server under MEDIA_ROOT/پرسنل/<نام کامل>/<نوع مدرک>.jpg (readable names, so the owner can
+      find a person's folder in the backup); never in Git, never public — downloads go through an access-checked view.
+    - Never deleted: a wrong upload is voided with a reason (the file stays). Upload and void are audited."""
+
+    class Kind(models.TextChoices):
+        NATIONAL_CARD = "national_card", "کارت ملی"
+        ID_CARD = "id_card", "کارت شناسایی"
+        BIRTH_CERT = "birth_cert", "شناسنامه"
+        PHOTO = "photo", "عکس پرسنلی"
+
+    employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name="documents")
+    kind = models.CharField("نوع مدرک", max_length=20, choices=Kind.choices)
+    file = models.FileField(max_length=255)
+    content_type = models.CharField(max_length=100)
+    size = models.PositiveIntegerField("حجم (بایت)")
+    created_by = models.ForeignKey(USER, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField("زمان بارگذاری", auto_now_add=True)
+    is_void = models.BooleanField("باطل‌شده", default=False, db_index=True)
+    voided_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    voided_at = models.DateTimeField(null=True, blank=True)
+    void_reason = models.CharField("دلیل ابطال", max_length=300, blank=True)
+
+    class Meta:
+        ordering = ["kind", "-created_at", "-id"]
+
+    @property
+    def file_name(self):
+        return self.file.name.rsplit("/", 1)[-1]
+
+    @property
+    def is_image(self):
+        return self.content_type.startswith("image/") and self.content_type != "image/heic"
+
+    def snapshot(self):
+        return {"employee": self.employee_id, "kind": self.kind, "file": self.file.name, "size": self.size,
+                "is_void": self.is_void, "void_reason": self.void_reason}

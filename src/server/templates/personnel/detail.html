@@ -176,6 +176,20 @@
   {% if request.can_write and e.is_active %}<a href="{% url 'personnel:edit' request.location.code e.pk %}">تغییر نقش (در ویرایش مشخصات)</a>{% endif %}
 </details>
 
+<details class="card fold" id="docs">{# T-067 (owner, D-087): documents — only the owner and this place's manager reach this page #}
+  <summary><h2>مدارک — {{ docs|length|fa }}</h2></summary>
+  <ul class="file-list">{% for d in docs %}<li class="file-item{% if d.is_void %} is-void{% endif %}">
+    <span class="file-item__name">{{ d.get_kind_display }}{% if d.is_void %} <span class="pill pill--bad">باطل‌شده</span>{% endif %}</span>
+    <span class="file-item__meta muted">{{ d.created_at|jdate }} · <bdi>{{ d.file_name }}</bdi>{% if d.is_void %} — <bdi>{{ d.void_reason }}</bdi>{% endif %}</span>
+    <span class="btn-row">{% if d.is_image or d.content_type == "application/pdf" %}<a href="{% url 'personnel:document' request.location.code e.pk d.pk %}?inline=1" target="_blank" rel="noopener"{% if d.is_image %} data-viewer="{{ d.get_kind_display }}"{% endif %}>مشاهده</a>{% endif %}
+      <a href="{% url 'personnel:document' request.location.code e.pk d.pk %}">دانلود</a>
+      {% if request.can_write and not d.is_void %}<details class="inline-form"><summary>ابطال</summary>
+        <form method="post" action="{% url 'personnel:document_void' request.location.code e.pk d.pk %}">{% csrf_token %}
+          <input type="text" name="reason" required maxlength="300" placeholder="دلیل ابطال"> <button type="submit" class="btn btn--ghost btn--sm">ابطال</button></form></details>{% endif %}</span>
+  </li>{% empty %}<li class="muted">مدرکی بارگذاری نشده است.</li>{% endfor %}</ul>
+  {% if request.can_write %}<a href="{% url 'personnel:edit' request.location.code e.pk %}#docs-form">+ افزودن مدرک (در ویرایش مشخصات)</a>{% endif %}
+</details>
+
 <details class="card fold">
   <summary><h2>دوره‌های کار</h2></summary>
   <ul class="file-list">{% for p in periods %}<li class="file-item"><span class="file-item__name">از {{ p.start_label }} تا {% if p.end_date %}{{ p.end_label }}{% else %}اکنون{% endif %}</span>

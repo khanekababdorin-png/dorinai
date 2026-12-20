@@ -20,7 +20,7 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [ ] **owner** — off-site backup to cloud storage: provider and cost approval (D-021, T-030, T-044).
 - [ ] **owner** — branch-manager accounts for Shahrara and Fatemi (STATUS §17.1).
 - [ ] **owner** — upload `src/website` to the host (T-022); live website forms need a functional check (STATUS §19).
-- [ ] **owner** — the live T-029 bug «owner could not open the branch-central page» was not reproduced: send the link, screenshot or `journalctl -u dorin` line (T-029 §9).
+- [ ] **owner** — the live T-029 bug «owner could not open the branch-central page» was not reproduced: send the link, screenshot or `journalctl -u dorin` line (T-029 §9). (1405/09/29, T-067: probably the same cause — the owner's «شعب و مرکزی» branch links opened the cash report; fixed. Check after the next `dorin-update`.)
 
 ## 2. Owner checks (phone 390px / desktop)
 
@@ -87,6 +87,9 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [ ] **owner** — T-066 §9 Q1: managers still get the cash (D-065) / card (D-073) shortage warnings and red strip cells — remove for managers (report owner + partners only)?
 - [ ] **owner** — T-066 §9 Q2: void of a CONFIRMED central invoice — direct (as now) or a proposal approved by the other side?
 - [ ] **proposed** — T-066 3B: smart guess also by past-day patterns per field (same weekday average), later.
+- [x] 1405/09/29 (2026-12-20) T-067 — owner menu: «شعب و مرکزی» → branch → «حساب با مرکزی» no longer opens the cash report; owner dashboard shows 4 cards (3 branches + مرکزی); personnel documents (D-087); smaller version tag.
+- [ ] **owner** — T-067 check on phone + desktop: owner menu «شعب و مرکزی», the 4 dashboard cards, add / edit person with camera / gallery documents, version tag. §9 questions: heading opens «حساب با مرکزی» — OK? partners see documents — OK?
+- [ ] **proposed** — T-067 speed fixes (task file §10, need approval): (1) cards past-days box computed once per window (≈800 → <100 ms), (2) cash report window prefetch, (3) owner dashboard month strip, (4) owner menu computed once per request, (5) smaller logo + service worker cache-first for hashed static files.
 - [ ] **queued, not approved** — T-015 cleanup item 3 (R2): expense create/void logic into branch services.
 - [ ] **decided** — deployment pieces still open: DNS record `app`, PostgreSQL install, public website to the VPS (D-022) (STATUS §19).
 

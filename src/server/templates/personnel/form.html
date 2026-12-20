@@ -1,8 +1,8 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% load fa %}
 {% block title %}{{ title }}{% endblock %}
 {% block content %}
 <div class="page-head"><h1>{{ title }}</h1>{% include "branch/_back.html" with url=back_url %}</div>
-<form method="post" class="card form narrow" novalidate{% if form.errors %} data-dirty{% endif %}>
+<form method="post" class="card form narrow" novalidate{% if multipart %} enctype="multipart/form-data"{% endif %}{% if form.errors %} data-dirty{% endif %}>
   {% csrf_token %}
   {% for e in form.non_field_errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
   {% if hint %}<p class="hint">{{ hint }}</p>{% else %}<p class="hint"><span data-nat-hint>ایرانی: فقط نام، نام خانوادگی و کد ملی اجباری است. اتباع: فقط نام و نام خانوادگی. بقیه را می‌توانید خالی بگذارید.</span> بدون تاریخ شروع به کار یا حقوق ماهانه، حقوق محاسبه نمی‌شود و «اطلاعات ناقص» نشان داده می‌شود. مشخصات کارمند فقط برای مالک و مدیر همین {% if request.location.kind == "kitchen" %}مرکز{% else %}شعبه{% endif %} دیده می‌شود.</p>{% endif %}
@@ -11,6 +11,16 @@
       <div class="amount-preview" data-for="{{ field.id_for_label }}" aria-live="polite"></div>{% for e in field.errors %}<div class="field__error">{{ e }}</div>{% endfor %}</div>
     {% else %}{% include "accounts/_field.html" %}{% endif %}
   {% endfor %}
+  {% if doc_kinds %}{# T-067 (owner, D-087): documents straight from the phone's camera or gallery; photos are shrunk before sending #}
+  <fieldset class="docs-form" id="docs-form"><legend>مدارک (اختیاری)</legend>
+    <p class="hint">عکس با دوربین یا از گالری. عکس‌ها قبل از ارسال کوچک می‌شوند. فقط مالک و مدیر همین {% if request.location.kind == "kitchen" %}مرکز{% else %}شعبه{% endif %} آن‌ها را می‌بینند.</p>
+    {% for k in doc_kinds %}<div class="docs-form__row">
+      <span class="docs-form__label">{{ k.label }}{% if k.have %} <span class="pill pill--good">{{ k.have|length|fa }} مدرک</span>{% endif %}</span>
+      <label class="btn btn--ghost btn--sm docs-form__btn">📷 دوربین<input type="file" name="doc_{{ k.value }}" accept="image/*" capture="environment" data-compress class="docs-form__file"></label>
+      <label class="btn btn--ghost btn--sm docs-form__btn">🖼 گالری / فایل<input type="file" name="doc_{{ k.value }}" accept="{{ doc_accept }}" data-compress class="docs-form__file"></label>
+      <span class="docs-form__chosen muted" data-chosen></span>
+    </div>{% endfor %}
+  </fieldset>{% endif %}
   <div class="form__actions form__actions--bar"><button type="submit" class="btn btn--primary">ذخیره</button>
     <a class="btn btn--ghost" href="{{ back_url }}">انصراف</a></div>
 </form>

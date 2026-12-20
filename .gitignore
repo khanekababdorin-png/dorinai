@@ -8,6 +8,9 @@ data/live/
 data/dev/
 data/staticfiles/
 backups/
+# T-067 (D-087): personnel documents (ID cards, photos) — never in Git, wherever an upload folder is
+**/uploads/
+**/پرسنل/
 *.sqlite3
 *.sqlite3-*
 

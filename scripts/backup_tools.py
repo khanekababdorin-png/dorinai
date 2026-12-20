@@ -9,7 +9,9 @@ Standard library only (sqlite3, zipfile, json, hashlib); no Django, no network, 
 
 Commands:
   backup  --db PATH --uploads DIR --dest BACKUPS_DIR [--brand DIR] [--keep-daily 30] [--keep-monthly 12]
-          (--brand: brand photo originals, zipped as brand-originals.zip; T-022, local only, not in Git)
+          (--brand: ignored since T-070 (owner): no brand-originals.zip any more — it held the ~15 GB brand videos;
+           the brand originals live in docs/brand and go to the flash backup without videos)
+  Videos (VIDEO_EXT) are never put into any backup (T-070, owner).
   verify  --backup FOLDER
   restore --backup FOLDER|latest --dest BACKUPS_DIR --target PATH [--overwrite-live --live PATH]
   copy    --db PATH --target PATH          (online copy, used by /migration-dry-run)
@@ -30,6 +32,15 @@ KEY_TABLES = ["core_location", "accounts_user", "core_auditlog", "branch_cashclo
               "branch_expense", "finance_sourceexit", "parties_counterparty", "parties_partyaccount",
               "parties_counterpartyentry", "parties_barat", "central_centralinvoice", "central_centralpayment",
               "personnel_employee", "files_attachment"]
+
+
+VIDEO_EXT = {".mp4", ".mov", ".avi", ".mkv", ".webm", ".m4v", ".wmv", ".flv", ".mpg", ".mpeg", ".3gp", ".ts", ".m2ts",
+             ".mts"}                                    # T-070 (owner): never in a backup
+REMOVED_ZIPS = {"brand-originals.zip"}                  # T-070 (owner): deleted from old backups; verify skips it if gone
+
+
+def _is_video(name):
+    return os.path.splitext(name)[1].lower() in VIDEO_EXT
 
 
 def _jalali():
@@ -108,19 +119,12 @@ def cmd_backup(a):
             if os.path.isdir(a.uploads):
                 for r, _, files in os.walk(a.uploads):
                     for fn in files:
+                        if _is_video(fn):                          # T-070: no video in any backup
+                            continue
                         p = os.path.join(r, fn)
                         z.write(p, os.path.relpath(p, a.uploads))
                         n_files += 1
-        n_brand, brand_zip = 0, None
-        if a.brand:
-            brand_zip = os.path.join(folder, "brand-originals.zip")
-            with zipfile.ZipFile(brand_zip, "w", zipfile.ZIP_STORED) as z:     # photos: already compressed
-                if os.path.isdir(a.brand):
-                    for r, _, files in os.walk(a.brand):
-                        for fn in files:
-                            p = os.path.join(r, fn)
-                            z.write(p, os.path.relpath(p, a.brand))
-                            n_brand += 1
+        n_brand, brand_zip = 0, None                # T-070 (owner): brand-originals.zip is no longer made (--brand ignored)
         ok, integrity, counts = check_db(db_copy)
         with zipfile.ZipFile(up_zip) as z:
             zip_ok = z.testzip() is None
@@ -177,6 +181,8 @@ def _verify_folder(folder):
     dbs = [n for n in m["sha256"] if not n.endswith(".zip")]
     db = os.path.join(folder, dbs[0])
     for n, h in m["sha256"].items():
+        if n in REMOVED_ZIPS and not os.path.exists(os.path.join(folder, n)):
+            continue                                    # T-070: removed on the owner's order; not needed for a restore
         if _sha256(os.path.join(folder, n)) != h:
             raise SystemExit(f"checksum mismatch: {n}")
     ok, integrity, counts = check_db(db)

@@ -83,7 +83,10 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [ ] **decided** — B1: advance leaving < 5 days' pay becomes a hard block after the pilot (D-051(c)).
 - [ ] **decided** — mandatory expense category comes back after the pilot (D-042 / PILOT B12).
 - [x] 1405/09/29 (2026-12-20) T-064 — owner accepted option A: card-page expense rows keep one ✎; category / «تسویه حقوق کامل» are fixed from the expense list's general editor ✎ (task file §9).
-- [ ] **owner** — T-065 §9: voided central invoices now show only in «سوابق حساب» (and their own page), not in the invoice box — accept, or add a small read-only «باطل‌شده» list?
+- [x] 1405/09/29 (2026-12-20) T-065 — owner accepted option A: voided central invoices stay only in «سوابق حساب» (task file §9).
+- [ ] **owner** — T-066 §9 Q1: managers still get the cash (D-065) / card (D-073) shortage warnings and red strip cells — remove for managers (report owner + partners only)?
+- [ ] **owner** — T-066 §9 Q2: void of a CONFIRMED central invoice — direct (as now) or a proposal approved by the other side?
+- [ ] **proposed** — T-066 3B: smart guess also by past-day patterns per field (same weekday average), later.
 - [ ] **queued, not approved** — T-015 cleanup item 3 (R2): expense create/void logic into branch services.
 - [ ] **decided** — deployment pieces still open: DNS record `app`, PostgreSQL install, public website to the VPS (D-022) (STATUS §19).
 
@@ -118,3 +121,5 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [x] 1405/09/28 (2026-12-19) T-063 — UI fixes (D-078): image viewer that closes, pull-to-refresh, strip without «مجاز», new header, «پیام به مالک» box removed.
 - [x] 1405/09/28 (2026-12-19) T-064 — UI (D-080): card rows title only / one ✎ / 🗑 under the amount; return to the same page, date and scroll position after save / edit / delete; month strip below the entry box, card selector on top.
 - [x] 1405/09/29 (2026-12-20) T-065 — UI (D-081): «حساب با مرکزی» one «منتظر تأیید» button with count, confirmed invoices as slim rows with a date tab, «سوابق حساب» one button at the bottom.
+- [x] 1405/09/29 (2026-12-20) T-066 — card reset buttons (D-082), two-sided edit proposals of confirmed central invoices (D-084), smart guess for big differences (D-083, 3A).
+- [x] 1405/09/29 (2026-12-20) T-066 owner answers — void request of a confirmed invoice (D-084a), shortage alerts owner + partners only (D-085), cash-report column transfer / clear day + bold heads (D-086).

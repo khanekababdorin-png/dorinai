@@ -1111,3 +1111,116 @@ def hard_delete_expense(request, expense, reason=""):
                       + (f" همراه با {' و '.join(extra)}" if extra else "")
                       + (f". دلیل: {before['reason']}" if before["reason"] else ""))
     return before
+
+
+# ------------------------------------------------------------------ T-066 (owner, D-086): cash-report day tools
+# «انتقال ستون»: the saved report of one column (ناهار / شام / جمع) moves to another column in one click — the SAME
+# records (fields, «پوز X» rows, «وجه مانده», automatic barats) only change column; nothing is retyped or copied, so
+# nothing is counted twice. Target column already saved = the two swap. Undo = the same move back.
+# «پاک کردن این روز»: every live report of the day is soft-deleted (void_closing, logged) and can be brought back.
+# Nothing is stored as a running total, so the chain of later days follows on read.
+
+class CashDay:
+    """The audit-log object of one branch cash day (no database row): «ثبت نهایی», «پاک کردن این روز»."""
+
+    def __init__(self, day):
+        self.pk = day.isoformat()
+
+
+def _has_lines(closing):
+    return (Receivable.objects.filter(closing=closing, is_void=False).exists()
+            or ReceivablePayment.objects.filter(closing=closing, is_void=False).exists())
+
+
+@transaction.atomic
+def move_cash_column(request, location, day, src, dst):
+    """Moves the live report of column `src` to column `dst` (CashClosing.Shift values); a live report in `dst` moves
+    to `src` (swap). Refused when the result would hide money: a «وجه مانده» / manual central payment on a shift
+    report that ends up inside a «کل شیفت» (covered reports count nowhere)."""
+    shifts = CashClosing.Shift
+    if src not in shifts.values or dst not in shifts.values or src == dst:
+        raise BusinessError("ستون نامعتبر است.")
+    type(location).objects.select_for_update().filter(pk=location.pk).first()
+    by = {c.shift: c for c in CashClosing.objects.select_for_update().filter(location=location, business_date=day,
+                                                                             is_void=False)}
+    if src not in by:
+        raise BusinessError(f"ستون «{COLUMN_LABELS[src]}» گزارش ثبت‌شده ندارد؛ چیزی برای انتقال نیست.")
+    a, b = by[src], by.get(dst)
+    for c in (a, b):
+        if c is not None:
+            _owner_or_branch_writer(request, c)
+    after = {s: c for s, c in by.items() if c not in (a, b)}
+    after[dst] = a
+    if b is not None:
+        after[src] = b
+    has_full = FULL in after
+    for s, c in after.items():
+        if has_full and s in SPLIT and not c.covered:      # it will be inside «کل شیفت»: none of its money counts
+            if _has_lines(c):
+                raise BusinessError(f"گزارش ستون «{COLUMN_LABELS[s]}» وجه مانده / پرداختی دارد و کنار «جمع» داخل آن "
+                                    "حساب نمی‌شود؛ اول آن را به ستون «جمع» ببرید یا وجه مانده را جابه‌جا کنید.")
+            check_no_manual_payments([c], "انتقال ستون")
+    moved = [(a, src, dst)] + ([(b, dst, src)] if b is not None else [])
+    CashClosing.objects.filter(pk=a.pk).update(shift=0)        # free the unique (day, shift) slot for a swap
+    if b is not None:
+        CashClosing.objects.filter(pk=b.pk).update(shift=src, updated_by=request.user, updated_at=timezone.now())
+    CashClosing.objects.filter(pk=a.pk).update(shift=dst, updated_by=request.user, updated_at=timezone.now())
+    refresh_day(request, location, day)
+    what = "جابه‌جا شد" if b is not None else "منتقل شد"
+    for c, old, new in moved:
+        c.refresh_from_db()
+        audit.log(request, "cash.move_column", obj=c, location=location, before={"shift": old}, after={"shift": new},
+                  summary=f"گزارش صندوق {jalali.format_date(day)}: ستون «{COLUMN_LABELS[old]}» به «{COLUMN_LABELS[new]}» "
+                          f"{what} (همان رکوردها، بدون تغییر مبلغ)")
+    return b is not None
+
+
+COLUMN_LABELS = {CashClosing.Shift.FIRST: "ناهار", CashClosing.Shift.SECOND: "شام", FULL: "جمع"}
+
+
+@transaction.atomic
+def clear_cash_day(request, location, day, reason=""):
+    """«پاک کردن این روز»: every live report of the day soft-deleted through void_closing (one transaction: all or
+    none), plus one day-level audit row listing them so «برگشت» can restore exactly these."""
+    closings = list(CashClosing.objects.filter(location=location, business_date=day, is_void=False).order_by("shift"))
+    if not closings:
+        raise BusinessError("برای این روز گزارشی نیست؛ چیزی پاک نشد.")
+    why = "پاک کردن این روز" + (f": {reason.strip()}" if (reason or "").strip() else "")
+    for c in closings:
+        void_closing(request, c, why[:300])
+    audit.log(request, "cash.clear_day", obj=CashDay(day), location=location,
+              before={"closings": [c.pk for c in closings]}, after={"date": day.isoformat(), "cleared": [c.pk for c in closings]},
+              summary=f"پاک کردن گزارش صندوق {jalali.format_date(day)} ({jalali.to_fa_digits(len(closings))} ستون) — "
+                      "قابل برگشت")
+    return len(closings)
+
+
+def cleared_closings(location, day):
+    """The reports of the day's latest «پاک کردن این روز» that are still deleted ([] = nothing to bring back)."""
+    from apps.core.models import AuditLog
+    log = (AuditLog.objects.filter(location=location, action="cash.clear_day", object_type="CashDay",
+                                   object_id=day.isoformat()).order_by("-created_at", "-id").first())
+    if log is None:
+        return []
+    # finance-reviewer WARN: once undone, that clear is finished; and only reports deleted BY the clear come back
+    if AuditLog.objects.filter(location=location, action="cash.clear_day_undo", object_type="CashDay",
+                               object_id=day.isoformat(), id__gt=log.id).exists():
+        return []
+    ids = (log.after or {}).get("cleared") or []
+    return list(CashClosing.objects.filter(pk__in=ids, location=location, is_void=True,
+                                           void_reason__startswith="پاک کردن این روز").order_by("shift"))
+
+
+@transaction.atomic
+def undo_clear_cash_day(request, location, day):
+    """«برگشت»: restores the reports of the latest «پاک کردن این روز» (restore_closing: refused if that column has a
+    new live report — delete it first)."""
+    closings = cleared_closings(location, day)
+    if not closings:
+        raise BusinessError("چیزی برای برگرداندن نیست.")
+    for c in closings:
+        restore_closing(request, c)
+    audit.log(request, "cash.clear_day_undo", obj=CashDay(day), location=location,
+              after={"date": day.isoformat(), "restored": [c.pk for c in closings]},
+              summary=f"برگشت پاک کردن گزارش صندوق {jalali.format_date(day)}")
+    return len(closings)

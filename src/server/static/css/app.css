@@ -941,6 +941,36 @@ select.is-choice { display: none; }
 .history-box { padding: 12px; }
 .history-box[open] > summary { margin-bottom: 10px; }
 
+/* T-066 (owner, D-082): card reset — a small link in the owner strip, two boxes on the reset page */
+.mtd__reset { display: inline-block; margin-top: 4px; font-size: .72rem; font-weight: 700; color: var(--ruby-700); }
+.reset-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+.reset-box h2 { margin-top: 0; }
+.reset-phrase { margin: 8px 0 4px; }
+.reset-phrase strong { padding: 1px 8px; border-radius: 6px; background: var(--gold-100); }
+/* T-066 (owner, D-083): smart guess hint for a big surplus / shortage — warning only */
+.guess-hint { border-inline-start: 4px solid var(--gold-500, #c9a227); }
+.guess-hint__title { font-weight: 800; display: block; margin-bottom: 2px; }
+.guess-list { list-style: none; margin: 0; padding: 0; }
+.guess-list li { padding: 6px 0; border-bottom: 1px solid var(--line); }
+
+/* T-066 (owner, D-084): a proposed edit of a confirmed invoice — «قبل ← بعد» */
+.change-box { margin-top: 6px; padding: 8px 10px; border: 1px dashed var(--gold-300); border-radius: 10px; }
+.change-list { list-style: none; margin: 4px 0; padding: 0; }
+.change-list s { opacity: .65; }
+.change-list__label { font-weight: 700; margin-inline-end: 4px; }
+
+/* T-066 (owner): cash-report column heads «ناهار / شام / جمع کل» — bolder and eye-catching */
+.daygrid thead th.dg-colhead { background: var(--burgundy-700); color: #fff; border-color: var(--burgundy-800);
+  padding: 8px 6px; }
+.daygrid thead th.dg-colhead.is-calc { background: var(--burgundy-600); }
+.dg-colhead__name { font-weight: 900; font-size: 1.08rem; letter-spacing: .01em; }
+.daygrid thead th.dg-colhead small, .daygrid thead th.dg-colhead .dg-open { color: var(--gold-100); }
+/* T-066 (owner, D-086): day tools under the cash box — move a column, clear the day, bring it back */
+.day-tools { margin-top: 10px; padding: 8px 10px; border: 1px dashed var(--gold-300); border-radius: 10px;
+  display: grid; gap: 6px; }
+.day-tools__row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.day-tools__from { font-weight: 800; min-width: 4.5em; }
+
 /* the real-balance correction opens with ✎ */
 .real-more > summary { list-style: none; display: inline-block; cursor: pointer; padding: 0 6px; color: var(--ruby-700); }
 .real-more > summary::-webkit-details-marker { display: none; }

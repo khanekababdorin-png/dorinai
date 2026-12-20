@@ -16,6 +16,9 @@
     {% include "branch/_datechip.html" %}
   </div>
 
+  {% if guess %}{# T-066 (owner, D-083): hint only — never blocks, never changes a figure #}
+  <div class="msg msg--warning guess-hint" role="status"><span class="guess-hint__title">حدس هوشمند</span>{{ guess.text }}</div>
+  {% endif %}
   {% if can_edit_day %}
   <div class="box__part box__part--forms" aria-label="ثبت">
     <details class="entry-form"{% if open_form == "expense" %} open{% endif %}>

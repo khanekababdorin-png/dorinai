@@ -39,9 +39,10 @@ def dashboard(request):
     from apps.finance.services import central_expense_exits, partner_exits, pending_exit_count
     live = [b["location"] for b in branches if b["summary"] is not None]
     pe_start, pe_boxes, pe_total = partner_exits(day, live)
+    from apps.finance.guess import branch_hints
     from apps.finance.services import card_mtd_alerts, month_to_date
     mtd = [(loc, month_to_date(loc, day)) for loc in live]          # T-060 (D-072): one row per branch
-    from apps.central.services import branches_debt, pending_invoices
+    from apps.central.services import branches_debt, pending_changes, pending_invoices
     from apps.parties.services import central_supplier_debts
     return render(request, "owner/dashboard.html", {
         # T-025: debt cards (display only, THE ONE balance calculations, as of the shown day)
@@ -52,7 +53,9 @@ def dashboard(request):
         # T-054 (D-065): cash shortages above the threshold, until the owner marks them seen
         "shortage_alerts": services.open_shortage_alerts(),
         "mtd_rows": mtd, "card_alerts": card_mtd_alerts(mtd),          # T-060 (D-072, D-073): live
+        "guess_hints": [h for loc in live for h in branch_hints(loc, day)],   # T-066 (D-083): hints, read only
         "pending_invoices": pending_invoices(),         # T-042: each with its branch
+        "pending_changes": pending_changes(),           # T-066 (D-084): proposed edits of confirmed invoices
         "day": day, "is_today": day == today, "prev_day": day - timedelta(days=1),
         "next_day": day + timedelta(days=1), "branches": branches,
         "total_sales": total("sales"), "total_expenses": total("expenses"),

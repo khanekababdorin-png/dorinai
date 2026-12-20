@@ -217,7 +217,13 @@ allowance (owner's `branch.ShortageAllowance`, else `default_allowance()` = `CAS
 (T-060, D-072, D-073) → `branch.services.cash_month_to_date`, `finance.services.card_month_to_date` (chained real
 balances — never sum `CardDay.diff` across a gap), `month_to_date`, `card_mtd_alerts`, `card_mtd_warning`; computed on
 read, nothing stored; partial `templates/finance/_mtd_strip.html`. **Which sources the card-shortage rule covers**
-(T-061, D-077) → `finance.services.card_shortage_applies(source)` (kind ≠ CASH: «کارت نقدی» is cash, cash report only). Date chip for every single-day page → `templates/branch/_datechip.html`
+(T-061, D-077) → `finance.services.card_shortage_applies(source)` (kind ≠ CASH: «کارت نقدی» is cash, cash report only).
+**Who sees the old shortage alerts** (T-066, D-085: manager warnings D-065 / D-073 and the red / green month-strip
+colour) → `accounts.User.sees_shortage_alerts` (owner + partners; never managers). **Cash-report day tools** (T-066,
+D-086) → `branch.services.move_cash_column` (move / swap a saved column, same records), `clear_cash_day` /
+`undo_clear_cash_day` / `cleared_closings` (soft delete via `void_closing`, restore via `restore_closing`).
+**Confirmed central invoice: edit / void request** (T-066, D-084) → `central.services.propose_change` /
+`propose_void` / `approve_change` / `reject_change`; direct edit / void of a CONFIRMED invoice = owner only. Date chip for every single-day page → `templates/branch/_datechip.html`
 (`_daynav.html` includes it).
 **Page header with a date** (T-056, UI only) → `.titlebar` = title (right) + `_datechip.html` (left) ONLY — no arrows,
 no «امروز»; other buttons in `.head-tools` below. Shown dates `|jdate` use non-breaking spaces (never wrap).

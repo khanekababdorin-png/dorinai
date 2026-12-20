@@ -20,6 +20,7 @@ urlpatterns = [
     path("closing/<int:pk>/override/<int:field_id>/", views.closing_override, name="closing_override"),  # T-024 (2)
     path("restart/", restart_views.restart_list, name="restart_list"),                          # T-020
     path("restart/<slug:kind>/<int:pk>/", restart_views.restart_detail, name="restart_detail"),
+    path("cards/<int:pk>/reset/", restart_views.card_reset, name="card_reset"),                 # T-066 (D-082)
     path("central/", owner_overview, name="central"),
     path("files/", owner_files, name="files"),
     path("messages/", owner_messages, name="messages"),

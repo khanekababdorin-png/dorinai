@@ -95,6 +95,79 @@ class CentralInvoice(VoidableModel):
         return self.get_status_display()
 
 
+class CentralInvoiceChange(models.Model):
+    """T-066 (owner, D-084): a proposed edit of a CONFIRMED central invoice, by either side (branch or central). The
+    invoice keeps its confirmed values — and its place in the balance — until the OTHER side (or the owner) approves;
+    then the proposed values are written to the invoice (audited). Rejected / withdrawn proposals stay as history.
+    At most one open proposal per invoice. Never deleted."""
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "در انتظار تأیید"
+        APPROVED = "approved", "تأییدشده"
+        REJECTED = "rejected", "ردشده"
+        WITHDRAWN = "withdrawn", "کنار گذاشته‌شده"
+
+    class Kind(models.TextChoices):
+        EDIT = "edit", "اصلاح"
+        VOID = "void", "ابطال"            # T-066 (owner, D-084 extended): void of a confirmed invoice = a proposal too
+
+    invoice = models.ForeignKey(CentralInvoice, on_delete=models.PROTECT, related_name="changes")
+    kind = models.CharField("نوع پیشنهاد", max_length=8, choices=Kind.choices, default=Kind.EDIT)
+    void_reason = models.CharField("دلیل ابطال", max_length=300, blank=True)
+    side = models.CharField("پیشنهاددهنده", max_length=10, choices=CentralInvoice.Side.choices)
+    invoice_date = models.DateField("تاریخ فاکتور")
+    category = models.CharField("نوع", max_length=16, choices=CentralInvoice.Category.choices)
+    description = models.CharField("شرح", max_length=300)
+    amount = models.BigIntegerField("مبلغ (ریال)")
+    note = models.CharField("توضیحات", max_length=500, blank=True)
+    external_ref = models.CharField("شماره‌ی فاکتور مرکزی", max_length=64, blank=True)
+    status = models.CharField("وضعیت", max_length=12, choices=Status.choices, default=Status.PENDING, db_index=True)
+    review_note = models.CharField("دلیل", max_length=300, blank=True)
+    created_by = models.ForeignKey(USER, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    reviewed_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+
+    FIELDS = ("invoice_date", "category", "description", "amount", "note", "external_ref")
+    LABELS = {"invoice_date": "تاریخ", "category": "نوع اقلام", "description": "شرح", "amount": "مبلغ",
+              "note": "توضیحات", "external_ref": "شماره‌ی فاکتور"}
+
+    class Meta:
+        ordering = ["-id"]
+        constraints = [
+            models.CheckConstraint(name="central_invoice_change_amount_positive", condition=Q(amount__gt=0)),
+            models.UniqueConstraint(fields=["invoice"], condition=Q(status="pending"), name="uniq_open_invoice_change"),
+        ]
+
+    def snapshot(self):
+        return {"invoice": self.invoice_id, "side": self.side, "date": self.invoice_date.isoformat(),
+                "category": self.category, "description": self.description, "amount": self.amount, "note": self.note,
+                "external_ref": self.external_ref, "status": self.status, "review_note": self.review_note,
+                "kind": self.kind, "void_reason": self.void_reason}
+
+    @property
+    def is_void_request(self):
+        return self.kind == self.Kind.VOID
+
+    @property
+    def other_side(self):
+        return {CentralInvoice.Side.CENTRAL: CentralInvoice.Side.BRANCH,
+                CentralInvoice.Side.BRANCH: CentralInvoice.Side.CENTRAL}.get(self.side)
+
+    def diffs(self):
+        """[(label, before, after)] of the fields this proposal changes, for «قبل ← بعد» (none for a void request)."""
+        out = []
+        if self.is_void_request:
+            return out
+        for f in self.FIELDS:
+            old, new = getattr(self.invoice, f), getattr(self, f)
+            if old != new:
+                if f == "category":
+                    old, new = CentralInvoice.Category(old).label, CentralInvoice.Category(new).label
+                out.append((self.LABELS[f], old, new, f))
+        return out
+
+
 class CentralReturn(VoidableModel):
     """«برگشت کالا به مرکزی» (owner decision 1405/09/23): goods sent back from the branch to the central office.
     It reduces the branch's debt WITHOUT any payment: no money source, never a payment or a barat. Entered by the branch

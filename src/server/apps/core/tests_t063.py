@@ -92,10 +92,11 @@ class StripNoAllowedTotalTests(MtdBase):
             ShortageAllowance.objects.create(location=self.locs[code], source=src, amount=500_000)   # × 3 = 1,500,000
             self.real(code, src, M1, OPENING - 1_000_000)
             msgs = self.real(code, src, M3, OPENING - 2_000_000)               # cumulative 2,000,000 > 1,500,000
-            self.assertTrue(any("هشدار کسری کارت" in m for m in msgs), msgs)   # warning unchanged
+            # T-066 (D-085): the manager gets no warning and no red / green colour any more
+            self.assertFalse(any("هشدار کسری کارت" in m for m in msgs), msgs)
             page = self.client.get(f"/branch/{code}/cards/{src.pk}/?date={jalali.format_input(M3)}").content.decode()
             strip = page.split('<section class="mtd"', 1)[1].split("</section>", 1)[0]
-            self.assertIn("mtd__cell--bad", strip)
+            self.assertNotIn("mtd__cell--bad", strip)
             self.assertNotIn("مجاز", strip)
         self.login(self.owner)
         page = self.client.get(f"/owner/?date={jalali.format_input(M3)}").content.decode()

@@ -17,6 +17,9 @@
   {% if final %}<div class="head-tools"><span class="pill {% if changed_after_final %}pill--warn{% else %}pill--good{% endif %}" title="فقط نمایشی؛ قفل نمی‌کند">ثبت نهایی{% if changed_after_final %} — بعد از آن ویرایش شده{% endif %}</span>
       <small class="muted">{{ final.actor.label|default:final.actor_username }} · {{ final.created_at|jdatetime }}</small></div>{% endif %}
   {% for e in grid.errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
+  {% if guess %}{# T-066 (owner, D-083): hint only — never blocks, never changes a figure #}
+  <div class="msg msg--warning guess-hint" role="status"><span class="guess-hint__title">حدس هوشمند</span>{{ guess.text }}</div>
+  {% endif %}
   {# T-052 (owner): no extra notes — the column head already says «(خودکار)» #}
   <form method="post" action="{% url 'branch:cash_save' request.location.code %}" class="form" novalidate data-no-date-banner>
     {% csrf_token %}
@@ -30,7 +33,7 @@
     <table class="daygrid" data-show="{{ show_col }}"{% if grid.rc_open %} data-open-rc{% endif %}{% if grid.rp_open %} data-open-rp{% endif %}>
       {# T-041: explicit columns — on phones the hidden shift columns get width 0 (rows with colspan kept all 4 tracks) #}
       <colgroup><col class="c0">{% for c in grid.columns %}<col class="c{{ c.col }}">{% endfor %}</colgroup>
-      <thead><tr><th scope="col">موضوع</th>{% for c in grid.columns %}<th scope="col" class="c{{ c.col }}{% if c.calc %} is-calc{% endif %}">{{ c.label }}{% if c.calc %} <small>(خودکار)</small>{% endif %}{% if c.closing %} <a class="dg-open" href="{% url 'branch:closing_detail' request.location.code c.closing.pk %}" title="جزئیات این ستون">⋯</a>{% endif %}</th>{% endfor %}</tr></thead>
+      <thead><tr><th scope="col">موضوع</th>{% for c in grid.columns %}<th scope="col" class="c{{ c.col }} dg-colhead{% if c.calc %} is-calc{% endif %}">{# T-066 (owner): bolder, eye-catching heads #}<span class="dg-colhead__name">{% if c.col == 3 %}جمع کل{% else %}{{ c.label }}{% endif %}</span>{% if c.calc %} <small>(خودکار)</small>{% endif %}{% if c.closing %} <a class="dg-open" href="{% url 'branch:closing_detail' request.location.code c.closing.pk %}" title="جزئیات این ستون">⋯</a>{% endif %}</th>{% endfor %}</tr></thead>
       <tbody>
       {% for row in grid.rows %}
         {% if row.kind == "group" %}
@@ -128,6 +131,21 @@
     </div>
     {% endif %}
   </form>
+  {% if can_edit_day and moves or can_edit_day and cleared %}
+  {# T-066 (owner, D-086): day tools — move a saved column to another one (swap if that one is saved too), clear the #}
+  {# day (soft delete, logged) and bring it back. One click + confirm; every check is in branch.services. #}
+  <form method="post" action="{% url 'branch:cash_day_tools' request.location.code %}" class="day-tools" aria-label="ابزار این روز">
+    {% csrf_token %}<input type="hidden" name="date" value="{{ day|jinput }}">
+    {% for m in moves %}<div class="day-tools__row"><span class="day-tools__from">{% if m.col == 3 %}جمع کل{% else %}{{ m.label }}{% endif %}</span>
+      {% for t in m.targets %}<button type="submit" name="move" value="{{ m.col }}-{{ t.col }}" class="btn btn--ghost btn--sm"
+        data-confirm="{% if t.swap %}ستون «{{ m.label }}» و «{{ t.label }}» جابه‌جا شوند؟{% else %}همه‌ی اعداد ستون «{{ m.label }}» به ستون «{{ t.label }}» منتقل شود؟{% endif %}{% if t.col == 3 %} (ناهار / شام کنار «جمع» داخل آن حساب می‌شوند و جدا شمرده نمی‌شوند){% elif m.col == 3 %} (از این پس ناهار و شام جدا حساب می‌شوند){% endif %}">{% if t.swap %}⇄{% else %}←{% endif %} {% if t.col == 3 %}جمع کل{% else %}{{ t.label }}{% endif %}</button>{% endfor %}
+    </div>{% endfor %}
+    <div class="day-tools__row">
+      {% if moves %}<button type="submit" name="clear" value="1" class="btn btn--ghost btn--sm link--danger" data-confirm="همه‌ی اعداد این روز پاک شود؟ (در سابقه می‌ماند و با «برگشت» برمی‌گردد)">پاک کردن این روز</button>{% endif %}
+      {% if cleared %}<button type="submit" name="undo" value="1" class="btn btn--primary btn--sm" data-confirm="گزارش پاک‌شده‌ی این روز برگردانده شود؟">برگشت پاک کردن این روز</button>{% endif %}
+    </div>
+  </form>
+  {% endif %}
 </section>
 {% include "finance/_mtd_strip.html" %}
 

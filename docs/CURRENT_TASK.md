@@ -4,11 +4,11 @@ Pointer only. Details live in the task file.
 
 | Field | Value |
 |---|---|
-| Active task | [T-065 — «حساب با مرکزی»: one «منتظر تأیید» button, confirmed invoices as slim rows, history at the bottom](tasks/T-065-central-invoices-ui.md) |
+| Active task | [T-066 — card reset, two-sided edit of confirmed central invoices, smart guess](tasks/T-066-reset-invoice-edits-smart-guess.md) |
 | Status | review |
-| Next step owner | Owner (T-065 and T-064: phone / desktop check; T-063: 2 questions in §9; T-061: accept) |
+| Next step owner | Owner (T-066: phone / desktop check incl. cash day tools; T-065 / T-064: check; T-063: 2 questions) |
 | Branch | feature/shahin-central-account-files |
-| Updated | 1405/09/29 (2026-12-20) by Claude Code (T-065); previous: T-064 (review) |
+| Updated | 1405/09/29 (2026-12-20) by Claude Code (T-066); previous: T-065 (review) |
 
 ## Queue (not approved unless marked)
 

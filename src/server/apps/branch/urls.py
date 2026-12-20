@@ -8,6 +8,7 @@ urlpatterns = [
     path(p, views.dashboard, name="dashboard"),
     path(p + "cash/", views.cash_report, name="cash"),                  # T-028: «گزارش صندوق»
     path(p + "cash/save/", views.cash_save, name="cash_save"),
+    path(p + "cash/day-tools/", views.cash_day_tools, name="cash_day_tools"),      # T-066 (D-086)
     path(p + "expenses/", views.expense_list, name="expense_list"),
     path(p + "expenses/new/", views.expense_create, name="expense_create"),
     path(p + "expenses/<int:pk>/edit/", views.expense_edit, name="expense_edit"),

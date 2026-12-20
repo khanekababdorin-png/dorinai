@@ -80,6 +80,11 @@ class CardMonthToDateTests(MtdBase):
             ShortageAllowance.objects.create(location=self.locs[code], source=src, amount=500_000)   # × 3 = 1,500,000
             self.real(code, src, M1, OPENING - 1_000_000)
             msgs = self.real(code, src, M3, OPENING - 2_000_000)               # cumulative 2,000,000 > 1,500,000
+            # T-066 (D-085): the manager sees neither the warning nor the red cell; a partner sees both
+            self.assertFalse(any("هشدار کسری کارت" in m for m in msgs), msgs)
+            page = self.client.get(f"/branch/{code}/cards/{src.pk}/?date={jalali.format_input(M3)}").content.decode()
+            self.assertNotIn("mtd__cell--bad", page)
+            msgs = self.real(code, src, M3, OPENING - 2_000_000, user=self.partner)
             self.assertTrue(any("هشدار کسری کارت" in m and "تجمعی" in m for m in msgs), msgs)
             page = self.client.get(f"/branch/{code}/cards/{src.pk}/?date={jalali.format_input(M3)}").content.decode()
             self.assertIn("mtd__cell--bad", page)
@@ -91,11 +96,11 @@ class CardMonthToDateTests(MtdBase):
 
     def test_within_allowance_green_and_surplus_never_alerts(self):
         src = self.card("fatemi")
-        msgs = self.real("fatemi", src, M3, OPENING - 4_500_000)                # exactly 1,500,000 × 3: allowed
+        msgs = self.real("fatemi", src, M3, OPENING - 4_500_000, user=self.partner)   # exactly 1,500,000 × 3: allowed
         self.assertFalse(any("هشدار کسری کارت" in m for m in msgs), msgs)
         page = self.client.get(f"/branch/fatemi/cards/{src.pk}/?date={jalali.format_input(M3)}").content.decode()
         self.assertIn("mtd__cell--good", page)
-        msgs = self.real("fatemi", src, M3, OPENING + 50_000_000)               # surplus
+        msgs = self.real("fatemi", src, M3, OPENING + 50_000_000, user=self.partner)   # surplus
         self.assertFalse(any("هشدار کسری کارت" in m for m in msgs), msgs)
         self.assertFalse(services.card_month_to_date(src, M3).over)
         self.assertEqual(services.card_mtd_alerts([(self.locs["fatemi"], services.month_to_date(self.locs["fatemi"], M3))]), [])
@@ -109,9 +114,9 @@ class CardMonthToDateTests(MtdBase):
 
 
 class CashMonthToDateTests(MtdBase):
-    def save(self, code, day, pos, slips):
+    def save(self, code, day, pos, slips, user=None):
         loc = self.locs[code]
-        self.login(self.mgr[code])
+        self.login(user or self.mgr[code])
         typed = {f"c3_f_{field_code(loc, R.POS)}": pos}
         if slips is not None:
             typed[f"c3_f_{field_code(loc, R.TOTAL_SLIPS)}"] = slips
@@ -133,8 +138,10 @@ class CashMonthToDateTests(MtdBase):
     def test_cash_daily_alert_uses_the_branch_allowance(self):
         bs.set_allowance(req(self.owner), self.locs["shahin"], None, 100_000)
         msgs = self.save("shahin", M3, "1,000,000", "1,200,000")              # 200,000 > 100,000 (shahin only)
+        self.assertFalse(any("هشدار کسری صندوق" in m for m in msgs), msgs)   # T-066 (D-085): not for the manager
+        msgs = self.save("shahin", M3, "1,000,000", "1,200,000", user=self.partner)
         self.assertTrue(any("هشدار کسری صندوق" in m for m in msgs), msgs)
-        msgs = self.save("fatemi", M3, "1,000,000", "1,200,000")              # default 1,500,000
+        msgs = self.save("fatemi", M3, "1,000,000", "1,200,000", user=self.partner)   # default 1,500,000
         self.assertFalse(any("هشدار کسری صندوق" in m for m in msgs), msgs)
         alerts = bs.open_shortage_alerts()
         self.assertEqual([(a.location.code, a.allowed) for a in alerts], [("shahin", 100_000)])

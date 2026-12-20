@@ -21,7 +21,7 @@ from apps.core.models import AuditLog, Location
 from apps.core.money import format_amount
 from . import services
 from .forms import CentralInvoiceForm, RejectForm
-from .models import CentralInvoice
+from .models import CentralInvoice, CentralInvoiceChange
 
 
 def branches():
@@ -69,9 +69,19 @@ def branch(request, code):
             return redirect(_url(loc))
     own = CentralInvoice.objects.filter(location=loc, created_side=CentralInvoice.Side.CENTRAL).select_related("created_by")[:50]
     for i in own:
-        i.can_edit = services.can_modify(request.user, i)
+        i.can_edit = services.can_modify(request.user, i) and i.status != CentralInvoice.Status.CONFIRMED
+        i.can_propose = services.can_propose(request.user, i)               # T-066 (D-084)
+        i.can_void = services.can_modify(request.user, i) and (request.user.is_owner or i.status != CentralInvoice.Status.CONFIRMED)
+    # T-066 (D-084): confirmed invoices the BRANCH recorded — central may propose an edit too
+    branch_made = list(CentralInvoice.objects.filter(location=loc, created_side=CentralInvoice.Side.BRANCH,
+                                                     is_void=False, status=CentralInvoice.Status.CONFIRMED)[:30])
+    for i in branch_made:
+        i.can_propose = services.can_propose(request.user, i)
+    mine = services.awaiting_changes(request.user, loc)
     return render(request, "central/office_branch.html", {
         "loc": loc, "form": form, "own": own, "awaiting": services.awaiting(request.user, loc),
+        "changes_mine": mine, "branch_made": branch_made,
+        "changes_other": [c for c in services.open_changes(loc) if c.pk not in {x.pk for x in mine}],
         # T-055 (owner; D-042 «central manager MAY see branch debt to central», PILOT D2): read-only, the ONE balance
         "balance": services.balance(loc),
         # T-050 (owner): ALL tabs incl. «پرسنل مرکزی» (it was filtered out, so the owner had no way to central staff here)
@@ -87,40 +97,94 @@ def _invoice(code, pk):
 @central_office_required
 def invoice_edit(request, code, pk):
     loc, inv = _invoice(code, pk)
-    if inv.created_side != CentralInvoice.Side.CENTRAL or not services.can_modify(request.user, inv):
+    # T-066 (D-084): a CONFIRMED invoice (recorded by either side) gets a «پیشنهاد اصلاح» the branch approves; it keeps
+    # counting with its confirmed values meanwhile. A pending / needs-correction one is edited as before (own only).
+    propose = inv.status == CentralInvoice.Status.CONFIRMED and not request.user.is_owner
+    if propose and not services.can_propose(request.user, inv):
+        messages.error(request, "این فاکتور قابل پیشنهاد اصلاح نیست (باطل‌شده یا خارج از بازه‌ی مجاز).")
+        return redirect(_url(loc))
+    if not propose and (inv.created_side != CentralInvoice.Side.CENTRAL or not services.can_modify(request.user, inv)):
         messages.error(request, "این فاکتور قابل اصلاح نیست (باطل‌شده، ثبت‌شده توسط شعبه، یا خارج از بازه‌ی مجاز).")
         return redirect(_url(loc))
     form = CentralInvoiceForm(request.POST or None, initial={k: getattr(inv, k) for k in services.CENTRAL_INVOICE_FIELDS})
     if request.method == "POST" and form.is_valid():
         try:
-            services.save_central_invoice(request, location=loc, invoice=inv, data=form.cleaned_data)
+            if propose:
+                data = {k: form.cleaned_data[k] for k in services.CENTRAL_INVOICE_FIELDS}
+                if inv.created_side == CentralInvoice.Side.CENTRAL:      # its description follows the number
+                    data["description"] = services.central_description(data)
+                services.propose_change(request, inv, data)
+            else:
+                services.save_central_invoice(request, location=loc, invoice=inv, data=form.cleaned_data)
         except BusinessError as e:
             form.add_error(None, str(e))
         else:
-            messages.success(request, "فاکتور اصلاح شد و دوباره در انتظار تأیید شعبه است (نسخه‌ی قبلی در سوابق ماند).")
+            messages.success(request, "پیشنهاد اصلاح ثبت شد؛ تا تأیید شعبه، فاکتور با مبلغ قبلی حساب می‌شود." if propose
+                             else "فاکتور اصلاح شد و دوباره در انتظار تأیید شعبه است (نسخه‌ی قبلی در سوابق ماند).")
             return redirect(_url(loc))
     history = AuditLog.objects.filter(object_type="CentralInvoice", object_id=str(inv.pk)).select_related("actor")
     return render(request, "central/office_form.html", {
-        "form": form, "title": f"اصلاح فاکتور مرکزی — شعبه {loc.name}", "back_url": _url(loc), "inv": inv,
-        "history": history})
+        "form": form, "title": f"{'پیشنهاد اصلاح' if propose else 'اصلاح'} فاکتور مرکزی — شعبه {loc.name}",
+        "back_url": _url(loc), "inv": inv, "history": history, "propose": propose})
+
+
+@central_office_required
+@require_POST
+def change_approve(request, code, pk):
+    """T-066 (D-084): central approves the branch's proposed edit of a confirmed invoice."""
+    loc = _branch(code)
+    ch = get_object_or_404(CentralInvoiceChange, pk=pk, invoice__location=loc)
+    try:
+        inv = services.approve_change(request, ch)
+    except BusinessError as e:
+        messages.error(request, str(e))
+    else:
+        messages.success(request, "ابطال فاکتور تأیید شد (حذف نشده و در سوابق می‌ماند)." if inv.is_void else
+                         f"اصلاح فاکتور تأیید شد؛ مبلغ اکنون {format_amount(inv.amount)} ریال است.")
+    return redirect(_url(loc))
+
+
+@central_office_required
+def change_reject(request, code, pk):
+    loc = _branch(code)
+    ch = get_object_or_404(CentralInvoiceChange, pk=pk, invoice__location=loc)
+    form = RejectForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        try:
+            services.reject_change(request, ch, form.cleaned_data["reason"])
+        except BusinessError as e:
+            messages.error(request, str(e))
+        else:
+            messages.success(request, "پیشنهاد اصلاح شعبه رد شد؛ فاکتور همان‌طور که بود ماند.")
+        return redirect(_url(loc))
+    return render(request, "branch/void_confirm.html", {
+        "form": form, "title": "رد پیشنهاد اصلاح فاکتور", "back_url": _url(loc),
+        "what": f"شعبه {loc.name} — " + (f"ابطال {format_amount(ch.invoice.amount)} ریال" if ch.is_void_request
+                                         else f"{format_amount(ch.invoice.amount)} ← {format_amount(ch.amount)} ریال")})
 
 
 @central_office_required
 def invoice_void(request, code, pk):
     loc, inv = _invoice(code, pk)
+    # T-066 (owner, D-084 extended): a CONFIRMED invoice (either side's) gets a void REQUEST the branch approves
+    propose = inv.status == CentralInvoice.Status.CONFIRMED and not request.user.is_owner and not inv.is_void
     form = VoidForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         try:
-            if inv.created_side != CentralInvoice.Side.CENTRAL and not request.user.is_owner:
-                raise BusinessError("فاکتوری را که شعبه ثبت کرده فقط خود شعبه باطل می‌کند.")
-            services.void_invoice(request, inv, form.cleaned_data["reason"])
+            if propose:
+                services.propose_void(request, inv, form.cleaned_data["reason"])
+            else:
+                if inv.created_side != CentralInvoice.Side.CENTRAL and not request.user.is_owner:
+                    raise BusinessError("فاکتوری را که شعبه ثبت کرده فقط خود شعبه باطل می‌کند.")
+                services.void_invoice(request, inv, form.cleaned_data["reason"])
         except BusinessError as e:
             messages.error(request, str(e))
         else:
-            messages.success(request, "فاکتور باطل شد (حذف نشده و در سوابق باقی می‌ماند).")
+            messages.success(request, "پیشنهاد ابطال ثبت شد؛ تا تأیید شعبه، فاکتور در مانده حساب می‌شود." if propose
+                             else "فاکتور باطل شد (حذف نشده و در سوابق باقی می‌ماند).")
         return redirect(_url(loc))
     return render(request, "branch/void_confirm.html", {
-        "form": form, "title": "ابطال فاکتور مرکزی", "back_url": _url(loc),
+        "form": form, "title": "پیشنهاد ابطال فاکتور مرکزی" if propose else "ابطال فاکتور مرکزی", "back_url": _url(loc),
         "what": f"شعبه {loc.name} — {format_amount(inv.amount)} ریال — {jalali.format_date(inv.invoice_date)}"})
 
 

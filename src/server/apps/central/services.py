@@ -29,7 +29,7 @@ from apps.core.db import lock_location, sum_amount
 from apps.core import audit, jalali
 from apps.core.models import Location
 from apps.core.money import format_amount
-from .models import CentralInvoice, CentralOpening, CentralPayment, CentralReturn
+from .models import CentralInvoice, CentralInvoiceChange, CentralOpening, CentralPayment, CentralReturn
 
 PK = CentralPayment.SourceKind
 
@@ -468,8 +468,14 @@ def save_invoice(request, *, location, invoice: CentralInvoice | None, data: dic
     else:
         if not can_modify(user, invoice):
             raise BusinessError("این فاکتور را فقط طرفی که آن را ثبت کرده (یا مالک) در بازه‌ی مجاز اصلاح می‌کند.")
+        if invoice.status == S.CONFIRMED and side != CentralInvoice.Side.OWNER:
+            # T-066 (D-084): a confirmed invoice is never sent back to «pending» (it would leave the balance); the
+            # branch / central side proposes an edit instead (propose_change), approved by the other side.
+            raise BusinessError("فاکتور تأییدشده مستقیم اصلاح نمی‌شود؛ «پیشنهاد اصلاح» بدهید تا طرف مقابل تأیید کند.")
         before, action = invoice.snapshot(), "central_invoice.update"
         invoice.updated_by, invoice.updated_at = user, timezone.now()
+        if side == CentralInvoice.Side.OWNER:
+            _close_open_change(request, invoice, "مالک فاکتور را مستقیم اصلاح کرد")
     for k in fields:
         setattr(invoice, k, data[k].strip() if isinstance(data[k], str) else data[k])
     if side == CentralInvoice.Side.OWNER:
@@ -523,16 +529,186 @@ def reject_invoice(request, invoice: CentralInvoice, reason: str):
 
 @transaction.atomic
 def void_invoice(request, invoice: CentralInvoice, reason: str):
-    """Cancel with a reason (never deleted): the recording side (or the owner) within the window."""
+    """Cancel with a reason (never deleted): the recording side (or the owner) within the window.
+    T-066 (owner, D-084 extended): a CONFIRMED invoice is voided directly only by the owner; the branch / central side
+    proposes the void instead (propose_void), approved by the other side like an edit."""
     if invoice.is_void:
         raise BusinessError("این فاکتور قبلاً باطل شده است.")
+    if invoice.status == S.CONFIRMED and not request.user.is_owner:
+        raise BusinessError("فاکتور تأییدشده مستقیم باطل نمی‌شود؛ «پیشنهاد ابطال» بدهید تا طرف مقابل تأیید کند.")
     if not can_modify(request.user, invoice):
         raise BusinessError("این فاکتور را فقط طرفی که آن را ثبت کرده (یا مالک) در بازه‌ی مجاز باطل می‌کند.")
+    _do_void(request, invoice, reason)
+
+
+def _do_void(request, invoice, reason):
     before = invoice.snapshot()
     invoice.is_void, invoice.voided_by, invoice.voided_at, invoice.void_reason = True, request.user, timezone.now(), reason
     invoice.save()
+    _close_open_change(request, invoice, "فاکتور باطل شد")                       # T-066 (D-084)
     audit.log(request, "central_invoice.void", obj=invoice, location=invoice.location, before=before,
               after=invoice.snapshot(), summary=f"ابطال فاکتور مرکزی {format_amount(invoice.amount)} ریال. دلیل: {reason}")
+
+
+# ------------------------------------------------------------------ T-066 (owner, D-084): edit requests of a confirmed invoice
+# Either side (branch / central) may propose an edit of a CONFIRMED invoice; the invoice keeps its confirmed values —
+# and its place in the balance — until the OTHER side (or the owner) approves. The owner edits directly (save_invoice).
+
+def open_change(invoice):
+    return invoice.changes.filter(status=CentralInvoiceChange.Status.PENDING).first()
+
+
+def can_propose(user, inv) -> bool:
+    """Branch or central side (never the owner, who edits directly), invoice confirmed and not void, within the window."""
+    if inv.is_void or inv.status != S.CONFIRMED or user.is_owner or not can_act_for(user, inv.location):
+        return False
+    side = user_side(user)
+    return side in (CentralInvoice.Side.BRANCH, CentralInvoice.Side.CENTRAL) and \
+        can_edit_invoice_day(user, inv.location, inv.invoice_date)
+
+
+def can_review_change(user, change) -> bool:
+    """The OTHER side or the owner, while the proposal is open; a partner never reviews their own proposal."""
+    inv = change.invoice
+    if change.status != CentralInvoiceChange.Status.PENDING or inv.is_void or not can_act_for(user, inv.location):
+        return False
+    if user.is_partner and user.pk == change.created_by_id:
+        return False
+    return user.is_owner or user_side(user) == change.other_side
+
+
+def _withdraw_own_open(request, invoice, side):
+    """The proposer's own open proposal is replaced by a new one; one from the other side must be answered first."""
+    old = open_change(invoice)
+    if old is None:
+        return
+    if old.side != side:
+        raise BusinessError("یک پیشنهاد از طرف مقابل منتظر است؛ اول آن را تأیید یا رد کنید.")
+    before = old.snapshot()
+    old.status, old.reviewed_by, old.reviewed_at = CentralInvoiceChange.Status.WITHDRAWN, request.user, timezone.now()
+    old.review_note = "جای آن پیشنهاد تازه ثبت شد"
+    old.save()
+    audit.log(request, "central_invoice.change_withdraw", obj=old, location=invoice.location, before=before,
+              after=old.snapshot(), summary="پیشنهاد قبلی کنار گذاشته شد (پیشنهاد تازه)")
+
+
+@transaction.atomic
+def propose_void(request, invoice, reason: str):
+    """T-066 (owner, D-084 extended): the branch / central side asks to void a CONFIRMED invoice. It keeps counting
+    with its confirmed values until the OTHER side (or the owner) approves; then it is voided (never deleted)."""
+    user = request.user
+    invoice = CentralInvoice.objects.select_for_update().get(pk=invoice.pk)
+    if not can_propose(user, invoice):
+        raise BusinessError("پیشنهاد ابطال فقط برای فاکتور تأییدشده، از طرف شعبه یا مرکزی و در بازه‌ی مجاز ممکن است.")
+    reason = (reason or "").strip()
+    if not reason:
+        raise BusinessError("دلیل ابطال را بنویسید.")
+    side = user_side(user)
+    _withdraw_own_open(request, invoice, side)
+    ch = CentralInvoiceChange.objects.create(
+        invoice=invoice, side=side, created_by=user, kind=CentralInvoiceChange.Kind.VOID, void_reason=reason[:300],
+        **{f: getattr(invoice, f) for f in CentralInvoiceChange.FIELDS})
+    audit.log(request, "central_invoice.void_request", obj=ch, location=invoice.location, before=invoice.snapshot(),
+              after=ch.snapshot(), summary=f"پیشنهاد ابطال فاکتور مرکزی {format_amount(invoice.amount)} ریال — دلیل: "
+                                           f"{reason} — منتظر تأیید {CentralInvoice.Side(ch.other_side).label}")
+    return ch
+
+
+@transaction.atomic
+def propose_change(request, invoice, data: dict):
+    """Store a proposed edit (all fields of the invoice; fields missing from `data` keep the invoice's values)."""
+    user = request.user
+    invoice = CentralInvoice.objects.select_for_update().get(pk=invoice.pk)
+    if not can_propose(user, invoice):
+        raise BusinessError("پیشنهاد اصلاح فقط برای فاکتور تأییدشده، از طرف شعبه یا مرکزی و در بازه‌ی مجاز ممکن است.")
+    _check_day(user, invoice.location, data.get("invoice_date") or invoice.invoice_date)
+    values = {f: (data[f].strip() if isinstance(data.get(f), str) else data[f]) if f in data else getattr(invoice, f)
+              for f in CentralInvoiceChange.FIELDS}
+    if values["amount"] is None or values["amount"] <= 0:
+        raise BusinessError("مبلغ باید بیشتر از صفر باشد.")
+    if all(values[f] == getattr(invoice, f) for f in CentralInvoiceChange.FIELDS):
+        raise BusinessError("چیزی تغییر نکرده است.")
+    side = user_side(user)
+    _withdraw_own_open(request, invoice, side)
+    ch = CentralInvoiceChange.objects.create(invoice=invoice, side=side, created_by=user, **values)
+    audit.log(request, "central_invoice.change_request", obj=ch, location=invoice.location, before=invoice.snapshot(),
+              after=ch.snapshot(), summary=f"پیشنهاد اصلاح فاکتور مرکزی {format_amount(invoice.amount)} ← "
+                                           f"{format_amount(ch.amount)} ریال — منتظر تأیید {CentralInvoice.Side(ch.other_side).label}")
+    return ch
+
+
+@transaction.atomic
+def approve_change(request, change):
+    change = CentralInvoiceChange.objects.select_for_update().select_related("invoice").get(pk=change.pk)
+    if not can_review_change(request.user, change):
+        raise BusinessError("این پیشنهاد اصلاح منتظر تأیید شما نیست.")
+    inv = CentralInvoice.objects.select_for_update().get(pk=change.invoice_id)
+    if change.is_void_request:                           # T-066 (D-084 extended): approved void request
+        change.status, change.reviewed_by, change.reviewed_at = CentralInvoiceChange.Status.APPROVED, request.user, timezone.now()
+        change.save()
+        audit.log(request, "central_invoice.change_approve", obj=change, location=inv.location, before=inv.snapshot(),
+                  after=change.snapshot(), summary=f"تأیید پیشنهاد ابطال فاکتور مرکزی {format_amount(inv.amount)} ریال")
+        _do_void(request, inv, f"{change.void_reason} (پیشنهاد {change.get_side_display()}، تأیید طرف مقابل)"[:300])
+        return inv
+    before = inv.snapshot()
+    for f in CentralInvoiceChange.FIELDS:
+        setattr(inv, f, getattr(change, f))
+    inv.updated_by, inv.updated_at = change.created_by, timezone.now()
+    inv.save()                                           # stays CONFIRMED: the new values count from now on
+    change.status, change.reviewed_by, change.reviewed_at = CentralInvoiceChange.Status.APPROVED, request.user, timezone.now()
+    change.save()
+    audit.log(request, "central_invoice.change_approve", obj=inv, location=inv.location, before=before,
+              after=inv.snapshot(), summary=f"تأیید پیشنهاد اصلاح فاکتور مرکزی: {format_amount(before['amount'])} ← "
+                                            f"{format_amount(inv.amount)} ریال")
+    return inv
+
+
+@transaction.atomic
+def reject_change(request, change, reason: str):
+    change = CentralInvoiceChange.objects.select_for_update().select_related("invoice").get(pk=change.pk)
+    if not can_review_change(request.user, change):
+        raise BusinessError("این پیشنهاد اصلاح منتظر تأیید شما نیست.")
+    reason = (reason or "").strip()
+    if not reason:
+        raise BusinessError("دلیل رد پیشنهاد را بنویسید.")
+    before = change.snapshot()
+    change.status, change.review_note = CentralInvoiceChange.Status.REJECTED, reason[:300]
+    change.reviewed_by, change.reviewed_at = request.user, timezone.now()
+    change.save()
+    audit.log(request, "central_invoice.change_reject", obj=change, location=change.invoice.location, before=before,
+              after=change.snapshot(), summary=f"رد پیشنهاد اصلاح فاکتور مرکزی. دلیل: {reason}")
+
+
+def _close_open_change(request, invoice, why):
+    """An owner edit / a void ends an open proposal (kept as history, «کنار گذاشته‌شده»)."""
+    ch = open_change(invoice)
+    if ch is None:
+        return
+    before = ch.snapshot()
+    ch.status, ch.review_note = CentralInvoiceChange.Status.WITHDRAWN, why
+    ch.reviewed_by, ch.reviewed_at = request.user, timezone.now()
+    ch.save()
+    audit.log(request, "central_invoice.change_withdraw", obj=ch, location=invoice.location, before=before,
+              after=ch.snapshot(), summary=f"پیشنهاد اصلاح کنار گذاشته شد: {why}")
+
+
+def awaiting_changes(user, location):
+    """Open proposals of `location` waiting for THIS user's approval."""
+    qs = (CentralInvoiceChange.objects.filter(invoice__location=location, status=CentralInvoiceChange.Status.PENDING)
+          .select_related("invoice", "created_by"))
+    return [c for c in qs if can_review_change(user, c)]
+
+
+def open_changes(location):
+    return list(CentralInvoiceChange.objects.filter(invoice__location=location, status=CentralInvoiceChange.Status.PENDING)
+                .select_related("invoice", "created_by"))
+
+
+def pending_changes():
+    """Every open proposal of every active branch (owner dashboard)."""
+    return list(CentralInvoiceChange.objects.filter(status=CentralInvoiceChange.Status.PENDING,
+                                                    invoice__location__is_active=True)
+                .select_related("invoice__location", "created_by"))
 
 
 def pending_invoices():

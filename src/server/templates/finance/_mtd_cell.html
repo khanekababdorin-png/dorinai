@@ -1,5 +1,6 @@
-{% load fa %}{# T-063 (owner): the allowed total («مجاز») is not shown in the strip; the colour (over / within the allowance) is unchanged #}<td class="mtd__cell{% if c.source and c.total is not None %}{% if c.over %} mtd__cell--bad{% else %} mtd__cell--good{% endif %}{% endif %}">
+{% load fa %}{# T-063 (owner): the allowed total («مجاز») is not shown in the strip; the colour (over / within the allowance) is unchanged; T-066 (D-085): colour for owner + partners only #}<td class="mtd__cell{% if c.source and c.total is not None and user.sees_shortage_alerts %}{% if c.over %} mtd__cell--bad{% else %} mtd__cell--good{% endif %}{% endif %}">
   {% if label %}<span class="mtd__label">{{ c.label }}</span>{% endif %}
   <span class="mtd__amt">{{ c.total|signed_rial }}</span>
   {% if c.missing %}<small class="mtd__note mtd__miss">{{ c.missing|fa }} روز ثبت نشده</small>{% endif %}
+  {% if label and c.source and user.is_owner %}<a class="mtd__reset" href="{% url 'owner:card_reset' c.source.pk %}" title="ریست کامل / ریست با ماندهٔ واقعی">ریست</a>{% endif %}{# T-066 (D-082) #}
 </td>

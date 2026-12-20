@@ -23,6 +23,7 @@ from apps.central import services as central
 from apps.central.models import CentralOpening
 from apps.core import audit, jalali
 from apps.core.models import AuditLog, Location
+from apps.core.money import format_amount
 from apps.finance import services as finance
 from apps.finance.models import SourceExit, SourceOpening
 from apps.parties import services as parties
@@ -122,11 +123,20 @@ def _require_owner(user):
         raise BusinessError("این کار فقط از داشبورد مالک مجاز است.")
 
 
+def _norm(text):
+    """Typed confirmations: ZWNJ / «ٔ» / «ي» / extra spaces never make a correct phrase fail."""
+    import re
+    t = (text or "").replace("‌", " ").replace("ٔ", "").replace("ي", "ی").replace("ك", "ک")
+    t = re.sub(r"ه\s+ی(?=\s|$)", "ه", t)            # «مانده‌ی» / «مانده ی» = «ماندهٔ» = «مانده»
+    return " ".join(t.split())
+
+
 @transaction.atomic
-def restart(request, t: Target, *, start_date, amount=0, direction="settled", reason, confirm):
+def restart(request, t: Target, *, start_date, amount=0, direction="settled", reason, confirm,
+            phrase=CONFIRM_RESTART, mode="restart"):
     _require_owner(request.user)
-    if (confirm or "").strip() != CONFIRM_RESTART:
-        raise BusinessError(f"برای تأیید، عبارت «{CONFIRM_RESTART}» را دقیقاً بنویسید.")
+    if _norm(confirm) != _norm(phrase):
+        raise BusinessError(f"برای تأیید، عبارت «{phrase}» را دقیقاً بنویسید.")
     if not start_date:
         raise BusinessError("تاریخ شروع را انتخاب کنید.")
     from apps.branch.services import check_future_day
@@ -140,15 +150,104 @@ def restart(request, t: Target, *, start_date, amount=0, direction="settled", re
     audit.log(request, "account.restart", obj=t.obj, location=t.location if isinstance(t.location, Location) else None,
               before={"opening": old.pk if old else None, "balance": before_balance},
               after={"kind": t.kind, "pk": t.obj.pk, "opening": new.pk, "previous": old.pk if old else None,
-                     "start_date": start_date.isoformat(), "balance": t.balance()},
-              summary=f"شروع از صفر — {t.label} از {jalali.format_date(start_date)}. دلیل: {reason}")
+                     "start_date": start_date.isoformat(), "balance": t.balance(), "mode": mode,
+                     "amount": amount or 0},
+              summary=f"{RESET_LABELS.get(mode, 'شروع از صفر')} — {t.label} از {jalali.format_date(start_date)}"
+                      f"{f' با مانده‌ی {format_amount(amount)} ریال' if amount else ''}. دلیل: {reason}")
     return new
+
+
+# ------------------------------------------------------------------ T-066 (owner, D-082): two reset buttons per card
+# Owner dashboard, each card: «ریست کامل» (from an owner-chosen date, balance 0) and «ریست با ماندهٔ واقعی» (from TODAY,
+# opening = last night's REAL balance entered by the manager). Both ARE restart() above (a new version of the card's
+# opening): nothing is deleted or voided, earlier records stay read-only in «سوابق قبلی», undo = undo_restart().
+
+RESET_FULL, RESET_REAL = "reset_full", "reset_real"
+RESET_LABELS = {"restart": "شروع از صفر", RESET_FULL: "ریست کامل", RESET_REAL: "ریست با ماندهٔ واقعی"}
+CONFIRM_RESET = {RESET_FULL: "ریست کامل", RESET_REAL: "ریست با مانده واقعی"}
+
+
+@dataclass
+class ResetPreview:
+    """What a card reset would do — read only, from the card's ONE existing calculation (finance.computed_balance /
+    source_totals). `start` / `amount` = the new opening; `archived` = records that move to «سوابق قبلی»;
+    `new_balance` = the card's computed balance today after the reset; `missing` = why it is not possible."""
+    mode: str
+    start: object = None
+    amount: int | None = None
+    current_balance: int | None = None
+    new_balance: int | None = None
+    archived: int = 0
+    archived_amount: int = 0
+    real_day: object = None
+    missing: str = ""
+
+
+def _between(model_qs, field, start, end):
+    qs = model_qs.filter(**{f"{field}__lt": end})
+    return qs.filter(**{f"{field}__gte": start}) if start else qs
+
+
+def reset_preview(t: Target, mode, start_date=None) -> ResetPreview:
+    """Preview of «ریست کامل» (`start_date` chosen, amount 0) or «ریست با ماندهٔ واقعی» (today, last night's real)."""
+    from datetime import timedelta
+    from apps.branch.services import counted_q
+    if t.kind != "source":
+        raise BusinessError("ریست فقط برای کارت‌ها است.")
+    s, today = t.obj, timezone.localdate()
+    p = ResetPreview(mode=mode, current_balance=t.balance())
+    if mode == RESET_REAL:
+        p.start, p.real_day = today, today - timedelta(days=1)
+        real = finance.current_real(s, p.real_day)
+        if real is None:
+            p.missing = f"موجودی واقعی دیشب ({jalali.format_date(p.real_day)}) ثبت نشده است؛ این ریست ممکن نیست."
+            return p
+        p.amount = real.amount
+    else:
+        if not start_date:
+            p.missing = "تاریخ شروع را انتخاب کنید."
+            return p
+        p.start, p.amount = start_date, 0
+    if p.start > today:
+        p.missing = "تاریخ شروع نمی‌تواند بعد از امروز باشد."
+        return p
+    inflow, expenses, exits, supplier = finance.source_totals(s, today, p.start)
+    p.new_balance = p.amount + inflow - expenses - exits - supplier
+    op = t.current()
+    old_start = op.start_date if op else None
+    if old_start is None or old_start < p.start:          # records between the current start and the new one
+        rows = [CashClosingValue.objects.filter(field__source=s).filter(counted_q()).exclude(amount=0),
+                Expense.objects.filter(payment_source=s, is_void=False),
+                SourceExit.objects.filter(source=s, is_void=False),
+                CounterpartyEntry.objects.filter(payment_source=s, is_void=False, kind="payment")]
+        fields = ("closing__business_date", "expense_date", "exit_date", "entry_date")
+        for qs, f in zip(rows, fields):
+            part = _between(qs, f, old_start, p.start)
+            p.archived += part.count()
+            p.archived_amount += sum(part.values_list("amount", flat=True))
+    return p
+
+
+def card_reset(request, t: Target, *, mode, start_date=None, reason, confirm):
+    """Do the reset previewed by reset_preview (owner only, typed confirmation, audited as `account.restart`)."""
+    p = reset_preview(t, mode, start_date)
+    if p.missing:
+        raise BusinessError(p.missing)
+    return restart(request, t, start_date=p.start, amount=p.amount, reason=reason, confirm=confirm,
+                   phrase=CONFIRM_RESET[mode], mode=mode)
+
+
+def reset_log(t: Target):
+    """The card's reset / restart / undo history (newest first) from the audit log."""
+    return (AuditLog.objects.filter(action__in=("account.restart", "account.restart_undo"),
+                                    object_type=type(t.obj).__name__, object_id=str(t.obj.pk))
+            .select_related("actor").order_by("-id"))
 
 
 @transaction.atomic
 def undo_restart(request, t: Target, *, reason, confirm):
     _require_owner(request.user)
-    if (confirm or "").strip() != CONFIRM_UNDO:
+    if _norm(confirm) != _norm(CONFIRM_UNDO):
         raise BusinessError(f"برای تأیید، عبارت «{CONFIRM_UNDO}» را دقیقاً بنویسید.")
     reason = (reason or "").strip()
     if not reason:

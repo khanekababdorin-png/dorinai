@@ -247,9 +247,20 @@ class CentralAccountTests(Base):
             "invoice_date": self.today_s, "category": "store", "description": "انبار", "amount": "1,200,000",
             "note": "اصلاح", "external_ref": "INV-7"})
         self.assertEqual(r.status_code, 302)
-        log = AuditLog.objects.get(action="central_invoice.update")
+        # (Superseded 1405/09/29 (2026-12-20), T-066 / D-084: an edit of a CONFIRMED invoice is a proposal; the invoice
+        # keeps counting 1,000,000 until the other side approves, then the new values apply — audited before / after.)
+        self.assertEqual(services.balance(self.shahin).balance, 1_000_000)
+        ch = inv.changes.get(status="pending")
+        from apps.parties.tests_t013_flow import req
+        services.approve_change(req(self.owner), ch)
+        log = AuditLog.objects.get(action="central_invoice.change_approve")
         self.assertEqual((log.before["amount"], log.after["amount"]), (1000000, 1200000))
+        self.assertEqual(services.balance(self.shahin).balance, 1_200_000)
         self.client.post(f"/branch/shahin/central/invoices/{inv.pk}/void/", {"reason": "تکراری بود"})
+        # (T-066, D-084 extended: the void of a CONFIRMED invoice is a request too; counted until approved)
+        inv.refresh_from_db()
+        self.assertFalse(inv.is_void)
+        services.approve_change(req(self.owner), inv.changes.get(status="pending", kind="void"))
         inv.refresh_from_db()
         self.assertTrue(inv.is_void)
         self.assertEqual(services.balance(self.shahin).balance, 0)

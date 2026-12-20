@@ -27,6 +27,20 @@
   </form>
 </section>
 
+{% if changes_mine or changes_other %}{# T-066 (owner, D-084): proposed edits of confirmed invoices #}
+<section class="card" id="changes">
+  <h2>پیشنهادهای اصلاح فاکتور</h2>
+  {% for ch in changes_mine %}<div class="pending-item">
+    <div class="pending-item__main"><bdi>{{ ch.invoice.description }}</bdi> — {{ ch.invoice.invoice_date|jdate }} <span class="pill pill--warn">منتظر تأیید شما</span>
+      {% include "central/_change.html" %}</div>
+    <div class="pending-item__act"><form method="post" action="{% url 'office:change_approve' loc.code ch.pk %}">{% csrf_token %}<button class="btn btn--primary btn--sm" type="submit">{% if ch.is_void_request %}تأیید ابطال{% else %}تأیید اصلاح{% endif %}</button></form>
+      <a class="btn btn--ghost btn--sm" href="{% url 'office:change_reject' loc.code ch.pk %}">رد اصلاح</a></div>
+  </div>{% endfor %}
+  {% for ch in changes_other %}<div class="pending-item"><div class="pending-item__main"><bdi>{{ ch.invoice.description }}</bdi> — {{ ch.invoice.invoice_date|jdate }} <span class="pill pill--muted">منتظر تأیید شعبه</span>
+    {% include "central/_change.html" %}</div></div>{% endfor %}
+</section>
+{% endif %}
+
 {% if awaiting %}
 <section class="card">
   <h2>فاکتورهای ثبت‌شده‌ی شعبه {{ loc.name }} — در انتظار تأیید مرکزی</h2>
@@ -52,9 +66,27 @@
       <td data-label="شماره / توضیحات">{% if i.external_ref %}<bdi>{{ i.external_ref }}</bdi>{% else %}—{% endif %}{% if i.note %}<div class="muted"><bdi>{{ i.note }}</bdi></div>{% endif %}</td>
       <td data-label="مبلغ" class="num-col">{{ i.amount|rial }}</td>
       <td data-label="وضعیت">{% if i.is_void %}<span class="pill pill--bad">باطل‌شده</span>{% elif i.status == "confirmed" %}<span class="pill pill--good">تأییدشده</span>{% elif i.status == "needs_correction" %}<span class="pill pill--warn">نیاز به اصلاح</span><div class="muted">دلیل شعبه: <bdi>{{ i.review_note }}</bdi></div>{% elif i.status == "pending" %}<span class="pill pill--muted">در انتظار تأیید شعبه {{ loc.name }}</span>{% else %}<span class="pill pill--muted">{{ i.status_label }}</span>{% endif %}</td>
-      <td class="actions">{% if i.can_edit %}<a class="btn btn--ghost btn--sm" href="{% url 'office:invoice_edit' loc.code i.pk %}">اصلاح</a>
-        <a class="btn btn--ghost btn--sm link--danger" href="{% url 'office:invoice_void' loc.code i.pk %}">ابطال</a>{% endif %}</td>
+      <td class="actions">{% if i.can_edit %}<a class="btn btn--ghost btn--sm" href="{% url 'office:invoice_edit' loc.code i.pk %}">اصلاح</a>{% endif %}
+        {% if i.can_propose %}<a class="btn btn--ghost btn--sm" href="{% url 'office:invoice_edit' loc.code i.pk %}">پیشنهاد اصلاح</a>
+          <a class="btn btn--ghost btn--sm" href="{% url 'office:invoice_void' loc.code i.pk %}">پیشنهاد ابطال</a>{% endif %}
+        {% if i.can_void %}<a class="btn btn--ghost btn--sm link--danger" href="{% url 'office:invoice_void' loc.code i.pk %}">ابطال</a>{% endif %}</td>
     </tr>{% empty %}<tr><td colspan="5" class="empty-row muted">فاکتوری ثبت نشده است.</td></tr>{% endfor %}</tbody>
   </table></div>
 </section>
+
+{% if branch_made %}{# T-066 (owner, D-084): central may propose an edit of a confirmed invoice the branch recorded #}
+<section class="card">
+  <h2>فاکتورهای تأییدشده‌ی ثبت‌شده توسط شعبه</h2>
+  <div class="table-wrap"><table class="table table--cards">
+    <thead><tr><th>تاریخ</th><th>شرح</th><th class="num-col">مبلغ (ریال)</th><th></th></tr></thead>
+    <tbody>{% for i in branch_made %}<tr>
+      <td data-label="تاریخ">{{ i.invoice_date|jdate }}</td>
+      <td data-label="شرح"><bdi>{{ i.description }}</bdi> <small class="muted">{{ i.get_category_display }}</small></td>
+      <td data-label="مبلغ" class="num-col">{{ i.amount|rial }}</td>
+      <td class="actions">{% if i.can_propose %}<a class="btn btn--ghost btn--sm" href="{% url 'office:invoice_edit' loc.code i.pk %}">پیشنهاد اصلاح</a>
+        <a class="btn btn--ghost btn--sm" href="{% url 'office:invoice_void' loc.code i.pk %}">پیشنهاد ابطال</a>{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endif %}
 {% endblock %}

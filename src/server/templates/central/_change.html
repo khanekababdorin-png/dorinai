@@ -1,0 +1,14 @@
+{% load fa %}{# T-066 (owner, D-084): one proposed edit of a confirmed invoice — «قبل ← بعد» of the changed fields #}
+<div class="change-box">
+  <small class="muted">پیشنهاد {{ ch.get_side_display }} ({{ ch.created_by.label }} — {{ ch.created_at|jdatetime }}) — منتظر تأیید {% if ch.other_side == "branch" %}شعبه{% else %}مرکزی{% endif %}</small>
+  {% if ch.is_void_request %}{# T-066 (owner, D-084 extended): a void request #}
+  <ul class="change-list"><li><strong>پیشنهاد ابطال فاکتور</strong> ({{ ch.invoice.amount|rial }} ریال) — دلیل: <bdi>{{ ch.void_reason }}</bdi></li></ul>
+  {% endif %}
+  <ul class="change-list">{% for label, before, after, f in ch.diffs %}
+    <li><span class="change-list__label">{{ label }}:</span>
+      {% if f == "amount" %}<s>{{ before|rial }}</s> ← <strong>{{ after|rial }}</strong> ریال
+      {% elif f == "invoice_date" %}<s>{{ before|jdate }}</s> ← <strong>{{ after|jdate }}</strong>
+      {% else %}<s><bdi>{{ before|default:"—" }}</bdi></s> ← <strong><bdi>{{ after|default:"—" }}</bdi></strong>{% endif %}</li>
+  {% endfor %}</ul>
+  <small class="muted">تا تأیید، فاکتور با مقدار قبلی در مانده حساب می‌شود.</small>
+</div>

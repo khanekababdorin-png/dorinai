@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}ریست کارت — {{ t.obj.card_label }}{% endblock %}
+{% block content %}
+{# T-066 (owner, D-082): two reset buttons of ONE card — preview, typed confirmation, history, undo. Nothing is deleted. #}
+<div class="page-head"><h1>ریست کارت «<bdi>{{ t.obj.card_label }}</bdi>» — شعبه {{ t.location.name }}</h1>
+  {% url 'owner:dashboard' as back_url %}{% include "branch/_back.html" with url=back_url label="داشبورد مالک" %}</div>
+<section class="card">
+  <dl class="kv">
+    <div><dt>شروع فعلی کارت</dt><dd>{% if op %}{{ op.start_date|jdate }} — افتتاحیه {{ op.amount|rial }} ریال{% else %}از ابتدا (افتتاحیه ثبت نشده){% endif %}</dd></div>
+    <div><dt>موجودی محاسباتی امروز</dt><dd>{{ balance|rial }}{% if balance is not None %} <small>ریال</small>{% endif %}</dd></div>
+  </dl>
+  <p class="hint">با ریست، هیچ ثبتی حذف یا باطل نمی‌شود: ثبت‌های قبل از تاریخ شروع «فقط‌نمایش» می‌مانند (پایین همین صفحه) و در موجودی حساب نمی‌شوند. با «برگشت» وضعیت قبلی برمی‌گردد.</p>
+</section>
+
+<div class="reset-grid">
+<section class="card reset-box" id="reset-full">
+  <h2>ریست کامل</h2>
+  <p class="muted">از تاریخی که انتخاب می‌کنید، موجودی کارت از صفر شروع می‌شود.</p>
+  <form method="get" class="form" novalidate>
+    <div class="field"><label for="rf-start">تاریخ شروع</label>
+      <input id="rf-start" type="text" name="start" value="{% if start %}{{ start|jinput }}{% endif %}" class="jdate" dir="ltr" readonly autocomplete="off"></div>
+  </form>
+  {% if full.missing %}<p class="msg msg--info">{{ full.missing }}</p>{% else %}
+  <dl class="kv reset-preview">
+    <div><dt>شروع جدید</dt><dd>{{ full.start|jdate }} با موجودی ۰</dd></div>
+    <div><dt>موجودی امروز بعد از ریست</dt><dd><strong>{{ full.new_balance|rial }}</strong> ریال</dd></div>
+    <div><dt>ثبت‌هایی که «فقط‌نمایش» می‌شوند</dt><dd>{{ full.archived|fa }} ثبت — {{ full.archived_amount|rial }} ریال</dd></div>
+  </dl>
+  <form method="post" class="form" novalidate>
+    {% csrf_token %}<input type="hidden" name="action" value="reset_full"><input type="hidden" name="start" value="{{ full.start|jinput }}">
+    {% for e in full_form.non_field_errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
+    <p class="reset-phrase">برای تأیید بنویسید: <strong>{{ phrases.reset_full }}</strong></p>
+    {% for field in full_form %}{% include "accounts/_field.html" %}{% endfor %}
+    <div class="form__actions"><button type="submit" class="btn btn--primary">ریست کامل</button></div>
+  </form>{% endif %}
+</section>
+
+<section class="card reset-box" id="reset-real">
+  <h2>ریست با ماندهٔ واقعی</h2>
+  <p class="muted">از امروز، موجودی اول کارت = موجودی واقعی دیشب که مدیر ثبت کرده است.</p>
+  {% if real.missing %}<p class="msg msg--warning">{{ real.missing }}</p>{% else %}
+  <dl class="kv reset-preview">
+    <div><dt>موجودی واقعی دیشب ({{ real.real_day|jdate }})</dt><dd>{{ real.amount|rial }} ریال</dd></div>
+    <div><dt>شروع جدید</dt><dd>{{ real.start|jdate }} (امروز)</dd></div>
+    <div><dt>موجودی امروز بعد از ریست</dt><dd><strong>{{ real.new_balance|rial }}</strong> ریال</dd></div>
+    <div><dt>ثبت‌هایی که «فقط‌نمایش» می‌شوند</dt><dd>{{ real.archived|fa }} ثبت — {{ real.archived_amount|rial }} ریال</dd></div>
+  </dl>
+  <form method="post" class="form" novalidate>
+    {% csrf_token %}<input type="hidden" name="action" value="reset_real">
+    {% for e in real_form.non_field_errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
+    <p class="reset-phrase">برای تأیید بنویسید: <strong>{{ phrases.reset_real }}</strong></p>
+    {% for field in real_form %}{% include "accounts/_field.html" %}{% endfor %}
+    <div class="form__actions"><button type="submit" class="btn btn--primary">ریست با ماندهٔ واقعی</button></div>
+  </form>{% endif %}
+</section>
+</div>
+
+{% if can_undo %}
+<form method="post" class="card form narrow" novalidate>
+  {% csrf_token %}<input type="hidden" name="action" value="undo">
+  <h2>برگشت آخرین ریست</h2>
+  <p class="hint">افتتاحیه‌ی قبل از آخرین ریست دوباره فعال می‌شود و ثبت‌های قبلی دوباره در موجودی حساب می‌شوند.</p>
+  {% for e in undo.non_field_errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
+  {% for field in undo %}{% include "accounts/_field.html" %}{% endfor %}
+  <div class="form__actions"><button type="submit" class="btn btn--ghost">برگشت</button></div>
+</form>
+{% endif %}
+
+<details class="card" data-keep-open id="reset-log">
+  <summary class="btn btn--ghost">سابقه‌ی ریست‌ها ({{ log|length|fa }})</summary>
+  <ul class="history">{% for h in log %}<li><span class="history__when">{{ h.created_at|jdatetime }}</span> — {{ h.actor.label|default:h.actor_username }}: <bdi>{{ h.summary }}</bdi></li>
+  {% empty %}<li class="muted">ریستی ثبت نشده است.</li>{% endfor %}</ul>
+</details>
+
+<details class="card" id="archived">
+  <summary class="btn btn--ghost">سوابق قبلی — فقط‌نمایش ({{ archived|length|fa }})</summary>
+  <div class="table-wrap"><table class="table table--cards">
+    <thead><tr><th>تاریخ</th><th>نوع</th><th>شرح</th><th class="num-col">مبلغ</th></tr></thead>
+    <tbody>{% for r in archived %}<tr{% if r.void %} class="is-void"{% endif %}>
+      <td data-label="تاریخ">{{ r.date|jdate }}</td><td data-label="نوع">{{ r.kind }}{% if r.void %} <span class="pill pill--bad">باطل</span>{% endif %}</td>
+      <td data-label="شرح"><bdi>{{ r.description }}</bdi></td><td data-label="مبلغ" class="num-col">{{ r.amount|rial }}</td></tr>
+    {% empty %}<tr><td colspan="4" class="empty-row muted">سابقه‌ی قبلی‌ای نیست.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</details>
+{% endblock %}

@@ -23,9 +23,16 @@
     {% if request.can_write %}<a class="btn btn--primary btn--sm" href="{% url 'central:invoice_new' request.location.code %}">+ ثبت فاکتور</a>{% endif %}
   </div>
   <details class="pending-box" id="awaiting" data-keep-open>
-    <summary class="btn btn--ghost pending-box__btn">منتظر تأیید <span class="count-badge{% if not awaiting %} count-badge--zero{% endif %}" aria-label="{{ awaiting|length|fa }} فاکتور منتظر تأیید شما">{{ awaiting|length|fa }}</span></summary>
+    <summary class="btn btn--ghost pending-box__btn">منتظر تأیید <span class="count-badge{% if not awaiting_count %} count-badge--zero{% endif %}" aria-label="{{ awaiting_count|fa }} مورد منتظر تأیید شما">{{ awaiting_count|fa }}</span></summary>
     <div class="pending-box__body">
       <h3 class="box__sub">در انتظار تأیید شما</h3>
+      {% for ch in changes_mine %}{# T-066 (D-084): a proposed edit of a confirmed invoice #}
+      <div class="pending-item">
+        <div class="pending-item__main"><a href="{% url 'central:invoice_detail' request.location.code ch.invoice.pk %}"><bdi>{{ ch.invoice.description }}</bdi></a> <span class="pill pill--warn">پیشنهاد اصلاح</span>
+          {% include "central/_change.html" %}</div>
+        <div class="pending-item__act"><form method="post" action="{% url 'central:change_approve' request.location.code ch.pk %}">{% csrf_token %}<button class="btn btn--primary btn--sm" type="submit">{% if ch.is_void_request %}تأیید ابطال{% else %}تأیید اصلاح{% endif %}</button></form>
+          <a class="btn btn--ghost btn--sm" href="{% url 'central:change_reject' request.location.code ch.pk %}">رد اصلاح</a></div>
+      </div>{% endfor %}
       {% if awaiting %}
       <p class="muted">با «تأیید»، مبلغ به بدهی شعبه به مرکزی اضافه می‌شود. اگر درست نیست، «درخواست اصلاح» را با دلیل بزنید.</p>
       <ul class="pending-list">{% for i in awaiting %}
@@ -37,7 +44,12 @@
           <div class="pending-item__act"><form method="post" action="{% url 'central:invoice_confirm' request.location.code i.pk %}">{% csrf_token %}<button class="btn btn--primary btn--sm" type="submit">تأیید</button></form>
             <a class="btn btn--ghost btn--sm" href="{% url 'central:invoice_reject' request.location.code i.pk %}">درخواست اصلاح</a></div>
         </li>{% endfor %}</ul>
-      {% else %}<p class="muted">فاکتوری منتظر تأیید شما نیست.</p>{% endif %}
+      {% elif not changes_mine %}<p class="muted">فاکتوری منتظر تأیید شما نیست.</p>{% endif %}
+      {% if changes_other %}
+      <h3 class="box__sub">پیشنهادهای اصلاح منتظر طرف مقابل <small class="muted">(فقط نمایش)</small></h3>
+      {% for ch in changes_other %}<div class="pending-item"><div class="pending-item__main"><a href="{% url 'central:invoice_detail' request.location.code ch.invoice.pk %}"><bdi>{{ ch.invoice.description }}</bdi></a>
+        {% include "central/_change.html" %}</div></div>{% endfor %}
+      {% endif %}
       {% if pending_other %}
       <h3 class="box__sub">تأییدنشده‌های دیگر <small class="muted">(فقط نمایش)</small></h3>
       <ul class="pending-list">{% for i in pending_other %}

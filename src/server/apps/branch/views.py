@@ -61,7 +61,8 @@ def dashboard(request):
         "today": today, "summary": services.day_summary(loc, today), "shifts": _shift_cards(loc, today, closings),
         "day": day, "prev_day": day - timedelta(days=1), "next_day": day + timedelta(days=1), "is_today": day >= today,
         "month": services.month_sales(loc, day),
-        "central_balance": central_balance(loc)})     # T-025: debt card, THE ONE balance (apps/central)
+        "central_balance": central_balance(loc),      # T-025: debt card, THE ONE balance (apps/central)
+        "partner_report": _partner_report(loc, day) if request.user.is_partner else None})   # T-066 (D-083)
 
 
 # ------------------------------------------------------------------ T-028: «گزارش صندوق» (one box per day)
@@ -106,7 +107,40 @@ def _render_cash(request, day, post=None, errors=None):
         "older": upto - timedelta(days=45),
         "can_edit_day": request.can_write and services.can_edit_day(request.user, loc, day),
         "mtd": month_to_date(loc, day),                               # T-060 (D-072): read-only strip
+        "guess": _cash_guess(loc, day),                               # T-066 (D-083): hint only, above the threshold
+        "moves": _cash_moves(grid),                                   # T-066 (D-086): day tools
+        "cleared": services.cleared_closings(loc, day) if not grid.closings else [],
     })
+
+
+def _cash_moves(grid):
+    """T-066 (D-086): for each column with a SAVED report, the two buttons «→ other column» (display only; the rule
+    and its checks are services.move_cash_column)."""
+    out = []
+    for c in grid.columns:
+        if c["closing"] is None:
+            continue
+        out.append({"col": c["col"], "label": c["label"],
+                    "targets": [{"col": t["col"], "label": t["label"], "swap": t["closing"] is not None}
+                                for t in grid.columns if t["col"] != c["col"]]})
+    return out
+
+
+def _cash_guess(loc, day):
+    from apps.finance.guess import cash_guess                       # local import: finance imports branch
+    return cash_guess(loc, day)
+
+
+def _partner_report(loc, day):
+    """T-066 (owner, D-083): the branch's shortage report + smart-guess hints, shown on the branch dashboard to a
+    PARTNER only (the owner has them on the owner dashboard; managers do not see this box). Read only."""
+    from apps.finance.guess import branch_hints
+    from apps.finance.services import card_mtd_alerts, month_to_date
+    cells = month_to_date(loc, day)
+    sh = services.day_shortage(loc, day)
+    return {"card_alerts": [c for _, c in card_mtd_alerts([(loc, cells)])],
+            "cash_shortage": sh if services.shortage_alert_due(sh, loc) else None,
+            "cash_allowed": services.shortage_threshold(loc), "hints": branch_hints(loc, day), "day": day}
 
 
 @branch_access()
@@ -157,11 +191,47 @@ def cash_save(request):
         messages.success(request, "گزارش صندوق ذخیره و «ثبت نهایی» شد. ویرایش همچنان ممکن است و در سابقه ثبت می‌شود.")
     else:
         messages.success(request, "گزارش صندوق ذخیره شد." if result["__saved__"] else "تغییری برای ذخیره نبود.")
-    w = services.shortage_warning(loc, day)              # T-054 (D-065): never blocks; the owner gets an alert
+    # T-054 (D-065): never blocks; the owner gets an alert. T-066 (D-085): managers no longer see the warning
+    w = services.shortage_warning(loc, day) if request.user.sees_shortage_alerts else ""
     if w:
         messages.warning(request, w)
     col = request.POST.get("show_col", "")
     return redirect(_cash_url(loc, day, "cash", col if col in ("1", "2", "3") else None))
+
+
+@require_POST
+@branch_access(write=True)
+def cash_day_tools(request):
+    """T-066 (owner, D-086): «انتقال ستون» (move=<src>-<dst>), «پاک کردن این روز» (clear=1) and its «برگشت» (undo=1).
+    Manager and owner, every branch; the edit-window rule and every check live in services."""
+    loc = request.location
+    day = _cash_post_day(request)
+    if day is None:
+        messages.error(request, "تاریخ نامعتبر است یا در آینده است.")
+        return redirect("branch:cash", location_code=loc.code)
+    p = request.POST
+    try:
+        if p.get("move"):
+            src, _, dst = p["move"].partition("-")
+            if not (src.isdigit() and dst.isdigit()):
+                raise services.BusinessError("ستون نامعتبر است.")
+            labels = services.COLUMN_LABELS
+            swapped = services.move_cash_column(request, loc, day, int(src), int(dst))
+            messages.success(request, f"ستون «{labels.get(int(src), '')}» و «{labels.get(int(dst), '')}» جابه‌جا شدند."
+                             if swapped else f"ستون «{labels.get(int(src), '')}» به «{labels.get(int(dst), '')}» منتقل شد. "
+                             "برای برگشت، همین دکمه را در جهت مخالف بزنید.")
+        elif p.get("clear"):
+            n = services.clear_cash_day(request, loc, day, p.get("reason", ""))
+            messages.success(request, f"گزارش این روز پاک شد ({jalali.to_fa_digits(n)} ستون). در سابقه ثبت شد و با "
+                                      "«برگشت» برمی‌گردد.")
+        elif p.get("undo"):
+            services.undo_clear_cash_day(request, loc, day)
+            messages.success(request, "گزارش این روز برگردانده شد.")
+        else:
+            messages.error(request, "کاری انتخاب نشده است.")
+    except services.BusinessError as e:
+        messages.error(request, str(e))
+    return redirect(_cash_url(loc, day, "cash"))
 
 
 # ------------------------------------------------------------------ expenses
@@ -516,7 +586,8 @@ def closing_form(request, pk=None):
                 errors["__all__"] = str(e)
             else:
                 messages.success(request, f"گزارش صندوق {closing.get_shift_display()} ذخیره شد.")
-                w = services.shortage_warning(loc, closing.business_date)          # T-054 (D-065)
+                w = (services.shortage_warning(loc, closing.business_date)          # T-054 (D-065)
+                     if request.user.sees_shortage_alerts else "")                  # T-066 (D-085)
                 if w:
                     messages.warning(request, w)
                 return redirect("branch:closing_detail", location_code=loc.code, pk=closing.pk)

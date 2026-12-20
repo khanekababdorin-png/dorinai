@@ -25,7 +25,7 @@ from apps.core import audit, jalali
 from apps.core.models import AuditLog, Location
 from apps.core.nexturl import follow_next
 from apps.core.money import format_amount
-from . import services
+from . import guess, services
 from .forms import (CentralOpeningForm, SupplierPaymentForm, ExitForm, OpeningForm, PersonForm, RealBalanceForm, ReasonForm,
                     SourceAddForm, SourceExitTitlesForm, SourceRenameForm)
 from .models import SourceExit
@@ -452,7 +452,8 @@ def _render_card(request, source, day, post=None, errors=None, open_form="", dup
         **(_staff_context(loc, day) if edit_day and source.is_active else {}),
         "pay_form": pay_form, "post": post or {}, "errors": errors or {}, "open_form": open_form,
         "real_obj": services.current_real(source, day), "duplicates": duplicates or [],
-        "mtd": services.month_to_date(loc, day)})                     # T-060 (D-072): read-only strip
+        "mtd": services.month_to_date(loc, day),                      # T-060 (D-072): read-only strip
+        "guess": guess.card_guess(source, day)})                      # T-066 (D-083): hint only, above the threshold
 
 
 def _staff_context(loc, day):
@@ -582,6 +583,8 @@ def card_save(request, pk):
         return _render_card(request, source, day, post=p, errors=errors, open_form=action)
     # T-060 (owner, D-073): month-to-date card shortage above its allowance = a warning (never blocks); the owner sees
     # it live on the owner dashboard (replaces the daily card warning of D-066)
-    _warn(request, services.card_mtd_warning(source, day))
+    # T-066 (owner, D-085): owner and partners only — managers no longer get it
+    if request.user.sees_shortage_alerts:
+        _warn(request, services.card_mtd_warning(source, day))
     anchor = "summary" if action == "real" else "entries"
     return redirect(_card_url(loc, source, day, anchor))

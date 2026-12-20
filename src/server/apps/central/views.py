@@ -20,7 +20,7 @@ from apps.core.money import format_amount, parse_amount
 from apps.files import services as file_services
 from . import services
 from .forms import InvoiceForm, RejectForm, ReturnForm, TransferForm
-from .models import CentralInvoice, CentralPayment, CentralReturn
+from .models import CentralInvoice, CentralInvoiceChange, CentralPayment, CentralReturn
 from apps.branch.models import CashClosing, PaymentSource, PersonAccount
 
 
@@ -50,6 +50,8 @@ def home(request):
     rows = services.ledger(loc, as_of)
     awaiting = services.awaiting(request.user, loc)                 # T-012: invoices waiting for MY confirmation
     mine = {i.pk for i in awaiting}
+    changes_mine = services.awaiting_changes(request.user, loc)     # T-066 (D-084): edit proposals for MY approval
+    changes_other = [c for c in services.open_changes(loc) if c.pk not in {x.pk for x in changes_mine}]
     # T-065 (owner, D-081): ONE «منتظر تأیید» button (badge = len(awaiting)) opens the invoices to confirm / reject and,
     # read only, the other not-yet-confirmed ones; below it the CONFIRMED invoices as slim rows. Lists only, no figures.
     open_invoices = CentralInvoice.objects.filter(location=loc, is_void=False).exclude(
@@ -58,7 +60,8 @@ def home(request):
         "balance": services.balance(loc, as_of), "as_of": as_of, "day": as_of or today, "is_today": not as_of or as_of >= today,
         "prev_day": (as_of or today) - timedelta(days=1), "next_day": (as_of or today) + timedelta(days=1),
         "rows": list(reversed(rows)),
-        "awaiting": awaiting,
+        "awaiting": awaiting, "changes_mine": changes_mine, "changes_other": changes_other,
+        "awaiting_count": len(awaiting) + len(changes_mine),
         "pending_other": [i for i in open_invoices if i.pk not in mine],
         "approved": CentralInvoice.objects.filter(location=loc, is_void=False,
                                                   status=CentralInvoice.Status.CONFIRMED)[:30],
@@ -86,7 +89,11 @@ def _with_direct(payments):
 def invoice_form(request, pk=None):
     loc = request.location
     inv = get_object_or_404(CentralInvoice, pk=pk, location=loc) if pk else None
-    if inv and not services.can_modify(request.user, inv):
+    propose = bool(inv and inv.status == CentralInvoice.Status.CONFIRMED and not request.user.is_owner)   # T-066
+    if propose and not services.can_propose(request.user, inv):
+        messages.error(request, "این فاکتور قابل پیشنهاد اصلاح نیست (باطل‌شده یا خارج از بازه‌ی مجاز).")
+        return redirect("central:invoice_detail", location_code=loc.code, pk=inv.pk)
+    if inv and not propose and not services.can_modify(request.user, inv):
         messages.error(request, "این فاکتور باطل شده است." if inv.is_void else
                        "این فاکتور را فقط طرفی که آن را ثبت کرده (یا مالک) در بازه‌ی مجاز اصلاح می‌کند.")
         return redirect("central:invoice_detail", location_code=loc.code, pk=inv.pk)
@@ -98,17 +105,25 @@ def invoice_form(request, pk=None):
         d = form.cleaned_data
         try:
             with transaction.atomic():
-                inv = services.save_invoice(request, location=loc, invoice=inv, data=d)
-                if d.get("file"):
+                if propose:                                  # T-066 (D-084): the invoice keeps counting as it is
+                    services.propose_change(request, inv, d)
+                else:
+                    inv = services.save_invoice(request, location=loc, invoice=inv, data=d)
+                if d.get("file") and not propose:            # T-066 review: no file on a confirmed invoice before approval
                     file_services.save_upload(request, location=loc, f=d["file"], title="تصویر فاکتور", linked=inv)
         except BusinessError as e:
             form.add_error("file" if "فایل" in str(e) else None, str(e))
         else:
-            messages.success(request, "فاکتور ذخیره شد و به بدهی شعبه به مرکزی اضافه شد." if inv.status == "confirmed"
-                             else "فاکتور ذخیره شد و بعد از تأیید مدیر مرکزی به بدهی شعبه اضافه می‌شود.")
+            if propose:
+                messages.success(request, "پیشنهاد اصلاح ثبت شد. تا تأیید طرف مقابل، فاکتور با مبلغ قبلی در مانده "
+                                          "حساب می‌شود.")
+            else:
+                messages.success(request, "فاکتور ذخیره شد و به بدهی شعبه به مرکزی اضافه شد." if inv.status == "confirmed"
+                                 else "فاکتور ذخیره شد و بعد از تأیید مدیر مرکزی به بدهی شعبه اضافه می‌شود.")
             return redirect("central:invoice_detail", location_code=loc.code, pk=inv.pk)
     return render(request, "central/invoice_form.html", {
-        "form": form, "invoice": inv, "title": "ویرایش فاکتور مرکزی" if inv else "ثبت فاکتور ورودی از مرکزی",
+        "form": form, "invoice": inv, "propose": propose,
+        "title": "پیشنهاد اصلاح فاکتور مرکزی" if propose else ("ویرایش فاکتور مرکزی" if inv else "ثبت فاکتور ورودی از مرکزی"),
         "back_url": reverse("central:invoice_detail", kwargs={"location_code": loc.code, "pk": inv.pk}) if inv else _home(loc)})
 
 
@@ -116,8 +131,13 @@ def invoice_form(request, pk=None):
 def invoice_detail(request, pk):
     loc = request.location
     inv = get_object_or_404(CentralInvoice.objects.select_related("created_by", "updated_by", "voided_by"), pk=pk, location=loc)
+    change = services.open_change(inv)                                   # T-066 (D-084)
     return render(request, "central/invoice_detail.html", {
-        "inv": inv, "can_edit": services.can_modify(request.user, inv), "can_review": services.can_review(request.user, inv),
+        "inv": inv, "can_edit": services.can_modify(request.user, inv) and (request.user.is_owner or inv.status != "confirmed"),
+        "can_void": services.can_modify(request.user, inv) and (request.user.is_owner or inv.status != "confirmed"),
+        "can_propose": services.can_propose(request.user, inv),
+        "change": change, "can_review_change": bool(change and services.can_review_change(request.user, change)),
+        "can_review": services.can_review(request.user, inv),
         "files": file_services.attachments_for(inv), "link": file_services.link_key(inv), "history": _history(inv)})
 
 
@@ -126,17 +146,24 @@ def invoice_void(request, pk):
     loc = request.location
     inv = get_object_or_404(CentralInvoice, pk=pk, location=loc)
     back = reverse("central:invoice_detail", kwargs={"location_code": loc.code, "pk": inv.pk})
+    # T-066 (owner, D-084 extended): a CONFIRMED invoice is voided only after the other side approves (owner: direct)
+    propose = inv.status == CentralInvoice.Status.CONFIRMED and not request.user.is_owner and not inv.is_void
     form = VoidForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         try:
-            services.void_invoice(request, inv, form.cleaned_data["reason"])
+            if propose:
+                services.propose_void(request, inv, form.cleaned_data["reason"])
+            else:
+                services.void_invoice(request, inv, form.cleaned_data["reason"])
         except BusinessError as e:
             messages.error(request, str(e))
         else:
-            messages.success(request, "فاکتور باطل شد (حذف نشده و در سوابق باقی می‌ماند).")
+            messages.success(request, "پیشنهاد ابطال ثبت شد؛ تا تأیید مرکزی، فاکتور در مانده حساب می‌شود." if propose
+                             else "فاکتور باطل شد (حذف نشده و در سوابق باقی می‌ماند).")
         return redirect(back)
     return render(request, "branch/void_confirm.html", {
-        "form": form, "title": "ابطال فاکتور مرکزی", "what": f"{inv.description} — {format_amount(inv.amount)} ریال", "back_url": back})
+        "form": form, "title": "پیشنهاد ابطال فاکتور مرکزی" if propose else "ابطال فاکتور مرکزی",
+        "what": f"{inv.description} — {format_amount(inv.amount)} ریال", "back_url": back})
 
 
 @branch_access(write=True)
@@ -169,6 +196,39 @@ def invoice_reject(request, pk):
     return render(request, "branch/void_confirm.html", {
         "form": form, "title": "درخواست اصلاح فاکتور مرکزی", "back_url": _home(request.location),
         "what": f"{inv.description} — {format_amount(inv.amount)} ریال — {jalali.format_date(inv.invoice_date)}"})
+
+
+@branch_access(write=True)
+@require_POST
+def change_approve(request, pk):
+    """T-066 (D-084): approve the other side's proposed edit of a confirmed invoice -> the new values count."""
+    ch = get_object_or_404(CentralInvoiceChange, pk=pk, invoice__location=request.location)
+    try:
+        inv = services.approve_change(request, ch)
+    except BusinessError as e:
+        messages.error(request, str(e))
+    else:
+        messages.success(request, "ابطال فاکتور تأیید شد (حذف نشده و در سوابق می‌ماند)." if inv.is_void else
+                         f"اصلاح فاکتور تأیید شد؛ مبلغ فاکتور اکنون {format_amount(inv.amount)} ریال است.")
+    return redirect(_home(request.location))
+
+
+@branch_access(write=True)
+def change_reject(request, pk):
+    ch = get_object_or_404(CentralInvoiceChange, pk=pk, invoice__location=request.location)
+    form = RejectForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        try:
+            services.reject_change(request, ch, form.cleaned_data["reason"])
+        except BusinessError as e:
+            messages.error(request, str(e))
+        else:
+            messages.success(request, "پیشنهاد اصلاح رد شد؛ فاکتور همان‌طور که بود ماند.")
+        return redirect(_home(request.location))
+    return render(request, "branch/void_confirm.html", {
+        "form": form, "title": "رد پیشنهاد اصلاح فاکتور مرکزی", "back_url": _home(request.location),
+        "what": f"{ch.invoice.description} — " + (f"ابطال {format_amount(ch.invoice.amount)} ریال" if ch.is_void_request
+                                                  else f"{format_amount(ch.invoice.amount)} ← {format_amount(ch.amount)} ریال")})
 
 
 # ------------------------------------------------------------------ goods returned to central (no payment)

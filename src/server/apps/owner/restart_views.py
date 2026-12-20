@@ -54,6 +54,48 @@ def restart_list(request):
     return render(request, "owner/restart_list.html", {"groups": groups})
 
 
+class CardResetForm(forms.Form):
+    reason = forms.CharField(label="دلیل", max_length=250, widget=forms.TextInput(attrs=_TXT))
+    confirm = forms.CharField(label="برای تأیید عبارت بالا را بنویسید", max_length=40, widget=forms.TextInput(attrs=_TXT))
+
+
+@owner_required
+def card_reset(request, pk):
+    """T-066 (owner, D-082): the two reset buttons of ONE card (owner dashboard): preview, typed confirmation,
+    history, undo. Logic in restart.reset_preview / card_reset / undo_restart."""
+    t = _target("source", pk)
+    url = reverse("owner:card_reset", args=[pk])
+    action = request.POST.get("action", "")
+    start = None
+    raw = request.POST.get("start") or request.GET.get("start")
+    if raw:
+        try:
+            start = jalali.parse(raw)
+        except ValueError:
+            start = None
+    forms_ = {m: CardResetForm(request.POST if action == m else None, prefix=m) for m in (svc.RESET_FULL, svc.RESET_REAL)}
+    undo = UndoForm(request.POST if action == "undo" else None)
+    if request.method == "POST":
+        try:
+            if action in forms_ and forms_[action].is_valid():
+                d = forms_[action].cleaned_data
+                op = svc.card_reset(request, t, mode=action, start_date=start, reason=d["reason"], confirm=d["confirm"])
+                messages.success(request, f"{svc.RESET_LABELS[action]} «{t.obj.card_label}» از "
+                                          f"{jalali.format_date(op.start_date)} انجام شد؛ سوابق قبلی فقط‌نمایش ماند.")
+                return redirect(url)
+            if action == "undo" and undo.is_valid():
+                svc.undo_restart(request, t, reason=undo.cleaned_data["reason"], confirm=undo.cleaned_data["confirm"])
+                messages.success(request, f"ریست «{t.obj.card_label}» برگشت داده شد.")
+                return redirect(url)
+        except BusinessError as e:
+            (forms_.get(action) or undo).add_error(None, str(e))
+    return render(request, "owner/card_reset.html", {
+        "t": t, "op": t.current(), "balance": t.balance(), "can_undo": svc.can_undo(t), "undo": undo,
+        "full": svc.reset_preview(t, svc.RESET_FULL, start), "real": svc.reset_preview(t, svc.RESET_REAL),
+        "full_form": forms_[svc.RESET_FULL], "real_form": forms_[svc.RESET_REAL], "start": start,
+        "phrases": svc.CONFIRM_RESET, "log": svc.reset_log(t), "archived": svc.archived_records(t)})
+
+
 @owner_required
 def restart_detail(request, kind, pk):
     t = _target(kind, pk)

@@ -44,6 +44,8 @@ Not changed: the central manager's own page `central/office_branch.html` (a diff
 * WARN 1 — **owner question**: voided invoices are no longer in the invoice box (the old list showed them with
   «باطل‌شده»). They are not lost: they stay in «سوابق حساب» (with the pill) and on their own page. Options: accept, or
   add a small read-only «باطل‌شده» list in the box.
+  **Owner decision 1405/09/29 (2026-12-20): accepted (option A).** Voided invoices stay only in «سوابق حساب» (and on
+  their own page). No code change.
 * WARN 2 — fixed: `tests_t065` now really creates a branch-made invoice (the old test data was invalid), asserts it is
   pending for the central side, listed read only with no confirm / reject for the branch, and confirmable by the owner.
 

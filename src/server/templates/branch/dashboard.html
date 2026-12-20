@@ -7,6 +7,20 @@
   {% if user.is_owner %}{% url 'owner:dashboard' as back_url %}{% include "branch/_back.html" with url=back_url label="داشبورد مالک" %}{% endif %}
 </div>
 
+{% if partner_report %}{# T-066 (owner, D-083): PARTNER only — the branch's shortage report + smart-guess hints #}
+{% with r=partner_report %}
+<section class="card shortage-alerts" aria-label="گزارش کسری و حدس هوشمند">
+  <h2>گزارش کسری و حدس هوشمند — {{ r.day|jdate }} <small class="muted">(فقط شریک و مالک)</small></h2>
+  <ul class="guess-list">
+    {% if r.cash_shortage %}<li>کسری صندوق: <strong>{{ r.cash_shortage|rial }}</strong> ریال <small class="muted">/ سقف {{ r.cash_allowed|rial }}</small></li>{% endif %}
+    {% for c in r.card_alerts %}<li>کسری تجمعی «<bdi>{{ c.label }}</bdi>» از اول ماه: <strong>{{ c.shortage|rial }}</strong> ریال <small class="muted">/ مجاز {{ c.allowed|rial }}</small></li>{% endfor %}
+    {% for h in r.hints %}<li class="guess-hint"><span class="guess-hint__title">حدس هوشمند — {% if h.source %}<bdi>{{ h.source.card_label }}</bdi>{% else %}گزارش صندوق{% endif %}</span>{{ h.text }}</li>{% endfor %}
+    {% if not r.cash_shortage and not r.card_alerts and not r.hints %}<li class="muted">کسری بیشتر از سقف یا حدسی برای این روز نیست.</li>{% endif %}
+  </ul>
+</section>
+{% endwith %}
+{% endif %}
+
 {# T-025: the branch's current debt to central (THE ONE balance of apps/central; display only) #}
 <section class="card debt-card debt-card--{{ central_balance.status }}" id="central-debt">
   <div class="card__head">

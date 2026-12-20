@@ -37,6 +37,14 @@
   </ul>
 </section>
 {% endif %}
+{% if guess_hints %}{# T-066 (owner, D-083): smart guess for a difference above the owner's threshold — hint only #}
+<section class="card shortage-alerts" aria-label="حدس هوشمند">
+  <h2>حدس هوشمند برای اختلاف‌های بزرگ ({{ guess_hints|length|fa }})</h2>
+  <ul class="guess-list">{% for h in guess_hints %}
+    <li class="guess-hint"><span class="guess-hint__title">شعبه {{ h.location.name }} — {% if h.source %}<a href="{% url 'finance:card' h.location.code h.source.pk %}?date={{ h.day|jinput }}#card">کارت «<bdi>{{ h.source.card_label }}</bdi>»</a>{% else %}<a href="{% url 'branch:cash' h.location.code %}?date={{ h.day|jinput }}#cash">گزارش صندوق</a>{% endif %}</span>{{ h.text }}</li>
+  {% endfor %}</ul>
+</section>
+{% endif %}
 <section class="branch-cards">
   {% for b in branches %}
   <article class="bcard">
@@ -167,12 +175,13 @@
 
 {# T-047 (owner): the review items (expenses, partner exits, central invoices waiting) no longer take the whole page — #}
 {# one collapsed item at the bottom; tap to open. Nothing waits on it: the entries are already counted in the totals. #}
-{% if pending_reviews or pending_exits or pending_invoices %}
+{% if pending_reviews or pending_exits or pending_invoices or pending_changes %}
 <details class="card fold" id="reviews">
   <summary class="fold__head">موارد در انتظار بررسی
     {% if pending_reviews %}<span class="pill pill--warn">خرج {{ pending_reviews|fa }}</span>{% endif %}
     {% if pending_exits %}<span class="pill pill--warn">خروج {{ pending_exits|fa }}</span>{% endif %}
-    {% if pending_invoices %}<span class="pill pill--warn">فاکتور {{ pending_invoices|length|fa }}</span>{% endif %}</summary>
+    {% if pending_invoices %}<span class="pill pill--warn">فاکتور {{ pending_invoices|length|fa }}</span>{% endif %}
+    {% if pending_changes %}<span class="pill pill--warn">اصلاح فاکتور {{ pending_changes|length|fa }}</span>{% endif %}</summary>
   <div class="fold__body">
 {% if pending_reviews %}<div class="msg msg--info" role="status">{{ pending_reviews|fa }} خرج در انتظار بررسی شماست. <a href="{% url 'owner:expense_reviews' %}">بررسی خرج‌ها</a> (ثبت خرج‌ها منتظر شما نمی‌ماند و در جمع‌ها حساب شده‌اند.)</div>{% endif %}
 {% if pending_exits %}<div class="msg msg--info" role="status">{{ pending_exits|fa }} خروج شرکا در انتظار تأیید شماست. <a href="{% url 'owner:exit_reviews' %}">بررسی خروج‌ها</a> (ثبت خروج منتظر شما نمی‌ماند و در موجودی منابع و جمع خروج‌ها حساب شده است.)</div>{% endif %}
@@ -190,6 +199,14 @@
         <a class="btn btn--ghost btn--sm" href="{% url 'central:home' i.location.code %}#awaiting">بررسی</a></td>
     </tr>{% endfor %}</tbody>
   </table></div>
+</div>
+{% endif %}
+{% if pending_changes %}{# T-066 (owner, D-084): proposed edits of confirmed invoices — the owner may approve too #}
+<div id="pending-changes">
+  <h3>پیشنهادهای اصلاح فاکتور مرکزی ({{ pending_changes|length|fa }})</h3>
+  <ul class="guess-list">{% for ch in pending_changes %}<li><span class="pill">شعبه {{ ch.invoice.location.name }}</span>
+    <a href="{% url 'central:invoice_detail' ch.invoice.location.code ch.invoice.pk %}"><bdi>{{ ch.invoice.description }}</bdi></a>
+    {% include "central/_change.html" %}</li>{% endfor %}</ul>
 </div>
 {% endif %}
   </div>

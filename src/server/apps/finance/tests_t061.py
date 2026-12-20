@@ -42,7 +42,7 @@ class CashCardExcludedTests(MtdBase):
         card = self.card("fatemi")
         ShortageAllowance.objects.create(location=self.locs["fatemi"], source=card, amount=100_000)
         self.real("fatemi", cash, M3, OPENING - 3_000_000)
-        msgs = self.real("fatemi", card, M3, OPENING - 1_000_000)
+        msgs = self.real("fatemi", card, M3, OPENING - 1_000_000, user=self.owner)   # T-066 (D-085): owner sees it
         self.assertTrue(any("هشدار کسری کارت" in m for m in msgs), msgs)
         alerts = services.card_mtd_alerts([(self.locs["fatemi"], services.month_to_date(self.locs["fatemi"], M3))])
         self.assertEqual([c.source for _, c in alerts], [card])

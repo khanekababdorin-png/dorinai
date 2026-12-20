@@ -613,11 +613,7 @@ def past_days(loc, end, n=45):
     return [day_total(loc, end - timedelta(days=i)) for i in range(n)]
 
 
-class CashDay:
-    """The audit-log object of a «ثبت نهایی» (one branch day; no database row)."""
-
-    def __init__(self, day):
-        self.pk = day.isoformat()
+CashDay = services.CashDay        # the audit-log object of one branch day (T-066: shared with the day tools)
 
 
 def final_mark(loc, day):

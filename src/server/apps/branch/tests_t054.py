@@ -32,6 +32,9 @@ class ShortageTests(Base):
         for code in BRANCHES:
             loc = self.locs[code]
             msgs = self.save(code, "1,000,000", "4,000,000")       # کسری 3,000,000 > 1,500,000
+            # T-066 (D-085): the manager no longer gets the warning; the owner (and a partner) still does
+            self.assertFalse(any("هشدار کسری صندوق" in m for m in msgs), msgs)
+            msgs = self.save(code, "1,000,000", "4,000,000", user=self.owner)
             self.assertTrue(any("هشدار کسری صندوق" in m and ("۳٬۰۰۰٬۰۰۰" in m or "3,000,000" in m) for m in msgs), msgs)
             self.assertEqual(services.day_shortage(loc, D), 3_000_000)
             a = CashShortageAlert.objects.get(location=loc, business_date=D)

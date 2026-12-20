@@ -50,6 +50,14 @@ ACTION_LABELS = {
     "central_invoice.create": "ثبت فاکتور مرکزی",
     "central_invoice.update": "ویرایش فاکتور مرکزی",
     "central_invoice.void": "ابطال فاکتور مرکزی",
+    "central_invoice.change_request": "پیشنهاد اصلاح فاکتور مرکزی",          # T-066 (D-084)
+    "central_invoice.void_request": "پیشنهاد ابطال فاکتور مرکزی",
+    "central_invoice.change_approve": "تأیید پیشنهاد فاکتور مرکزی",
+    "central_invoice.change_reject": "رد پیشنهاد فاکتور مرکزی",
+    "central_invoice.change_withdraw": "کنار گذاشتن پیشنهاد فاکتور مرکزی",
+    "cash.move_column": "انتقال ستون گزارش صندوق",                           # T-066 (D-086)
+    "cash.clear_day": "پاک کردن روز گزارش صندوق",
+    "cash.clear_day_undo": "برگشت پاک کردن روز گزارش صندوق",
     "central_payment.create": "ثبت پرداخت به مرکزی",
     "central_payment.void": "ابطال پرداخت به مرکزی",
     "file.upload": "بارگذاری فایل",

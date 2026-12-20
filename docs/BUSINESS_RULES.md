@@ -575,3 +575,39 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   invoices (read only, with the correction reason). Below it the confirmed invoices as slim rows (items right, amount
   left, date tab on top). The account history is closed behind ONE «سوابق حساب» button at the very bottom.
   Only confirmed invoices count in the balance, unchanged.
+* [DONE-REVIEW] (owner 1405/09/29 (2026-12-20), D-082, T-066) **Card reset (owner dashboard only)**: each card has
+  «ریست کامل» (from an owner-chosen date, balance 0) and «ریست با ماندهٔ واقعی» (from today, opening = last night's
+  real balance; missing → refused, never 0). Preview (new balance today, records that become view-only), typed
+  confirmation, audit (`account.restart`, mode), undo («برگشت»). It IS «شروع از صفر» (D-037): a new version of the
+  card's opening; nothing deleted or voided. Functions: `owner.restart.reset_preview` / `card_reset` / `undo_restart`.
+* [DONE-REVIEW] (owner 1405/09/29 (2026-12-20), D-083, T-066) **Smart guess (warning only)**: only when the difference
+  is above the owner's threshold (card: month-to-date figure vs daily allowance × day of month; cash: the day's
+  «کسر و اضافه» vs the branch's «سقف کسری روزانه»). It searches ONE entered amount whose missing / extra zero, swapped
+  neighbouring digits or (cash) lunch / dinner swap explains the difference within the normal small difference (median
+  of that card's / cash's past daily differences); none or several → no hint. Shown on the entry page (manager), the
+  owner dashboard and the partner's branch dashboard (with the shortage report, partner only). Never blocks, never
+  changes or saves a figure. Function: `finance.guess.card_guess` / `cash_guess`. Existing manager warnings D-065 /
+  D-073 unchanged (owner question open). (Superseded 1405/09/29 (2026-12-20), D-085: the manager warnings are removed.)
+* [DONE-REVIEW] (owner 1405/09/29 (2026-12-20), D-084, T-066) **Edit of a confirmed central invoice**: by the branch
+  or the central side = a proposal (`central.CentralInvoiceChange`); the invoice keeps its confirmed values in the
+  balance until the other side or the owner approves (`approve_change` writes the values, audited); reject keeps the
+  invoice. One open proposal per invoice (the same side may replace its own; the other side must decide first). The
+  owner edits directly and ends an open proposal; a void ends it. Pending / needs-correction invoices: edited by the
+  recording side as before. Void of a confirmed invoice: unchanged (owner question open). (Superseded 1405/09/29
+  (2026-12-20), D-084 extended: the void of a confirmed invoice is a request too — see below.)
+* [DONE-REVIEW] (owner 1405/09/29 (2026-12-20), D-084 extended, T-066) **Void of a confirmed central invoice**: by the
+  branch or the central side = a void request (`CentralInvoiceChange` kind «ابطال», reason required); the invoice keeps
+  counting until the other side or the owner approves; then it is voided (never deleted, audited). Reject keeps it.
+  The owner still voids directly. A pending invoice is voided by its recording side as before.
+* [DONE-REVIEW] (owner 1405/09/29 (2026-12-20), D-085, T-066) **Old shortage alerts: owner + partners only**: managers
+  no longer get «هشدار کسری صندوق» (D-065) or «هشدار کسری کارت» (D-073) after a save, and the month-to-date strip has
+  no red / green colour for them (figures still shown). Owner dashboard alerts and the partner box unchanged. Rule:
+  `accounts.User.sees_shortage_alerts`. The smart-guess hint (D-083) is not part of it (unchanged).
+* [DONE-REVIEW] (owner 1405/09/29 (2026-12-20), D-086, T-066) **Cash-report day tools (all branches, manager +
+  owner, within the edit window)**: each SAVED column (ناهار / شام / جمع کل) has two buttons that move its whole report
+  to either other column (one click + confirm); a saved target = the two swap. The same records only change column
+  (no copy, nothing retyped, audited `cash.move_column`); undo = the move back. Refused when money would be hidden: a
+  shift report with «وجه مانده» / payments or a manual central payment that would end up inside «جمع». «پاک کردن این
+  روز» = every live report of the day soft-deleted (logged `cash.clear_day`, reason «پاک کردن این روز»), the day shows
+  «داده ثبت نشده», and «برگشت» restores exactly those reports. Nothing is stored as a running total, so the chain of
+  later days follows on read. Column heads «ناهار / شام / جمع کل» are bold (display only).

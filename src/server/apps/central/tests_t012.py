@@ -103,6 +103,12 @@ class CentralToBranchFlowTests(Base):
         # cancel (never delete) by the central manager -> out of the balance
         self.login(self.cm)
         self.client.post(f"/central-office/{loc.code}/invoices/{inv.pk}/void/", {"reason": "ثبت تکراری"})
+        # (T-066, D-084 extended: a CONFIRMED invoice is voided after the branch approves the request)
+        inv.refresh_from_db()
+        self.assertFalse(inv.is_void)
+        self.login(self.mgr[loc.code])
+        ch = inv.changes.get(status="pending", kind="void")
+        self.client.post(f"/branch/{loc.code}/central/invoice-changes/{ch.pk}/approve/")
         inv.refresh_from_db()
         self.assertTrue(inv.is_void)
         self.assertEqual(services.balance(loc).balance, -500_000)

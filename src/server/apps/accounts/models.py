@@ -51,6 +51,13 @@ class User(AbstractUser):
         central manager's on the central side; no owner page, alert, user management or owner-only action."""
         return self.is_active and self.role == Role.PARTNER
 
+    @property
+    def sees_shortage_alerts(self):
+        """T-066 (owner, D-085): THE ONE rule for the old shortage alerts — «هشدار کسری صندوق» (D-065), «هشدار کسری
+        کارت» (D-073) and the red / green colour of the month strip: owner and partners only; managers never (their
+        pages stay clean for now). Display only — no figure, threshold or owner alert changes."""
+        return self.is_owner or self.is_partner
+
     def manages_branch(self, location) -> bool:
         """T-059: the branch's own manager, or a partner (every branch). THE ONE «manager of this branch» test."""
         if location is None or location.kind != location.Kind.BRANCH:

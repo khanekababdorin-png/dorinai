@@ -72,8 +72,10 @@ open the branch-central page» (not reproduced then). Nothing duplicated, so no 
 
 ## 9. Questions / notes for the owner
 - «شعب و مرکزی» heading now opens a branch's «حساب با مرکزی» (the cash report stays under «گزارش صندوق»). OK?
+  **Owner 1405/09/29 (2026-12-20): yes (D-088 a).**
 - Documents are visible to the owner, that branch's manager, partners (they act as managers, D-071) and, for central
   staff, the central manager. Should partners NOT see them?
+  **Owner 1405/09/29 (2026-12-20): partners see them like managers (D-088 b).** Version 1.5 pilot, tag `v1.5-pilot` (D-088 c).
 - No server step needed: the next `dorin-update` applies the migration; the nightly backup already covers it.
 
 ## 10. Speed investigation (item 5 — no change made)

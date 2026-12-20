@@ -104,3 +104,24 @@ class CharcoalPageTests(Base):
         r = self.post(BRANCHES[0], user=self.mgr[BRANCHES[1]], cc_1="5", cc_2="5")
         self.assertIn(r.status_code, (403, 404))
         self.assertFalse(CharcoalUsage.objects.exists())
+    def test_inputs_not_hidden_and_value_alone_is_saved(self):
+        """T-069 (bug on the server, v1.5): the «مصرف ذغال» inputs carried the class .dg-in, which app.css hides in
+        every row that is not .is-editing — after the first save nobody (manager or owner) could type a value. Now:
+        own class; a value typed into the charcoal row ALONE (box unchanged) is saved, manager + owner, every branch."""
+        import re
+        for code in BRANCHES:
+            loc = self.locs[code]
+            self.post(code)                                                    # the box is saved first (not empty)
+            for user, vals in ((self.mgr[code], ("8", "4")), (self.owner, ("9", "5"))):
+                self.login(user)
+                page = self.page(code)
+                inputs = re.findall(r'<input[^>]*name="cc_\d"[^>]*>', page)
+                self.assertEqual(len(inputs), 3, code)
+                for i in inputs:
+                    self.assertNotIn("dg-in", i)                               # the CSS-hidden class
+                    self.assertNotIn("readonly", i)
+                    self.assertNotIn("disabled", i)
+                self.post(code, user=user, cc_1=vals[0], cc_2=vals[1], cc_3="")
+                row = CharcoalUsage.objects.get(location=loc, business_date=D)
+                self.assertEqual(row.values(), (K(vals[0]), K(vals[1]), K(vals[0]) + K(vals[1])), code)
+                self.assertIn(f'name="cc_1" value="{jalali.to_fa_digits(vals[0])}"', self.page(code))

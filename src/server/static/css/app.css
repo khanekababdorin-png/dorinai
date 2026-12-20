@@ -290,7 +290,7 @@ form.inline { display: inline; margin: 0; }
 .bcard--central { border-top-color: var(--gold-500); }                               /* T-067 */
 .daygrid.charcoal { margin-top: 8px; }                                                /* T-068 «مصرف ذغال» */
 .daygrid.charcoal tbody th { background: var(--cream-50); }
-.charcoal__in { width: 100%; text-align: left; }
+.daygrid input.charcoal__in { display: block; width: 100%; min-height: 40px; text-align: left; }   /* T-069: not .dg-in (hidden outside .is-editing rows) */
 .charcoal__in[data-auto] { background: var(--cream-50); font-style: italic; }
 .docs-form { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; margin: 12px 0; }
 .docs-form legend { font-weight: 800; padding: 0 6px; }

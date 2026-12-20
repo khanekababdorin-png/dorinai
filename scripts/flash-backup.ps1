@@ -3,8 +3,9 @@
 #   <drive>:\DorinAI-backup\<yyyy-MM-dd>\dorinai\          the whole repo folder (incl. .git, .env, data\)
 #                                                            except .venv, node_modules, __pycache__,
 #                                                            docs\brand\originals\picker, docs\brand\originals\videos
-#                                                            (+ any *.mp4 / *.mov under docs\brand\originals),
-#                                                            backups\server, backups\keep
+#                                                            backups\server, backups\keep, .pytest_cache — and (T-069,
+#                                                            owner) anywhere: every video file, site-upload*.zip,
+#                                                            brand-originals.zip, temp files (see $ExcludeFiles)
 #   <drive>:\DorinAI-backup\<yyyy-MM-dd>\dorinai\backups\server\<newest>   only the newest server-backup folder
 #   <drive>:\DorinAI-backup\<yyyy-MM-dd>\dorinai\backups\keep\<newest>     only the newest kept local backup folder
 #   <drive>:\DorinAI-backup\<yyyy-MM-dd>\_backup-ok.txt     written only when that copy finished without error
@@ -32,17 +33,18 @@ $Source = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path.TrimEnd("\")
 $Stamp = Get-Date -Format "yyyy-MM-dd"
 $OkMark = "_backup-ok.txt"
 $Originals = Join-Path $Source "docs\brand\originals"
-$ExcludeDirs = @(".venv", "node_modules", "__pycache__",
+$ExcludeDirs = @(".venv", "node_modules", "__pycache__", ".pytest_cache",
                  (Join-Path $Originals "picker"),
                  (Join-Path $Originals "videos"),
                  (Join-Path $Source "backups\server"),
                  (Join-Path $Source "backups\keep"))
-# owner: no video files from the brand originals (full paths, so videos elsewhere in the repo are not affected)
-$ExcludeFiles = @()
-if (Test-Path $Originals) {
-    $ExcludeFiles = @(Get-ChildItem -LiteralPath $Originals -Recurse -File -Force -ErrorAction SilentlyContinue |
-                      Where-Object { $_.Extension -in ".mp4", ".mov" } | ForEach-Object { $_.FullName })
-}
+# T-069 (owner): ALWAYS excluded, anywhere in the project (robocopy name wildcards; also in backups\server|keep\<newest>):
+# every video file; site-upload*.zip; brand-originals.zip (the daily backup's zip of docs\brand\originals = the ~15 GB
+# brand videos; the photo originals are copied directly from docs\brand); temp files. Kept: code, .git, docs, data
+# (database + personnel documents), database backups.
+$VideoExt = @("mp4", "mov", "avi", "mkv", "webm", "m4v", "wmv", "flv", "mpg", "mpeg", "3gp", "ts", "m2ts", "mts")
+$ExcludeFiles = @($VideoExt | ForEach-Object { "*.$_" }) +
+                @("site-upload*.zip", "brand-originals.zip", "*.tmp", "*.temp", "~$*", "*.pyc", "Thumbs.db")
 
 function Stop-Backup([string]$Message) {
     Write-Host ""
@@ -100,13 +102,13 @@ function Invoke-Copy([string]$From, [string]$To, [string[]]$XD, [string[]]$XF, [
     if ($XF.Count -gt 0) { $rc += "/XF"; $rc += $XF }
     if ($ListOnly) { $rc += "/L" }
     $out = & robocopy @rc
-    $r = @{ Code = $LASTEXITCODE; Files = [int64]0; Bytes = [int64]0; CopyBytes = [int64]0; Failed = [int64]0 }
+    $r = @{ Code = $LASTEXITCODE; Files = [int64]0; Bytes = [int64]0; CopyFiles = [int64]0; CopyBytes = [int64]0; Failed = [int64]0 }
     # summary lines «Dirs / Files / Bytes : total copied skipped mismatch FAILED extras» (labels may be translated)
     $rows = @($out | Where-Object { $_ -match '^\s*\S+\s*:\s+\d+\s+\d+\s+\d+\s+\d+\s+\d+\s+\d+\s*$' })
     if ($rows.Count -ge 3) {
         $f = ($rows[1] -split ':', 2)[1].Trim() -split '\s+'
         $b = ($rows[2] -split ':', 2)[1].Trim() -split '\s+'
-        $r.Files = [int64]$f[0]; $r.Failed = [int64]$f[4]
+        $r.Files = [int64]$f[0]; $r.CopyFiles = [int64]$f[1]; $r.Failed = [int64]$f[4]
         $r.Bytes = [int64]$b[0]; $r.CopyBytes = [int64]$b[1]
     }
     return $r
@@ -134,19 +136,23 @@ foreach ($sub in "server", "keep") {
     $newest = Get-Newest (Join-Path $Source "backups\$sub")
     if ($newest) {
         $jobs += @{ Name = "backups\$sub\$($newest.Name)"; From = $newest.FullName
-                    To = (Join-Path $Dest "dorinai\backups\$sub\$($newest.Name)"); XD = @(); XF = @() }
+                    To = (Join-Path $Dest "dorinai\backups\$sub\$($newest.Name)"); XD = @(); XF = $ExcludeFiles }
     } else {
         Write-Host "پوشه‌ای در backups\$sub نیست؛ رد شد." -ForegroundColor Yellow
     }
 }
 
 # 1) count (list only): the size of the backup and what still has to be written
+#    T-069: robocopy's «Total» also counts EXCLUDED files (as skipped), so the size of the backup is counted against an
+#    empty, never-created folder (= what a fresh copy writes); «needed» is counted against the real destination.
 $needed = [int64]0
+$Empty = Join-Path ([System.IO.Path]::GetTempPath()) ("dorin-flash-count-" + [guid]::NewGuid().ToString("N"))
 foreach ($j in $jobs) {
     Write-Host ("در حال شمارش: {0} ..." -f $j.Name)
+    $size = Invoke-Copy $j.From $Empty $j.XD $j.XF $true
     $r = Invoke-Copy $j.From $j.To $j.XD $j.XF $true
-    if ($r.Code -ge 8) { $Errors.Add(("{0}: robocopy کد {1}" -f $j.Name, $r.Code)) }
-    $Totals.Files += $r.Files; $Totals.Bytes += $r.Bytes; $needed += $r.CopyBytes
+    if ($r.Code -ge 8 -or $size.Code -ge 8) { $Errors.Add(("{0}: robocopy کد {1}" -f $j.Name, [math]::Max($r.Code, $size.Code))) }
+    $Totals.Files += $size.CopyFiles; $Totals.Bytes += $size.CopyBytes; $needed += $r.CopyBytes
 }
 
 # 2) space: short → delete the OLDEST dated copy one at a time until it fits; never today's, never the last good copy

@@ -644,14 +644,16 @@ def edit_log(loc, day):
     their «وجه مانده» and payments, the owner's values and «ثبت نهایی». Newest first. «what» = changed rows."""
     from apps.core.models import AuditLog
     from django.db.models import Q
-    from .models import Receivable, ReceivablePayment
+    from .models import CharcoalUsage, Receivable, ReceivablePayment
     closings = list(CashClosing.objects.filter(location=loc, business_date=day))
     ids = [c.pk for c in closings]
     rc_ids = [str(pk) for pk in Receivable.objects.filter(closing_id__in=ids).values_list("pk", flat=True)]
     rp_ids = [str(pk) for pk in ReceivablePayment.objects.filter(closing_id__in=ids).values_list("pk", flat=True)]
     q = (Q(object_type="CashClosing", object_id__in=[str(i) for i in ids]) |
          Q(object_type="Receivable", object_id__in=rc_ids) | Q(object_type="ReceivablePayment", object_id__in=rp_ids) |
-         Q(object_type="CashDay", object_id=day.isoformat()))
+         Q(object_type="CashDay", object_id=day.isoformat()) |
+         Q(object_type="CharcoalUsage", object_id__in=[str(pk) for pk in CharcoalUsage.objects.filter(       # T-068
+             location=loc, business_date=day).values_list("pk", flat=True)]))
     labels = {f.code: f.label for f in CashFieldDef.objects.filter(location=loc)}
     shift_of = {str(c.pk): COL_LABELS[c.shift] for c in closings}
     out = []

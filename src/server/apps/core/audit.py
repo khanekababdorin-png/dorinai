@@ -65,6 +65,7 @@ ACTION_LABELS = {
     "employee_document.upload": "بارگذاری مدرک کارمند",      # T-067 (D-087)
     "employee_document.void": "ابطال مدرک کارمند",
     "employee_document.rename": "تغییر نام پوشه‌ی مدارک",
+    "charcoal.save": "ثبت / اصلاح مصرف ذغال",                  # T-068 (D-089)
     "user.password_change_failed": "تغییر رمز ناموفق (رمز فعلی نادرست)",
     "central_opening.create": "ثبت مانده افتتاحیه حساب با مرکزی",
     "central_opening.update": "اصلاح مانده افتتاحیه حساب با مرکزی",

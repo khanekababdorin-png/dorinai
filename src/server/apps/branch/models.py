@@ -464,3 +464,32 @@ class ShortageAllowance(models.Model):
 
     def snapshot(self):
         return {"location": self.location_id, "source": self.source_id, "amount": self.amount}
+
+
+class CharcoalUsage(models.Model):
+    """T-068 (owner, D-089): «مصرف ذغال» of one branch on one day, in kilograms — ناهار / شام / جمع کل like the cash
+    report. Stored only (for the future warehouse module); NEVER part of any money calculation. When two of the three
+    are entered the third is calculated (branch.services.charcoal_complete). Saved with the cash report, audited
+    (`charcoal.save`, before / after), never deleted (emptied fields = None)."""
+    location = models.ForeignKey(Location, on_delete=models.PROTECT, related_name="charcoal_days")
+    business_date = models.DateField("تاریخ", db_index=True)
+    lunch_kg = models.DecimalField("ذغال ناهار (کیلو)", max_digits=7, decimal_places=2, null=True, blank=True)
+    dinner_kg = models.DecimalField("ذغال شام (کیلو)", max_digits=7, decimal_places=2, null=True, blank=True)
+    total_kg = models.DecimalField("ذغال جمع کل (کیلو)", max_digits=7, decimal_places=2, null=True, blank=True)
+    created_by = models.ForeignKey(USER, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    updated_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["location", "business_date"], name="uniq_charcoal_per_day")]
+
+    def values(self):
+        return (self.lunch_kg, self.dinner_kg, self.total_kg)
+
+    def snapshot(self):
+        return {"lunch_kg": _kg(self.lunch_kg), "dinner_kg": _kg(self.dinner_kg), "total_kg": _kg(self.total_kg)}
+
+
+def _kg(v):
+    return None if v is None else format(v.normalize(), "f")

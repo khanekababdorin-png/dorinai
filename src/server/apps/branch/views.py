@@ -110,7 +110,19 @@ def _render_cash(request, day, post=None, errors=None):
         "guess": _cash_guess(loc, day),                               # T-066 (D-083): hint only, above the threshold
         "moves": _cash_moves(grid),                                   # T-066 (D-086): day tools
         "cleared": services.cleared_closings(loc, day) if not grid.closings else [],
+        "charcoal": _charcoal_cells(loc, day, post, errors),           # T-068 (D-089): kilograms, never money
     })
+
+
+def _charcoal_cells(loc, day, post, errors):
+    """T-068: the «مصرف ذغال» row — one cell per column (1 ناهار, 2 شام, 3 جمع کل); after an error the typed text."""
+    row = services.charcoal_of(loc, day)
+    vals = row.values() if row else (None, None, None)
+    cells = []
+    for i, v in enumerate(vals, start=1):
+        raw = post.get(f"cc_{i}", "") if post is not None else ("" if v is None else jalali.to_fa_digits(format(v.normalize(), "f")).replace(".", "٫"))
+        cells.append({"col": i, "name": f"cc_{i}", "raw": raw, "saved": v})
+    return {"cells": cells, "error": (errors or {}).get("cc", "")}
 
 
 def _cash_moves(grid):
@@ -174,7 +186,19 @@ def cash_save(request):
     if day is None:
         messages.error(request, "تاریخ نامعتبر است یا در آینده است.")
         return redirect("branch:cash", location_code=loc.code)
-    result = cash.save_cash_grid(request, loc, day, request.POST)
+    # T-068 (D-089): «مصرف ذغال» (kilograms, never money) is checked first and saved together with the box
+    try:
+        charcoal = services.charcoal_from_post(request.POST)
+    except services.BusinessError as e:
+        messages.error(request, f"{e} چیزی ذخیره نشد.")
+        return _render_cash(request, day, post=request.POST, errors={"cc": str(e)})
+    try:
+        with transaction.atomic():
+            result = cash.save_cash_grid(request, loc, day, request.POST)
+            if "__saved__" in result:
+                result["__saved__"] = services.save_charcoal(request, loc, day, charcoal) or result["__saved__"]
+    except services.BusinessError as e:
+        result = {"__all__": str(e)}
     if "__saved__" not in result:
         if "__all__" in result:
             messages.error(request, result["__all__"])

@@ -343,8 +343,8 @@
   document.addEventListener("click", function (e) {
     var b = e.target.closest && e.target.closest("[data-dg-show]");
     if (!b) return;
-    var grid = document.querySelector("table.daygrid");
-    if (grid) grid.setAttribute("data-show", b.getAttribute("data-dg-show"));
+    // T-068: every day table (the box and «مصرف ذغال» below it) shows the same column
+    document.querySelectorAll("table.daygrid").forEach(function (g) { g.setAttribute("data-show", b.getAttribute("data-dg-show")); });
     b.parentElement.querySelectorAll("[data-dg-show]").forEach(function (x) { x.classList.toggle("is-active", x === b); });
     var keep = document.querySelector("[data-dg-showcol]");      // T-037: the same column after saving
     if (keep) keep.value = b.getAttribute("data-dg-show");
@@ -1276,6 +1276,47 @@
     var target = location.hash.length > 1 ? document.getElementById(location.hash.slice(1)) : null;
     if (target && target.tagName === "DETAILS") target.open = true;
     restoreReturn();              // T-064: after a save / leaving an edit page (wins over the Back position)
+  });
+
+  // ---- T-068 (owner, D-089): «مصرف ذغال» — جمع کل = ناهار + شام. Two typed → the third is filled (marked data-auto);
+  // a filled-in value is replaced as soon as the user types into it. Display help only; the server checks again.
+  function kgParse(v) {
+    var s = String(v || "").replace(/[۰-۹]/g, function (d) { return "۰۱۲۳۴۵۶۷۸۹".indexOf(d); })
+      .replace(/[٠-٩]/g, function (d) { return "٠١٢٣٤٥٦٧٨٩".indexOf(d); }).replace(/[٫\/,،]/g, ".").trim();
+    if (!s) return null;
+    var n = Number(s);
+    return isFinite(n) && n >= 0 ? n : NaN;
+  }
+  function kgShow(n) { return toFa(String(Math.round(n * 100) / 100)).replace(".", "٫"); }
+  function charcoalUpdate(table) {
+    var ins = {};
+    table.querySelectorAll("input[data-cc]").forEach(function (i) { ins[i.getAttribute("data-cc")] = i; });
+    if (!ins["1"] || !ins["2"] || !ins["3"]) return;
+    var typed = ["1", "2", "3"].filter(function (k) { return !ins[k].hasAttribute("data-auto") && ins[k].value.trim(); });
+    ["1", "2", "3"].forEach(function (k) {                    // forget earlier auto values first
+      if (ins[k].hasAttribute("data-auto")) { ins[k].value = ""; ins[k].removeAttribute("data-auto"); }
+    });
+    if (typed.length !== 2) return;
+    var miss = ["1", "2", "3"].filter(function (k) { return typed.indexOf(k) < 0; })[0];
+    var v1 = kgParse(ins["1"].value), v2 = kgParse(ins["2"].value), v3 = kgParse(ins["3"].value), r;
+    if (miss === "3") r = v1 + v2; else if (miss === "1") r = v3 - v2; else r = v3 - v1;
+    if (r === null || isNaN(r) || r < 0) return;
+    ins[miss].value = kgShow(r);
+    ins[miss].setAttribute("data-auto", "");
+  }
+  document.addEventListener("input", function (e) {
+    var i = e.target;
+    if (!i.matches || !i.matches("input[data-cc]")) return;
+    i.removeAttribute("data-auto");
+    charcoalUpdate(i.closest("table"));
+  });
+  document.addEventListener("DOMContentLoaded", function () {
+    document.querySelectorAll("table[data-charcoal]").forEach(function (t) {
+      var all = t.querySelectorAll("input[data-cc]");
+      if (all.length === 3 && Array.prototype.every.call(all, function (i) { return i.value.trim(); })) {
+        t.querySelector('input[data-cc="3"]').setAttribute("data-auto", "");    // a saved total = calculated
+      }
+    });
   });
 
   // ---- T-067 (owner, D-087): personnel documents — a photo from the camera / gallery is shrunk on the phone before

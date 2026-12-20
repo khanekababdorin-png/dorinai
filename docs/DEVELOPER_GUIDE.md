@@ -223,6 +223,7 @@ colour) → `accounts.User.sees_shortage_alerts` (owner + partners; never manage
 D-086) → `branch.services.move_cash_column` (move / swap a saved column, same records), `clear_cash_day` /
 `undo_clear_cash_day` / `cleared_closings` (soft delete via `void_closing`, restore via `restore_closing`).
 **Personnel documents** (T-067, D-087) → `personnel.documents` (`folder_for`, `save_document`, `save_uploads`, `void_document`, `sync_folder` after a rename); download `personnel.views.document_file` (branch_access). **Owner menu branch picker** (T-067) → `core.context_processors.owner_groups(section)` (keeps the current branch section). Heading «شعب و مرکزی» → branch «حساب با مرکزی» and partners = managers for documents (D-088).
+**«مصرف ذغال»** (T-068, D-089, kilograms, never money) → `branch.services.charcoal_complete` (THE ONE rule), `parse_kg`, `save_charcoal`; model `branch.CharcoalUsage`.
 **Confirmed central invoice: edit / void request** (T-066, D-084) → `central.services.propose_change` /
 `propose_void` / `approve_change` / `reject_change`; direct edit / void of a CONFIRMED invoice = owner only. Date chip for every single-day page → `templates/branch/_datechip.html`
 (`_daynav.html` includes it).

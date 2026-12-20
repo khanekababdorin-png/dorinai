@@ -18,6 +18,7 @@ Calculated fields can never be typed in by a user: they are computed from the st
 """
 from dataclasses import dataclass, field
 from datetime import date, timedelta
+from decimal import Decimal, InvalidOperation
 
 from django.conf import settings
 from django.db import models, transaction
@@ -1224,3 +1225,86 @@ def undo_clear_cash_day(request, location, day):
               after={"date": day.isoformat(), "restored": [c.pk for c in closings]},
               summary=f"برگشت پاک کردن گزارش صندوق {jalali.format_date(day)}")
     return len(closings)
+
+
+# ------------------------------------------------------------------ T-068 (owner, D-089): «مصرف ذغال»
+CHARCOAL_MAX_KG = Decimal("9999.99")
+CHARCOAL_FIELDS = (("lunch_kg", "ناهار"), ("dinner_kg", "شام"), ("total_kg", "جمع کل"))
+
+
+def parse_kg(raw):
+    """«۱۲٫۵» / «12.5» / «12/5» / «12,5» → Decimal('12.5'); empty → None; refuses negatives / > 9999.99 / > 2 decimals."""
+    s = jalali.to_ascii_digits(str(raw or "")).strip().replace("٫", ".").replace("/", ".").replace(",", ".").replace("،", ".")
+    if not s:
+        return None
+    try:
+        v = Decimal(s)
+    except InvalidOperation:
+        raise BusinessError("عدد کیلو نامعتبر است (مثلاً ۱۲ یا ۱۲٫۵).")
+    if not v.is_finite() or v < 0:
+        raise BusinessError("مصرف ذغال نمی‌تواند منفی باشد.")
+    if v > CHARCOAL_MAX_KG:
+        raise BusinessError("مصرف ذغال بیشتر از ۹۹۹۹ کیلو نمی‌شود.")
+    if v != v.quantize(Decimal("0.01")):
+        raise BusinessError("حداکثر دو رقم اعشار.")
+    return v
+
+
+def charcoal_complete(lunch, dinner, total):
+    """THE ONE rule: جمع کل = ناهار + شام. Two of three entered → the third is calculated; all three must agree.
+    Returns (lunch, dinner, total); fewer than two entered → returned as entered (nothing guessed)."""
+    known = [v is not None for v in (lunch, dinner, total)]
+    if sum(known) == 2:
+        if total is None:
+            total = lunch + dinner
+        elif lunch is None:
+            lunch = total - dinner
+        else:
+            dinner = total - lunch
+        if lunch < 0 or dinner < 0:
+            raise BusinessError("مصرف ذغال: جمع کل از ناهار یا شام کمتر است.")
+    elif sum(known) == 3 and lunch + dinner != total:
+        raise BusinessError("مصرف ذغال: جمع کل باید برابر ناهار + شام باشد (یکی را خالی بگذارید تا خودکار حساب شود).")
+    return lunch, dinner, total
+
+
+def charcoal_from_post(post):
+    """Parsed and completed values of the cash form (cc_1 / cc_2 / cc_3). Raises BusinessError (Persian)."""
+    vals = []
+    for i, (_, label) in enumerate(CHARCOAL_FIELDS, start=1):
+        try:
+            vals.append(parse_kg(post.get(f"cc_{i}")))
+        except BusinessError as e:
+            raise BusinessError(f"مصرف ذغال ({label}): {e}")
+    return charcoal_complete(*vals)
+
+
+def charcoal_of(location, day):
+    from .models import CharcoalUsage
+    return CharcoalUsage.objects.filter(location=location, business_date=day).first()
+
+
+@transaction.atomic
+def save_charcoal(request, location, day, values) -> bool:
+    """Creates / updates the day's «مصرف ذغال» (never touches money). True = something changed. Audited before/after."""
+    from .models import CharcoalUsage
+    lunch, dinner, total = values
+    row = CharcoalUsage.objects.select_for_update().filter(location=location, business_date=day).first()
+    if row is None:
+        if lunch is None and dinner is None and total is None:
+            return False
+        row = CharcoalUsage(location=location, business_date=day, created_by=request.user)
+        before = None
+    else:
+        if row.values() == (lunch, dinner, total):
+            return False
+        before = row.snapshot()
+        row.updated_by, row.updated_at = request.user, timezone.now()
+    check_edit_day(request.user, location, day)        # only when something changes (an unchanged save: no warning)
+    row.lunch_kg, row.dinner_kg, row.total_kg = lunch, dinner, total
+    row.save()
+    after = row.snapshot()
+    txt = " / ".join(f"{label} {jalali.to_fa_digits(after[f]) if after[f] is not None else '—'}" for f, label in CHARCOAL_FIELDS)
+    audit.log(request, "charcoal.save", obj=row, location=location, before=before, after=after,
+              summary=f"مصرف ذغال {jalali.format_date(day)} (کیلو): {txt}")
+    return True

@@ -176,13 +176,14 @@ def closing_fields(location_id):
     return list(CashFieldDef.objects.filter(location=location_id, is_active=True))
 
 
-def closing_fields_for(closing):
+def closing_fields_for(closing, *, active=None, values=None):
     """Fields of ONE saved closing: the active fields, plus the field of a deactivated main source when this closing
-    holds an amount for it (so deactivating a source never rewrites the totals of earlier reports)."""
-    fields = closing_fields(closing.location_id)
+    holds an amount for it (so deactivating a source never rewrites the totals of earlier reports).
+    T-071: `active` / `values` = already-read active fields / the closing's values with their field (CashWindow)."""
+    fields = list(active) if active is not None else closing_fields(closing.location_id)
     codes = {f.code for f in fields}
-    extra = [v.field for v in closing.values.select_related("field")
-             if v.field.code not in codes and v.field.source_id and v.field.kind == K.MANUAL]
+    vals = values if values is not None else closing.values.select_related("field")
+    extra = [v.field for v in vals if v.field.code not in codes and v.field.source_id and v.field.kind == K.MANUAL]
     return sorted(fields + extra, key=lambda f: (f.sort_order, f.id))
 
 
@@ -220,13 +221,23 @@ def closing_figures(closing: CashClosing, calculated_only=False):
     T-024 (2): the owner's overrides replace calculated values (the chain below follows: کل صندوق → صندوق بعد از
     مرجوعی (= فروش), and کل صندوق → کسر و اضافه (T-037, D-047), unless that figure is overridden itself).
     calculated_only=True ignores them."""
-    fields = closing_fields_for(closing)
-    manual_codes = {f.code for f in fields if f.kind == K.MANUAL}
-    # Values stored for fields that are now calculated are kept in the database but ignored.
-    amounts = {v.field.code: v.amount for v in closing.values.select_related("field") if v.field.code in manual_codes}
+    values = list(closing.values.select_related("field"))
+    fields = closing_fields_for(closing, values=values)
     created = closing.receivables_created.filter(is_void=False).aggregate(s=Sum("amount"))["s"] or 0
     paid = closing.receivable_payments.filter(is_void=False).aggregate(s=Sum("amount"))["s"] or 0
     persons = closing.person_lines.filter(superseded_at__isnull=True).aggregate(s=Sum("amount"))["s"] or 0
+    ov = {} if calculated_only else current_overrides(closing)
+    return figures_from(fields, values, created, paid, persons, ov)
+
+
+def figures_from(fields, values, created, paid, persons, ov):
+    """THE formula of closing_figures, on already-read data (T-071: the cash window reads many days at once and calls
+    this same function, so the result is the same by construction). `values` = the closing's CashClosingValue rows
+    with their field; created / paid / persons = the sums of its live receivables, payments and «اشخاص» rows; `ov` =
+    current_overrides()."""
+    manual_codes = {f.code for f in fields if f.kind == K.MANUAL}
+    # Values stored for fields that are now calculated are kept in the database but ignored.
+    amounts = {v.field.code: v.amount for v in values if v.field.code in manual_codes}
     for f in fields:
         if f.kind == K.RECEIVABLE_CREATED:
             amounts[f.code] = created
@@ -234,7 +245,6 @@ def closing_figures(closing: CashClosing, calculated_only=False):
             amounts[f.code] = paid
         elif f.kind == K.PERSON_LINES:
             amounts[f.code] = persons
-    ov = {} if calculated_only else current_overrides(closing)
     for f in fields:                       # overridden line totals (e.g. وجه مانده) feed the formulas
         if f.kind != K.COMPUTED and f.kind != K.MANUAL and f.code in ov:
             amounts[f.code] = ov[f.code].amount
@@ -616,19 +626,19 @@ def mtd_days(day):
     return [start + timedelta(days=i) for i in range((day - start).days + 1)]
 
 
-def cash_month_to_date(location, day) -> MtdCell:
+def cash_month_to_date(location, day, window=None) -> MtdCell:
     """T-060 (owner, D-072): the cash report's cumulative «کسر و اضافه» from the 1st of the Jalali month to `day`: the
     day's «جمع» figure (cash.day_total, the same as the grid). A day counts only when it has a live report with «کل فیش»
     entered (the D-065 rule: before the Sepidz receipt there is no real figure); other days are missing. Read only."""
-    from .cash import day_total                                    # local import: cash imports this module
+    from .cash import CashWindow, day_total                        # local import: cash imports this module
     days = mtd_days(day)
-    with_report = set(CashClosing.objects.filter(location=location, is_void=False, business_date__gte=days[0],
-                                                 business_date__lte=day).values_list("business_date", flat=True))
+    # T-071: the month's reports read once (or the page's window); the strip is still MONTHLY (restarts on the 1st)
+    w = window if window is not None and window.covers(days[0], day) else CashWindow(location, days[0], day)
     total, counted = 0, 0
     for d in days:
-        if d not in with_report:
+        if not w.closings(d):
             continue
-        t = day_total(location, d)
+        t = day_total(location, d, w)
         if t.has_report and t.over_short is not None and t.slips:
             total += t.over_short
             counted += 1

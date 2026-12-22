@@ -24,7 +24,7 @@
       <span class="topbar__name">{{ user.label }}</span>
     </div>
     <a class="brand" href="{% url 'core:home' %}">
-      <img class="brand__word" src="{% static 'img/logo-nastaliq.png' %}" width="728" height="287" alt="خانه کباب دُرین">
+      <picture class="logo-pic"><source srcset="{% static 'img/logo-nastaliq.webp' %}" type="image/webp"><img class="brand__word" src="{% static 'img/logo-nastaliq.png' %}" width="728" height="287" alt="خانه کباب دُرین"></picture>
     </a>
     <div class="topbar__side">
       <div class="topbar__clock" data-clock data-now="{{ clock_now_ms }}" aria-label="تاریخ و ساعت ایران">

@@ -23,6 +23,10 @@ class T057Base(Base):
         self.ym = ps.month_of(self.today)
         start = ps.month_bounds(*self.ym)[0]
         self.d = max(start, self.today - timedelta(days=3))
+        # T-071 note: a SECOND day of the same month, different from self.d. On the 1st of a month there is no earlier
+        # day, so it is tomorrow — recorded by the owner (future = owner only, D-050). The tests failed on 1405/10/01.
+        self.d2 = self.today if self.d != self.today else self.today + timedelta(days=1)
+        self.d2_owner = self.d2 > self.today
 
     def adj(self, user, e, kind, amount=None, description="", day=None, month=None):
         return ps.save_adjustment(req(user), employee=e, kind=kind, day=day or self.d, salary_month=month or self.ym,
@@ -85,7 +89,7 @@ class OvertimeTests(T057Base):
         row = self.adj(self.mgr["fatemi"], e, "overtime", amount=99, month=ps.shift_month(*self.ym, -3))
         self.assertIsNone(row.amount)
         self.assertEqual((row.salary_jyear, row.salary_jmonth), self.ym)
-        self.adj(self.mgr["fatemi"], e, "overtime", day=self.today, description="شلوغی")
+        self.adj(self.owner if self.d2_owner else self.mgr["fatemi"], e, "overtime", day=self.d2, description="شلوغی")
         with self.assertRaises(ps.BusinessError):                         # one half day per date
             self.adj(self.mgr["fatemi"], e, "overtime")
         r = ps.month_salary(e, *self.ym)
@@ -114,8 +118,10 @@ class OvertimeTests(T057Base):
             for label in ("پاداش", "جریمه", "اضافه‌کاری", "۱ نیم‌روز"):
                 self.assertIn(label, page)
             # POST through the page: overtime without amount
+            if self.d2_owner:
+                self.login(self.owner)
             r = self.client.post(f"/branch/{code}/personnel/{cash.pk}/adjustments/{ym}/",
-                                 {"kind": "overtime", "day": ps.jalali.format_input(self.today), "description": ""})
+                                 {"kind": "overtime", "day": ps.jalali.format_input(self.d2), "description": ""})
             self.assertEqual(r.status_code, 302)
             self.assertEqual(ps.month_salary(cash, *self.ym).overtime_halves, 2)
 

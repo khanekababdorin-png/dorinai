@@ -91,6 +91,7 @@ def _render_cash(request, day, post=None, errors=None):
     upto = min(upto, today)
     rc, rp = cash.day_entries(loc, day)
     mark, changed_after = cash.final_mark(loc, day)
+    window = cash.page_window(loc, day, upto)        # T-071: the past-days list, month strip and guess read once
     grid = cash.cash_grid(loc, day, post=post, errors=errors)
     editing = set()
     if post is not None:            # after an error: the rows that were open stay open
@@ -103,11 +104,11 @@ def _render_cash(request, day, post=None, errors=None):
         "is_today": day >= today, "grid": grid, "editing": editing, "show_col": _show_col(request, grid),
         "rc_entries": rc, "rp_entries": rp, "final": mark, "changed_after_final": changed_after,
         "log": cash.edit_log(loc, day),
-        "days": cash.past_days(loc, upto), "upto": upto, "upto_is_today": upto == today,
+        "days": cash.past_days(loc, upto, window=window), "upto": upto, "upto_is_today": upto == today,
         "older": upto - timedelta(days=45),
         "can_edit_day": request.can_write and services.can_edit_day(request.user, loc, day),
-        "mtd": month_to_date(loc, day),                               # T-060 (D-072): read-only strip
-        "guess": _cash_guess(loc, day),                               # T-066 (D-083): hint only, above the threshold
+        "mtd": month_to_date(loc, day, window=window),                # T-060 (D-072): read-only strip
+        "guess": _cash_guess(loc, day, window),                       # T-066 (D-083): hint only, above the threshold
         "moves": _cash_moves(grid),                                   # T-066 (D-086): day tools
         "cleared": services.cleared_closings(loc, day) if not grid.closings else [],
         "charcoal": _charcoal_cells(loc, day, post, errors),           # T-068 (D-089): kilograms, never money
@@ -138,21 +139,25 @@ def _cash_moves(grid):
     return out
 
 
-def _cash_guess(loc, day):
+def _cash_guess(loc, day, window=None):
     from apps.finance.guess import cash_guess                       # local import: finance imports branch
-    return cash_guess(loc, day)
+    return cash_guess(loc, day, window)
 
 
 def _partner_report(loc, day):
     """T-066 (owner, D-083): the branch's shortage report + smart-guess hints, shown on the branch dashboard to a
     PARTNER only (the owner has them on the owner dashboard; managers do not see this box). Read only."""
+    from apps.finance.cards import card_sources
     from apps.finance.guess import branch_hints
-    from apps.finance.services import card_mtd_alerts, month_to_date
-    cells = month_to_date(loc, day)
+    from apps.finance.services import card_mtd_alerts, ledgers_for, month_to_date
+    from .cash import page_window
+    ledgers = ledgers_for(card_sources(loc))          # T-071: the branch's cards / reports read once (strip + hints)
+    window = page_window(loc, day)
+    cells = month_to_date(loc, day, ledgers, window)
     sh = services.day_shortage(loc, day)
     return {"card_alerts": [c for _, c in card_mtd_alerts([(loc, cells)])],
             "cash_shortage": sh if services.shortage_alert_due(sh, loc) else None,
-            "cash_allowed": services.shortage_threshold(loc), "hints": branch_hints(loc, day), "day": day}
+            "cash_allowed": services.shortage_threshold(loc), "hints": branch_hints(loc, day, ledgers, window), "day": day}
 
 
 @branch_access()

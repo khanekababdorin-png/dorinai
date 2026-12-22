@@ -98,40 +98,37 @@ def _text(label, wrong, right, residual, what):
 
 # ------------------------------------------------------------------ cards
 
-def _card_daily_diffs(source, day):
+def _card_daily_diffs(source, day, ledger=None):
     """The card's past daily differences (real − (previous real + movements)), newest HISTORY_DAYS, from the ONE
     balance calculation (finance.services.computed_balance). Days before the current opening never count."""
-    from .services import computed_balance, current_opening
-    op = current_opening(source)
+    from .services import SourceLedger
+    ledger = ledger or SourceLedger(source)  # T-071: one read of the card's records (was: one per day)
+    op = ledger.opening_obj
     live = source.real_balances.filter(superseded_at__isnull=True, day__lte=day)
     if op is not None:
         live = live.filter(day__gte=op.start_date)
     reals = list(live.order_by("-day").values_list("day", "amount")[:HISTORY_DAYS + 1])[::-1]
-    comp = {}
-
-    def c(d):
-        if d not in comp:
-            comp[d] = computed_balance(source, d)
-        return comp[d]
+    c = ledger.computed
     return [r - (pr + c(d) - c(pd)) for (pd, pr), (d, r) in zip(reals, reals[1:])]
 
 
-def card_guess(source, day) -> Hint | None:
+def card_guess(source, day, ledger=None) -> Hint | None:
     from apps.branch.models import CashClosingValue, Expense
     from apps.branch.services import covered_split_q
     from apps.parties.models import CounterpartyEntry
     from .models import SourceExit
-    from .services import card_month_to_date, card_shortage_applies, current_opening
+    from .services import SourceLedger, card_month_to_date, card_shortage_applies
     if not card_shortage_applies(source):           # T-061 (D-077): the cash source = the cash report's guess
         return None
-    cell = card_month_to_date(source, day)
+    ledger = ledger or SourceLedger(source)         # T-071: one read for the strip cell and the past differences
+    cell = card_month_to_date(source, day, ledger)
     if cell.total is None or abs(cell.total) <= (cell.allowed or 0):
         return None                                 # below the owner's threshold: no hint at all
     start = jalali.month_start(day)
-    op = current_opening(source)
+    op = ledger.opening_obj
     if op is not None and op.start_date > start:
         start = op.start_date
-    normal = _normal(_card_daily_diffs(source, day)) * cell.counted
+    normal = _normal(_card_daily_diffs(source, day, ledger)) * cell.counted
     entries = []
     for v in (CashClosingValue.objects.filter(field__source=source, closing__location=source.location_id,
                                               closing__business_date__gte=start, closing__business_date__lte=day)
@@ -188,10 +185,12 @@ def _cash_entries(closing, col_label):
     return out
 
 
-def cash_guess(location, day) -> Hint | None:
+def cash_guess(location, day, window=None) -> Hint | None:
     from apps.branch import services as bs
-    from apps.branch.cash import COL_LABELS, FULL, SPLIT, _day_closings, day_total
-    t = day_total(location, day)
+    from apps.branch.cash import COL_LABELS, FULL, SPLIT, CashWindow, _day_closings, day_total
+    first = day - timedelta(days=HISTORY_DAYS * 2)        # T-071: the days read once (or the page's window)
+    w = window if window is not None and window.covers(first, day) else CashWindow(location, first, day)
+    t = day_total(location, day, w)
     if not t.has_report or t.over_short is None or not t.slips:
         return None
     closings = _day_closings(location, day)
@@ -200,7 +199,7 @@ def cash_guess(location, day) -> Hint | None:
     limit = bs.shortage_threshold(location)
     past = []
     for i in range(1, HISTORY_DAYS * 2 + 1):
-        p = day_total(location, day - timedelta(days=i))
+        p = day_total(location, day - timedelta(days=i), w)
         if p.over_short is not None and p.slips:
             past.append(p.over_short)
         if len(past) >= HISTORY_DAYS:
@@ -243,15 +242,16 @@ def cash_guess(location, day) -> Hint | None:
 
 # ------------------------------------------------------------------ lists for the dashboards
 
-def branch_hints(location, day) -> list[Hint]:
-    """Every hint of one branch on `day`: the cash report, then each card. Read only."""
+def branch_hints(location, day, ledgers=None, window=None) -> list[Hint]:
+    """Every hint of one branch on `day`: the cash report, then each card. Read only.
+    T-071: `ledgers` = finance.services.ledgers_for(...) already read for the page (else each card reads its own)."""
     from .cards import card_sources
     out = []
-    h = cash_guess(location, day)
+    h = cash_guess(location, day, window)
     if h is not None:
         out.append(h)
     for s in card_sources(location):
-        h = card_guess(s, day)
+        h = card_guess(s, day, (ledgers or {}).get(s.pk))
         if h is not None:
             out.append(h)
     return out

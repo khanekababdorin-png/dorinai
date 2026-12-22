@@ -584,10 +584,77 @@ class DayTotal:
     slips: int = 0                     # T-054: «کل فیش» (Sepidz receipt) of the same columns; 0 = not entered
 
 
-def day_total(loc, day) -> DayTotal:
+class CashWindow:
+    """T-071 (owner, speed): the live cash reports of one branch for the days first..last, read ONCE (reports, active
+    fields, values, receivable / payment / «اشخاص» sums, owner overrides: 7 queries for the whole window instead of
+    ≈ 7 per report per day). Figures come from the SAME formula (services.figures_from), so they cannot differ from
+    closing_figures. Nothing is stored: built fresh for each page, so it always shows the current records."""
+
+    def __init__(self, loc, first, last):
+        from collections import defaultdict
+        from django.db.models import Sum
+        from .models import CashClosingPersonLine, CashClosingValue, ClosingOverride, Receivable, ReceivablePayment
+        self.first, self.last = first, last
+        rng = {"closing__location": loc, "closing__business_date__gte": first,
+               "closing__business_date__lte": last, "closing__is_void": False}
+        self._days = defaultdict(dict)
+        for c in CashClosing.objects.filter(location=loc, business_date__gte=first, business_date__lte=last,
+                                            is_void=False):
+            self._days[c.business_date][c.shift] = c
+        self._active = services.closing_fields(loc.pk)
+        self._values = defaultdict(list)
+        for v in CashClosingValue.objects.filter(**rng).select_related("field"):
+            self._values[v.closing_id].append(v)
+
+        def sums(qs):
+            return dict(qs.filter(**rng).order_by().values("closing_id").annotate(s=Sum("amount"))
+                        .values_list("closing_id", "s"))
+        self._created = sums(Receivable.objects.filter(is_void=False))
+        self._paid = sums(ReceivablePayment.objects.filter(is_void=False))
+        self._persons = sums(CashClosingPersonLine.objects.filter(superseded_at__isnull=True))
+        self._ov = defaultdict(dict)       # same pick as current_overrides (dict over the default order)
+        for o in ClosingOverride.objects.filter(superseded_at__isnull=True, **rng).select_related("field"):
+            self._ov[o.closing_id][o.field.code] = o
+        self._figs = {}
+
+    def covers(self, day, last=None):
+        """True when `day` (or every day day..last) is inside the window."""
+        return self.first <= day and (last or day) <= self.last
+
+    def closings(self, day):
+        """= _day_closings(loc, day)."""
+        return dict(self._days.get(day, {}))
+
+    def fields_for(self, c):
+        """= services.closing_fields_for(c)."""
+        return services.closing_fields_for(c, active=self._active, values=self._values.get(c.pk, []))
+
+    def figures(self, c):
+        """= services.closing_figures(c)."""
+        if c.pk not in self._figs:
+            self._figs[c.pk] = services.figures_from(self.fields_for(c), self._values.get(c.pk, []),
+                                                     self._created.get(c.pk) or 0, self._paid.get(c.pk) or 0,
+                                                     self._persons.get(c.pk) or 0, self._ov.get(c.pk, {}))
+        return self._figs[c.pk]
+
+
+def page_window(loc, day, upto=None, past=45):
+    """T-071: ONE CashWindow for a page that shows `day` (month strip from the 1st, smart guess 60 days back) and,
+    on the cash report, the past-days list ending at `upto` (`past` days)."""
+    from apps.finance.guess import HISTORY_DAYS                     # local import: finance imports branch
+    first, last = day - timedelta(days=HISTORY_DAYS * 2), day
+    if upto is not None:
+        first, last = min(first, upto - timedelta(days=past - 1)), max(last, upto)
+    return CashWindow(loc, first, last)
+
+
+def day_total(loc, day, window: CashWindow | None = None) -> DayTotal:
     """«جمع» column of one day, the same way the grid shows it: «کل شیفت» when entered (the shifts are inside it,
-    T-024), else شیفت اول + شیفت دوم; with one shift only, that shift's figure marked incomplete (never as whole)."""
-    closings = _day_closings(loc, day)
+    T-024), else شیفت اول + شیفت دوم; with one shift only, that shift's figure marked incomplete (never as whole).
+    T-071: `window` = the days already read once (past-days list, month strip); same figures."""
+    if window is not None and not window.covers(day):
+        window = None
+    closings = window.closings(day) if window is not None else _day_closings(loc, day)
     t = DayTotal(day=day, has_report=bool(closings))
     if not closings:
         return t
@@ -598,19 +665,27 @@ def day_total(loc, day) -> DayTotal:
         t.complete = len(parts) == 2
     if any(c.auto_created for c in parts):   # T-029a: auto-created by a POS payment to central -> «ناقص»
         t.complete = False
-    full = [services.closing_figures(c) for c in parts]
+    if window is not None:
+        full = [window.figures(c) for c in parts]
+        fields_for = window.fields_for
+    else:
+        full = [services.closing_figures(c) for c in parts]
+        fields_for = services.closing_fields_for
     figs = [f[1] for f in full]
     t.slips = sum(a.get(f.code) or 0 for c, (a, _) in zip(parts, full)            # T-054
-                  for f in services.closing_fields_for(c) if f.role == R.TOTAL_SLIPS)
+                  for f in fields_for(c) if f.role == R.TOTAL_SLIPS)
     for key, attr in (("total_register", "register"), ("over_short", "over_short")):
         vals = [f.get(key) for f in figs]
         setattr(t, attr, None if any(v is None for v in vals) else sum(vals))
     return t
 
 
-def past_days(loc, end, n=45):
-    """The scroll list under the box: `n` days ending at `end` (newest first), each with its «جمع» figures."""
-    return [day_total(loc, end - timedelta(days=i)) for i in range(n)]
+def past_days(loc, end, n=45, window=None):
+    """The scroll list under the box: `n` days ending at `end` (newest first), each with its «جمع» figures.
+    T-071: the `n` days are read once (CashWindow; `window` = one already read for the page when it covers them)."""
+    first = end - timedelta(days=n - 1)
+    w = window if window is not None and window.covers(first, end) else CashWindow(loc, first, end)
+    return [day_total(loc, end - timedelta(days=i), w) for i in range(n)]
 
 
 CashDay = services.CashDay        # the audit-log object of one branch day (T-066: shared with the day tools)

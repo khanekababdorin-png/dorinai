@@ -6,7 +6,7 @@
 <section class="login">
   <div class="login__brand">{# T-041 (owner): logo + the website's gold Nastaliq wordmark + «سامانه مدیریت» + a daily sentence #}
     <span class="login__logo"><img src="{% static 'img/logo.jpg' %}" width="88" height="88" alt=""></span>
-    <h1><img class="login__word" src="{% static 'img/logo-nastaliq.png' %}" width="728" height="287" alt="خانه کباب دُرین"></h1>
+    <h1><picture class="logo-pic"><source srcset="{% static 'img/logo-nastaliq.webp' %}" type="image/webp"><img class="login__word" src="{% static 'img/logo-nastaliq.png' %}" width="728" height="287" alt="خانه کباب دُرین"></picture></h1>
     <p class="login__sub">سامانه مدیریت</p>
     {% if daily_sentence %}<p class="login__daily">{{ daily_sentence }}</p>{% endif %}
     {% if app_version %}<span class="ver-badge">{{ app_version }}</span>{% endif %}

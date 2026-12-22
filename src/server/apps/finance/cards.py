@@ -119,18 +119,21 @@ def _exit_review_label(rv):
     return "در انتظار تأیید", "warn"
 
 
-def past_days(source, day, n=PAST_DAYS):
+def past_days(source, day, n=PAST_DAYS, ledger=None):
     """The days before `day` (newest first). T-052 (owner): the REAL balance of each day (None = not entered →
     «ناقص», never a computed figure shown as if real) and its کسر / اضافه (= CardDay.diff, only with a real balance).
-    `amount` / `is_real` kept for older callers (real, else the system's computed balance)."""
-    op = services.current_opening(source)
+    `amount` / `is_real` kept for older callers (real, else the system's computed balance).
+    T-071 (owner, speed): the card's records are read ONCE (services.SourceLedger) and each day follows from the
+    previous day's closing balance — was: every day recomputed from the start (≈ 800 ms, ≈ 570 queries)."""
+    ledger = ledger or services.SourceLedger(source)
+    op = ledger.opening_obj
     rows = []
     for i in range(1, n + 1):
         d = day - timedelta(days=i)
         if op and d < op.start_date:
             break
-        cd = services.card_day(source, d)
-        amount, is_real = services.card_balance(source, d)
+        cd = services.card_day(source, d, ledger)
+        amount, is_real = services.card_balance(source, d, ledger)
         rows.append({"day": d, "amount": amount, "is_real": is_real, "real": cd.real, "diff": cd.diff})
     return rows
 

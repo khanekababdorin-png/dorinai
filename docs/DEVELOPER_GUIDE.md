@@ -111,6 +111,13 @@ All amounts are integer rial. «→ fn» = the single function that implements t
 **Main sources** (CLAUDE.md §14 «Main financial sources»)
 - `موجودی محاسباتی = افتتاحیه + Σ closing fields linked to the source − Σ expenses − Σ exits − Σ supplier payments`
   → `finance.services.computed_balance` / `source_totals`; status, real balance, Shaparak fee → `source_status`.
+- Many days of one card on ONE page (T-071, D-090: speed only, same figures) → `finance.services.SourceLedger`
+  (one grouped read per table, then a running sum: day N = closing balance of day N-1 + day N's movements; never
+  restarts at a month start; nothing stored, built fresh per page so an edit of an old day shows at once) /
+  `ledgers_for(sources)` (all cards of a branch in one read). Pass the ledger to `card_day`, `card_balance`,
+  `card_month_to_date`, `finance.cards.past_days`, `guess.card_guess`, `month_to_date(…, ledgers, window)`. Never
+  add a second balance formula: the ledger uses the filters of `source_totals`. Verify (read only):
+  `manage.py check_balances [--days N]`.
 - NO money-out entry is blocked by the source balance (expense, partner exit, «خروج مرکزی», supplier payment):
   it is saved and the view shows a warning when `available_balance` (min of that day and today) is negative
   (D-034, T-016a) → `finance.services.source_balance_warning`. A barat/central payment can still never use more than
@@ -216,7 +223,7 @@ allowance (owner's `branch.ShortageAllowance`, else `default_allowance()` = `CAS
 `shortage_threshold(location)`; owner edits only via `set_allowance` (audited). **Month-to-date strip / card alert**
 (T-060, D-072, D-073) → `branch.services.cash_month_to_date`, `finance.services.card_month_to_date` (chained real
 balances — never sum `CardDay.diff` across a gap), `month_to_date`, `card_mtd_alerts`, `card_mtd_warning`; computed on
-read, nothing stored; partial `templates/finance/_mtd_strip.html`. **Which sources the card-shortage rule covers**
+read, nothing stored; still MONTHLY (restarts on the 1st) after T-071 — only the reading is shared; partial `templates/finance/_mtd_strip.html`. **Which sources the card-shortage rule covers**
 (T-061, D-077) → `finance.services.card_shortage_applies(source)` (kind ≠ CASH: «کارت نقدی» is cash, cash report only).
 **Who sees the old shortage alerts** (T-066, D-085: manager warnings D-065 / D-073 and the red / green month-strip
 colour) → `accounts.User.sees_shortage_alerts` (owner + partners; never managers). **Cash-report day tools** (T-066,
@@ -348,6 +355,7 @@ openings. Refused in production and for any DB outside `data/dev/`. Take a backu
 | Rule | Function |
 |---|---|
 | Card day (base, inflow, outflow, computed, real, diff) | `finance.services.card_day`; past days `card_balance` |
+| Many days of cards / cash reports on one page (T-071, D-090) | `finance.services.SourceLedger` / `ledgers_for`; cash `branch.cash.CashWindow` / `page_window` (same formula `branch.services.figures_from` as `closing_figures`) |
 | Card label / cash-report label of one source | `PaymentSource.card_label` / `cash_label` (display only) |
 | Card-page expense (mandatory category) | `finance.cards.create_expense` |
 | Direct payment to central (card / POS) | `central.services.pay_direct`; edit `edit_direct`; void `void_direct` |

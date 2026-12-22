@@ -234,7 +234,10 @@ class DashboardAndVersionTests(T042Base):
         self.login(self.mgr["fatemi"])
         # (Superseded 1405/09/26 (2026-12-17), T-055 version 1.3 — the label is checked in tests_t039; fixed in T-056)
         # (Superseded 1405/09/27 (2026-12-18), T-061 version 1.4)
-        self.assertContains(self.client.get("/branch/fatemi/personnel/"), "نسخه ۱.۴ آزمایشی")
+        # (Superseded 1405/10/01 (2026-12-22), T-071: expected «۱.۴» but VERSION is 1.5 since W-083 (T-067); the label
+        #  now comes from the one function, so a version change never breaks this test again)
+        from apps.core.version import app_version_label
+        self.assertContains(self.client.get("/branch/fatemi/personnel/"), app_version_label())
 
 
 @override_settings(PILOT_SOFT_RULES=True)

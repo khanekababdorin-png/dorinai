@@ -10,9 +10,10 @@ def nav(request):
     """Navigation items for the signed-in user. Only links the user is allowed to open."""
     u = getattr(request, "user", None)
     items = []
+    menu_cache = {}      # T-071: the owner menu's branches and review counts are read once per page (was twice)
     if u is not None and u.is_authenticated:
         if u.is_owner:
-            groups = owner_groups()      # headings: «شعب و مرکزی» opens a branch's «حساب با مرکزی» (T-067)
+            groups = owner_groups(cache=menu_cache)      # headings: «شعب و مرکزی» opens a branch's «حساب با مرکزی» (T-067)
             items = [(g["label"], g["items"][0][1], g["prefixes"]) for g in groups]
         elif u.is_branch_manager and u.location and u.location.branch_ops_enabled:
             # T-028 (owner 1405/09/24): the manager's menu = the 6 branch items (same list as the owner's tab bar).
@@ -47,7 +48,7 @@ def nav(request):
     owner_tabs = []
     if u is not None and u.is_authenticated and u.is_owner:
         # T-024 (owner menu): the items of the active heading, as tabs on the same page
-        groups = owner_groups(_branch_section(loc, current))
+        groups = owner_groups(_branch_section(loc, current), cache=menu_cache)
         active_g = _owner_active_group(groups, current, request)
         if active_g is not None:
             kitchen = loc is not None and loc.kind == Location.Kind.KITCHEN   # T-050: central staff = central dashboard
@@ -105,13 +106,24 @@ def _branch_section(loc, current):
 BRANCHES_DEFAULT_SECTION = 2        # T-067: «شعب و مرکزی» → a branch opens its «حساب با مرکزی» (not the cash report)
 
 
-def owner_groups(section=None):
+def owner_groups(section=None, cache=None):
     """T-024 (owner decision 4, 1405/09/24; T-028: + «گزارش صندوق»): the owner's menu headings; every heading is one page whose items
     are tabs. [{"label", "items": [(label, url, url-name prefixes)], "prefixes": all prefixes, "paths": url paths}]
     T-067 (owner bug): under «شعب و مرکزی» picking another branch keeps the section the owner is on (e.g. «حساب با
     مرکزی» of شاهین → «حساب با مرکزی» of فاطمی); off a branch page it opens the branch's «حساب با مرکزی». It used to
-    open the cash report every time (and the menu then jumped to «گزارش صندوق»)."""
-    live = list(Location.objects.filter(kind=Location.Kind.BRANCH, is_active=True, branch_ops_enabled=True))
+    open the cash report every time (and the menu then jumped to «گزارش صندوق»).
+    T-071: `cache` = a dict shared by the calls of ONE page (nav() builds the menu twice): the live branches and the
+    review counts are read once. Never kept between pages, so a count is never stale."""
+    cache = {} if cache is None else cache
+    if "live" not in cache:
+        from apps.branch.review import pending_count
+        from apps.files.services import unread_message_count
+        from apps.finance.services import pending_exit_count
+        cache["live"] = list(Location.objects.filter(kind=Location.Kind.BRANCH, is_active=True,
+                                                     branch_ops_enabled=True))
+        cache["counts"] = (pending_count(), unread_message_count(), pending_exit_count())
+    live = cache["live"]
+    reviews, unread, exits = cache["counts"]
     idx = BRANCHES_DEFAULT_SECTION if section is None else section
     branches = [(f"شعبه {loc.name}", branch_tab_items(loc)[idx][1], ("branch:",)) for loc in live]
     # T-028 (owner): «گزارش صندوق» → pick branch → the branch's cash report page (the same page as the manager's).
@@ -121,10 +133,10 @@ def owner_groups(section=None):
         # T-052 (owner): no «انتخاب شعبه» item — the three branch entries are enough (owner:cash stays reachable)
         ("گزارش صندوق", cash or [("انتخاب شعبه", reverse("owner:cash"), ("owner:cash",))]),
         ("شعب و مرکزی", [*branches, ("داشبورد مرکزی", reverse("office:home"), ("office:",))]),
-        (_reviews_group_label(), [(_reviews_label(), reverse("owner:expense_reviews"),
-                                   ("owner:expense_review", "owner:standing")),
-                                  (_exit_reviews_label(), reverse("owner:exit_reviews"), ("owner:exit_review",)),
-                                  (_messages_label(), reverse("owner:messages"), ("owner:message",))]),
+        (_reviews_group_label(reviews, unread, exits),
+         [(_reviews_label(reviews), reverse("owner:expense_reviews"), ("owner:expense_review", "owner:standing")),
+          (_exit_reviews_label(exits), reverse("owner:exit_reviews"), ("owner:exit_review",)),
+          (_messages_label(unread), reverse("owner:messages"), ("owner:message",))]),
         ("حساب‌ها", [("منابع شعب و پوزها", reverse("owner:sources"), ("owner:source", "owner:persons", "finance:")),
                      ("طرف‌حساب‌ها", reverse("owner:parties"), ("owner:part",)),
                      ("حساب با مرکزی", reverse("owner:central"), ("owner:central", "central:")),
@@ -144,11 +156,8 @@ def owner_groups(section=None):
     return out
 
 
-def _reviews_group_label():
-    from apps.branch.review import pending_count
-    from apps.files.services import unread_message_count
-    from apps.finance.services import pending_exit_count
-    n = pending_count() + unread_message_count() + pending_exit_count()
+def _reviews_group_label(reviews, unread, exits):
+    n = reviews + unread + exits
     return f"بررسی و پیام‌ها ({jalali.to_fa_digits(n)})" if n else "بررسی و پیام‌ها"
 
 
@@ -173,24 +182,18 @@ def branch_tab_items(loc):
     ]
 
 
-def _reviews_label():
+def _reviews_label(n):
     """«بررسی خرج‌ها» with the number of expenses waiting for the owner, e.g. «بررسی خرج‌ها (۳)»."""
-    from apps.branch.review import pending_count
-    n = pending_count()
     return f"بررسی خرج‌ها ({jalali.to_fa_digits(n)})" if n else "بررسی خرج‌ها"
 
 
-def _messages_label():
+def _messages_label(n):
     """«پیام‌های شعب» with the number of branch messages the owner has not read yet (T-009)."""
-    from apps.files.services import unread_message_count
-    n = unread_message_count()
     return f"پیام‌های شعب ({jalali.to_fa_digits(n)})" if n else "پیام‌های شعب"
 
 
-def _exit_reviews_label():
+def _exit_reviews_label(n):
     """«بررسی خروج‌ها» with the number of partner exits waiting for the owner (T-005)."""
-    from apps.finance.services import pending_exit_count
-    n = pending_exit_count()
     return f"بررسی خروج‌ها ({jalali.to_fa_digits(n)})" if n else "بررسی خروج‌ها"
 
 

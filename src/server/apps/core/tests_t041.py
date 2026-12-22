@@ -70,7 +70,7 @@ class CacheBustingTests(Base):
     def test_service_worker_cache_name_follows_the_files(self):
         body = self.client.get("/sw.js").content.decode()
         self.assertNotIn("__ASSETS__", body)
-        self.assertIn(f'"dorin-static-v15-{assets_version()}"', body)
+        self.assertIn(f'"dorin-static-v16-{assets_version()}"', body)      # T-071: v16 (cache-first for versioned files)
 
 
 class PhoneLayoutTests(Base):

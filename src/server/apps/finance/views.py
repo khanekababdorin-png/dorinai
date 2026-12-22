@@ -443,17 +443,20 @@ def _render_card(request, source, day, post=None, errors=None, open_form="", dup
                                        initial={"day": day, "client_token": uuid.uuid4().hex})
         if open_form == "supplier":
             pay_form.is_valid()
+    all_cards = cards.card_sources(loc)
+    ledgers = services.ledgers_for(all_cards)      # T-071: every card of the branch read once for this page
+    ledger = ledgers.get(source.pk) or services.SourceLedger(source)
     return render(request, "finance/card.html", {
-        "source": source, "cards": cards.card_sources(loc), "day": day, "is_today": day >= today,
+        "source": source, "cards": all_cards, "day": day, "is_today": day >= today,
         "prev_day": day - timedelta(days=1), "next_day": day + timedelta(days=1),
-        "fig": services.card_day(source, day), "entries": cards.entries(loc, source, day, back),
-        "past": cards.past_days(source, day), "can_edit_day": edit_day,
+        "fig": services.card_day(source, day, ledger), "entries": cards.entries(loc, source, day, back),
+        "past": cards.past_days(source, day, ledger=ledger), "can_edit_day": edit_day,
         "exit_titles": services.exit_titles(loc, source=source) if edit_day else [],
         **(_staff_context(loc, day) if edit_day and source.is_active else {}),
         "pay_form": pay_form, "post": post or {}, "errors": errors or {}, "open_form": open_form,
         "real_obj": services.current_real(source, day), "duplicates": duplicates or [],
-        "mtd": services.month_to_date(loc, day),                      # T-060 (D-072): read-only strip
-        "guess": guess.card_guess(source, day)})                      # T-066 (D-083): hint only, above the threshold
+        "mtd": services.month_to_date(loc, day, ledgers),             # T-060 (D-072): read-only strip
+        "guess": guess.card_guess(source, day, ledger)})                      # T-066 (D-083): hint only, above the threshold
 
 
 def _staff_context(loc, day):

@@ -72,6 +72,109 @@ def source_totals(source, day: date, start: date | None, exclude_exit=None, excl
     return sum_amount(inflow), sum_amount(expenses), sum_amount(exits), sum_amount(supplier)
 
 
+class SourceLedger:
+    """T-071 (owner, speed): the card's chain of daily closing balances, read ONCE per page instead of once per day.
+    Same rule as source_totals / computed_balance (one grouped-by-date query per table, the SAME filters), then a
+    running sum: the closing balance of day N = the closing balance of the previous day + day N's own movements
+    (opening + every movement from the opening's start date up to N). Accounts never restart at a month start; a day
+    without movements carries the last closing balance forward. Nothing is stored: every page builds a fresh ledger
+    from the current records, so an edit / void / clear / undo / reset of an earlier day shows at once on every later
+    day, and a stale balance can never be shown. Also holds the live real balances (same pick as current_real)."""
+
+    def __init__(self, source, _data=None):
+        self.source = source
+        self.opening_obj, moves, real_rows = _data if _data is not None else _ledger_data([source])[source.pk]
+        self.start = self.opening_obj.start_date if self.opening_obj else None
+        self.opening = self.opening_obj.amount if self.opening_obj else 0
+        self._moves = moves                                   # day -> [inflow, expenses, exits, supplier]
+        self._days = sorted(moves)
+        self._cum = []                                        # running [inflow, expenses, exits, supplier]
+        run = [0, 0, 0, 0]
+        for d in self._days:
+            run = [a + b for a, b in zip(run, moves[d])]
+            self._cum.append(tuple(run))
+        reals, last = {}, {}
+        # current_real() = filter(...).first() in the model's ordering: the first of each day wins in `reals`.
+        # `reals_mtd` keeps the month strip's former dict(values_list) pick (the last one) — the two differ only if a
+        # day ever had two live real balances (save_real_balance supersedes the old one), kept so no figure moves.
+        for d, amount in real_rows:
+            reals.setdefault(d, amount)
+            last[d] = amount
+        self.reals, self.reals_mtd = reals, last
+
+    def totals(self, day: date):
+        """(inflow, expenses, exits, supplier) from the opening's start up to `day` = source_totals(source, day, start)."""
+        from bisect import bisect_right
+        i = bisect_right(self._days, day)
+        return self._cum[i - 1] if i else (0, 0, 0, 0)
+
+    def day_moves(self, day: date):
+        """(inflow, expenses, exits, supplier) of `day` alone = source_totals(source, day, day), from the opening's
+        start on (records before the start are not read; card_day reads such a day directly)."""
+        if self.start and day < self.start:
+            return (0, 0, 0, 0)
+        return tuple(self._moves[day]) if day in self._moves else (0, 0, 0, 0)
+
+    def computed(self, day: date) -> int:
+        """= computed_balance(source, day): the day's closing balance (0 before the opening's start)."""
+        if self.start and day < self.start:
+            return 0
+        inflow, expenses, exits, supplier = self.totals(day)
+        return self.opening + inflow - expenses - exits - supplier
+
+    def real(self, day: date):
+        """= current_real(source, day).amount, or None."""
+        return self.reals.get(day)
+
+
+def _ledger_data(sources):
+    """T-071: the records behind SourceLedger for several sources at once — one query per table for ALL of them
+    (grouped by source and date), with exactly the filters of source_totals / current_opening / current_real:
+    {source pk: (current opening, {day: [inflow, expenses, exits, supplier]}, [(day, real amount)] in model order)}."""
+    from collections import defaultdict
+    from apps.branch.services import covered_split_q      # local import: avoids a cycle
+    from apps.parties.models import CounterpartyEntry
+    pks = [s.pk for s in sources]
+    loc_of = {s.pk: s.location_id for s in sources}
+    openings = {}
+    for op in SourceOpening.objects.filter(source_id__in=pks, superseded_at__isnull=True):   # model order: newest first
+        openings.setdefault(op.source_id, op)
+    start = {pk: (op.start_date if op else None) for pk, op in ((pk, openings.get(pk)) for pk in pks)}
+    moves = {pk: defaultdict(lambda: [0, 0, 0, 0]) for pk in pks}
+    inflow = (CashClosingValue.objects.filter(field__source_id__in=pks).exclude(covered_split_q())
+              .order_by().values("field__source_id", "closing__location_id", "closing__business_date")
+              .annotate(s=Sum("amount")))
+    for r in inflow:                       # source_totals: closing__location = the source's own branch
+        pk = r["field__source_id"]
+        if r["closing__location_id"] == loc_of[pk]:
+            _add_move(moves[pk], start[pk], r["closing__business_date"], 0, r["s"])
+    tables = ((Expense.objects.filter(is_void=False), "payment_source_id", "expense_date"),
+              (SourceExit.objects.filter(is_void=False), "source_id", "exit_date"),
+              (CounterpartyEntry.objects.filter(is_void=False, kind=CounterpartyEntry.Kind.PAYMENT),
+               "payment_source_id", "entry_date"))
+    for i, (qs, src_col, date_col) in enumerate(tables, start=1):
+        for pk, d, total in (qs.filter(**{f"{src_col}__in": pks}).order_by().values(src_col, date_col)
+                             .annotate(s=Sum("amount")).values_list(src_col, date_col, "s")):
+            _add_move(moves[pk], start[pk], d, i, total)
+    reals = {pk: [] for pk in pks}
+    for pk, d, amount in (SourceRealBalance.objects.filter(source_id__in=pks, superseded_at__isnull=True)
+                          .values_list("source_id", "day", "amount")):        # model order (-day, -created_at)
+        reals[pk].append((d, amount))
+    return {pk: (openings.get(pk), moves[pk], reals[pk]) for pk in pks}
+
+
+def _add_move(moves, start, day, i, amount):
+    if start is None or day >= start:      # source_totals counts from the opening's start date
+        moves[day][i] += amount or 0
+
+
+def ledgers_for(sources) -> dict:
+    """T-071: {source pk: SourceLedger} for the cards of one page, read together (6 queries for all of them)."""
+    sources = list(sources)
+    data = _ledger_data(sources) if sources else {}
+    return {s.pk: SourceLedger(s, data[s.pk]) for s in sources}
+
+
 def computed_balance(source, day: date, exclude_exit=None, exclude_supplier=None) -> int:
     op = current_opening(source)
     start = op.start_date if op else None
@@ -610,26 +713,38 @@ class CardDay:
                 "computed": "موجودی دیشب (واقعی ثبت نشده؛ محاسبه‌ی سیستم)"}[self.base_kind]
 
 
-def card_day(source, day: date) -> CardDay:
+def card_day(source, day: date, ledger: SourceLedger | None = None) -> CardDay:
+    """T-071: with `ledger` (the past-days list) every figure comes from the one ledger read for the page; without it
+    the single day is read directly. Same rule both ways."""
     from datetime import timedelta
-    op = current_opening(source)
-    inflow, expenses, exits, supplier = source_totals(source, day, day)
     prev = day - timedelta(days=1)
+    if ledger is not None:
+        op = ledger.opening_obj
+        # a day before the opening's start is not in the ledger: read directly (same as without a ledger)
+        inflow, expenses, exits, supplier = (source_totals(source, day, day) if op and day < op.start_date
+                                             else ledger.day_moves(day))
+        last, real = ledger.real(prev), ledger.real(day)
+    else:
+        op = current_opening(source)
+        inflow, expenses, exits, supplier = source_totals(source, day, day)
+        last, real = current_real(source, prev), current_real(source, day)
+        last, real = (last.amount if last else None), (real.amount if real else None)
     if op and op.start_date == day:
         base, kind = op.amount, "opening"
+    elif last is not None and not (op and prev < op.start_date):
+        base, kind = last, "real"
     else:
-        last = current_real(source, prev)
-        if last is not None and not (op and prev < op.start_date):
-            base, kind = last.amount, "real"
-        else:
-            base, kind = computed_balance(source, prev), "computed"
-    real = current_real(source, day)
+        base = ledger.computed(prev) if ledger is not None else computed_balance(source, prev)
+        kind = "computed"
     return CardDay(source=source, day=day, inflow=inflow, expenses=expenses, exits=exits, supplier=supplier,
-                   base=base, base_kind=kind, real=real.amount if real else None)
+                   base=base, base_kind=kind, real=real)
 
 
-def card_balance(source, day: date):
+def card_balance(source, day: date, ledger: SourceLedger | None = None):
     """Past-days list: (amount, is_real) = the real balance of that day, else the system's computed balance."""
+    if ledger is not None:
+        real = ledger.real(day)
+        return (real, True) if real is not None else (ledger.computed(day), False)
     real = current_real(source, day)
     return (real.amount, True) if real is not None else (computed_balance(source, day), False)
 
@@ -647,7 +762,7 @@ def card_shortage_applies(source) -> bool:
     return source.kind != PaymentSource.Kind.CASH
 
 
-def card_month_to_date(source, day):
+def card_month_to_date(source, day, ledger: SourceLedger | None = None):
     """T-060 (owner, D-072/D-073): the card's cumulative «کسر / اضافه» from the 1st of the Jalali month to `day`, over
     the days whose real balance is entered; other days are skipped (never 0) and counted as missing (days before the
     card's opening do not exist and are not missing).
@@ -658,23 +773,28 @@ def card_month_to_date(source, day):
     instead (before the first counted day: the last real balance at any date, else the opening). The sum telescopes to
     last real − reference − movements, so a shortage is counted once.
     allowed = the card's daily allowance (branch.services.daily_allowance) × the day number of the month; over =
-    cumulative shortage above it. Surplus never alerts. Read only."""
+    cumulative shortage above it. Surplus never alerts. Read only.
+    T-071: the system balances come from ONE SourceLedger (built here unless the caller passes one); the strip stays
+    MONTHLY (it restarts on the 1st) — only the reading is faster."""
     from apps.branch.services import MtdCell, daily_allowance, mtd_days
+    led = ledger if ledger is not None else SourceLedger(source)
     days = mtd_days(day)
-    op = current_opening(source)
-    start = op.start_date if op else None
+    start = led.start
     if start is not None:
         days = [d for d in days if d >= start]
-    live = source.real_balances.filter(superseded_at__isnull=True)
-    if start is not None:
-        live = live.filter(day__gte=start)
-    reals = dict(live.filter(day__gte=days[0], day__lte=day).values_list("day", "amount")) if days else {}
-    prev = live.filter(day__lt=days[0]).order_by("-day").first() if days else None
+    reals = {d: a for d, a in led.reals_mtd.items() if days[0] <= d <= day and (start is None or d >= start)} \
+        if days else {}
+    prev = None
+    if days:                       # the original query (same pick, also if a day ever had two live real balances)
+        live = source.real_balances.filter(superseded_at__isnull=True)
+        if start is not None:
+            live = live.filter(day__gte=start)
+        prev = live.filter(day__lt=days[0]).order_by("-day").first()
     ref_amount, ref_day = (prev.amount, prev.day) if prev else (None, None)
     total = 0
     for d in sorted(reals):
-        system = computed_balance(source, d)              # opening + every movement up to d (no real balances)
-        expected = system if ref_day is None else ref_amount + system - computed_balance(source, ref_day)
+        system = led.computed(d)                          # opening + every movement up to d (no real balances)
+        expected = system if ref_day is None else ref_amount + system - led.computed(ref_day)
         total += reals[d] - expected
         ref_amount, ref_day = reals[d], d
     counted = len(reals)
@@ -686,16 +806,19 @@ def card_month_to_date(source, day):
     return cell
 
 
-def month_to_date(location, day):
+def month_to_date(location, day, ledgers=None, window=None):
     """T-060 (D-072): the strip of one branch — the cash report first, then every card (active ones, and inactive ones
-    with a real balance in the month). T-061 (D-077): the cash source («کارت نقدی») has no cell. Read only."""
+    with a real balance in the month). T-061 (D-077): the cash source («کارت نقدی») has no cell. Read only.
+    T-071: `ledgers` = ledgers_for(the branch's cards) and `window` = the cash reports (branch.cash.CashWindow)
+    already read for the page; else read here (all cards at once, the month's reports at once)."""
     from apps.branch.services import cash_month_to_date
     from .cards import card_sources
-    cells = [cash_month_to_date(location, day)]
-    for s in card_sources(location):
-        if not card_shortage_applies(s):                     # T-061 (D-077)
-            continue
-        c = card_month_to_date(s, day)
+    cells = [cash_month_to_date(location, day, window)]
+    sources = [s for s in card_sources(location) if card_shortage_applies(s)]      # T-061 (D-077)
+    if ledgers is None:
+        ledgers = ledgers_for(sources)
+    for s in sources:
+        c = card_month_to_date(s, day, ledgers.get(s.pk))
         if s.is_active or c.counted:
             cells.append(c)
     return cells

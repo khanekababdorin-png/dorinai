@@ -33,7 +33,9 @@ class AutoCreatedDayTests(T014aBase):
             self.assertFalse(cash.day_total(loc, D).complete)
             self.assertFalse(branch_services.sales_rows([c])[0]["complete"])
             self.login(self.mgr[code])
-            page = self.client.get(f"/branch/{code}/").content.decode()
+            # T-071 note: the dashboard lists the month of the shown day; open day D itself (was: today, which broke
+            # from 1405/10/01 on because D is in the previous month — date-dependent test, not a code change)
+            page = self.client.get(f"/branch/{code}/?date={DI}").content.decode()
             self.assertIn("ناقص", page)
             # a second POS payment on the same report keeps it «ناقص»
             central.pay_direct(req(self.mgr[code]), location=loc, day=D, method="pos", amount=500_000,

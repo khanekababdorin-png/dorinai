@@ -82,6 +82,15 @@ Check the diff for:
      description, date, salary month; counted ONLY in `month_salary` of THAT salary month (payable + bonus − penalty),
      once, live rows only (`is_void=False`); never posted to a card / expense / source; void (never `.delete()`), audited
      `salary_adjustment.*`. Counted in two months, counted when voided, or sign reversed = BLOCKER.
+   - **Bonus approval (T-073, D-092)** — a manager / partner bonus counts ONLY after owner approval: a bonus is counted
+     in `month_salary` (and so in remaining, balances, final settlement, status) only when `SalaryAdjustment.counts`
+     (live AND `approval == approved`). New bonus by a manager / partner / central manager = `pending`; the owner's own
+     = approved at once; a manager editing an APPROVED bonus's amount or salary month (or turning a row into a bonus)
+     = `pending` again (`bonus_approval`); a rejected bonus is never counted and never editable; only the owner
+     decides (`decide_bonus`, audited `salary_adjustment.approve` / `.reject`). Penalty / overtime unaffected. A bonus
+     approved after the month's «تسویه حقوق کامل» stays in ITS salary month (never moved) and keeps the month / final
+     settlement unsettled until paid (`late_bonus_after_full`). A pending or rejected bonus counted anywhere, a
+     non-owner path that approves, or a manager edit that keeps «approved» after an amount / month change = BLOCKER.
    - **اضافه‌کاری (T-057, D-069; eligibility changed by T-058, D-070)** — allowed ONLY on a date whose dated role
      `personnel.services.role_on(employee, day)` is «صندوقدار» per `is_cashier_title` (normalized: Arabic ي / ك, ZWNJ /
      spaces ignored), checked inside `save_adjustment` for create AND edit (the edited date). The role is free text with

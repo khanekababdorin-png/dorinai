@@ -49,7 +49,9 @@ def dashboard(request):
     mtd = [(loc, month_to_date(loc, day, ledgers[loc.pk], windows[loc.pk])) for loc in live]   # T-060 (D-072)
     from apps.central.services import branches_debt, pending_changes, pending_invoices
     from apps.parties.services import central_supplier_debts
+    from apps.personnel.services import pending_bonuses
     return render(request, "owner/dashboard.html", {
+        "pending_bonuses": pending_bonuses(),           # T-073 (D-092): manager / partner bonuses waiting
         # T-025: debt cards (display only, THE ONE balance calculations, as of the shown day)
         "branch_debts": branches_debt(live, day), "supplier_debts": central_supplier_debts(day),
         "pe_start": pe_start, "pe_boxes": pe_boxes, "pe_total": pe_total,

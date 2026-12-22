@@ -5,8 +5,8 @@
 <div class="page-head"><h1><bdi>{{ e.full_name }}</bdi>{% owner_pencil e %}{% if status == "left_unsettled" %} <span class="pill pill--warn">{{ status_label }}</span>{% elif not e.is_active %} <span class="pill pill--muted">{{ status_label }}</span>{% endif %}</h1>
   {% url 'personnel:list' request.location.code as back_url %}{% include "branch/_back.html" with url=back_url label="پرسنل" %}</div>
 {# T-050 (owner, D-060): «ترک کار» ≠ غیرفعال — inactive only after the full final settlement #}
-{% if status == "left_unsettled" %}<div class="msg msg--warning">ترک کار — آخرین روز کار {{ final.period.end_label }}{% if e.deactivation_reason %} — دلیل: <bdi>{{ e.deactivation_reason }}</bdi>{% endif %}. تسویه‌ی نهایی هنوز کامل نشده است؛ بعد از تسویه‌ی کامل «غیرفعال» می‌شود.</div>
-{% elif not e.is_active %}<div class="msg msg--warning">غیرفعال{% if final %} (ترک کار و تسویه‌ی کامل){% endif %} — از {{ e.deactivated_on|jdate }}{% if e.deactivation_reason %} — دلیل: <bdi>{{ e.deactivation_reason }}</bdi>{% endif %}. سوابق او باقی است.</div>{% endif %}
+{% if status == "left_unsettled" %}<div class="msg msg--warning">ترک کار — آخرین روز کار {{ final.period.end_label }}{% if final.period.end_reason %} — علت ترک کار: <bdi>{{ final.period.end_reason }}</bdi>{% endif %}. تسویه‌ی نهایی هنوز کامل نشده است؛ بعد از تسویه‌ی کامل «غیرفعال» می‌شود.</div>
+{% elif not e.is_active %}<div class="msg msg--warning">غیرفعال{% if final %} (ترک کار و تسویه‌ی کامل){% endif %} — از {{ e.deactivated_on|jdate }}{% if e.deactivation_reason %} — {% if final %}علت ترک کار{% else %}دلیل{% endif %}: <bdi>{{ e.deactivation_reason }}</bdi>{% endif %}. سوابق او باقی است.</div>{% endif %}
 
 {# T-047 (owner): the person's window — main actions first (each opens its form in place), details below #}
 {% if request.can_write %}
@@ -113,8 +113,8 @@
         <a href="{{ days_url }}">مشاهده / ویرایش تاریخ‌ها</a></div></details></li>
   {% endif %}
     {# T-057 (owner): bonus, penalty and overtime — one line each kind, the dates open on tap #}
-    <li><details class="pline"><summary><span class="pline__t">پاداش</span><b class="pline__v">+ {{ sal.bonus|rial }}</b></summary>
-      <div class="pline__body"><ul class="pline__list">{% for x in sal.adjustments %}{% if x.kind == "bonus" %}<li{% if x.is_void %} class="is-void"{% endif %}>{{ x.day|jdate }} — {{ x.amount|rial }} — <bdi>{{ x.description }}</bdi>{% if x.is_void %} <span class="pill pill--bad">حذف‌شده</span>{% endif %}</li>{% endif %}{% endfor %}</ul>
+    <li><details class="pline"><summary><span class="pline__t">پاداش{% if sal.bonus_pending %} <span class="pill pill--warn">در انتظار تأیید {{ sal.bonus_pending|rial }}</span>{% endif %}</span><b class="pline__v">+ {{ sal.bonus|rial }}</b></summary>
+      <div class="pline__body"><ul class="pline__list">{% for x in sal.adjustments %}{% if x.kind == "bonus" %}<li{% if x.is_void or x.approval == "rejected" %} class="is-void"{% endif %}>{{ x.day|jdate }} — {{ x.amount|rial }} — <bdi>{{ x.description }}</bdi>{% if x.is_void %} <span class="pill pill--bad">حذف‌شده</span>{% elif x.approval == "pending" %} <span class="pill pill--warn">در انتظار تأیید مالک</span>{% elif x.approval == "rejected" %} <span class="pill pill--bad">رد شده</span>{% endif %}</li>{% endif %}{% endfor %}</ul>
         <a href="{{ adj_url }}">مشاهده / ویرایش</a></div></details></li>
     <li><details class="pline"><summary><span class="pline__t">جریمه</span><b class="pline__v">− {{ sal.penalty|rial }}</b></summary>
       <div class="pline__body"><ul class="pline__list">{% for x in sal.adjustments %}{% if x.kind == "penalty" %}<li{% if x.is_void %} class="is-void"{% endif %}>{{ x.day|jdate }} — {{ x.amount|rial }} — <bdi>{{ x.description }}</bdi>{% if x.is_void %} <span class="pill pill--bad">حذف‌شده</span>{% endif %}</li>{% endif %}{% endfor %}</ul>
@@ -193,7 +193,7 @@
 <details class="card fold">
   <summary><h2>دوره‌های کار</h2></summary>
   <ul class="file-list">{% for p in periods %}<li class="file-item"><span class="file-item__name">از {{ p.start_label }} تا {% if p.end_date %}{{ p.end_label }}{% else %}اکنون{% endif %}</span>
-    <span class="file-item__meta muted">{% if p.end_kind %}{{ p.get_end_kind_display }}{% if p.end_reason %} — <bdi>{{ p.end_reason }}</bdi>{% endif %}{% else %}<span class="pill pill--good">دوره‌ی فعلی</span>{% endif %}</span></li>{% empty %}<li class="muted">—</li>{% endfor %}</ul>
+    <span class="file-item__meta muted">{% if p.end_kind %}{{ p.get_end_kind_display }}{% if p.end_reason %} — {% if p.end_kind == "resign" %}علت ترک کار{% else %}دلیل{% endif %}: <bdi>{{ p.end_reason }}</bdi>{% endif %}{% else %}<span class="pill pill--good">دوره‌ی فعلی</span>{% endif %}</span></li>{% empty %}<li class="muted">—</li>{% endfor %}</ul>
 </details>
 
 <details class="card fold">
@@ -212,6 +212,8 @@
     <div><dt>شماره شبا</dt><dd dir="ltr">{{ e.sheba|default:"وارد نشده" }}</dd></div>
     <div><dt>شروع به کار</dt><dd>{{ e.hire_label }}</dd></div>
     <div><dt>حقوق ماهانه</dt><dd>{{ e.monthly_salary|rial }}</dd></div>
+    <div><dt>وضعیت تأهل</dt><dd>{{ e.get_marital_status_display|default:"ثبت نشده" }}</dd></div>{# T-073 (D-092) #}
+    <div><dt>بیمه</dt><dd>{{ e.get_insurance_display|default:"ثبت نشده" }}</dd></div>
     <div><dt>نقش شغلی</dt><dd>{% if role_now %}<bdi>{{ role_now.title }}</bdi>{% else %}وارد نشده{% endif %}</dd></div>
   </dl>
   {% if e.missing_info %}<p class="muted">وارد نشده: {{ e.missing_info|join:"، " }}</p>{% endif %}

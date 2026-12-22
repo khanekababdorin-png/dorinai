@@ -209,6 +209,12 @@ save / delete `save_adjustment` / `void_adjustment`; page `personnel.views.adjus
 `save_role` / owner page removed.) **Job role** (T-058, D-070) → free text with dated history `personnel.RoleChange`;
 `set_role` (from the employee form, `update_employee(role_from)`), role on a date `role_on`, overtime eligibility
 `is_cashier_title(role_on(day).title)` inside `save_adjustment`; suggest key `employee.role`.
+**Bonus approval** (T-073, D-092) → counted only when `SalaryAdjustment.counts` (live + `approval == approved`), read in
+`month_adjustments` (`bonus` counted, `bonus_pending` shown); status on save = `personnel.services.bonus_approval`;
+owner decision = `decide_bonus` (view `bonus_decide`, URL `owner:bonus_decide`); owner dashboard list `pending_bonuses`;
+bonus approved after a «تسویه حقوق کامل» = `late_bonus_after_full` (`MonthSalary.bonus_unpaid`, used by `settled` and
+`final_settled`). **«علت ترک کار»** = `EmploymentPeriod.end_reason` (`ResignForm.reason`). **«وضعیت تأهل» / «بیمه»** =
+`Employee.marital_status` / `insurance` (info only, `clean_employee_data`).
 **Absence per date** (T-052, D-062) → `AttendanceDay.Kind.ABSENCE`; month total = `personnel.services.month_absence`
 (per kind: absence dates replace only the old absence count). **Compact cash / card pages** (T-052, UI only) → date
 chip `templates/branch/_datechip.html`; card past days `finance.cards.past_days` (`real`, `diff` = `CardDay.diff`).

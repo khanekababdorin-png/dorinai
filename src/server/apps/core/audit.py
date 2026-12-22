@@ -23,6 +23,8 @@ ACTION_LABELS = {
     "salary_adjustment.create": "ثبت پاداش / جریمه / اضافه‌کاری",          # T-057
     "salary_adjustment.update": "ویرایش پاداش / جریمه / اضافه‌کاری",
     "salary_adjustment.void": "حذف پاداش / جریمه / اضافه‌کاری",
+    "salary_adjustment.approve": "تأیید پاداش توسط مالک",                   # T-073 (D-092)
+    "salary_adjustment.reject": "رد پاداش توسط مالک",
     "job_role.create": "افزودن نقش شغلی",
     "job_role.update": "ویرایش نقش شغلی",
     "employee.role": "نقش شغلی کارمند (از تاریخ)",                       # T-058

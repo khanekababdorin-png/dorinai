@@ -4,11 +4,11 @@ Pointer only. Details live in the task file.
 
 | Field | Value |
 |---|---|
-| Active task | [T-072 — Login, header, charcoal in حلب, keep the chosen day](tasks/T-072-login-header-charcoal-unit-keep-day.md) |
+| Active task | [T-073 — Personnel: «علت ترک کار», تأهل / بیمه, owner approval of bonuses](tasks/T-073-personnel-leave-reason-info-bonus-approval.md) |
 | Status | review |
-| Next step owner | Owner (T-072: phone / desktop check — login, header, «حلب», day kept between pages; T-071: phone / desktop check — card, cash, owner dashboard faster, logo unchanged; optional `manage.py check_balances` on the server after the update; T-068: phone / desktop check; T-067: phone / desktop check; T-066: phone / desktop check incl. cash day tools; T-065 / T-064: check; T-063: 2 questions) |
+| Next step owner | Owner (T-073: phone / desktop check — owner dashboard «پاداش‌های در انتظار تأیید شما», status on the person window, تأهل / بیمه, «علت ترک کار»; T-072: phone / desktop check — login, header, «حلب», day kept between pages; T-071: phone / desktop check — card, cash, owner dashboard faster, logo unchanged; optional `manage.py check_balances` on the server after the update; T-068: phone / desktop check; T-067: phone / desktop check; T-066: phone / desktop check incl. cash day tools; T-065 / T-064: check; T-063: 2 questions) |
 | Branch | feature/shahin-central-account-files |
-| Updated | 1405/10/01 (2026-12-22) by Claude Code (T-072); previous: T-071 (review) |
+| Updated | 1405/10/02 (2026-12-23) by Claude Code (T-073); previous: T-072 (review) |
 
 ## Queue (not approved unless marked)
 
@@ -63,6 +63,7 @@ Pointer only. Details live in the task file.
 | T-049 | Central staff paid by Fatemi (one record, lowers Fatemi's debt to central), personnel with missing data (pilot A10), cash-report counterparty picker (D-058) | review — owner phone + desktop check |
 | T-058 | Job role as free text with dated history; overtime only on cashier dates (D-070) | review — owner phone + desktop preview |
 | T-057 | Cards «پرداخت به تأمین‌کننده» (مرکزی / شعبه first), پاداش / جریمه, job role + cashier overtime (D-067..D-069; roles changed by T-058) | review — owner phone + desktop preview, §5 questions |
+| T-073 | Personnel: «علت ترک کار», «وضعیت تأهل» / «بیمه», owner approval of manager / partner bonuses (D-092) | review — owner phone + desktop check |
 | T-056 | Owner UI fixes: date chip, one cash row per inflow, dark past-day boxes, compact person panel | review — owner phone + desktop preview |
 | (queued) | Cleanup item 3 of the T-015 report: expense create/void logic into branch services (R2) | queued — deferred by the owner, not approved |
 | — | Next Phase 1 step: depends on owner decisions in CLAUDE.md §17 (deployment, website release path, legacy receivables, …) | waiting for owner |

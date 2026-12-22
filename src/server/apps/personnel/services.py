@@ -142,6 +142,12 @@ def clean_employee_data(data: dict, user=None) -> dict:
     if d["hire_half"] not in Half.values:
         errors["hire_half"] = "نیمه‌ی روز شروع را انتخاب کنید (صبح یا بعدازظهر)."
     d["role"] = " ".join(str(d.get("role") or "").split())[:60]     # T-058 (D-070): free text, optional
+    # T-073 (D-092): optional information, never used in pay; empty = «ثبت نشده»
+    for k, label, choices in (("marital_status", "وضعیت تأهل", Employee.MaritalStatus.values),
+                              ("insurance", "بیمه", Employee.Insurance.values)):
+        d[k] = d.get(k) or ""
+        if d[k] and d[k] not in choices:
+            errors[k] = f"{label} معتبر نیست."
     salary = d.get("monthly_salary")
     salary = None if salary in (None, "") else salary       # empty = not entered; 0 is still refused
     d["monthly_salary"] = salary
@@ -155,7 +161,8 @@ def clean_employee_data(data: dict, user=None) -> dict:
 
 
 FIELDS = ("first_name", "last_name", "nationality", "national_id", "doc_type", "doc_number", "country", "address",
-          "relative_phone", "phone", "card_number", "sheba", "hire_date", "hire_half", "monthly_salary")
+          "relative_phone", "phone", "card_number", "sheba", "hire_date", "hire_half", "monthly_salary",
+          "marital_status", "insurance")                                                    # T-073 (D-092)
 
 
 def _check_unique_name(location, first, last, exclude=None):
@@ -756,7 +763,8 @@ class Status:
 def final_settled(fs) -> bool:
     """T-050 (D-060), the same test as a settled month (D-051): «تسویه حقوق کامل» recorded for the final month, or the
     final remaining ≤ 0. Remaining unknown («ناقص», e.g. missing attendance / salary) = NOT settled (never zero)."""
-    return fs.final.full_paid or (fs.remaining is not None and fs.remaining <= 0)
+    # T-073 (D-092): a bonus approved after the «تسویه حقوق کامل» and not yet paid re-opens it
+    return (fs.final.full_paid and not fs.final.bonus_unpaid) or (fs.remaining is not None and fs.remaining <= 0)
 
 
 def employment_status(employee):
@@ -1044,7 +1052,9 @@ class MonthSalary:
     notes: list = field(default_factory=list)
     expenses: list = field(default_factory=list)
     adjustments: list = field(default_factory=list)   # T-057: bonus / penalty / overtime rows (voided ones too)
-    bonus: int = 0
+    bonus: int = 0                    # T-073: approved bonuses only (counted)
+    bonus_pending: int = 0            # T-073 (D-092): «در انتظار تأیید مالک» — shown, NOT counted
+    bonus_unpaid: int = 0             # T-073: approved after the month's «تسویه حقوق کامل», not yet paid
     penalty: int = 0
     overtime_halves: int = 0
     overtime_pay: int = 0
@@ -1053,7 +1063,8 @@ class MonthSalary:
     @property
     def settled(self):
         """T-042 (D-051): settled = «تسویه حقوق کامل» recorded, or nothing left to pay (remaining ≤ 0)."""
-        return self.full_paid or (self.remaining is not None and self.remaining <= 0)
+        # T-073 (owner, D-092): a bonus approved after the «تسویه حقوق کامل» stays in its month and re-opens it until paid
+        return (self.full_paid and not self.bonus_unpaid) or (self.remaining is not None and self.remaining <= 0)
 
     @property
     def remaining(self):
@@ -1099,6 +1110,7 @@ def month_salary(employee, jy, jm, today=None) -> MonthSalary:
     r.settlements = sett.filter(is_void=False).aggregate(s=Sum("amount"))["s"] or 0
     r.full_paid = sett.filter(is_void=False, salary_full=True).exists()
     month_adjustments(r)                                     # T-057 (D-068 / D-069)
+    late_bonus_after_full(r, sett)                           # T-073 (D-092)
     if r.pay_missing:
         # T-049 (owner, D-058): saved without hire date / salary — the payments are listed, nothing is computed
         # (payable / remaining = None = «ناقص», never zero) and a warning names what is missing.
@@ -1149,7 +1161,12 @@ def month_salary(employee, jy, jm, today=None) -> MonthSalary:
     if r.off_used > r.off_allowed:
         r.warnings.append(f"روز آف استفاده‌شده {days_label(r.off_used)} روز است؛ سهم این ماه "
                           f"{jalali.to_fa_digits(r.off_allowed)} روز است (در حقوق اثری ندارد).")
-    if r.full_paid and r.remaining != 0:
+    if r.bonus_unpaid:     # finance-reviewer WARN: never more than what is really left (e.g. a re-approved edited bonus)
+        r.bonus_unpaid = min(r.bonus_unpaid, max(r.remaining, 0))
+    if r.bonus_unpaid:
+        r.warnings.append(f"پاداش تأییدشده‌ی پرداخت‌نشده: {format_amount(r.bonus_unpaid)} ریال — بعد از «تسویه حقوق کامل» "
+                          "این ماه تأیید شده است؛ آن را با یک «تسویه حقوق» برای همین ماه پرداخت کنید.")
+    elif r.full_paid and r.remaining != 0:
         r.warnings.append(f"بعد از «تسویه حقوق کامل» ارقام این ماه تغییر کرده است؛ مانده اکنون "
                           f"{format_amount(r.remaining)} ریال است.")
     today = today or timezone.localdate()
@@ -1164,10 +1181,27 @@ def month_adjustments(r):
     rows = list(SalaryAdjustment.objects.filter(employee=r.employee, salary_jyear=r.jy, salary_jmonth=r.jm)
                 .select_related("created_by").order_by("day", "pk"))
     r.adjustments = rows
-    live = [x for x in rows if not x.is_void]
+    live = [x for x in rows if x.counts]                    # T-073 (D-092): live AND approved
     r.bonus = sum(x.amount for x in live if x.kind == SalaryAdjustment.Kind.BONUS)
+    r.bonus_pending = sum(x.amount for x in rows if not x.is_void and x.kind == SalaryAdjustment.Kind.BONUS
+                          and x.approval == SalaryAdjustment.Approval.PENDING)
     r.penalty = sum(x.amount for x in live if x.kind == SalaryAdjustment.Kind.PENALTY)
     r.overtime_halves = sum(1 for x in live if x.kind == SalaryAdjustment.Kind.OVERTIME)
+    return r
+
+
+def late_bonus_after_full(r, sett):
+    """T-073 (owner, D-092) — a bonus approved AFTER the month's «تسویه حقوق کامل» stays in its own salary month (nothing
+    is moved). Unpaid part = Σ such bonuses − Σ «تسویه حقوق» of the month recorded after that full settlement; while > 0
+    the month (and a final settlement) is not settled. Display / status only; no figure is stored."""
+    full = sett.filter(is_void=False, salary_full=True).order_by("-created_at").first()
+    if full is None:
+        return r
+    late = sum(x.amount for x in r.adjustments if x.counts and x.kind == SalaryAdjustment.Kind.BONUS
+               and x.decided_at is not None and x.decided_at > full.created_at)
+    if late:
+        paid = sett.filter(is_void=False, created_at__gt=full.created_at).aggregate(s=Sum("amount"))["s"] or 0
+        r.bonus_unpaid = max(late - paid, 0)
     return r
 
 
@@ -1238,20 +1272,76 @@ def save_adjustment(request, *, employee, kind, day, salary_month=None, amount=N
     else:
         if row.is_void:
             raise BusinessError("این ردیف حذف شده است.")
+        if row.approval == SalaryAdjustment.Approval.REJECTED:     # T-073 (D-092): a rejected bonus is final
+            raise BusinessError("این پاداش را مالک رد کرده است و ویرایش نمی‌شود؛ در صورت نیاز پاداش تازه ثبت کنید.")
         row.updated_by, row.updated_at = request.user, timezone.now()
+    was_bonus = row.pk is not None and row.kind == SalaryAdjustment.Kind.BONUS
+    money_changed = was_bonus and (row.amount != amount or (row.salary_jyear, row.salary_jmonth) != (jy, jm))
     row.kind, row.day, row.salary_jyear, row.salary_jmonth = kind, day, jy, jm
     row.amount, row.description = amount, description
+    bonus_approval(request.user, row, was_bonus, money_changed)
     try:
         with transaction.atomic():
             row.save()
     except IntegrityError:
         raise BusinessError(f"برای {jalali.format_date(day)} قبلاً اضافه‌کاری ثبت شده است؛ هر روز یک نیم‌روز.")
     what = row.get_kind_display()
+    if row.kind == SalaryAdjustment.Kind.BONUS and row.approval == SalaryAdjustment.Approval.PENDING:
+        what += " (در انتظار تأیید مالک)"
     money = "نیم‌روز" if amount is None else f"{format_amount(amount)} ریال"
     audit.log(request, "salary_adjustment.update" if before else "salary_adjustment.create", obj=row,
               location=employee.location, before=before, after=row.snapshot(),
               summary=f"{what} {money} {jalali.format_date(day)} (ماه حقوق {month_label(jy, jm)}) — {employee.full_name}")
     return row
+
+
+def bonus_approval(user, row, was_bonus, money_changed):
+    """T-073 (owner, D-092) — THE ONE rule for a bonus's approval status when it is saved (sets row.approval /
+    decided_*; the caller saves). Owner: a NEW bonus (or a row turned into a bonus) is approved at once; an owner's edit
+    keeps the status (approval itself = approve_bonus). Manager / partner: a new bonus = pending; editing an APPROVED
+    bonus's amount or salary month = pending again; description / date only = stays approved. Penalty / overtime:
+    always approved (not part of the approval)."""
+    A = SalaryAdjustment.Approval
+    if row.kind != SalaryAdjustment.Kind.BONUS:
+        row.approval = A.APPROVED
+        return
+    if not was_bonus:                    # a new row, or a penalty / overtime turned into a bonus
+        if user.is_owner:
+            row.approval, row.decided_by, row.decided_at = A.APPROVED, user, timezone.now()
+        else:
+            row.approval, row.decided_by, row.decided_at = A.PENDING, None, None
+    elif not user.is_owner and money_changed and row.approval == A.APPROVED:
+        row.approval, row.decided_by, row.decided_at = A.PENDING, None, None
+
+
+@transaction.atomic
+def decide_bonus(request, *, row, approve):
+    """T-073 (owner, D-092): the owner approves («تأیید») or rejects («رد») one pending bonus — one click, audited.
+    Approved = counted in its own salary month from now on (a settled month shows it as unpaid, see
+    late_bonus_after_full); rejected = kept, never counted, not editable."""
+    if not request.user.is_owner:
+        raise BusinessError("فقط مالک پاداش را تأیید یا رد می‌کند.")
+    row = SalaryAdjustment.objects.select_for_update().get(pk=row.pk)
+    if row.kind != SalaryAdjustment.Kind.BONUS or row.is_void or row.approval != SalaryAdjustment.Approval.PENDING:
+        raise BusinessError("این پاداش در انتظار تأیید نیست.")
+    before = row.snapshot()
+    row.approval = SalaryAdjustment.Approval.APPROVED if approve else SalaryAdjustment.Approval.REJECTED
+    row.decided_by, row.decided_at = request.user, timezone.now()
+    row.save(update_fields=["approval", "decided_by", "decided_at"])
+    e = row.employee
+    audit.log(request, "salary_adjustment.approve" if approve else "salary_adjustment.reject", obj=row,
+              location=e.location, before=before, after=row.snapshot(),
+              summary=f"{'تأیید' if approve else 'رد'} پاداش {format_amount(row.amount)} ریال (ماه حقوق "
+                      f"{month_label(row.salary_jyear, row.salary_jmonth)}) — {e.full_name}")
+    return row
+
+
+def pending_bonuses():
+    """T-073 (D-092): every live bonus waiting for the owner, all branches + central, oldest first (owner dashboard)."""
+    return list(SalaryAdjustment.objects.filter(kind=SalaryAdjustment.Kind.BONUS, is_void=False,
+                                                approval=SalaryAdjustment.Approval.PENDING)
+                .select_related("employee", "employee__location", "created_by", "updated_by")
+                .order_by("created_at", "pk"))
 
 
 @transaction.atomic

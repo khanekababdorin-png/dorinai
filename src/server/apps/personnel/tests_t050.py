@@ -79,9 +79,10 @@ class LeftUnsettledTests(T050Base):
             self.assertIn("ترک کار — تسویه‌نشده", lst)
             self.assertNotIn("غیرفعال‌ها", lst)                         # not in the inactive group
             self.assertContains(self.client.get(f"/branch/{code}/personnel/{e.pk}/"), "ترک کار — تسویه‌نشده")
-            # a partial settlement keeps the status
+            # a partial settlement keeps the status (T-073 note: 100,000 instead of 1,000,000 — when the last day is the
+            # 1st of a month (1405/10/02 run) the final month pays one day = 1,000,000 and the old amount settled it fully)
             ps.record_staff_payment(req(self.mgr[code]), location=self.locs[code], employee=e, kind="settlement",
-                                    source=self.cash(code), day=self.today, amount=1_000_000)
+                                    source=self.cash(code), day=self.today, amount=100_000)
             self.assertEqual(ps.employment_status(e)[0], ps.Status.LEFT_UNSETTLED)
             # «تسویه حقوق کامل» -> inactive
             (x,), _ = ps.record_staff_payment(req(self.mgr[code]), location=self.locs[code], employee=e,

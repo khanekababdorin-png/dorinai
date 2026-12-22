@@ -37,6 +37,22 @@
   </ul>
 </section>
 {% endif %}
+{% if pending_bonuses %}{# T-073 (owner, D-092): manager / partner bonuses are NOT counted until the owner approves #}
+<section class="card shortage-alerts" id="pending-bonuses" aria-label="پاداش‌های در انتظار تأیید">
+  <h2>پاداش‌های در انتظار تأیید شما ({{ pending_bonuses|length|fa }})</h2>
+  <p class="muted">تا تأیید نکنید در حقوق، مانده و تسویه حساب نمی‌شوند.</p>
+  <ul class="entry-list">
+    {% for b in pending_bonuses %}<li class="entry-row">
+      <span class="entry-row__title">{% if b.employee.location.kind == "kitchen" %}مرکزی{% else %}شعبه {{ b.employee.location.name }}{% endif %} — <a href="{% url 'personnel:adjustments' b.employee.location.code b.employee.pk b.salary_jyear b.salary_jmonth %}"><bdi>{{ b.employee.full_name }}</bdi></a>
+        <small class="muted">ماه حقوق {{ b.salary_month_label }} · {{ b.day|jdate }} · ثبت: <bdi>{{ b.created_by.label }}</bdi>{% if b.created_by.is_partner %} (شریک){% endif %}{% if b.updated_by %} · ویرایش: <bdi>{{ b.updated_by.label }}</bdi>{% endif %}</small>
+        <div><bdi>{{ b.description }}</bdi></div></span>
+      <span class="entry-row__amt num-col">+ {{ b.amount|rial }}</span>
+      <span class="entry-row__act btn-row"><form method="post" action="{% url 'owner:bonus_decide' b.pk %}" class="inline">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}#pending-bonuses"><button type="submit" name="decision" value="approve" class="btn btn--primary btn--sm">تأیید</button>
+        <button type="submit" name="decision" value="reject" class="btn btn--ghost btn--sm link--danger">رد</button></form></span>
+    </li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
 {% if guess_hints %}{# T-066 (owner, D-083): smart guess for a difference above the owner's threshold — hint only #}
 <section class="card shortage-alerts" aria-label="حدس هوشمند">
   <h2>حدس هوشمند برای اختلاف‌های بزرگ ({{ guess_hints|length|fa }})</h2>

@@ -18,15 +18,19 @@
     {% for r in rows %}<li class="file-item{% if r.is_void %} is-void{% endif %}{% if edit and edit.pk == r.pk %} is-active{% endif %}">
       <span class="file-item__name">{{ r.day|jdate }} — <strong>{{ r.get_kind_display }}</strong>
         {% if r.shown_amount is None %}<span class="missing">ناقص</span>{% else %}{% if r.kind == "penalty" %}− {% else %}+ {% endif %}{{ r.shown_amount|rial }} ریال{% if r.amount is None %} <small class="muted">(محاسبه‌ی سیستم)</small>{% endif %}{% endif %}
-        {% if r.is_void %} <span class="pill pill--bad">حذف‌شده</span>{% endif %}
+        {% if r.is_void %} <span class="pill pill--bad">حذف‌شده</span>{% elif r.kind == "bonus" and r.approval == "pending" %} <span class="pill pill--warn">در انتظار تأیید مالک</span>{% elif r.kind == "bonus" and r.approval == "rejected" %} <span class="pill pill--bad">رد شده</span>{% endif %}
         {% if r.description %} <span class="muted">— <bdi>{{ r.description }}</bdi></span>{% endif %}</span>
       {% if request.can_write and not r.is_void %}<span class="file-item__meta">
-        <a class="btn btn--ghost btn--sm" href="{{ url }}?edit={{ r.pk }}#adj-form">ویرایش</a>
+        {% if request.user.is_owner and r.kind == "bonus" and r.approval == "pending" %}{# T-073 (D-092): one click #}
+        <form method="post" action="{% url 'owner:bonus_decide' r.pk %}" class="inline">{% csrf_token %}<input type="hidden" name="next" value="{{ url }}"><button type="submit" name="decision" value="approve" class="btn btn--primary btn--sm">تأیید</button>
+          <button type="submit" name="decision" value="reject" class="btn btn--ghost btn--sm link--danger">رد</button></form>{% endif %}
+        {% if r.approval != "rejected" %}<a class="btn btn--ghost btn--sm" href="{{ url }}?edit={{ r.pk }}#adj-form">ویرایش</a>{% endif %}
         <form method="post" action="{% url 'personnel:adjustment_void' request.location.code e.pk jy jm r.pk %}" class="inline">{% csrf_token %}<button type="submit" class="btn btn--ghost btn--sm link--danger">حذف</button></form>
       </span>{% endif %}
     </li>{% empty %}<li class="muted">برای این ماه چیزی ثبت نشده است.</li>{% endfor %}
   </ul>
   <p>جمع این ماه: پاداش + {{ sal.bonus|rial }} — جریمه − {{ sal.penalty|rial }}{% if sal.overtime_halves %} — اضافه‌کاری {{ sal.overtime_halves|fa }} نیم‌روز {% if sal.pay_missing or sal.out_of_period %}<span class="missing">ناقص</span>{% else %}+ {{ sal.overtime_pay|rial }}{% endif %}{% endif %} ریال <span class="muted">(همین در مانده حقوق می‌آید)</span></p>
+  {% if sal.bonus_pending %}<p class="msg msg--warning">پاداش در انتظار تأیید مالک: {{ sal.bonus_pending|rial }} ریال — تا تأیید مالک در حقوق حساب نمی‌شود.</p>{% endif %}
 </section>
 
 {% if request.can_write %}
@@ -50,7 +54,7 @@
     <div class="form__actions"><button type="submit" class="btn btn--primary">{% if edit %}ذخیره‌ی ویرایش{% else %}ثبت{% endif %}</button>
       {% if edit %}<a class="btn btn--ghost" href="{{ url }}">انصراف</a>{% endif %}</div>
   </form>
-  <p class="muted">پاداش به مانده حقوق اضافه و جریمه از آن کم می‌شود.{% if cashier_ever %} اضافه‌کاری فقط در روزهایی که نقش او «صندوقدار» بوده ثبت می‌شود و نصف حقوق روزانه اضافه می‌کند.{% endif %}</p>
+  <p class="muted">پاداش به مانده حقوق اضافه و جریمه از آن کم می‌شود.{% if not request.user.is_owner %} پاداشی که شما ثبت می‌کنید تا تأیید مالک حساب نمی‌شود؛ تغییر مبلغ یا ماه حقوقِ پاداش تأییدشده آن را دوباره «در انتظار تأیید» می‌کند.{% endif %}{% if cashier_ever %} اضافه‌کاری فقط در روزهایی که نقش او «صندوقدار» بوده ثبت می‌شود و نصف حقوق روزانه اضافه می‌کند.{% endif %}</p>
 </section>
 {% endif %}
 {% endblock %}

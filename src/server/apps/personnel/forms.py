@@ -52,6 +52,11 @@ class EmployeeForm(forms.Form):
     role = forms.CharField(label="نقش شغلی (اختیاری، مثلاً کباب‌زن، صندوقدار)", max_length=60, required=False,
                            widget=forms.TextInput(attrs={**_TXT, "data-suggest": "employee.role"}))
     role_from = JalaliDateField(label="نقش جدید از تاریخ (اگر نقش را عوض می‌کنید؛ خالی = امروز)", required=False)
+    # T-073 (owner, D-092): information only, optional (no effect on salary); empty = «ثبت نشده»
+    marital_status = forms.ChoiceField(label="وضعیت تأهل (اختیاری)", required=False,
+                                       choices=[("", "ثبت نشده"), *Employee.MaritalStatus.choices], widget=forms.RadioSelect)
+    insurance = forms.ChoiceField(label="بیمه (اختیاری)", required=False,
+                                  choices=[("", "ثبت نشده"), *Employee.Insurance.choices], widget=forms.RadioSelect)
 
     def __init__(self, *args, editing=False, **kwargs):
         super().__init__(*args, **kwargs)
@@ -67,7 +72,8 @@ class DeactivateForm(forms.Form):
 class ResignForm(forms.Form):
     last_day = JalaliDateField(label="آخرین روز کار")
     last_half = _half("تا", END_HALF, Half.PM)
-    reason = forms.CharField(label="دلیل (اختیاری)", max_length=300, required=False, widget=forms.TextInput(attrs=_TXT))
+    # T-073 (owner, D-092): «علت ترک کار» — optional, saved on that employment period (EmploymentPeriod.end_reason)
+    reason = forms.CharField(label="علت ترک کار (اختیاری)", max_length=300, required=False, widget=forms.TextInput(attrs=_TXT))
 
 
 class ReactivateForm(forms.Form):

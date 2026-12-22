@@ -42,7 +42,9 @@ class BonusPenaltyTests(T057Base):
             e = ps.create_employee(req(self.owner), location=loc, data=data(last=f"نمونه {loc.code}"))
             user = self.central if loc.kind == Location.Kind.KITCHEN else self.mgr[loc.code]
             base = ps.month_salary(e, *self.ym).remaining
-            self.adj(user, e, "bonus", 2_000_000, "کار خوب")
+            b = self.adj(user, e, "bonus", 2_000_000, "کار خوب")
+            # (T-073 / D-092: a manager's bonus counts only after the owner approves it — see tests_t073.py)
+            ps.decide_bonus(req(self.owner), row=b, approve=True)
             self.adj(user, e, "penalty", 700_000, "تأخیر")
             r = ps.month_salary(e, *self.ym)
             self.assertEqual((r.bonus, r.penalty), (2_000_000, 700_000))

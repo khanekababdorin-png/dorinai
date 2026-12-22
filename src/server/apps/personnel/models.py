@@ -44,6 +44,14 @@ class Employee(models.Model):
         FARAGIR = "faragir", "کد فراگیر"
         OTHER = "other", "سایر"
 
+    class MaritalStatus(models.TextChoices):          # T-073 (D-092)
+        SINGLE = "single", "مجرد"
+        MARRIED = "married", "متأهل"
+
+    class Insurance(models.TextChoices):              # T-073 (D-092)
+        YES = "yes", "دارد"
+        NO = "no", "ندارد"
+
     location = models.ForeignKey(Location, on_delete=models.PROTECT, related_name="employees")
     first_name = models.CharField("نام", max_length=60)
     last_name = models.CharField("نام خانوادگی", max_length=80)
@@ -71,6 +79,9 @@ class Employee(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     updated_at = models.DateTimeField(null=True, blank=True)
+    # T-073 (owner, D-092): information only, never used in pay math. Empty = «ثبت نشده» (old rows until edited).
+    marital_status = models.CharField("وضعیت تأهل", max_length=10, choices=MaritalStatus.choices, blank=True)
+    insurance = models.CharField("بیمه", max_length=4, choices=Insurance.choices, blank=True)
     # T-067 (owner): the person's documents folder under MEDIA_ROOT/پرسنل/ — set at the first upload, renamed with
     # the person (documents.py). Empty = no documents yet.
     doc_folder = models.CharField("پوشه‌ی مدارک", max_length=150, blank=True)
@@ -132,7 +143,8 @@ class Employee(models.Model):
                 "card_number": self.card_number, "sheba": self.sheba, "hire_date": self.hire_date.isoformat() if self.hire_date else None, "hire_half": self.hire_half,
                 "monthly_salary": self.monthly_salary, "is_active": self.is_active,
                 "deactivated_on": self.deactivated_on.isoformat() if self.deactivated_on else None,
-                "deactivation_reason": self.deactivation_reason}
+                "deactivation_reason": self.deactivation_reason,
+                "marital_status": self.marital_status, "insurance": self.insurance}
 
 
 class EmploymentPeriod(models.Model):
@@ -245,7 +257,15 @@ class SalaryAdjustment(models.Model):
     SUBTRACTS (D-068). Bonus / penalty: amount + required description + date + salary month. Overtime (D-069): only for
     dates when the person's role was «صندوقدار» (T-058, D-070: RoleChange), one «نیم‌روز» per date, no typed amount — the amount is CALCULATED (not stored) as half a day's
     pay of its salary month (= the month of its date): ⌊(salary ÷ days of that Jalali month)⌋ ÷ 2 (D-057). Never deleted:
-    «حذف» = void (kept, audited)."""
+    «حذف» = void (kept, audited).
+    T-073 (owner, D-092): a BONUS recorded by a manager / partner is «در انتظار تأیید مالک» and is NOT counted until the
+    owner approves it; the owner's own bonus is approved at once; a rejected bonus stays (shown, never counted, not
+    editable). Penalty / overtime are always «approved» (status unused). Rows before T-073 = approved (migration)."""
+
+    class Approval(models.TextChoices):
+        APPROVED = "approved", "تأییدشده"
+        PENDING = "pending", "در انتظار تأیید مالک"
+        REJECTED = "rejected", "رد شده"
 
     class Kind(models.TextChoices):
         BONUS = "bonus", "پاداش"
@@ -266,6 +286,10 @@ class SalaryAdjustment(models.Model):
     is_void = models.BooleanField("حذف‌شده", default=False)
     voided_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     voided_at = models.DateTimeField(null=True, blank=True)
+    approval = models.CharField("وضعیت تأیید", max_length=10, choices=Approval.choices, default=Approval.APPROVED,
+                                db_index=True)
+    decided_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    decided_at = models.DateTimeField("زمان تأیید / رد", null=True, blank=True)   # null = before T-073
 
     class Meta:
         ordering = ["day", "id"]
@@ -286,7 +310,12 @@ class SalaryAdjustment(models.Model):
     def snapshot(self):
         return {"employee": self.employee_id, "kind": self.kind, "day": self.day.isoformat(),
                 "salary_month": f"{self.salary_jyear}/{self.salary_jmonth:02d}", "amount": self.amount,
-                "description": self.description, "is_void": self.is_void}
+                "description": self.description, "is_void": self.is_void, "approval": self.approval}
+
+    @property
+    def counts(self):
+        """T-073 (D-092): counted in the pay math = live and approved (a pending / rejected bonus is not)."""
+        return not self.is_void and self.approval == self.Approval.APPROVED
 
 
 class RoleChange(models.Model):

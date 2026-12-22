@@ -69,12 +69,13 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [x] 1405/09/27, T-062 follow-up (D-076: forms / logo kept + .gitignore, DSC_5041 / .shots deleted, zip kept) — **owner** — T-062: untracked files not made by Claude Code in T-060 / T-062 — `docs/forms/` (4 form photos), `site-upload-1218.zip`, `src/server/static/img/logo.png.jpeg`, `src/website/assets/img/DSC_5041.JPG`, deleted `src/website/upload-ready/assets/img/icon-512.png`, ignored `src/website/.shots/` (115 screenshots, website sessions): keep / commit / delete?
 
 - [x] 1405/09/27, T-058 (D-070: free text, no list) — **owner** — T-057 §5: which other job roles to add (the «…» of the prompt; owner adds them on «نقش‌های شغلی»).
-- [ ] **owner** — T-057 §5: may the branch manager enter پاداش / جریمه (built: yes, like off / leave), or owner only?
+- [x] 1405/10/02, T-073 (D-092: managers / partners record bonuses, counted only after owner approval; penalty unchanged) — **owner** — T-057 §5: may the branch manager enter پاداش / جریمه (built: yes, like off / leave), or owner only?
 - [ ] **owner** — T-057 §3.1: earlier card payments «بابت حساب شعبه» to central-only suppliers were saved as central payments (old fallback, now fixed); check whether any needs correcting (owner ✎).
 - [ ] **owner** — T-059: a partner may NOT confirm a central invoice they recorded themselves (both sides) — keep this guard?
 - [ ] **owner** — T-059: check as a partner on phone + desktop: switcher, each branch's menu, central pages; create the partner user.
 - [ ] **owner** — T-058: check on phone + desktop: role field with suggestions, «نقش جدید از تاریخ», role history in the person window, overtime refused on a non-cashier date.
 - [ ] **proposed** — T-058: role suggestions on the CENTRAL staff form for the central manager (the suggest URL is branch-only; not opened to avoid sharing branch texts).
+- [ ] **owner** — T-073: check on phone + desktop: owner dashboard «پاداش‌های در انتظار تأیید شما» (تأیید / رد), status pills on the person window and «پاداش / جریمه» page, «وضعیت تأهل» / «بیمه» on the form and window, «علت ترک کار».
 - [ ] **owner** — T-057: check on phone + desktop: card «پرداخت به تأمین‌کننده» (مرکزی / شعبه → person), person panel rows پاداش / جریمه / اضافه‌کاری.
 
 ## 4. Approved or queued work (not started)
@@ -133,3 +134,4 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [x] 1405/09/29 (2026-12-20) T-065 — UI (D-081): «حساب با مرکزی» one «منتظر تأیید» button with count, confirmed invoices as slim rows with a date tab, «سوابق حساب» one button at the bottom.
 - [x] 1405/09/29 (2026-12-20) T-066 — card reset buttons (D-082), two-sided edit proposals of confirmed central invoices (D-084), smart guess for big differences (D-083, 3A).
 - [x] 1405/09/29 (2026-12-20) T-066 owner answers — void request of a confirmed invoice (D-084a), shortage alerts owner + partners only (D-085), cash-report column transfer / clear day + bold heads (D-086).
+- [x] 1405/10/02 (2026-12-23) T-073 — «علت ترک کار», «وضعیت تأهل» / «بیمه», owner approval of manager / partner bonuses (D-092).

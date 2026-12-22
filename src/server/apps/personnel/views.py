@@ -573,4 +573,28 @@ def adjustment_void(request, pk, jy, jm, row):
     return redirect(back)
 
 
+@require_POST
+@owner_required
+def bonus_decide(request, pk):
+    """T-073 (owner, D-092): one-click «تأیید» / «رد» of a pending bonus (owner dashboard or the adjustments page)."""
+    from django.utils.http import url_has_allowed_host_and_scheme
+    from apps.core.money import format_amount
+    x = get_object_or_404(SalaryAdjustment.objects.select_related("employee"), pk=pk)
+    approve = request.POST.get("decision") == "approve"
+    if request.POST.get("decision") not in ("approve", "reject"):
+        messages.error(request, "تصمیم نامعتبر است.")
+    else:
+        try:
+            services.decide_bonus(request, row=x, approve=approve)
+        except BusinessError as err:
+            messages.error(request, str(err))
+        else:
+            messages.success(request, f"پاداش {format_amount(x.amount)} ریال «{x.employee.full_name}» "
+                                      + ("تأیید شد و در حقوق حساب می‌شود." if approve else "رد شد (حساب نمی‌شود)."))
+    nxt = request.POST.get("next", "")
+    if not url_has_allowed_host_and_scheme(nxt, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+        nxt = reverse("owner:dashboard") + "#pending-bonuses"
+    return redirect(nxt)
+
+
 # (Superseded 1405/09/27, T-058 / D-070: the owner's «نقش‌های شغلی» page `roles` removed.)

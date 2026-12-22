@@ -89,7 +89,11 @@
     if (p && window.__IMG__ && window.__IMG__[p]) v.setAttribute('poster', window.__IMG__[p]);
   }
   function startVideo(v) {
-    if (!v.getAttribute('src')) v.setAttribute('src', v.getAttribute('data-src'));
+    if (v.getAttribute('data-src')) { if (!v.getAttribute('src')) v.setAttribute('src', v.getAttribute('data-src')); }
+    else {   /* T-079: کاشی‌های ویدیویی صفحه‌ی اول — <source data-src> فقط وقتی دیده شد بارگذاری می‌شود */
+      var ss = v.querySelectorAll('source[data-src]');
+      if (ss.length) { for (var i = 0; i < ss.length; i++) { ss[i].src = ss[i].getAttribute('data-src'); ss[i].removeAttribute('data-src'); } v.load(); }
+    }
     var pr = v.play(); if (pr && pr.catch) pr.catch(function () {});
   }
   function initSlides() {

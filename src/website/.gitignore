@@ -1,2 +1,4 @@
 # Local screenshots for visual review (never commit, never upload)
 .shots/
+# Local Claude Code settings (never commit)
+.claude/settings.local.json

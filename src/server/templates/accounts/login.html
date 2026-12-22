@@ -4,12 +4,8 @@
 {% block body_class %}login-page{% endblock %}
 {% block content %}
 <section class="login">
-  <div class="login__brand">{# T-041 (owner): logo + the website's gold Nastaliq wordmark + «سامانه مدیریت» + a daily sentence #}
-    <span class="login__logo"><img src="{% static 'img/logo.jpg' %}" width="88" height="88" alt=""></span>
+  <div class="login__brand">{# T-072 (owner): only the gold Nastaliq «خانه کباب دُرین»; no logo, no version box #}
     <h1><picture class="logo-pic"><source srcset="{% static 'img/logo-nastaliq.webp' %}" type="image/webp"><img class="login__word" src="{% static 'img/logo-nastaliq.png' %}" width="728" height="287" alt="خانه کباب دُرین"></picture></h1>
-    <p class="login__sub">سامانه مدیریت</p>
-    {% if daily_sentence %}<p class="login__daily">{{ daily_sentence }}</p>{% endif %}
-    {% if app_version %}<span class="ver-badge">{{ app_version }}</span>{% endif %}
   </div>
   <form method="post" class="card form" novalidate>
     {% csrf_token %}
@@ -21,8 +17,7 @@
       {% for e in field.errors %}<div class="field__error">{{ e }}</div>{% endfor %}
     </div>
     {% endfor %}
-    <button type="submit" class="btn btn--primary btn--block">ورود</button>
-    <p class="hint">حساب کاربری فقط توسط مالک ساخته می‌شود. برای دریافت یا بازیابی رمز با مالک تماس بگیرید.</p>
+    <button type="submit" class="btn btn--primary btn--block">ورود</button>{# T-072: no text under the form #}
   </form>
 </section>
 {% endblock %}

@@ -16,20 +16,19 @@
   {% if user.is_authenticated %}
   <div class="bismillah" lang="fa">به نام خدا</div>
   <header class="topbar">
-    {# T-063 (owner): right = branch / dashboard name + the user's name (bold, large); centre = «خانه کباب دُرین» #}
-    {# (the gold Nastaliq wordmark) + the version, a bit smaller; left = clock and account buttons. No logo, no «سامانه مدیریت». #}
+    {# T-072 (owner): right = the user's name (in place of the dashboard title), the version under it (login-page style), #}
+    {# and the branch name; centre = «خانه کباب دُرین» (bigger); left = the date (no year, no clock) and account buttons. #}
     <div class="topbar__who">
-      <span class="topbar__title"><span class="topbar__ctx">{% block context_label %}{% if user.is_owner %}داشبورد مالک{% elif user.is_central_manager %}داشبورد مرکزی{% elif user.is_partner %}شریک{% if request.location %} — {% if request.location.kind == "kitchen" %}مرکزی{% else %}شعبه {{ request.location.name }}{% endif %}{% endif %}{% elif user.location %}شعبه {{ user.location.name }}{% endif %}{% endblock %}</span>
-        {% if app_version %}<span class="ver-badge">{{ app_version }}</span>{% endif %}</span>{# T-067 (owner): small tag beside the title #}
       <span class="topbar__name">{{ user.label }}</span>
+      {% if app_version %}<span class="ver-badge">{{ app_version }}</span>{% endif %}
+      {% block context_label %}{% if request.location %}<span class="topbar__ctx">{% if request.location.kind == "kitchen" %}مرکزی{% else %}شعبه {{ request.location.name }}{% endif %}</span>{% elif user.location and not user.is_owner %}<span class="topbar__ctx">{% if user.location.kind == "kitchen" %}مرکزی{% else %}شعبه {{ user.location.name }}{% endif %}</span>{% endif %}{% endblock %}
     </div>
     <a class="brand" href="{% url 'core:home' %}">
       <picture class="logo-pic"><source srcset="{% static 'img/logo-nastaliq.webp' %}" type="image/webp"><img class="brand__word" src="{% static 'img/logo-nastaliq.png' %}" width="728" height="287" alt="خانه کباب دُرین"></picture>
     </a>
     <div class="topbar__side">
-      <div class="topbar__clock" data-clock data-now="{{ clock_now_ms }}" aria-label="تاریخ و ساعت ایران">
-        <span class="topbar__date" data-clock-date>{{ clock_date }}</span>
-        <span class="topbar__time num" data-clock-time>{{ clock_time }}</span>
+      <div class="topbar__clock" data-clock data-now="{{ clock_now_ms }}" aria-label="تاریخ امروز (ایران)">
+        <span class="topbar__date" data-clock-date>{{ clock_date }}</span>{# T-072: date only, no year, no clock #}
       </div>
       <div class="topbar__user">
         <a class="btn btn--ghost btn--sm" href="{% url 'accounts:password_change' %}">تغییر رمز</a>

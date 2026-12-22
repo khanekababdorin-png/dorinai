@@ -23,14 +23,19 @@ STATIC = Path(settings.BASE_DIR) / "static"
 
 class HeaderTests(MtdBase):
     def test_header_layout_every_role(self):
-        cases = [(self.owner, "داشبورد مالک"), (self.cm, "داشبورد مرکزی")]
+        # (Superseded 1405/10/01 (2026-12-22), T-072 owner: no dashboard title («داشبورد مالک» / «داشبورد مرکزی»); the
+        #  user's name comes first, the version under it, then the branch name (managers); no clock time.)
+        cases = [(self.owner, None), (self.cm, None)]
         cases += [(self.mgr[c], f"شعبه {self.locs[c].name}") for c in BRANCHES]
         for user, ctx in cases:
             self.login(user)
             page = self.client.get("/", follow=True).content.decode()
             who = page.split('<div class="topbar__who">', 1)[1].split("</div>", 1)[0]
-            self.assertIn(f'<span class="topbar__ctx">{ctx}</span>', who, user.username)
+            self.assertNotIn("داشبورد", who, user.username)
+            if ctx:
+                self.assertIn(f'<span class="topbar__ctx">{ctx}</span>', who, user.username)
             self.assertIn(f'<span class="topbar__name">{user.label}</span>', who, user.username)
+            self.assertLess(who.index("topbar__name"), who.index("ver-badge"))
             header = page.split('<header class="topbar">', 1)[1].split("</header>", 1)[0]
             self.assertIn("img/logo-nastaliq.png", header)
             self.assertIn('alt="خانه کباب دُرین"', header)

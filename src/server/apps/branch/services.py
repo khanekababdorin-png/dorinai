@@ -1278,15 +1278,56 @@ def charcoal_complete(lunch, dinner, total):
     return lunch, dinner, total
 
 
+CHARCOAL_UNITS = {"kg": ("کیلوگرم", Decimal("1")), "halab": ("حلب", Decimal("3.5"))}   # T-072 (owner): 1 حلب = 3.5 kg
+
+
+def to_kg(value, unit):
+    """T-072 (owner): a typed value in `unit` → kilograms, rounded to 2 decimals (owner: 4.375 → 4.38). None stays None."""
+    if value is None:
+        return None
+    from decimal import ROUND_HALF_UP
+    kg = (value * CHARCOAL_UNITS[unit][1]).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    if kg > CHARCOAL_MAX_KG:
+        raise BusinessError("مصرف ذغال بیشتر از ۹۹۹۹ کیلو نمی‌شود.")
+    return kg
+
+
+def charcoal_unit(post):
+    """The unit chosen beside the row (cc_unit): «kg» (default) or «halab»."""
+    u = (post.get("cc_unit") or "kg").strip()
+    return u if u in CHARCOAL_UNITS else "kg"
+
+
 def charcoal_from_post(post):
-    """Parsed and completed values of the cash form (cc_1 / cc_2 / cc_3). Raises BusinessError (Persian)."""
+    """Parsed and completed values of the cash form (cc_1 / cc_2 / cc_3), ALWAYS in kilograms. Raises BusinessError.
+    T-072 (owner): the values may be typed in «حلب» (cc_unit=halab; 1 حلب = 3.5 kg): the agreement جمع = ناهار + شام is
+    checked in the typed unit, the typed values are converted to kg (2 decimals), a missing one is calculated in kg
+    from the converted ones, and with both shifts known the total is their kg sum (so the stored rule stays exact)."""
+    unit = charcoal_unit(post)
     vals = []
     for i, (_, label) in enumerate(CHARCOAL_FIELDS, start=1):
         try:
             vals.append(parse_kg(post.get(f"cc_{i}")))
         except BusinessError as e:
             raise BusinessError(f"مصرف ذغال ({label}): {e}")
-    return charcoal_complete(*vals)
+    if unit == "kg":
+        return charcoal_complete(*vals)
+    lunch, dinner, total = charcoal_complete(*vals)          # checked in the typed unit
+
+    def kg(v, i):
+        try:
+            return to_kg(v, unit)
+        except BusinessError as e:
+            raise BusinessError(f"مصرف ذغال ({CHARCOAL_FIELDS[i][1]}): {e}")
+    typed = sum(v is not None for v in vals)
+    if typed == 2:                                           # the typed two converted, the third from them (kg)
+        out = charcoal_complete(*(kg(v, i) for i, v in enumerate(vals)))
+    else:
+        lunch, dinner = kg(lunch, 0), kg(dinner, 1)
+        out = (lunch, dinner, lunch + dinner) if lunch is not None and dinner is not None else             (lunch, dinner, kg(total, 2))
+    if out[2] is not None and out[2] > CHARCOAL_MAX_KG:      # finance-reviewer WARN: the kg total too
+        raise BusinessError("مصرف ذغال (جمع کل): بیشتر از ۹۹۹۹ کیلو نمی‌شود.")
+    return out
 
 
 def charcoal_of(location, day):
@@ -1295,7 +1336,7 @@ def charcoal_of(location, day):
 
 
 @transaction.atomic
-def save_charcoal(request, location, day, values) -> bool:
+def save_charcoal(request, location, day, values, unit="kg") -> bool:
     """Creates / updates the day's «مصرف ذغال» (never touches money). True = something changed. Audited before/after."""
     from .models import CharcoalUsage
     lunch, dinner, total = values
@@ -1316,5 +1357,6 @@ def save_charcoal(request, location, day, values) -> bool:
     after = row.snapshot()
     txt = " / ".join(f"{label} {jalali.to_fa_digits(after[f]) if after[f] is not None else '—'}" for f, label in CHARCOAL_FIELDS)
     audit.log(request, "charcoal.save", obj=row, location=location, before=before, after=after,
-              summary=f"مصرف ذغال {jalali.format_date(day)} (کیلو): {txt}")
+              summary=f"مصرف ذغال {jalali.format_date(day)} (کیلو): {txt}"
+                      + (f" — وارد شده به {CHARCOAL_UNITS[unit][0]}" if unit != "kg" else ""))   # T-072
     return True

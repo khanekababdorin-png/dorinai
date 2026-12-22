@@ -70,7 +70,7 @@
       </div>
     </dl>
     {% if b.summary is not None %}{# T-067 (owner): straight to the branch's pages #}
-    <p class="bcard__links"><a class="btn btn--ghost btn--sm" href="{% url 'branch:cash' b.location.code %}">گزارش صندوق</a>
+    <p class="bcard__links"><a class="btn btn--ghost btn--sm" href="{% url 'branch:cash' b.location.code %}{% if not is_today %}?date={{ day|jinput }}{% endif %}">گزارش صندوق</a>{# T-072: same day #}
       <a class="btn btn--ghost btn--sm" href="{% url 'central:home' b.location.code %}">حساب با مرکزی</a></p>{% endif %}
   </article>
   {% endfor %}

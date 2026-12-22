@@ -123,7 +123,9 @@ def _charcoal_cells(loc, day, post, errors):
     for i, v in enumerate(vals, start=1):
         raw = post.get(f"cc_{i}", "") if post is not None else ("" if v is None else jalali.to_fa_digits(format(v.normalize(), "f")).replace(".", "٫"))
         cells.append({"col": i, "name": f"cc_{i}", "raw": raw, "saved": v})
-    return {"cells": cells, "error": (errors or {}).get("cc", "")}
+    unit = services.charcoal_unit(post) if post is not None else "kg"     # T-072: after an error the chosen unit stays
+    units = [{"value": k, "label": lbl, "selected": k == unit} for k, (lbl, _) in services.CHARCOAL_UNITS.items()]
+    return {"cells": cells, "error": (errors or {}).get("cc", ""), "units": units}
 
 
 def _cash_moves(grid):
@@ -201,7 +203,8 @@ def cash_save(request):
         with transaction.atomic():
             result = cash.save_cash_grid(request, loc, day, request.POST)
             if "__saved__" in result:
-                result["__saved__"] = services.save_charcoal(request, loc, day, charcoal) or result["__saved__"]
+                result["__saved__"] = services.save_charcoal(request, loc, day, charcoal,
+                                                             services.charcoal_unit(request.POST)) or result["__saved__"]
     except services.BusinessError as e:
         result = {"__all__": str(e)}
     if "__saved__" not in result:

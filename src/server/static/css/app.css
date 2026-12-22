@@ -1096,3 +1096,28 @@ html { overscroll-behavior-y: contain; }   /* our own pull-to-refresh replaces t
 .ptr.is-ready { background: var(--gold-300); }
 .ptr.is-loading { animation: ptr-spin .8s linear infinite; }
 @keyframes ptr-spin { to { rotate: 360deg; } }
+
+/* ---- T-072 (owner): header — the user's name first (in place of the dashboard title), the version under it in the
+   login-page style (gold pill, a bit bigger than before), then the branch name; bigger «خانه کباب دُرین»; the date
+   (no year, bolder) without a clock. Login page: only the Nastaliq title + the form (+ the small footer version). ---- */
+.topbar__who { gap: 3px; }
+.topbar__who .topbar__name { font-size: 1.15rem; font-weight: 800; color: var(--cream-100); }
+.topbar__who .ver-badge { font-size: .72rem; font-weight: 800; line-height: 1.6; padding: 0 10px; opacity: 1;
+  color: var(--burgundy-900); background: linear-gradient(180deg, var(--gold-300), var(--gold-500)); border: 0; }
+.topbar__who .topbar__ctx { font-size: .95rem; font-weight: 700; color: var(--gold-300); }
+.topbar .brand__word { height: 50px; }
+.topbar__date { font-size: .92rem; font-weight: 800; color: var(--gold-300); }
+.login__brand { padding: 22px 16px; }
+.login__word { height: 72px; }
+@media (max-width: 720px) {
+  .topbar__who .topbar__name { font-size: 1rem; }
+  .topbar__who .ver-badge { font-size: .66rem; padding: 0 8px; }
+  .topbar__who .topbar__ctx { font-size: .85rem; }
+  .topbar .brand__word { height: 38px; }
+  .topbar__date { font-size: .82rem; }
+}
+/* T-072 (owner): «مصرف ذغال» — shorter input boxes and the unit selector (کیلوگرم / حلب) beside the row label */
+.daygrid input.charcoal__in { width: 6.5em; max-width: 100%; min-height: 36px; margin-inline: auto; text-align: center; }
+.charcoal__unit { display: inline-block; margin-inline-start: 6px; vertical-align: middle; }
+.charcoal__unit select { min-height: 32px; padding: 2px 6px; font-size: .85rem; width: auto; }
+.charcoal__hint { display: block; font-size: .72rem; font-weight: 400; }

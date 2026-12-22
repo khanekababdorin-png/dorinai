@@ -811,21 +811,19 @@
     if (!box) return;
     var serverMs = parseInt(box.getAttribute("data-now"), 10);
     if (!isNaN(serverMs)) clockOffset = serverMs - Date.now();
-    var dateEl = box.querySelector("[data-clock-date]"), timeEl = box.querySelector("[data-clock-time]");
-    var fmtDate, fmtTime;
+    var dateEl = box.querySelector("[data-clock-date]");
+    var fmtDate;
     try {
-      fmtDate = new Intl.DateTimeFormat("fa-IR-u-ca-persian-nu-arabext", { timeZone: "Asia/Tehran", weekday: "long", day: "numeric", month: "long", year: "numeric" });
-      fmtTime = new Intl.DateTimeFormat("fa-IR-u-nu-arabext", { timeZone: "Asia/Tehran", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
-    } catch (err) { return; }              // very old browser: the server-rendered time stays
-    function tick() {
+      fmtDate = new Intl.DateTimeFormat("fa-IR-u-ca-persian-nu-arabext", { timeZone: "Asia/Tehran", weekday: "long", day: "numeric", month: "long" });
+    } catch (err) { return; }              // very old browser: the server-rendered date stays
+    function tick() {                      // T-072 (owner): date only, no year, no clock — refreshed after midnight
       var now = new Date(serverNow());
       var p = {};
       fmtDate.formatToParts(now).forEach(function (x) { p[x.type] = x.value; });
-      dateEl.textContent = p.weekday + " " + p.day + " " + p.month + " " + p.year;   // «جمعه ۲۰ آذر ۱۴۰۵»
-      timeEl.textContent = fmtTime.format(now);
+      dateEl.textContent = p.weekday + " " + p.day + " " + p.month;   // «جمعه ۲۰ آذر»
     }
     tick();
-    setInterval(tick, 1000);
+    setInterval(tick, 60000);
   }
 
   // ---- Smart autocomplete: ONE component for every repeated text field (apps/core/suggest.py).
@@ -1304,6 +1302,11 @@
     ins[miss].value = kgShow(r);
     ins[miss].setAttribute("data-auto", "");
   }
+  document.addEventListener("change", function (e) {   // T-072: a new unit = retype (saved kg values are not حلب)
+    var sel = e.target;
+    if (!sel.matches || !sel.matches('select[name="cc_unit"]')) return;
+    sel.closest("table").querySelectorAll("input[data-cc]").forEach(function (i) { i.value = ""; i.removeAttribute("data-auto"); });
+  });
   document.addEventListener("input", function (e) {
     var i = e.target;
     if (!i.matches || !i.matches("input[data-cc]")) return;

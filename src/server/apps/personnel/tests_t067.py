@@ -217,10 +217,11 @@ class OwnerMenuTests(Base):
         self.assertIn('href="/central-office/">داشبورد مرکزی</a>', html)
 
     def test_version_tag_beside_title(self):
+        # (Superseded 1405/10/01 (2026-12-22), T-072 owner: the version sits under the user's name, in the right block)
         from apps.core.version import app_version_label
         self.login(self.owner)
         html = self.client.get("/owner/").content.decode()
-        title = html.split('<span class="topbar__title">', 1)[1].split("</a>", 1)[0]
+        title = html.split('<div class="topbar__who">', 1)[1].split("</div>", 1)[0]
         if app_version_label():
             self.assertIn(f'<span class="ver-badge">{app_version_label()}</span>', title)
             brand = html.split('<a class="brand"', 1)[1].split("</a>", 1)[0]

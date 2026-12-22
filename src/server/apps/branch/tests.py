@@ -918,6 +918,10 @@ class ShahinRequest1405_09_21Tests(TestCase):
         self.assertIn('class="is-active" aria-current="page">گزارش صندوق', nav)
 
     def test_clock_in_top_bar(self):
+        # (Superseded 1405/10/01 (2026-12-22), T-072 owner: the date stays WITHOUT the year; the clock time is removed)
         page = self.client.get("/branch/shahin/").content.decode()
         self.assertIn("data-clock", page)
-        self.assertIn(jalali.format_date(timezone.localdate(), with_weekday=True), page)
+        self.assertNotIn("data-clock-time", page)
+        today = jalali.format_date(timezone.localdate(), with_weekday=True)
+        self.assertIn(f"data-clock-date>{today.rsplit(' ', 1)[0]}</span>", page)
+        self.assertNotIn(today, page.split('<header class="topbar">', 1)[1].split("</header>", 1)[0])

@@ -34,14 +34,15 @@ class DailySentenceTests(TestCase):
 
 class LoginAndHeaderTests(Base):
     def test_login_page_logo_wordmark_sentence_no_dorin_ai(self):
+        # (Superseded 1405/10/01 (2026-12-22), T-072 owner: the login page keeps ONLY the Nastaliq wordmark, the form
+        #  and the small footer version — no logo, no «سامانه مدیریت», no daily sentence, no version box)
         page = self.client.get("/accounts/login/").content.decode()
-        self.assertIn("img/logo.jpg", page)
+        self.assertNotIn("img/logo.jpg", page)
         self.assertIn("img/logo-nastaliq.png", page)
-        self.assertIn("سامانه مدیریت", page)
-        self.assertIn(daily.today_sentence(), page)
+        self.assertNotIn("سامانه مدیریت", page.split("<body", 1)[1])      # the tab title keeps it
         self.assertNotIn("DORIN AI", page)
         self.assertNotIn('brand__mark', page)                   # the «د» circle is gone
-        self.assertIn(app_version_label(), page)
+        self.assertIn(f'<footer class="app-footer"><small>{app_version_label()}</small></footer>', page)
 
     def test_header_logo_version_badge_every_role(self):
         for user in (self.owner, self.mgr["shahin"], self.central):
@@ -51,7 +52,7 @@ class LoginAndHeaderTests(Base):
             self.assertNotIn('class="brand__logo"', page)
             self.assertIn("img/logo-nastaliq.png", page)
             self.assertNotIn('<span class="brand__sub">سامانه مدیریت</span>', page)
-            self.assertIn(f'<span class="ver-badge">{app_version_label()}</span>', page)
+            self.assertIn(f'<span class="ver-badge">{app_version_label()}</span>', page)   # T-072: under the name
             self.assertNotIn("DORIN AI", page)
 
     def test_images_exist(self):

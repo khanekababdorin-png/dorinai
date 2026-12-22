@@ -4,11 +4,11 @@ Pointer only. Details live in the task file.
 
 | Field | Value |
 |---|---|
-| Active task | [T-071 — Speed fix without changing any number](tasks/T-071-speed-fix.md) |
+| Active task | [T-072 — Login, header, charcoal in حلب, keep the chosen day](tasks/T-072-login-header-charcoal-unit-keep-day.md) |
 | Status | review |
-| Next step owner | Owner (T-071: phone / desktop check — card, cash, owner dashboard faster, logo unchanged; optional `manage.py check_balances` on the server after the update; T-068: phone / desktop check; T-067: phone / desktop check; T-066: phone / desktop check incl. cash day tools; T-065 / T-064: check; T-063: 2 questions) |
+| Next step owner | Owner (T-072: phone / desktop check — login, header, «حلب», day kept between pages; T-071: phone / desktop check — card, cash, owner dashboard faster, logo unchanged; optional `manage.py check_balances` on the server after the update; T-068: phone / desktop check; T-067: phone / desktop check; T-066: phone / desktop check incl. cash day tools; T-065 / T-064: check; T-063: 2 questions) |
 | Branch | feature/shahin-central-account-files |
-| Updated | 1405/10/01 (2026-12-22) by Claude Code (T-071); previous: T-068 (review) |
+| Updated | 1405/10/01 (2026-12-22) by Claude Code (T-072); previous: T-071 (review) |
 
 ## Queue (not approved unless marked)
 

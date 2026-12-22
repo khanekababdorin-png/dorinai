@@ -1,3 +1,5 @@
+import re
+
 from django.urls import reverse
 from django.utils import timezone
 
@@ -59,8 +61,32 @@ def nav(request):
                           for l, url, p in active_g["items"]]
             nav_items = [{"label": n["label"], "url": n["url"], "active": n["label"] == active_g["label"]}
                          for n in nav_items]
-    return {"nav_items": nav_items, "owner_tabs": owner_tabs,
-            "branch_tabs": tabs, "partner_switch": partner_switch(u, loc, request.path) if u is not None else []}
+    switch = partner_switch(u, loc, request.path) if u is not None else []
+    q = selected_day_query(request)
+    if q:          # T-072 (owner): a day chosen on this page stays when moving to the cash report / a card (any branch)
+        for item in nav_items + owner_tabs + tabs + switch:
+            item["url"] = with_day(item["url"], q)
+    return {"nav_items": nav_items, "owner_tabs": owner_tabs, "branch_tabs": tabs, "partner_switch": switch}
+
+
+DAY_PAGES = re.compile(r"^/branch/[^/]+/(cash|cards)/(\d+/)?$")     # T-072: pages that open on a chosen day
+
+
+def selected_day_query(request):
+    """T-072 (owner): «?date=…» when the current page shows a day the user CHOSE (a valid «date» in the address),
+    else "" — then the menus open today as before. Display only: no data, no calculation."""
+    raw = request.GET.get("date") if request.method == "GET" else None
+    if not raw:
+        return ""
+    try:
+        return "?date=" + jalali.format_input(jalali.parse(raw))
+    except ValueError:
+        return ""
+
+
+def with_day(url, q):
+    """The menu link with the chosen day, only for the cash report and the card pages (other pages unchanged)."""
+    return url + q if q and "?" not in url and DAY_PAGES.match(url) else url
 
 
 def partner_switch(u, loc, path):
@@ -202,7 +228,8 @@ def clock(request):
     and the script keeps it running from the server's time, so a wrong phone clock does not change it."""
     now = timezone.localtime()
     return {"clock_now_ms": int(now.timestamp() * 1000),
-            "clock_date": jalali.format_date(now.date(), with_weekday=True),
+            # T-072 (owner): the header shows the date WITHOUT the year (and no clock any more)
+            "clock_date": jalali.format_date(now.date(), with_weekday=True).rsplit(" ", 1)[0],
             "clock_time": jalali.to_fa_digits(now.strftime("%H:%M"))}
 
 

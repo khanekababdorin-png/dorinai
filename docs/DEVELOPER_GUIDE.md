@@ -356,6 +356,8 @@ openings. Refused in production and for any DB outside `data/dev/`. Take a backu
 |---|---|
 | Card day (base, inflow, outflow, computed, real, diff) | `finance.services.card_day`; past days `card_balance` |
 | Many days of cards / cash reports on one page (T-071, D-090) | `finance.services.SourceLedger` / `ledgers_for`; cash `branch.cash.CashWindow` / `page_window` (same formula `branch.services.figures_from` as `closing_figures`) |
+| «مصرف ذغال» unit (kg / حلب = 3.5 kg, stored in kg, 2 decimals) (T-072, D-091) | `branch.services.charcoal_from_post` / `to_kg` / `CHARCOAL_UNITS`; the sum rule stays `charcoal_complete` |
+| Menus keep the chosen day (cash report / cards, any branch) (T-072, D-091) | `core.context_processors.selected_day_query` / `with_day` (`DAY_PAGES`) |
 | Card label / cash-report label of one source | `PaymentSource.card_label` / `cash_label` (display only) |
 | Card-page expense (mandatory category) | `finance.cards.create_expense` |
 | Direct payment to central (card / POS) | `central.services.pay_direct`; edit `edit_direct`; void `void_direct` |

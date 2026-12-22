@@ -23,7 +23,7 @@
     <div><dt>افتتاحیه{% if r.start_date %} <span class="muted small">از {{ r.start_date|jdate }}</span>{% endif %}</dt><dd>{{ r.opening|rial }}</dd></div>
     <div><dt>ورودی از گزارش صندوق</dt><dd>{{ r.inflow|rial }}</dd></div>
     <div><dt>خرج‌کرد</dt><dd>{{ r.expenses|rial }}</dd></div>
-    {% if user.is_owner %}<div><dt>خروج شرکا</dt><dd>{{ r.exits|rial }}</dd></div>{% endif %}
+    {% if exits_full %}<div><dt>خروج شرکا</dt><dd>{{ r.exits|rial }}</dd></div>{% endif %}{# T-074 (D-093): owner and partner (as before: no manager) #}
     <div><dt>پرداخت به تأمین‌کننده</dt><dd>{{ r.supplier|rial }}</dd></div>
     <div><dt><strong>موجودی محاسباتی</strong></dt><dd><strong>{{ r.computed|rial }}</strong></dd></div>
     <div><dt>موجودی واقعی</dt><dd>{% if r.real is not None %}{{ r.real|rial }}{% else %}<span class="missing">ثبت نشده</span>{% endif %}</dd></div>
@@ -44,13 +44,15 @@
   {% endif %}{% endfor %}
   </ul>
 
-  <h3 class="source-panel__sub">خروج شرکا از این منبع</h3>
+  {% if exits_any %}{# T-074 (D-093): a manager «هیچ» sees no exit at all #}
+  <h3 class="source-panel__sub">خروج‌ها از این منبع</h3>
   <ul class="source-mini">
   {% for x in exits %}{% if x.source_id == r.source.pk %}
     <li{% if x.is_void %} class="is-void"{% endif %}><span class="source-mini__name">{{ x.get_title_display }}{% if x.is_void %} <span class="pill pill--bad">باطل‌شده</span>{% endif %}</span><span class="source-mini__val">{{ x.amount|rial }} <small>ریال</small></span></li>
   {% endif %}{% endfor %}
-  </ul>
-  {% if request.can_write and r.source.is_active and can_edit_day and r.source.exit_titles %}
+  {% if p.exits_total %}<li><span class="source-mini__name">{{ exits_label }}</span><span class="source-mini__val">{{ p.exits_total|rial }} <small>ریال</small></span></li>{% endif %}
+  </ul>{% endif %}
+  {% if p.can_exit %}
   <a class="btn btn--ghost btn--sm" href="{% url 'finance:exit_new' request.location.code r.source.pk %}?date={{ data.day|jinput }}">+ ثبت خروج از {{ r.source.name }}</a>{% endif %}
 
   {% if p.form %}
@@ -85,7 +87,7 @@
     <summary><strong>جدول خلاصه‌ی همه‌ی منابع تا پایان {{ day|jdate:"weekday" }}</strong></summary>
     {% include "finance/_table.html" with show_actions=False %}
   </details>
-  <p class="formula">موجودی محاسباتی = موجودی افتتاحیه + ورودی و واریزی گزارش صندوق − خرج‌کرد (هزینه‌ها) − خروج شرکا − پرداخت به تأمین‌کننده. خروج شرکا هزینه‌ی عملیاتی نیست. اختلاف = موجودی واقعی − موجودی محاسباتی.
+  <p class="formula">موجودی محاسباتی = موجودی افتتاحیه + ورودی و واریزی گزارش صندوق − خرج‌کرد (هزینه‌ها){% if exits_any %} − خروج‌ها{% endif %} − پرداخت به تأمین‌کننده.{% if exits_any %} خروج‌ها هزینه‌ی عملیاتی نیست.{% endif %} اختلاف = موجودی واقعی − موجودی محاسباتی.
   برای پوزها کسری جدیدِ هر روز تا {{ fee_limit|rial }} ریال (۱۵۰ هزار تومان) «کسری احتمالی کارمزد شاپرک» است و بیشتر از آن «هشدار مغایرت». کارمزد خودکار خرج یا خروج ثبت نمی‌شود.
   «پوزهای X» و فیش مرجوعی در این حساب‌ها نیستند.</p>
 </section>
@@ -101,6 +103,7 @@
   <a class="btn btn--ghost btn--sm" href="{% url 'branch:expense_list' request.location.code %}?date={{ day|jinput }}">فهرست کامل هزینه‌ها و جمع هر منبع</a>
 </section>
 
+{% if exits_any %}
 <section class="card">
   <h2>خروج‌های این روز</h2>
   <div class="table-wrap"><table class="table table--cards">
@@ -114,8 +117,10 @@
         <td data-label="ثبت‌کننده">{{ x.created_by.label }} — {{ x.created_at|jdatetime }}</td>
         {% if request.can_write %}<td class="actions">{% if not x.is_void and can_edit_day %}<a href="{% url 'finance:exit_edit' request.location.code x.pk %}">اصلاح</a> <a class="link--danger" href="{% url 'finance:exit_void' request.location.code x.pk %}">ابطال</a>{% endif %}</td>{% endif %}
       </tr>
-    {% empty %}<tr><td colspan="5" class="empty-row">خروجی برای این روز ثبت نشده است.</td></tr>{% endfor %}
+    {% empty %}{% if not exits_day_total %}<tr><td colspan="5" class="empty-row">خروجی برای این روز ثبت نشده است.</td></tr>{% endif %}{% endfor %}
+    {% if exits_day_total %}<tr><td data-label="منبع">—</td><td data-label="عنوان">{{ exits_label }} <small class="muted">(جمع)</small></td><td data-label="مبلغ" class="num-col">{{ exits_day_total|rial }}</td><td></td>{% if request.can_write %}<td></td>{% endif %}</tr>{% endif %}
     </tbody>
   </table></div>
 </section>
+{% endif %}
 {% endblock %}

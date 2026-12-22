@@ -101,7 +101,7 @@
         <div><dt>پایه‌ی این ماه</dt><dd>{{ sal.base|rial }}</dd></div></dl></div></details></li>
     <li><details class="pline"><summary><span class="pline__t">آف / مرخصی</span><b class="pline__v">آف {{ sal.off_used|days }} · مرخصی {{ sal.leave_used|days }} از {{ sal.leave_allowed|fa }}</b></summary>
       <div class="pline__body">
-        <ul class="pline__list">{% for d in off_leave_days %}<li>{{ d.day|jdate }} — {{ d.get_kind_display }}{% if d.is_half %} (نیم‌روز){% endif %}</li>{% empty %}<li class="muted">تاریخی ثبت نشده</li>{% endfor %}</ul>
+        <ul class="pline__list">{% for d in off_leave_days %}<li>{{ d.day|jdate }} — {{ d.get_kind_display }}{% if d.half_shown %} ({% if cashier_now %}۰٫۵ روز{% else %}نیم‌روز{% endif %}){% endif %}</li>{% empty %}<li class="muted">تاریخی ثبت نشده</li>{% endfor %}</ul>
         <dl class="kv kv--tight">
           <div><dt>سهم آف / مرخصی</dt><dd>{{ sal.off_allowed|fa }} / {{ sal.leave_allowed|fa }} روز</dd></div>
           <div><dt>مرخصی استفاده‌نشده (+ {{ sal.leave_bonus_days|days }} روز)</dt><dd>+ {{ sal.leave_bonus|rial }}</dd></div>
@@ -109,7 +109,7 @@
         {% if sal.attendance %}<p class="muted">شمارش قدیمی: آف {{ sal.attendance.off_days|days }} — مرخصی {{ sal.attendance.leave_days|days }} — غیبت {{ sal.attendance.absence_days|fa }}</p>{% endif %}
         <a href="{{ days_url }}">مشاهده / ویرایش تاریخ‌ها</a></div></details></li>
     <li><details class="pline"><summary><span class="pline__t">غیبت</span><b class="pline__v">{{ sal.absence_days|days }} روز{% if sal.absence_deduction %} · − {{ sal.absence_deduction|rial }}{% endif %}</b></summary>
-      <div class="pline__body"><ul class="pline__list">{% for d in absence_days %}<li>{{ d.day|jdate }}{% if d.is_half %} (نیم‌روز){% endif %}</li>{% empty %}<li class="muted">تاریخی ثبت نشده</li>{% endfor %}</ul>
+      <div class="pline__body"><ul class="pline__list">{% for d in absence_days %}<li>{{ d.day|jdate }}{% if d.half_shown %} ({% if cashier_now %}۰٫۵ روز{% else %}نیم‌روز{% endif %}){% endif %}</li>{% empty %}<li class="muted">تاریخی ثبت نشده</li>{% endfor %}</ul>
         <a href="{{ days_url }}">مشاهده / ویرایش تاریخ‌ها</a></div></details></li>
   {% endif %}
     {# T-057 (owner): bonus, penalty and overtime — one line each kind, the dates open on tap #}
@@ -120,8 +120,8 @@
       <div class="pline__body"><ul class="pline__list">{% for x in sal.adjustments %}{% if x.kind == "penalty" %}<li{% if x.is_void %} class="is-void"{% endif %}>{{ x.day|jdate }} — {{ x.amount|rial }} — <bdi>{{ x.description }}</bdi>{% if x.is_void %} <span class="pill pill--bad">حذف‌شده</span>{% endif %}</li>{% endif %}{% endfor %}</ul>
         <a href="{{ adj_url }}">مشاهده / ویرایش</a></div></details></li>
     {% if cashier_ever or sal.overtime_halves %}
-    <li><details class="pline"><summary><span class="pline__t">اضافه‌کاری</span><b class="pline__v">{{ sal.overtime_halves|fa }} نیم‌روز{% if not sal.pay_missing and not sal.out_of_period %} · + {{ sal.overtime_pay|rial }}{% endif %}</b></summary>
-      <div class="pline__body"><ul class="pline__list">{% for x in sal.adjustments %}{% if x.kind == "overtime" %}<li{% if x.is_void %} class="is-void"{% endif %}>{{ x.day|jdate }} — نیم‌روز{% if x.description %} — <bdi>{{ x.description }}</bdi>{% endif %}{% if x.is_void %} <span class="pill pill--bad">حذف‌شده</span>{% endif %}</li>{% endif %}{% empty %}<li class="muted">ثبت نشده</li>{% endfor %}</ul>
+    <li><details class="pline"><summary><span class="pline__t">اضافه‌کاری</span><b class="pline__v">{{ sal.overtime_days_label }} روز{% if not sal.pay_missing and not sal.out_of_period %} · + {{ sal.overtime_pay|rial }}{% endif %}</b></summary>
+      <div class="pline__body"><ul class="pline__list">{% for x in sal.adjustments %}{% if x.kind == "overtime" %}<li{% if x.is_void %} class="is-void"{% endif %}>{{ x.day|jdate }} — {{ x.ot_label }}{% if x.description %} — <bdi>{{ x.description }}</bdi>{% endif %}{% if x.is_void %} <span class="pill pill--bad">حذف‌شده</span>{% endif %}</li>{% endif %}{% empty %}<li class="muted">ثبت نشده</li>{% endfor %}</ul>
         <a href="{{ adj_url }}">مشاهده / ویرایش</a></div></details></li>
     {% endif %}
     {# each payment of the month = one line (kind + amount); date, source and note open on tap #}
@@ -141,7 +141,7 @@
         {% if sal.pay_missing %}<div><dt>ناقص</dt><dd>{{ sal.pay_missing|join:" و " }} ثبت نشده</dd></div>{% endif %}
         <div><dt>مساعده‌های این ماه</dt><dd>− {{ sal.advances|rial }}</dd></div>
         {% if sal.bonus %}<div><dt>پاداش</dt><dd>+ {{ sal.bonus|rial }}</dd></div>{% endif %}
-        {% if sal.overtime_pay %}<div><dt>اضافه‌کاری ({{ sal.overtime_halves|fa }} نیم‌روز)</dt><dd>+ {{ sal.overtime_pay|rial }}</dd></div>{% endif %}
+        {% if sal.overtime_pay %}<div><dt>اضافه‌کاری ({{ sal.overtime_days_label }} روز)</dt><dd>+ {{ sal.overtime_pay|rial }}</dd></div>{% endif %}
         {% if sal.penalty %}<div><dt>جریمه</dt><dd>− {{ sal.penalty|rial }}</dd></div>{% endif %}
         {% if not sal.pay_missing %}<div><dt>قابل پرداخت</dt><dd>{% if sal.payable is not None %}{{ sal.payable|rial }}{% else %}<span class="missing">ناقص — حضور و غیاب ثبت نشده</span>{% endif %}</dd></div>{% endif %}
         <div><dt>پرداخت‌شده (تسویه حقوق)</dt><dd>{{ sal.settlements|rial }}{% if sal.full_paid %} (کامل){% endif %}</dd></div>

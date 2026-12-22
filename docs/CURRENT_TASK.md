@@ -4,11 +4,11 @@ Pointer only. Details live in the task file.
 
 | Field | Value |
 |---|---|
-| Active task | [T-073 — Personnel: «علت ترک کار», تأهل / بیمه, owner approval of bonuses](tasks/T-073-personnel-leave-reason-info-bonus-approval.md) |
+| Active task | [T-074 — Access and calculation rules: exits per user, cashier full day, salary owner-only, one live real balance](tasks/T-074-access-and-calculation-rules.md) |
 | Status | review |
-| Next step owner | Owner (T-073: phone / desktop check — owner dashboard «پاداش‌های در انتظار تأیید شما», status on the person window, تأهل / بیمه, «علت ترک کار»; T-072: phone / desktop check — login, header, «حلب», day kept between pages; T-071: phone / desktop check — card, cash, owner dashboard faster, logo unchanged; optional `manage.py check_balances` on the server after the update; T-068: phone / desktop check; T-067: phone / desktop check; T-066: phone / desktop check incl. cash day tools; T-065 / T-064: check; T-063: 2 questions) |
+| Next step owner | Owner (T-074: choose the Shahin «O» manager in the user form; phone / desktop check of exits per manager, salary read only, cashier window, real balance edit; after the next server update run `manage.py cashier_full_day_report`; T-073: phone / desktop check — owner dashboard «پاداش‌های در انتظار تأیید شما», status on the person window, تأهل / بیمه, «علت ترک کار»; T-072: phone / desktop check — login, header, «حلب», day kept between pages; T-071: phone / desktop check — card, cash, owner dashboard faster, logo unchanged; optional `manage.py check_balances` on the server after the update; T-068: phone / desktop check; T-067: phone / desktop check; T-066: phone / desktop check incl. cash day tools; T-065 / T-064: check; T-063: 2 questions) |
 | Branch | feature/shahin-central-account-files |
-| Updated | 1405/10/02 (2026-12-23) by Claude Code (T-073); previous: T-072 (review) |
+| Updated | 1405/10/02 (2026-12-23) by Claude Code (T-074); previous: T-073 (review) |
 
 ## Queue (not approved unless marked)
 

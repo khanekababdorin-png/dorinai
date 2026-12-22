@@ -300,6 +300,7 @@ def record_edit(request, key, pk):
         back = "/owner/" if request.user.is_owner else "/"
     form_cls = re_.form_class(model)
     form = form_cls(request.POST if request.method == "POST" and "save" in request.POST else None, instance=obj)
+    re_.lock_fields(request.user, obj, form)          # T-074 (D-093): e.g. the monthly salary = owner only
     if request.method == "POST":
         try:
             if "delete" in request.POST:

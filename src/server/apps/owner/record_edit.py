@@ -87,6 +87,15 @@ def form_class(model):
     return forms.modelform_factory(model, fields=editable_fields(model), widgets=WIDGETS.get(key_for_model(model)))
 
 
+def lock_fields(user, obj, form):
+    """T-074 (owner, D-093): fields a non-owner sees read only in the ✎ editor (a posted value is ignored; save_edit
+    refuses a change anyway): the monthly salary of a person (personnel.services.can_change_salary)."""
+    if key_for(obj) == "employee" and "monthly_salary" in form.fields:
+        from apps.personnel.services import can_change_salary
+        if not can_change_salary(user, obj):
+            form.fields["monthly_salary"].disabled = True
+
+
 def key_for_model(model):
     return KEY_OF.get(model._meta.label_lower)
 
@@ -153,6 +162,10 @@ def can_edit_record(user, obj) -> bool:
         return False
     if key == "central_return" and getattr(obj.created_by, "is_owner", False):
         return False
+    if key == "exit":                    # T-074 (D-093): only an exit this user may see one by one
+        from apps.finance.services import can_see_exit
+        if not can_see_exit(user, obj.title):
+            return False
     loc = location_of(obj)
     # T-059: a manager's / partner's ✎ only in a BRANCH they manage (never the central kitchen: the central manager
     # has no ✎ either)
@@ -197,6 +210,13 @@ def save_edit(request, obj, form):
         raise BusinessError("این تسویه‌ی مرکزی خودکار از گزارش صندوق ساخته شده است؛ آن را از ردیف «اشخاص» همان گزارش "
                             "(✎ کنار ردیف) تغییر دهید تا دو بار حساب نشود.")
     new = form.save(commit=False)
+    if model._meta.label_lower == "personnel.employee":       # T-074 (D-093): salary change = owner only
+        from apps.personnel.services import check_salary_change
+        check_salary_change(request.user, old, new.monthly_salary)
+    if model._meta.label_lower == "finance.sourceexit":        # T-074 (D-093): exit access per user
+        from apps.finance.services import check_exit_write
+        check_exit_write(request.user, old.title)
+        check_exit_write(request.user, new.title)
     if model._meta.label_lower == "branch.expense":
         from apps.central.services import check_expense_change
         # KEPT blocking (T-024, finance-reviewer): an expense used for a central payment / barat

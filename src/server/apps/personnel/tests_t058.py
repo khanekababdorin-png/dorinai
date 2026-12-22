@@ -94,14 +94,16 @@ class OvertimeByRoleDateTests(T058Base):
             ps.set_role(req(mgr), employee=e, title="کباب‌زن", from_date=self.today)
             with self.assertRaises(ps.BusinessError):
                 ps.save_adjustment(req(mgr), employee=e, kind="overtime", day=self.today)
-        self.assertEqual(ps.month_salary(e, *self.ym).overtime_halves, 1)
+        # T-074 (D-093): a cashier date from 1405/10/01 = one full day (2 half units)
+        self.assertEqual(ps.month_salary(e, *self.ym).overtime_halves, 2 if day_cashier >= ps.CASHIER_FULL_DAY_FROM else 1)
 
     def test_arabic_letters_role(self):
         e = self.emp("shahin", role="كباب زن")
         self.assertEqual(ps.current_role(e).title, "كباب زن")                   # stored as typed
         ps.set_role(req(self.mgr["shahin"]), employee=e, title=" صندوق‌دار ", from_date=self.start)
         ps.save_adjustment(req(self.mgr["shahin"]), employee=e, kind="overtime", day=self.start)
-        self.assertEqual(ps.month_salary(e, *self.ym).overtime_halves, 1)
+        self.assertEqual(ps.month_salary(e, *self.ym).overtime_halves,
+                         2 if self.start >= ps.CASHIER_FULL_DAY_FROM else 1)                 # T-074 (D-093)
 
     def test_no_role_refused(self):
         e = self.emp("shahrara")

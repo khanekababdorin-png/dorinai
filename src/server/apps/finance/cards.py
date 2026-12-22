@@ -56,8 +56,10 @@ def _with_next(url, nxt):
     return f"{url}?next={quote(nxt)}" if url else ""
 
 
-def entries(location, source, day, back):
-    """Every outflow of the card on `day`, in entry order. `back` = this page (the edit pages return to it)."""
+def entries(location, source, day, back, user=None):
+    """Every outflow of the card on `day`, in entry order. `back` = this page (the edit pages return to it).
+    T-074 (D-093): exits only as `user` may see them (finance.services.exit_scope): the others as ONE row «خروج درین»
+    (manager «فقط خودش») or not at all (manager «هیچ»). The card's totals are unchanged (they include every exit)."""
     from apps.parties.models import Barat, CounterpartyEntry
     from apps.personnel.services import staff_payment_title        # T-053: name + type + salary month
     code = location.code
@@ -84,8 +86,8 @@ def entries(location, source, day, back):
                          void_url=_with_next(reverse("branch:expense_void", args=[code, e.pk]), back),
                          delete_url=_with_next(reverse("branch:expense_delete", args=[code, e.pk]), back),
                          owner_key="expense", obj=e, by=e.created_by.label))
-    for x in (SourceExit.objects.filter(source=source, exit_date=day, is_void=False)
-              .select_related("created_by", "review").order_by("id")):
+    day_exits = SourceExit.objects.filter(source=source, exit_date=day, is_void=False)
+    for x in (services.visible_exits(user, day_exits).select_related("created_by", "review").order_by("id")):
         rv = getattr(x, "review", None)
         review, review_kind = _exit_review_label(rv)
         out.append(Entry("exit", "خروج", x.get_title_display(), x.amount, x.note, by=x.created_by.label,
@@ -93,6 +95,9 @@ def entries(location, source, day, back):
                          edit_url=_with_next(reverse("finance:exit_edit", args=[code, x.pk]), back),
                          void_url=_with_next(reverse("finance:exit_void", args=[code, x.pk]), back),
                          owner_key="source_exit", obj=x))
+    hidden = services.hidden_exits_total(user, day_exits)
+    if hidden:
+        out.append(Entry("exit_total", "خروج", services.EXITS_TOTAL_LABEL, hidden))
     for p in (CounterpartyEntry.objects.filter(payment_source=source, entry_date=day, is_void=False,
                                                kind=CounterpartyEntry.Kind.PAYMENT)
               .select_related("counterparty", "created_by").order_by("id")):

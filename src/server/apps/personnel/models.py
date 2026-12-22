@@ -270,7 +270,7 @@ class SalaryAdjustment(models.Model):
     class Kind(models.TextChoices):
         BONUS = "bonus", "پاداش"
         PENALTY = "penalty", "جریمه"
-        OVERTIME = "overtime", "اضافه‌کاری (نیم‌روز)"
+        OVERTIME = "overtime", "اضافه‌کاری"     # T-074 (D-093): a cashier's shift = 1 day from 1405/10/01, 0.5 before
 
     employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name="adjustments")
     kind = models.CharField("نوع", max_length=10, choices=Kind.choices)

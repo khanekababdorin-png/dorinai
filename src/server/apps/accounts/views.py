@@ -24,7 +24,8 @@ from .services import login_lock_minutes_left
 
 def _user_snapshot(u):
     return {"username": u.username, "display_name": u.display_name, "role": u.role,
-            "location": u.location.code if u.location_id else None, "is_active": u.is_active}
+            "location": u.location.code if u.location_id else None, "is_active": u.is_active,
+            "exit_access": u.exit_access, "exit_letter": u.exit_letter}                  # T-074 (D-093)
 
 
 @sensitive_post_parameters("password")
@@ -87,7 +88,7 @@ def user_create(request):
         d = form.cleaned_data
         with transaction.atomic():
             user = User(username=d["username"], display_name=d["display_name"], role=d["role"],
-                        location=d["location"])
+                        location=d["location"], exit_access=d["exit_access"], exit_letter=d["exit_letter"])
             user.set_password(d["password1"])
             user.full_clean()
             user.save()
@@ -108,13 +109,16 @@ def _managed_user(pk):
 def user_edit(request, pk):
     user = _managed_user(pk)
     form = UserEditForm(request.POST or None, user=user,
-                        initial={"display_name": user.display_name, "role": user.role, "location": user.location})
+                        initial={"display_name": user.display_name, "role": user.role, "location": user.location,
+                                 "exit_access": user.exit_access, "exit_letter": user.exit_letter})
     if request.method == "POST" and form.is_valid():
         before = _user_snapshot(user)
         with transaction.atomic():
             user.display_name = form.cleaned_data["display_name"]
             user.role = form.cleaned_data["role"]                    # T-059 (D-071)
             user.location = form.cleaned_data["location"]
+            user.exit_access = form.cleaned_data["exit_access"]      # T-074 (D-093)
+            user.exit_letter = form.cleaned_data["exit_letter"]
             user.full_clean()
             user.save()
             audit.log(request, "user.update", obj=user, location=user.location,

@@ -115,6 +115,23 @@ Check the diff for:
      allowance). A per-day card alert reintroduced, an allowance read anywhere but `daily_allowance`, an allowance
      written by anyone but the owner (`set_allowance` checks), a change without `allowance.set` audit (old / new), or
      toman stored instead of rial (page enters toman, stores × 10) = BLOCKER.
+   - **T-074 (D-093) — cashier shift = full day, salary owner-only, one live real balance, exits per user** —
+     (a) «صندوقدار»: from `personnel.services.CASHIER_FULL_DAY_FROM` (1405/10/01 = 2026-12-22), one shift of overtime /
+     off / leave / absence = ONE FULL day: overtime units via `overtime_halves_of` (2 from that date, 1 before), date
+     rows via `month_days_rows` (`counted` = 1 when `cashier_full_day`), `save_attendance_day` never stores a cashier
+     half. Rows before the date and other staff unchanged. A path that counts a cashier shift as half on / after the
+     date, changes a row BEFORE it, or uses today's role instead of the row's date = BLOCKER.
+     (b) **Salary change = owner only**: every write of `Employee.monthly_salary` after creation must pass
+     `personnel.services.check_salary_change` / `can_change_salary` (person form AND the ✎ editor `save_edit`); a
+     manager / partner / central-manager path that changes it = BLOCKER. A manager entering the first salary of a NEW
+     person is allowed.
+     (c) **ONE live real balance per source and day**: DB constraint `uniq_live_real_balance` (superseded_at NULL);
+     `save_real_balance` supersedes the old row under `lock_location`. A path that creates a `SourceRealBalance`
+     without superseding the live one, deletes a real balance, or drops the constraint = BLOCKER.
+     (d) **Exits per user**: every page / save / direct link that shows or writes a `SourceExit` must go through
+     `finance.services.exit_scope` (`visible_exits`, `hidden_exits_total` «خروج درین», `can_see_exit`,
+     `check_exit_write`, `exit_titles(…, user)`, `restrict_exit_rows`). Balances never depend on the viewer (every exit
+     stays counted). A hidden exit's title, single amount or note reaching a manager «فقط خودش» / «هیچ» = BLOCKER.
 7. Also: money as float (must be integer rial), calculations in views/templates, missing data shown as 0 instead of
    «داده ثبت نشده» / «ناقص», business rules changed without a D-entry, new tests missing for changed behaviour.
 

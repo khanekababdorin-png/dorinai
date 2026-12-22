@@ -2,7 +2,7 @@ from django import forms
 from django.contrib.auth import password_validation
 
 from apps.core.models import Location
-from .models import Role, User
+from .models import ExitAccess, Role, User
 
 
 class LoginForm(forms.Form):
@@ -15,6 +15,36 @@ class LoginForm(forms.Form):
 
 def _branch_choices():
     return Location.objects.filter(kind=Location.Kind.BRANCH, is_active=True)
+
+
+# T-074 (owner, D-093): a branch manager's exit access, chosen by the owner (rule: finance.services.exit_scope)
+_PARTNER_LETTERS = [(c, c) for c in ("A", "F", "M", "O", "H")]     # finance.SourceExit.Title without «خروج مرکزی»
+
+
+class _ExitAccessMixin:
+    def _add_exit_fields(self):
+        self.fields["exit_access"] = forms.ChoiceField(
+            label="دسترسی خروج‌ها (فقط مدیر شعبه)", choices=ExitAccess.choices, initial=ExitAccess.NONE, required=False,
+            widget=forms.RadioSelect,
+            help_text="مالک و شریک همیشه همه‌ی خروج‌ها را جدا جدا می‌بینند.")
+        self.fields["exit_letter"] = forms.ChoiceField(
+            label="خروج خودش (برای «فقط خروج خودش»)", choices=[("", "— انتخاب —"), *_PARTNER_LETTERS], required=False,
+            help_text="مثلاً فاطمی: H — شاهین: O. فقط خروجی که در همان شعبه تعریف شده است.")
+
+    def _clean_exit_fields(self):
+        d = self.cleaned_data
+        d["exit_access"] = d.get("exit_access") or ExitAccess.NONE      # empty = «هیچ» (the safe default)
+        if d.get("role") != Role.BRANCH_MANAGER:
+            d["exit_access"], d["exit_letter"] = ExitAccess.NONE, ""
+            return
+        if d.get("exit_access") != ExitAccess.OWN:
+            d["exit_letter"] = ""
+            return
+        loc = d.get("location")
+        if not d.get("exit_letter"):
+            self.add_error("exit_letter", "برای «فقط خروج خودش» حرف خروج را انتخاب کنید.")
+        elif loc is not None and d["exit_letter"] not in (loc.exit_titles or ""):
+            self.add_error("exit_letter", f"خروج «{d['exit_letter']}» در شعبه‌ی {loc.name} تعریف نشده است.")
 
 
 class _PasswordPairMixin:
@@ -33,7 +63,7 @@ class _PasswordPairMixin:
 PASSWORD_HELP = "حداقل ۱۰ کاراکتر؛ فقط عدد یا رمزهای رایج پذیرفته نمی‌شوند."
 
 
-class UserCreateForm(_PasswordPairMixin, forms.Form):
+class UserCreateForm(_ExitAccessMixin, _PasswordPairMixin, forms.Form):
     """Owner creates branch managers (and, later, the central manager)."""
     username = forms.RegexField(label="نام کاربری (لاتین)", max_length=150, regex=r"^[A-Za-z0-9_.-]{3,150}$",
                                 error_messages={"invalid": "فقط حروف لاتین، عدد و . _ - (حداقل ۳ حرف)."},
@@ -54,6 +84,7 @@ class UserCreateForm(_PasswordPairMixin, forms.Form):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["location"].queryset = _branch_choices()
+        self._add_exit_fields()                     # T-074 (D-093)
 
     def clean_username(self):
         u = self.cleaned_data["username"]
@@ -68,12 +99,13 @@ class UserCreateForm(_PasswordPairMixin, forms.Form):
             self.add_error("location", "برای مدیر شعبه، انتخاب شعبه الزامی است.")
         elif self.cleaned_data.get("role") in (Role.CENTRAL_MANAGER, Role.PARTNER):   # T-059: no single branch
             self.cleaned_data["location"] = None
+        self._clean_exit_fields()                   # T-074 (D-093)
         self._clean_password_pair(User(username=self.cleaned_data.get("username", ""),
                                        display_name=self.cleaned_data.get("display_name", "")))
         return self.cleaned_data
 
 
-class UserEditForm(forms.Form):
+class UserEditForm(_ExitAccessMixin, forms.Form):
     display_name = forms.CharField(label="نام نمایشی", max_length=100, required=False)
     # T-059 (owner, D-071): the role is selectable on edit too (e.g. manager -> «شریک»); a branch manager needs a branch
     role = forms.ChoiceField(label="نقش", choices=UserCreateForm.base_fields["role"].choices,
@@ -84,6 +116,7 @@ class UserEditForm(forms.Form):
     def __init__(self, *args, user=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["location"].queryset = _branch_choices()
+        self._add_exit_fields()                     # T-074 (D-093)
 
     def clean(self):
         super().clean()
@@ -92,6 +125,7 @@ class UserEditForm(forms.Form):
                 self.add_error("location", "برای مدیر شعبه، انتخاب شعبه الزامی است.")
         else:
             self.cleaned_data["location"] = None
+        self._clean_exit_fields()                   # T-074 (D-093)
         return self.cleaned_data
 
 

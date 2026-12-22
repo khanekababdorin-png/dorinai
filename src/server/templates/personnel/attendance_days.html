@@ -16,7 +16,7 @@
   <h2>روزهای ثبت‌شده‌ی {{ month_label }}</h2>
   <ul class="file-list">
     {% for r in rows %}<li class="file-item{% if edit and edit.pk == r.pk %} is-active{% endif %}">
-      <span class="file-item__name">{{ r.day|jdate }} — <strong>{{ r.get_kind_display }}</strong>{% if r.is_half %} <span class="pill">نیم‌روز</span>{% endif %}{% if r.rule_override %} <span class="pill pill--warn">تأیید مالک برخلاف قاعده</span>{% endif %}{% if r.note %} <span class="muted">— <bdi>{{ r.note }}</bdi></span>{% endif %}</span>
+      <span class="file-item__name">{{ r.day|jdate }} — <strong>{{ r.get_kind_display }}</strong>{% if r.half_shown %} <span class="pill">{% if cashier_now %}۰٫۵ روز{% else %}نیم‌روز{% endif %}</span>{% endif %}{% if r.rule_override %} <span class="pill pill--warn">تأیید مالک برخلاف قاعده</span>{% endif %}{% if r.note %} <span class="muted">— <bdi>{{ r.note }}</bdi></span>{% endif %}</span>
       {% if request.can_write %}<span class="file-item__meta">
         <a class="btn btn--ghost btn--sm" href="{{ url }}?edit={{ r.pk }}#day-form">ویرایش</a>
         <form method="post" action="{% url 'personnel:day_void' request.location.code e.pk jy jm r.pk %}" class="inline">{% csrf_token %}<button type="submit" class="btn btn--ghost btn--sm link--danger">حذف</button></form>
@@ -42,18 +42,19 @@
         <option value="leave"{% if post.kind == "leave" or not post and edit.kind == "leave" %} selected{% endif %}>مرخصی</option>
         <option value="absence"{% if post.kind == "absence" or not post and edit.kind == "absence" %} selected{% endif %}>غیبت</option>
       </select></div>
-    <div class="field"><label for="ad-portion">مقدار</label>
+    {% if cashier_now %}<input type="hidden" name="portion" value="full">{# T-074 (D-093): a cashier's shift = one full day #}
+    {% else %}<div class="field"><label for="ad-portion">مقدار</label>
       <select id="ad-portion" name="portion">
         <option value="full">روز کامل</option>
         <option value="half"{% if post.portion == "half" or not post and edit.is_half %} selected{% endif %}>نیم‌روز</option>
-      </select></div>
+      </select></div>{% endif %}
     <div class="field"><label for="ad-note">توضیحات (اختیاری)</label>
       <input id="ad-note" type="text" name="note" maxlength="300" autocomplete="off" value="{% if post %}{{ post.note }}{% elif edit %}{{ edit.note }}{% endif %}"></div>
     {% if can_override %}<label class="check"><input type="checkbox" name="override" value="1"> مالک: با وجود قاعده‌ی آف، آگاهانه ثبت شود (در سوابق ثبت می‌شود)</label>{% endif %}
     <div class="form__actions"><button type="submit" class="btn btn--primary">{% if edit %}ذخیره‌ی ویرایش{% else %}ثبت{% endif %}</button>
       {% if edit %}<a class="btn btn--ghost" href="{{ url }}">انصراف</a>{% endif %}</div>
   </form>
-  <p class="muted">هر روز یک ردیف. دو روز آف نباید پشت سر هم باشد و روز آف نباید کنار (روز قبل یا بعدِ) روز مرخصی باشد. آف در حقوق اثری ندارد؛ مرخصیِ بیشتر از سهم ماه و هر روز غیبت از حقوق کم می‌شود. نیم‌روز = ۰٫۵ روز.</p>
+  <p class="muted">هر روز یک ردیف. دو روز آف نباید پشت سر هم باشد و روز آف نباید کنار (روز قبل یا بعدِ) روز مرخصی باشد. آف در حقوق اثری ندارد؛ مرخصیِ بیشتر از سهم ماه و هر روز غیبت از حقوق کم می‌شود. {% if cashier_now %}صندوقدار: هر شیفت (صبح یا عصر) = یک روز کامل.{% else %}نیم‌روز = ۰٫۵ روز.{% endif %}</p>
 </section>
 {% endif %}
 {% endblock %}

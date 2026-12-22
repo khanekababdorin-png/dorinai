@@ -58,10 +58,14 @@ class EmployeeForm(forms.Form):
     insurance = forms.ChoiceField(label="بیمه (اختیاری)", required=False,
                                   choices=[("", "ثبت نشده"), *Employee.Insurance.choices], widget=forms.RadioSelect)
 
-    def __init__(self, *args, editing=False, **kwargs):
+    def __init__(self, *args, editing=False, salary_locked=False, **kwargs):
         super().__init__(*args, **kwargs)
         if not editing:                  # a new person: the role starts with the hire date
             del self.fields["role_from"]
+        if salary_locked:                # T-074 (D-093): after the first save only the owner changes the salary
+            f = self.fields["monthly_salary"]
+            f.disabled = True            # a posted value is ignored; the stored one (initial) is kept
+            f.label = "حقوق ماهانه (ریال) — فقط مالک می‌تواند تغییر دهد"
 
 
 class DeactivateForm(forms.Form):

@@ -44,7 +44,7 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
   1405/09/26, T-053: the auto-created report's untyped fields now show empty (not «۰»); the day stays «ناقص» (T-029a). Part (a) display solved; (b) still open.
 - [ ] **owner** — T-029a WARN: a changed row stays on its (possibly deactivated) account without a warning.
 - [ ] **owner** — T-037: «two of three columns» refused also for the owner — keep, or warning only?
-- [ ] **owner** — T-042: unused-leave bonus for everyone without attendance in a full month — intended? Branch manager may edit salary via ✎ (see PILOT A5). (1405/09/26, T-047: the allowance itself is now the grace rule D-056; the question about the bonus stays.)
+- [ ] **owner** — T-042: unused-leave bonus for everyone without attendance in a full month — intended? Branch manager may edit salary via ✎ (see PILOT A5). (1405/09/26, T-047: the allowance itself is now the grace rule D-056; the question about the bonus stays.) (1405/10/02, T-074 / D-093: the salary part is closed — salary = owner only.)
 - [ ] **owner** — ui-redesign-v2.md §6 points 1–7 (T-027); old dashboard `/branch/<b>/` still reachable by URL, moves to owner Reports (T-028 → T-034).
 - [ ] **owner** — STATUS §17: legacy receivables void rule (4), old stored values in calculated fields (5), display currency (6), website release upload method (3, D-022 / T-003 §6).
 - [ ] **owner** — end of pilot: decide each row of docs/PILOT_RELAXATIONS.md; D1 (sessions ≤ 30 days + «log out all devices») and B1 (5-day advance = hard block) need code when decided (T-043).
@@ -76,6 +76,7 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [ ] **owner** — T-058: check on phone + desktop: role field with suggestions, «نقش جدید از تاریخ», role history in the person window, overtime refused on a non-cashier date.
 - [ ] **proposed** — T-058: role suggestions on the CENTRAL staff form for the central manager (the suggest URL is branch-only; not opened to avoid sharing branch texts).
 - [ ] **owner** — T-073: check on phone + desktop: owner dashboard «پاداش‌های در انتظار تأیید شما» (تأیید / رد), status pills on the person window and «پاداش / جریمه» page, «وضعیت تأهل» / «بیمه» on the form and window, «علت ترک کار».
+- [ ] **owner** — T-074: in the user form choose which Shahin manager records «O» (both start with «هیچ»); phone + desktop check: card / sources pages as Fatemi, Shahin «O», Shahin «هیچ», Shahrara (only own exit + «خروج درین» / no exits), salary read only for managers, cashier window without «نیم‌روز», «موجودی واقعی» edit; after the next server update run `manage.py cashier_full_day_report` (read only) and read the migration output (duplicate real balances, expected none).
 - [ ] **owner** — T-057: check on phone + desktop: card «پرداخت به تأمین‌کننده» (مرکزی / شعبه → person), person panel rows پاداش / جریمه / اضافه‌کاری.
 
 ## 4. Approved or queued work (not started)
@@ -135,3 +136,4 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [x] 1405/09/29 (2026-12-20) T-066 — card reset buttons (D-082), two-sided edit proposals of confirmed central invoices (D-084), smart guess for big differences (D-083, 3A).
 - [x] 1405/09/29 (2026-12-20) T-066 owner answers — void request of a confirmed invoice (D-084a), shortage alerts owner + partners only (D-085), cash-report column transfer / clear day + bold heads (D-086).
 - [x] 1405/10/02 (2026-12-23) T-073 — «علت ترک کار», «وضعیت تأهل» / «بیمه», owner approval of manager / partner bonuses (D-092).
+- [x] 1405/10/02 (2026-12-23) T-074 — exits per user («خروج درین»), cashier shift = one full day from 1405/10/01, monthly salary owner only (PILOT A5 restricted), one live «موجودی واقعی» per day (D-093).

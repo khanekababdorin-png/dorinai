@@ -97,8 +97,10 @@ class OvertimeTests(T057Base):
         r = ps.month_salary(e, *self.ym)
         daily = 30_000_000 // ps.month_days(*self.ym)                     # D-057: that month's real length
         self.assertEqual(r.daily, daily)
-        self.assertEqual((r.overtime_halves, r.overtime_pay), (2, daily))  # 2 × half a day
-        self.assertEqual(r.remaining, base.remaining + daily)
+        # T-074 (D-093): from 1405/10/01 each cashier overtime = one FULL day (2 half units); before = half a day
+        u = 2 if self.d >= ps.CASHIER_FULL_DAY_FROM else 1
+        self.assertEqual((r.overtime_halves, r.overtime_pay), (2 * u, ps.overtime_pay(2 * u, daily)))
+        self.assertEqual(r.remaining, base.remaining + ps.overtime_pay(2 * u, daily))
         self.assertEqual(ps.overtime_pay(1, daily), daily // 2)
 
     def test_page_offers_overtime_only_to_cashier_and_panel_rows(self):
@@ -117,7 +119,8 @@ class OvertimeTests(T057Base):
             self.assertNotIn('value="overtime"', page)
             # the person panel: bonus, penalty and overtime as rows
             page = self.client.get(f"/branch/{code}/personnel/{cash.pk}/?month={self.ym[0]}/{self.ym[1]:02d}").content.decode()
-            for label in ("پاداش", "جریمه", "اضافه‌کاری", "۱ نیم‌روز"):
+            one = "۱ روز" if self.d >= ps.CASHIER_FULL_DAY_FROM else "۰٫۵ روز"      # T-074 (D-093)
+            for label in ("پاداش", "جریمه", "اضافه‌کاری", one):
                 self.assertIn(label, page)
             # POST through the page: overtime without amount
             if self.d2_owner:
@@ -125,7 +128,8 @@ class OvertimeTests(T057Base):
             r = self.client.post(f"/branch/{code}/personnel/{cash.pk}/adjustments/{ym}/",
                                  {"kind": "overtime", "day": ps.jalali.format_input(self.d2), "description": ""})
             self.assertEqual(r.status_code, 302)
-            self.assertEqual(ps.month_salary(cash, *self.ym).overtime_halves, 2)
+            self.assertEqual(ps.month_salary(cash, *self.ym).overtime_halves,
+                             4 if self.d >= ps.CASHIER_FULL_DAY_FROM else 2)       # T-074 (D-093): full days
 
 
 class NoTypedHalfDayTests(T057Base):

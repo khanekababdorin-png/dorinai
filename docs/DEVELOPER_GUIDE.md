@@ -215,6 +215,18 @@ owner decision = `decide_bonus` (view `bonus_decide`, URL `owner:bonus_decide`);
 bonus approved after a «تسویه حقوق کامل» = `late_bonus_after_full` (`MonthSalary.bonus_unpaid`, used by `settled` and
 `final_settled`). **«علت ترک کار»** = `EmploymentPeriod.end_reason` (`ResignForm.reason`). **«وضعیت تأهل» / «بیمه»** =
 `Employee.marital_status` / `insurance` (info only, `clean_employee_data`).
+**T-074 (D-093)** → **Exits per user**: setting `User.exit_access` (`ExitAccess` full / own / none) + `exit_letter`,
+owner's user form (`accounts.forms._ExitAccessMixin`); THE rule `finance.services.exit_scope` (+ `can_see_exit`,
+`shows_exits_total`, `check_exit_write`, `visible_exits`, `hidden_exits_total` «خروج درین», `exit_titles(…, user)`,
+`restrict_exit_rows` for the `exit.note` suggestions via `SuggestField.restrict`); used by `finance.views`
+(sources, card, exit edit / void → 404), `finance.cards.entries(…, user)`, `finance.guess.card_guess(…, user)`,
+`owner.record_edit.can_edit_record` / `save_edit`. Balances never use it. **Cashier full day**:
+`personnel.services.CASHIER_FULL_DAY_FROM`, `cashier_full_day`, `overtime_halves_of` (`month_adjustments`,
+`adjustment_amount`), `month_days_rows` (`counted`, `half_shown`), `save_attendance_day`; read-only list
+`manage.py cashier_full_day_report`. **Salary owner-only**: `personnel.services.can_change_salary` /
+`check_salary_change` (`update_employee`, `EmployeeForm(salary_locked)`, `record_edit.lock_fields` / `save_edit`).
+**One live real balance**: constraint `uniq_live_real_balance` (migration finance/0005 dedupes safely),
+`finance.services.save_real_balance` (lock + supersede + retry).
 **Absence per date** (T-052, D-062) → `AttendanceDay.Kind.ABSENCE`; month total = `personnel.services.month_absence`
 (per kind: absence dates replace only the old absence count). **Compact cash / card pages** (T-052, UI only) → date
 chip `templates/branch/_datechip.html`; card past days `finance.cards.past_days` (`real`, `diff` = `CardDay.diff`).

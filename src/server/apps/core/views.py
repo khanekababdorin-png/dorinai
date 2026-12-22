@@ -78,7 +78,7 @@ def _suggest_response(request, key, scope, location=None):
     if spec is None or spec.scope != scope:
         raise Http404
     q = (request.GET.get("q") or "")[:100]
-    return JsonResponse({"suggestions": suggest.suggest(key, q, location)})
+    return JsonResponse({"suggestions": suggest.suggest(key, q, location, user=request.user)})
 
 
 def branch_suggest(request, location_code, key):

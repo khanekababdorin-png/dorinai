@@ -21,7 +21,7 @@ class Base(TestCase):
         self.owner, self.shahin_mgr, self.fatemi_mgr, self.shahin, self.fatemi = make_users()
         self.shahrara = Location.objects.get(code="shahrara")
         self.shahrara_mgr = User.objects.create_user("t_shahrara", password=PW, role=Role.BRANCH_MANAGER,
-                                                     location=self.shahrara)
+                                                     location=self.shahrara, exit_access="full")   # T-074: pre-D-093 access
         self.today = timezone.localdate()
         self.d = jalali.format_input(self.today)
 

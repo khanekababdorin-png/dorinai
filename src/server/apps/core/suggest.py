@@ -35,6 +35,7 @@ class SuggestField:
     sources: tuple
     shared: bool = True     # branch keys: True = texts of every branch (owner 1405/09/22); False = this branch only
     extra: str | None = None   # "module.function"(location) -> texts generated from saved records of THIS branch
+    restrict: str | None = None  # T-074: "module.function"(qs, user, location) -> only the rows this user may see
 
 
 _NOT_VOID = (("is_void", False),)
@@ -57,7 +58,8 @@ REGISTRY = {
     "return.description": SuggestField("branch", (Source("central.CentralReturn", "description", _NOT_VOID),)),
     "invoice.note": SuggestField("branch", (Source("central.CentralInvoice", "note", _NOT_VOID),)),
     "central_payment.note": SuggestField("branch", (Source("central.CentralPayment", "note", _NOT_VOID),)),
-    "exit.note": SuggestField("branch", (Source("finance.SourceExit", "note", _NOT_VOID),)),
+    "exit.note": SuggestField("branch", (Source("finance.SourceExit", "note", _NOT_VOID),),
+                              restrict="apps.finance.services.restrict_exit_rows"),      # T-074 (D-093)
     "file.title": SuggestField("branch", (Source("files.Attachment", "title", _NOT_VOID),)),
     # T-058 (owner, D-070): job roles already used (all branches + central; a role is not personal data)
     "employee.role": SuggestField("branch", (Source("personnel.RoleChange", "title", location_field="employee__location"),)),
@@ -131,7 +133,7 @@ def normalize(text: str) -> str:
     return _SPACES.sub(" ", str(text or "").translate(_ARABIC_TO_PERSIAN)).strip().lower()
 
 
-def suggest(key: str, query: str, location=None) -> list[str]:
+def suggest(key: str, query: str, location=None, user=None) -> list[str]:
     """Up to MAX_SUGGESTIONS saved values for `key` that contain `query`.
     Order: values starting with the query first, then the most used, then the most recent."""
     spec = REGISTRY[key]
@@ -144,6 +146,10 @@ def suggest(key: str, query: str, location=None) -> list[str]:
         qs = Model.objects.filter(**dict(src.filters))
         if spec.scope == "branch" and not spec.shared:
             qs = qs.filter(**{_LOCATION_PATHS.get(src.model, src.location_field): location})
+        if spec.restrict:
+            import importlib
+            mod, fn = spec.restrict.rsplit(".", 1)
+            qs = getattr(importlib.import_module(mod), fn)(qs, user, location)
         rows = (qs.exclude(**{src.field: ""}).values(src.field)
                 .annotate(n=Count("pk"), last=Max("pk")).order_by("-last")[:SCAN_LIMIT])
         for r in rows:

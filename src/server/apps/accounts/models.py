@@ -11,8 +11,19 @@ class Role(models.TextChoices):
     PARTNER = "partner", "شریک"     # T-059 (owner, D-071): manager of ALL branches + central manager; never owner pages
 
 
+class ExitAccess(models.TextChoices):
+    """T-074 (owner, D-093): a branch manager's access to «خروج‌ها» (owner / partner: always every exit). The rule that
+    reads it: apps.finance.services.exit_scope."""
+    FULL = "full", "همه‌ی خروج‌ها، جدا جدا"
+    OWN = "own", "فقط خروج خودش (بقیه فقط جمع «خروج درین»)"
+    NONE = "none", "هیچ خروجی نمی‌بیند و ثبت نمی‌کند"
+
+
 class User(AbstractUser):
     role = models.CharField("نقش", max_length=32, choices=Role.choices)
+    # T-074 (owner, D-093): set by the owner in the user form; only used for a branch manager
+    exit_access = models.CharField("دسترسی خروج‌ها", max_length=8, choices=ExitAccess.choices, default=ExitAccess.NONE)
+    exit_letter = models.CharField("خروج خودش", max_length=1, blank=True, default="")
     location = models.ForeignKey("core.Location", verbose_name="شعبه", null=True, blank=True,
                                  on_delete=models.PROTECT, related_name="users")
     display_name = models.CharField("نام نمایشی", max_length=100, blank=True)

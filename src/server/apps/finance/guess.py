@@ -112,12 +112,12 @@ def _card_daily_diffs(source, day, ledger=None):
     return [r - (pr + c(d) - c(pd)) for (pd, pr), (d, r) in zip(reals, reals[1:])]
 
 
-def card_guess(source, day, ledger=None) -> Hint | None:
+def card_guess(source, day, ledger=None, user=None) -> Hint | None:
     from apps.branch.models import CashClosingValue, Expense
     from apps.branch.services import covered_split_q
     from apps.parties.models import CounterpartyEntry
     from .models import SourceExit
-    from .services import SourceLedger, card_month_to_date, card_shortage_applies
+    from .services import SourceLedger, can_see_exit, card_month_to_date, card_shortage_applies
     if not card_shortage_applies(source):           # T-061 (D-077): the cash source = the cash report's guess
         return None
     ledger = ledger or SourceLedger(source)         # T-071: one read for the strip cell and the past differences
@@ -138,6 +138,8 @@ def card_guess(source, day, ledger=None) -> Hint | None:
     for e in Expense.objects.filter(payment_source=source, is_void=False, expense_date__gte=start, expense_date__lte=day):
         entries.append((f"هزینه «{e.description}» {jalali.format_date(e.expense_date)}", e.amount, +1))
     for x in SourceExit.objects.filter(source=source, is_void=False, exit_date__gte=start, exit_date__lte=day):
+        if user is not None and not can_see_exit(user, x.title):     # T-074 (D-093): never name a hidden exit
+            continue
         entries.append((f"خروج {x.get_title_display()} {jalali.format_date(x.exit_date)}", x.amount, +1))
     for p in (CounterpartyEntry.objects.filter(payment_source=source, is_void=False, kind="payment",
                                                entry_date__gte=start, entry_date__lte=day).select_related("counterparty")):

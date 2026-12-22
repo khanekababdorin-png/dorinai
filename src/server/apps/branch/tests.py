@@ -27,8 +27,10 @@ def make_users():
     shahin = Location.objects.get(code="shahin")
     fatemi = Location.objects.get(code="fatemi")
     owner = User.objects.create_user("t_owner", password=PW, role=Role.OWNER)
-    mgr = User.objects.create_user("t_shahin", password=PW, role=Role.BRANCH_MANAGER, location=shahin)
-    other = User.objects.create_user("t_fatemi", password=PW, role=Role.BRANCH_MANAGER, location=fatemi)
+    mgr = User.objects.create_user("t_shahin", password=PW, role=Role.BRANCH_MANAGER, location=shahin,
+                                   exit_access="full")   # T-074: tests written before D-093
+    other = User.objects.create_user("t_fatemi", password=PW, role=Role.BRANCH_MANAGER, location=fatemi,
+                                   exit_access="full")   # T-074: tests written before D-093
     return owner, mgr, other, shahin, fatemi
 
 

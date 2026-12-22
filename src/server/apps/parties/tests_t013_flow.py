@@ -55,7 +55,8 @@ class Base(TestCase):
         self.locs = {c: Location.objects.get(code=c) for c in BRANCHES}
         self.owner = User.objects.create_user("t_owner", password=PW, role=Role.OWNER)
         self.cm = User.objects.create_user("t_cm", password=PW, role=Role.CENTRAL_MANAGER)
-        self.mgr = {c: User.objects.create_user(f"t_{c}", password=PW, role=Role.BRANCH_MANAGER, location=l)
+        self.mgr = {c: User.objects.create_user(f"t_{c}", password=PW, role=Role.BRANCH_MANAGER, location=l,
+                                                exit_access="full")      # T-074: tests written before D-093
                     for c, l in self.locs.items()}
         o = req(self.owner)
         self.ghasemi = Counterparty.objects.get(name="آقای قاسمی")

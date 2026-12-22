@@ -116,7 +116,8 @@ def employee_edit(request, pk):
     initial = {k: getattr(e, k) for k in services.FIELDS}
     cur = services.current_role(e)                       # T-058 (D-070)
     initial["role"] = cur.title if cur else ""
-    form = EmployeeForm(request.POST or None, initial=initial, editing=True)
+    form = EmployeeForm(request.POST or None, initial=initial, editing=True,
+                        salary_locked=not services.can_change_salary(request.user, e))     # T-074 (D-093)
     if request.method == "POST" and form.is_valid() and _docs_valid(request, form):
         request._docs_written = []
         try:
@@ -303,13 +304,20 @@ def employee_detail(request, pk):
         "days_url": _url("days", request, e.pk, jy, jm),                      # T-051: off / leave by date
         "adj_url": _url("adjustments", request, e.pk, jy, jm),                # T-057: bonus / penalty / overtime
         "roles": list(reversed(services.role_history(e))), "role_now": services.current_role(e),   # T-058
-        "cashier_ever": services.was_ever_cashier(e),
+        "cashier_ever": services.was_ever_cashier(e), "cashier_now": _cashier_now(e),       # T-074 (D-093)
         # T-056 (owner): a clear month selector (month name + year) instead of the month arrows
         "month_value": f"{jy}/{jm:02d}", "month_choices": _month_choices(e, jy, jm, cur),
         "off_leave_days": [d for d in (getattr(sal, "days", None) or []) if d.kind != AttendanceDay.Kind.ABSENCE],
         "absence_days": [d for d in (getattr(sal, "days", None) or []) if d.kind == AttendanceDay.Kind.ABSENCE],
         "docs": documents.documents_of(e, include_void=request.user.is_owner),       # T-067 (D-087)
         "history": AuditLog.objects.filter(object_type="Employee", object_id=str(e.pk)).select_related("actor")})
+
+
+def _cashier_now(e):
+    """T-074 (owner, D-093): the person's role today is «صندوقدار» — their window shows no «نیم‌روز» (one shift = one
+    full day; the service enforces it per date, services.cashier_full_day)."""
+    cur = services.current_role(e)
+    return bool(cur and services.is_cashier_title(cur.title))
 
 
 def _month_choices(e, jy, jm, cur):
@@ -444,7 +452,7 @@ def attendance_days(request, pk, jy, jm):
         except BusinessError as err:
             messages.error(request, f"{err} چیزی ذخیره نشد.")
         else:
-            messages.success(request, f"{row.get_kind_display()}{' (نیم‌روز)' if row.is_half else ''} "
+            messages.success(request, f"{row.get_kind_display()}{' (نیم‌روز)' if row.is_half and not _cashier_now(e) else ''} "
                                       f"{jalali.format_date(row.day)} ذخیره شد."
                              + (" (با تأیید مالک برخلاف قاعده‌ی آف — ثبت شد در سوابق)" if row.rule_override else ""))
             ry, rm = services.month_of(row.day)
@@ -463,6 +471,8 @@ def attendance_days(request, pk, jy, jm):
         "absence": absence, "old_counts": a if a is not None and (a.off_days or a.leave_days or a.absence_days) else None,
         "default_day": default_day, "post": post, "conflicts": conflicts,
         "can_override": request.user.is_owner and bool(conflicts), "url": url,
+        # T-074 (finance-reviewer WARN): no «نیم‌روز» choice only for a cashier month from 1405/10/01 on
+        "cashier_now": _cashier_now(e) and services.month_bounds(jy, jm)[1] >= services.CASHIER_FULL_DAY_FROM,
         "prev_url": _url("days", request, e.pk, py, pm), "next_url": _url("days", request, e.pk, ny, nm),
         "back_url": f"{_url('detail', request, e.pk)}?month={jy}/{jm:02d}"})
 
@@ -530,7 +540,8 @@ def adjustments(request, pk, jy, jm):
             from apps.core.money import format_amount
             ot = services.adjustment_amount(row) if row.amount is None else None
             money = (f"{format_amount(row.amount)} ریال" if row.amount is not None else
-                     "نیم‌روز — " + (f"{format_amount(ot)} ریال (محاسبه‌ی سیستم)" if ot is not None
+                     f"{row.ot_label if hasattr(row, 'ot_label') else ('۱ روز' if services.overtime_halves_of(row) == 2 else '۰٫۵ روز')} — "
+                     + (f"{format_amount(ot)} ریال (محاسبه‌ی سیستم)" if ot is not None
                                      else "مبلغ ناقص (حقوق ماهانه ثبت نشده)"))
             messages.success(request, f"{row.get_kind_display()} {money} — ماه حقوق {row.salary_month_label} ذخیره شد.")
             return redirect(_url("adjustments", request, e.pk, row.salary_jyear, row.salary_jmonth))
@@ -551,7 +562,8 @@ def adjustments(request, pk, jy, jm):
         "months": services.salary_month_choices(today if (jy, jm) <= services.month_of(today) else start),
         "month_value": f"{jy}/{jm:02d}",
         "default_day": edit.day if edit else (today if services.month_of(today) == (jy, jm) else start),
-        "half_pay": services.overtime_pay(1, sal.daily) if not sal.pay_missing else None,
+        "half_pay": services.overtime_pay(2 if services.month_bounds(jy, jm)[1] >= services.CASHIER_FULL_DAY_FROM else 1,
+                                      sal.daily) if not sal.pay_missing else None,   # T-074: one full day from 1405/10/01
         "prev_url": _url("adjustments", request, e.pk, py, pm), "next_url": _url("adjustments", request, e.pk, ny, nm),
         "back_url": f"{_url('detail', request, e.pk)}?month={jy}/{jm:02d}"})
 

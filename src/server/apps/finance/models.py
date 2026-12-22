@@ -49,7 +49,13 @@ class SourceRealBalance(VersionedModel):
 
     class Meta:
         ordering = ["-day", "-created_at"]
-        constraints = [models.CheckConstraint(name="source_real_not_negative", condition=Q(amount__gte=0))]
+        constraints = [
+            models.CheckConstraint(name="source_real_not_negative", condition=Q(amount__gte=0)),
+            # T-074 (owner, D-093): exactly ONE live value per source and day, enforced by the database (double click,
+            # two users at once). A correction supersedes the old row first (finance.services.save_real_balance).
+            models.UniqueConstraint(fields=["source", "day"], condition=Q(superseded_at__isnull=True),
+                                    name="uniq_live_real_balance"),
+        ]
 
     def snapshot(self):
         return {"source": self.source.name, "day": self.day.isoformat(), "amount": self.amount, "note": self.note}

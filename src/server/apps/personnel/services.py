@@ -180,6 +180,25 @@ def _check_write(user, location):
         raise BusinessError("دسترسی ثبت در این شعبه را ندارید.")
 
 
+SALARY_LOCKED_MSG = "حقوق ماهانه را فقط مالک می‌تواند تغییر دهد."
+
+
+def can_change_salary(user, employee=None) -> bool:
+    """T-074 (owner, D-093) — THE ONE salary-edit rule, all branches + central: the owner always; anyone else (manager,
+    partner, central manager) only enters the FIRST salary — while adding a NEW person, or once later when it was
+    saved empty (D-058 «complete later» flow). Once a salary is stored it is locked for them (read only). Ends pilot
+    relaxation A5."""
+    return bool(getattr(user, "is_owner", False)) or employee is None or employee.monthly_salary is None
+
+
+def check_salary_change(user, employee, new_salary):
+    """Refuses (BusinessError) a salary different from the stored one when `user` may not change it."""
+    if employee is not None and new_salary != employee.monthly_salary and not can_change_salary(user, employee):
+        err = BusinessError(SALARY_LOCKED_MSG)
+        err.fields = {"monthly_salary": SALARY_LOCKED_MSG}
+        raise err
+
+
 # ------------------------------------------------------------------ employee: create / edit / deactivate
 
 @transaction.atomic
@@ -201,6 +220,7 @@ def create_employee(request, *, location, data):
 def update_employee(request, *, employee, data, role_from=None):
     _check_write(request.user, employee.location)
     d = clean_employee_data(data, request.user)
+    check_salary_change(request.user, employee, d["monthly_salary"])     # T-074 (D-093): owner only after the first save
     if employee.is_active:
         _check_unique_name(employee.location, d["first_name"], d["last_name"], exclude=employee)
     first = employee.periods.order_by("start_date").first()
@@ -279,6 +299,32 @@ def role_history(employee):
 def role_on(employee, day):
     """T-058 — THE ONE answer to «what was this person's role on `day`»: the latest row with from_date ≤ day."""
     return employee.role_changes.filter(from_date__lte=day).order_by("-from_date", "-pk").first()
+
+
+# T-074 (owner, D-093; replaces the half-day overtime of D-069 for the cashier): a «صندوقدار» works ONE shift (morning
+# or evening), so ONE shift of اضافه‌کاری, مرخصی, آف or غیبت = ONE FULL day's pay (never half). Only for dates from
+# 1405/10/01 (2026-12-22) on — earlier records (and settled months) keep the old count unchanged (owner's choice).
+# Other staff are unchanged.
+CASHIER_FULL_DAY_FROM = date(2026, 12, 22)         # 1405/10/01
+
+
+def cashier_full_day(employee, day, roles=None) -> bool:
+    """T-074 — THE ONE «one shift = one full day» test: `day` is on / after CASHIER_FULL_DAY_FROM and the person's role
+    ON THAT DATE (role_on, D-070) is «صندوقدار». `roles` = role_history(employee), passed to avoid repeated reads."""
+    if day < CASHIER_FULL_DAY_FROM:
+        return False
+    roles = role_history(employee) if roles is None else roles
+    on = None
+    for r in roles:                                 # oldest first: the last row starting on / before `day` wins
+        if r.from_date <= day:
+            on = r
+    return on is not None and is_cashier_title(on.title)
+
+
+def overtime_halves_of(x) -> int:
+    """T-074: half-day units of ONE overtime row — 2 (a full day) when cashier_full_day (from CASHIER_FULL_DAY_FROM, role
+    «صندوقدار» on that date), else 1 (half a day, D-069)."""
+    return 2 if cashier_full_day(x.employee, x.day) else 1
 
 
 def current_role(employee):
@@ -534,8 +580,19 @@ class OffRuleError(BusinessError):
 def month_days_rows(employee, jy, jm):
     """Live off / leave DATE rows of the month (T-051), oldest first."""
     start, end = month_bounds(jy, jm)
-    return list(AttendanceDay.objects.filter(employee=employee, is_void=False, day__gte=start, day__lte=end)
+    rows = list(AttendanceDay.objects.filter(employee=employee, is_void=False, day__gte=start, day__lte=end)
                 .order_by("day", "pk"))
+    roles = role_history(employee) if rows else []
+    for r in rows:                     # T-074 (D-093): a cashier's shift = one full day (also an older «نیم‌روز» row)
+        r.full_shift = cashier_full_day(employee, r.day, roles)
+        r.counted = Decimal(1) if r.full_shift else r.amount
+        r.half_shown = r.is_half and not r.full_shift
+    return rows
+
+
+def _counted(r):
+    """Days one date row counts in the pay math (T-074: month_days_rows sets it; else the stored 1 / 0.5)."""
+    return getattr(r, "counted", r.amount)
 
 
 def month_off_leave(employee, jy, jm, rows=None):
@@ -543,8 +600,8 @@ def month_off_leave(employee, jy, jm, rows=None):
     rows (1 or 0.5 each). Returns (off, leave, rows); rows == [] = no dates entered (then the older monthly counts of
     Attendance apply unchanged)."""
     rows = month_days_rows(employee, jy, jm) if rows is None else rows
-    off = sum((r.amount for r in rows if r.kind == AttendanceDay.Kind.OFF), Decimal(0))
-    leave = sum((r.amount for r in rows if r.kind == AttendanceDay.Kind.LEAVE), Decimal(0))
+    off = sum((_counted(r) for r in rows if r.kind == AttendanceDay.Kind.OFF), Decimal(0))
+    leave = sum((_counted(r) for r in rows if r.kind == AttendanceDay.Kind.LEAVE), Decimal(0))
     return off, leave, rows
 
 
@@ -552,7 +609,7 @@ def month_absence(rows):
     """T-052 (owner, D-062) — THE ONE derivation of a month's unexcused absence from its date rows: (days, has_dates).
     Separate from off / leave: a month with no absence DATES keeps its older Attendance.absence_days unchanged."""
     ab = [r for r in rows if r.kind == AttendanceDay.Kind.ABSENCE]
-    return sum((r.amount for r in ab), Decimal(0)), bool(ab)
+    return sum((_counted(r) for r in ab), Decimal(0)), bool(ab)
 
 
 def has_off_leave_dates(rows):
@@ -607,6 +664,8 @@ def save_attendance_day(request, *, employee, day, kind, is_half=False, note="",
     reasons = off_rule_conflicts(employee, day, kind, exclude=row)
     if reasons and not (override and request.user.is_owner):
         raise OffRuleError(reasons)
+    if is_half and cashier_full_day(employee, day):     # T-074 (D-093): a cashier's shift is never half a day
+        is_half = False
     before = row.snapshot() if row is not None else None
     if row is None:
         row = AttendanceDay(employee=employee, created_by=request.user)
@@ -1075,6 +1134,11 @@ class MonthSalary:
         return month_label(self.jy, self.jm)
 
     @property
+    def overtime_days_label(self):
+        """T-074: overtime as days («۱٫۵»): a cashier row from 1405/10/01 = 1 day, an older row = 0.5."""
+        return days_label(Decimal(self.overtime_halves) * HALF)
+
+    @property
     def has_movement(self):
         return bool(self.advances or self.settlements or self.bonus or self.penalty or self.overtime_halves)
 
@@ -1186,7 +1250,10 @@ def month_adjustments(r):
     r.bonus_pending = sum(x.amount for x in rows if not x.is_void and x.kind == SalaryAdjustment.Kind.BONUS
                           and x.approval == SalaryAdjustment.Approval.PENDING)
     r.penalty = sum(x.amount for x in live if x.kind == SalaryAdjustment.Kind.PENALTY)
-    r.overtime_halves = sum(1 for x in live if x.kind == SalaryAdjustment.Kind.OVERTIME)
+    r.overtime_halves = sum(overtime_halves_of(x) for x in live if x.kind == SalaryAdjustment.Kind.OVERTIME)  # T-074
+    for x in rows:
+        if x.kind == SalaryAdjustment.Kind.OVERTIME:
+            x.ot_label = "۱ روز" if overtime_halves_of(x) == 2 else "۰٫۵ روز"
     return r
 
 
@@ -1206,9 +1273,10 @@ def late_bonus_after_full(r, sett):
 
 
 def overtime_pay(halves, daily) -> int:
-    """T-057 (owner, D-069) — THE ONE overtime rule: each «اضافه‌کاری» = one «نیم‌روز» = half a day's pay of its salary
-    month; daily = ⌊salary ÷ days of that Jalali month⌋ (D-057). n halves = half_day_pay(n × ۰٫۵, daily) (rounded down
-    once, like every half day)."""
+    """T-057 (owner, D-069) — THE ONE overtime rule: pay of `halves` half-day units of its salary month; daily =
+    ⌊salary ÷ days of that Jalali month⌋ (D-057). n halves = half_day_pay(n × ۰٫۵, daily) (rounded down once).
+    T-074 (D-093): a cashier overtime row dated from 1405/10/01 = 2 units (one full day), earlier = 1 unit
+    (overtime_halves_of)."""
     return half_day_pay(Decimal(halves) * HALF, daily)
 
 
@@ -1224,7 +1292,7 @@ def adjustment_amount(x, daily=None):
         if x.employee.monthly_salary is None:
             return None
         daily = x.employee.monthly_salary // month_days(x.salary_jyear, x.salary_jmonth)
-    return overtime_pay(1, daily)
+    return overtime_pay(overtime_halves_of(x), daily)                  # T-074 (D-093)
 
 
 @transaction.atomic
@@ -1252,7 +1320,7 @@ def save_adjustment(request, *, employee, kind, day, salary_month=None, amount=N
         if row is not None:
             dup = dup.exclude(pk=row.pk)
         if dup.exists():
-            raise BusinessError(f"برای {jalali.format_date(day)} قبلاً اضافه‌کاری ثبت شده است؛ هر روز یک نیم‌روز.")
+            raise BusinessError(f"برای {jalali.format_date(day)} قبلاً اضافه‌کاری ثبت شده است؛ هر روز یک اضافه‌کاری.")
     else:
         if not amount or amount <= 0:
             raise BusinessError("مبلغ باید بیشتر از صفر باشد.")
@@ -1284,11 +1352,12 @@ def save_adjustment(request, *, employee, kind, day, salary_month=None, amount=N
         with transaction.atomic():
             row.save()
     except IntegrityError:
-        raise BusinessError(f"برای {jalali.format_date(day)} قبلاً اضافه‌کاری ثبت شده است؛ هر روز یک نیم‌روز.")
+        raise BusinessError(f"برای {jalali.format_date(day)} قبلاً اضافه‌کاری ثبت شده است؛ هر روز یک اضافه‌کاری.")
     what = row.get_kind_display()
     if row.kind == SalaryAdjustment.Kind.BONUS and row.approval == SalaryAdjustment.Approval.PENDING:
         what += " (در انتظار تأیید مالک)"
-    money = "نیم‌روز" if amount is None else f"{format_amount(amount)} ریال"
+    money = (("یک روز" if overtime_halves_of(row) == 2 else "نیم‌روز") if amount is None    # T-074 (D-093)
+             else f"{format_amount(amount)} ریال")
     audit.log(request, "salary_adjustment.update" if before else "salary_adjustment.create", obj=row,
               location=employee.location, before=before, after=row.snapshot(),
               summary=f"{what} {money} {jalali.format_date(day)} (ماه حقوق {month_label(jy, jm)}) — {employee.full_name}")

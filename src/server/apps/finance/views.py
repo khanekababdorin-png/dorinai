@@ -8,6 +8,7 @@ import uuid
 from datetime import timedelta
 
 from django.contrib import messages
+from django.http import Http404
 from django.db import transaction
 from django.db.models import Max
 from django.shortcuts import get_object_or_404, redirect, render
@@ -62,7 +63,13 @@ def sources_home(request):
     day = _day(request)
     today = timezone.localdate()
     data = services.branch_sources(loc, day)
-    exits = SourceExit.objects.filter(location=loc, exit_date=day).select_related("source", "created_by")
+    day_exits = SourceExit.objects.filter(location=loc, exit_date=day)
+    # T-074 (D-093): only the exits this user may see one by one; the rest as ONE total «خروج درین» (or nothing)
+    exits = services.visible_exits(request.user, day_exits).select_related("source", "created_by")
+    totals = {}
+    if services.shows_exits_total(request.user):
+        for r in data.rows:
+            totals[r.source.pk] = services.hidden_exits_total(request.user, day_exits.filter(source=r.source))
     expenses = branch_services.with_central_used(
         Expense.objects.filter(location=loc, expense_date=day).select_related("payment_source", "created_by"))
     edit_day = can_edit_day(request.user, loc, day)
@@ -79,10 +86,17 @@ def sources_home(request):
         if request.can_write and edit_day and r.source.is_active:     # T-014: «پرداخت به تأمین‌کننده مرکزی»
             pay_form = SupplierPaymentForm(location=loc, auto_id=f"id_csp{r.source.pk}_%s", initial={
                 "day": day, "client_token": uuid.uuid4().hex})
-        panels.append({"r": r, "form": form, "pay_form": pay_form})
+        titles = services.exit_titles(loc, source=r.source, user=request.user) \
+            if request.can_write and edit_day and r.source.is_active else []
+        panels.append({"r": r, "form": form, "pay_form": pay_form, "can_exit": bool(titles),
+                       "exits_total": totals.get(r.source.pk)})
     return render(request, "finance/sources.html", {
         "data": data, "panels": panels, "day": day, "is_today": day >= today, "prev_day": day - timedelta(days=1),
         "next_day": day + timedelta(days=1), "exits": exits, "can_edit_day": edit_day,
+        "exits_full": request.user.is_owner or request.user.is_partner,     # T-074: exit totals column
+        "exits_any": services.exit_scope(request.user) != frozenset(),
+        "exits_label": services.EXITS_TOTAL_LABEL,
+        "exits_day_total": services.hidden_exits_total(request.user, day_exits),
         "fee_limit": services.SHAPARAK_FEE_LIMIT_PER_DAY, "expenses": expenses,
         "summary": branch_services.day_summary(loc, day)})
 
@@ -143,13 +157,17 @@ def exit_form(request, pk):
     loc = request.location
     editing = request.resolver_match.url_name == "exit_edit"
     ex = get_object_or_404(SourceExit, pk=pk, location=loc) if editing else None
+    if ex is not None and not services.can_see_exit(request.user, ex.title):     # T-074 (D-093): direct link
+        raise Http404
     src = ex.source if ex else get_object_or_404(PaymentSource, pk=pk, location=loc, is_active=True)
     if ex and (ex.is_void or not can_edit_day(request.user, loc, ex.exit_date)):
         messages.error(request, "این خروج قابل ویرایش نیست.")
         return redirect(_sources_url(loc, ex.exit_date))
     initial = {"exit_date": ex.exit_date, "title": ex.title, "amount": ex.amount, "note": ex.note} if ex \
         else {"exit_date": _day(request)}
-    titles = services.exit_titles(loc, keep=ex.title if ex else None, source=src)
+    titles = services.exit_titles(loc, keep=ex.title if ex else None, source=src, user=request.user)   # T-074
+    if services.exit_scope(request.user) == frozenset():  # T-074 (D-093): a manager «هیچ» — no exit page at all
+        raise Http404
     if not titles:
         messages.error(request, f"برای منبع «{src.name}» هیچ شخصی مجاز به خروج نیست.")
         return redirect(_sources_url(loc, ex.exit_date if ex else _day(request)))
@@ -177,6 +195,8 @@ def exit_form(request, pk):
 def exit_void(request, pk):
     loc = request.location
     ex = get_object_or_404(SourceExit, pk=pk, location=loc)
+    if not services.can_see_exit(request.user, ex.title):                       # T-074 (D-093): direct link
+        raise Http404
     back = _sources_url(loc, ex.exit_date)
     form = VoidForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
@@ -449,14 +469,14 @@ def _render_card(request, source, day, post=None, errors=None, open_form="", dup
     return render(request, "finance/card.html", {
         "source": source, "cards": all_cards, "day": day, "is_today": day >= today,
         "prev_day": day - timedelta(days=1), "next_day": day + timedelta(days=1),
-        "fig": services.card_day(source, day, ledger), "entries": cards.entries(loc, source, day, back),
+        "fig": services.card_day(source, day, ledger), "entries": cards.entries(loc, source, day, back, user=request.user),
         "past": cards.past_days(source, day, ledger=ledger), "can_edit_day": edit_day,
-        "exit_titles": services.exit_titles(loc, source=source) if edit_day else [],
+        "exit_titles": services.exit_titles(loc, source=source, user=request.user) if edit_day else [],   # T-074
         **(_staff_context(loc, day) if edit_day and source.is_active else {}),
         "pay_form": pay_form, "post": post or {}, "errors": errors or {}, "open_form": open_form,
         "real_obj": services.current_real(source, day), "duplicates": duplicates or [],
         "mtd": services.month_to_date(loc, day, ledgers),             # T-060 (D-072): read-only strip
-        "guess": guess.card_guess(source, day, ledger)})                      # T-066 (D-083): hint only, above the threshold
+        "guess": guess.card_guess(source, day, ledger, user=request.user)})                      # T-066 (D-083): hint only, above the threshold
 
 
 def _staff_context(loc, day):

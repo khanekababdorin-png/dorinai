@@ -29,7 +29,7 @@
       </span>{% endif %}
     </li>{% empty %}<li class="muted">برای این ماه چیزی ثبت نشده است.</li>{% endfor %}
   </ul>
-  <p>جمع این ماه: پاداش + {{ sal.bonus|rial }} — جریمه − {{ sal.penalty|rial }}{% if sal.overtime_halves %} — اضافه‌کاری {{ sal.overtime_halves|fa }} نیم‌روز {% if sal.pay_missing or sal.out_of_period %}<span class="missing">ناقص</span>{% else %}+ {{ sal.overtime_pay|rial }}{% endif %}{% endif %} ریال <span class="muted">(همین در مانده حقوق می‌آید)</span></p>
+  <p>جمع این ماه: پاداش + {{ sal.bonus|rial }} — جریمه − {{ sal.penalty|rial }}{% if sal.overtime_halves %} — اضافه‌کاری {{ sal.overtime_days_label }} روز {% if sal.pay_missing or sal.out_of_period %}<span class="missing">ناقص</span>{% else %}+ {{ sal.overtime_pay|rial }}{% endif %}{% endif %} ریال <span class="muted">(همین در مانده حقوق می‌آید)</span></p>
   {% if sal.bonus_pending %}<p class="msg msg--warning">پاداش در انتظار تأیید مالک: {{ sal.bonus_pending|rial }} ریال — تا تأیید مالک در حقوق حساب نمی‌شود.</p>{% endif %}
 </section>
 
@@ -48,7 +48,7 @@
     <div class="field" data-adj-money><label for="aj-amt">مبلغ (ریال)</label>
       <input id="aj-amt" type="text" name="amount" class="amount" dir="ltr" inputmode="numeric" autocomplete="off" value="{% if post %}{{ post.amount }}{% elif edit and edit.amount %}{{ edit.amount }}{% endif %}">
       <div class="amount-preview" data-for="aj-amt" aria-live="polite"></div></div>
-    <p class="hint" data-adj-overtime hidden>اضافه‌کاری = یک نیم‌روز در همان تاریخ؛ مبلغ را سیستم حساب می‌کند: نصف حقوق روزانه‌ی همان ماه{% if half_pay is not None %} (این ماه {{ half_pay|rial }} ریال){% endif %}. ماه حقوق = ماهِ همان تاریخ.</p>
+    <p class="hint" data-adj-overtime hidden>اضافه‌کاری = یک شیفت در همان تاریخ = یک روز کامل؛ مبلغ را سیستم حساب می‌کند: حقوق یک روزِ همان ماه{% if half_pay is not None %} (این ماه {{ half_pay|rial }} ریال){% endif %}. ماه حقوق = ماهِ همان تاریخ.</p>
     <div class="field"><label for="aj-desc">توضیحات <small class="muted" data-adj-desc-hint>(برای پاداش و جریمه لازم است)</small></label>
       <input id="aj-desc" type="text" name="description" maxlength="300" autocomplete="off" value="{% if post %}{{ post.description }}{% elif edit %}{{ edit.description }}{% endif %}"></div>
     <div class="form__actions"><button type="submit" class="btn btn--primary">{% if edit %}ذخیره‌ی ویرایش{% else %}ثبت{% endif %}</button>

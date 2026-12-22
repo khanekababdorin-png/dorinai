@@ -116,11 +116,13 @@ class AccessAndMaskingTests(Base):
             self.assertEqual(self.client.get(f"/branch/{other}/personnel/").status_code, 404)
             self.assertEqual(self.client.get(f"/branch/{other}/personnel/new/").status_code, 404)
             # edit
+            # (T-074 / D-093: the salary is owner only after the first save — the posted value is ignored)
             r = self.client.post(f"/branch/{code}/personnel/{e.pk}/edit/", post_data(first=f"کارمند {code}",
                                                                                    monthly_salary=40_000_000))
             self.assertEqual(r.status_code, 302)
+            old_salary = e.monthly_salary
             e.refresh_from_db()
-            self.assertEqual(e.monthly_salary, 40_000_000)
+            self.assertEqual(e.monthly_salary, old_salary)
         # an employee of another branch through my branch URL -> 404
         e_fatemi = Employee.objects.get(location=self.locs["fatemi"])
         self.login(self.mgr["shahin"])

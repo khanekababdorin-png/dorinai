@@ -347,7 +347,76 @@ def branch_sources(location, day: date | None = None) -> BranchSources:
 
 # ------------------------------------------------------------------ exits
 
-def exit_titles(location, keep=None, source=None):
+# T-074 (owner, D-093) — WHO records and sees WHICH exit. A per-user setting the owner changes in the user form
+# (accounts.User.exit_access / exit_letter); enforced here, on the server, for every page and save:
+#   owner, partner ............ every exit, separately (partners' recording rights unchanged)
+#   manager «همه»  ............. every exit, separately (as before T-074)
+#   manager «فقط خودش» ......... records / sees separately only their own letter (Fatemi «H», Shahin «O») and the
+#                                branch's central-expense title («خروج مرکزی», Fatemi, unchanged); every other exit
+#                                only as ONE total «خروج درین» (no names, no single amounts)
+#   manager «هیچ» .............. records nothing, sees no exit at all (Shahrara, Shahin's second manager)
+# Balances never change: computed balances, «مجموع خرج‌کرد» and «کسر / اضافه» always include every exit (owner,
+# 1405/10/02: only the rows are hidden; a day's hidden total may be worked out from those figures — accepted).
+EXITS_TOTAL_LABEL = "خروج درین"
+
+
+def exit_scope(user):
+    """None = every exit separately; else the frozenset of letters `user` records and sees separately (empty = none)."""
+    if user is None:                                       # finance-reviewer WARN: no user = nothing, never everything
+        return frozenset()
+    if getattr(user, "is_owner", False) or getattr(user, "is_partner", False):
+        return None
+    if not getattr(user, "is_branch_manager", False):
+        return frozenset()
+    from apps.accounts.models import ExitAccess
+    access = getattr(user, "exit_access", ExitAccess.NONE)
+    if access == ExitAccess.FULL:
+        return None
+    if access == ExitAccess.OWN and user.exit_letter:
+        return frozenset({user.exit_letter}) | SourceExit.CENTRAL_EXPENSE_TITLES
+    return frozenset()
+
+
+def can_see_exit(user, title) -> bool:
+    scope = exit_scope(user)
+    return scope is None or title in scope
+
+
+def shows_exits_total(user) -> bool:
+    """The user sees the other exits as ONE total «خروج درین» (manager «فقط خودش»)."""
+    scope = exit_scope(user)
+    return bool(scope)
+
+
+def check_exit_write(user, title):
+    """Refuses (BusinessError) recording, editing or voiding an exit of a title the user may not see."""
+    if not can_see_exit(user, title):
+        raise BusinessError("ثبت یا تغییر این خروج برای شما مجاز نیست.")
+
+
+def visible_exits(user, qs):
+    """The exits of `qs` the user sees one by one."""
+    scope = exit_scope(user)
+    return qs if scope is None else qs.filter(title__in=scope)
+
+
+def hidden_exits_total(user, qs):
+    """«خروج درین»: Σ of the non-void exits of `qs` the user does not see one by one — only for a manager «فقط خودش»
+    (None for everyone else: they see all rows, or nothing at all)."""
+    scope = exit_scope(user)
+    if not scope:
+        return None
+    return sum_amount(qs.filter(is_void=False).exclude(title__in=scope))
+
+
+def restrict_exit_rows(qs, user, location):
+    """T-074: the «exit.note» suggestions — a user who does not see every exit gets only the notes of the exits they
+    see, of their own branch (never a hidden exit's note, never another branch's)."""
+    scope = exit_scope(user)
+    return qs if scope is None else qs.filter(title__in=scope, location=location)
+
+
+def exit_titles(location, keep=None, source=None, user=None):
     """[(code, label)] of the partners («خروج شرکا») who may withdraw: those of the branch (Location.exit_titles), and
     when `source` is given only those allowed for that source (PaymentSource.exit_titles), in the branch's order.
     A letter is the SAME person in every branch (A, F, M shared; O only Shahin; H only Fatemi).
@@ -358,6 +427,8 @@ def exit_titles(location, keep=None, source=None):
         codes = [c for c in codes if c in (source.exit_titles or "")]
     if keep and keep not in codes:
         codes.append(keep)
+    if user is not None:                                   # T-074 (D-093): only the titles this user may record
+        codes = [c for c in codes if can_see_exit(user, c)]
     return [(c, labels[c]) for c in codes]
 
 
@@ -430,6 +501,9 @@ def central_expense_exits(day: date, locations):
 def save_exit(request, *, location, source, exit_obj=None, day, title, amount, note=""):
     if source.location_id != location.id:
         raise BusinessError("این منبع متعلق به این شعبه نیست.")
+    check_exit_write(request.user, title)                  # T-074 (D-093): hard block, never a pilot warning
+    if exit_obj is not None:
+        check_exit_write(request.user, exit_obj.title)
     keep = exit_obj.title if exit_obj is not None and exit_obj.source_id == source.pk else None
     if title not in dict(exit_titles(location, keep=keep, source=source)):
         soft("این شخص برای برداشت از این منبع مجاز نیست.")
@@ -462,6 +536,7 @@ def save_exit(request, *, location, source, exit_obj=None, day, title, amount, n
 def void_exit(request, exit_obj, reason):
     if exit_obj.is_void:
         raise BusinessError("این خروج قبلاً باطل شده است.")
+    check_exit_write(request.user, exit_obj.title)         # T-074 (D-093)
     check_edit_day(request.user, exit_obj.location, exit_obj.exit_date)
     before = exit_obj.snapshot()
     exit_obj.is_void, exit_obj.voided_by, exit_obj.voided_at, exit_obj.void_reason = True, request.user, timezone.now(), reason
@@ -477,12 +552,25 @@ def save_real_balance(request, *, source, day, amount, note=""):
     check_edit_day(request.user, source.location, day)
     if amount < 0:
         soft("موجودی واقعی نمی‌تواند منفی باشد.")
-    now = timezone.now()
-    old = current_real(source, day)
-    if old:
-        old.superseded_at, old.superseded_by = now, request.user
-        old.save(update_fields=["superseded_at", "superseded_by"])
-    new = SourceRealBalance.objects.create(source=source, day=day, amount=amount, note=note.strip()[:300], created_by=request.user)
+    # T-074 (owner, D-093): ONE live value per source and day (database constraint uniq_live_real_balance). The branch
+    # row is locked so two saves run one after the other; the new value replaces the old one, both stay in history.
+    # If another save still won the race (IntegrityError), read again and replace that one — never a second live row.
+    from django.db import IntegrityError
+    for attempt in range(3):
+        try:
+            with transaction.atomic():
+                lock_location(source.location)
+                now = timezone.now()
+                old = current_real(source, day)
+                if old:
+                    old.superseded_at, old.superseded_by = now, request.user
+                    old.save(update_fields=["superseded_at", "superseded_by"])
+                new = SourceRealBalance.objects.create(source=source, day=day, amount=amount, note=note.strip()[:300],
+                                                       created_by=request.user)
+            break
+        except IntegrityError:
+            if attempt == 2:
+                raise BusinessError("موجودی واقعی هم‌زمان توسط کاربر دیگری ثبت شد؛ صفحه را تازه کنید و دوباره ثبت کنید.")
     audit.log(request, "source_real.update" if old else "source_real.create", obj=new, location=source.location,
               before=old.snapshot() if old else None, after=new.snapshot(),
               summary=f"موجودی واقعی «{source.name}» در {jalali.format_date(day)}: {format_amount(amount)} ریال")

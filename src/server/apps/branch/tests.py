@@ -349,6 +349,7 @@ class FlowTests(TestCase):
         page = r.content.decode()
         self.assertEqual([t.total.sales for t in r.context["sales"]], [None, None, None])   # missing, never 0
         self.assertEqual([s.expenses for _, s in r.context["expenses"]], [None, None, None])
+        self.assertIn('<p class="big big--missing">داده ثبت نشده</p>', page)   # shown as missing on the page
         for banned in ("تراز", "سود", "زیان"):
             self.assertNotIn(banned, page)
 
@@ -367,7 +368,10 @@ class FlowTests(TestCase):
         self.assertEqual(sales["shahin"].sales, 37000000)    # Shahin sales (shift 1): 37M + 0.5M − 0.5M returns
         self.assertFalse(sales["shahin"].complete)           # only the first shift: not the whole day
         self.assertEqual((sales["shahrara"].sales, sales["fatemi"].sales), (None, None))   # still empty, never 0
-        self.assertIn(format_amount(1_200_000), self.client.get("/owner/").content.decode())
+        page = self.client.get("/owner/").content.decode()
+        self.assertIn(format_amount(1_200_000), page)
+        self.assertIn(format_amount(37000000), page)
+        self.assertIn('<span class="pill pill--warn">ناقص</span>', page)    # only one shift: flagged on the page
 
     # 9. security ------------------------------------------------------------
     def test_09_passwords_hashed_and_only_owner_manages_users(self):

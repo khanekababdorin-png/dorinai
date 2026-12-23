@@ -69,6 +69,7 @@ class T025Tests(TestCase):
         self.assertTrue(all(b.opening_obj is None for _, b in r.context["accounts"]))     # no opening: «ناقص» on the home
         sup = next(p for p in r.context["party_lists"] if p.key == "central").rows
         self.assertIn(acc, [a.acc for a in sup if a.balance is None])
+        self.assertContains(r, "افتتاحیه ثبت نشده")                       # shown on the page, never as 0
         loc = self.branches[0]
         self.login(self.mgr[loc.code])
         self.assertContains(self.client.get(f"/branch/{loc.code}/"), "مانده افتتاحیه ثبت نشده")

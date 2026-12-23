@@ -60,7 +60,20 @@ No server update.
 - The new «بیشتر» pages use large 56px buttons.
 
 ## 8. Test results (نتیجه تست)
-See §9 of this file after /task-close (filled at the end).
+| Check | Command / method | Result |
+|---|---|---|
+| Related tests during work | `manage.py test <app>` per stage | green after the expected menu-test updates (old menu / wording) |
+| Full suite (once, end) | `manage.py test --parallel auto` | **777 passed, 0 failed**; `check`: no issues; `makemigrations --check`: No changes detected |
+| After the reviewer WARN fixes | `apps.branch.tests`, `apps.owner.tests_t025`, `apps.branch.tests_multibranch` | 74 passed |
+| Numbers before / after | every number (4+ digits, incl. input values) of 305 pages × 7 roles on a scratch copy of the dev DB, same URLs | identical on 304 pages; `/owner/audit/` shows 20 records per page instead of 50 (the rest on «قدیمی‌تر»); control run without changes: only «آخرین ورود» times differ |
+| Size check (headless Edge, 390px) | computed font size / control height of every visible element, 84 → 107 page kinds (not the home) | text < 14px: 1086 → 59 elements (the branch name in the header, fixed after); controls < 44px: 1146 → 127 of 2995 (mostly the logo link and inline ✎, fixed after) |
+| Speed (scratch DB with 75 days of reports, same machine load, median of 5, 2 rounds) | test client, before = commit 38bd0f8 in a worktree | owner home 534 / 511 → 518 / 510 ms (308 queries both); managers 109–148 → 124–143 ms (+7 queries = the «حساب با مرکزی» badge). Owner home NOT made faster: the hot spot is `parties.services.account` (≈ 13 calls, 75 queries) — money code, not «simple and safe»; left in BACKLOG. |
+| Screenshots | before / after, 390 + 1280 px, 5 most confusing pages | `data/dev/t086-compare/index.html` (not in Git) |
+
+## 9. Open issues
+- finance-reviewer (/task-close, 1405/10/02): **PASS, no BLOCKER**. WARNs: (1–4) rewritten old-dashboard tests checked context only → fixed: the home's «داده ثبت نشده», «ناقص», 37,000,000, «افتتاحیه ثبت نشده» and the exits per title are asserted on `/owner/`; (5) the owner / central-manager list comparison is by data (pk, balance) instead of identical HTML — accepted (same function); (6) the badge costs ≈ 3 queries per manager page — speed only, measured +7 queries / ≈ +10 ms.
+- Owner home speed (≈ 510 ms on the scratch DB on this machine) unchanged; next step = batch `parties.services.account` for the home lists (money code: needs its own task + finance review).
+- Exit / expense approval pages not touched (next task removes them).
 
 ## 10. Next step
 Owner: look at the pages on phone + desktop (local app), confirm or change. Next task: remove the owner's exit and expense approval pages (not touched here).

@@ -286,6 +286,7 @@ class PartnerExitTests(Base):
         pe_start, pe_boxes, pe_total = partner_exits(timezone.localdate(), live)
         r = self.client.get("/owner/")
         self.assertEqual(r.context["exits"].total, sum(b.total for b in pe_boxes))
+        self.assertEqual(sum(v for _, v in r.context["exits"].by_title), sum(b.total for b in pe_boxes))   # per title
         boxes = {b.location.code: b for b in pe_boxes}
         self.assertEqual((boxes["shahrara"].total, boxes["shahin"].total, boxes["fatemi"].total), (210, 150, 305))
         self.assertEqual(boxes["shahrara"].titles, ["A", "F", "M"])

@@ -83,7 +83,7 @@ class MessageTests(TestCase):
             services.create_message(req(self.mgrs[code]), location=self.locs[code], text=f"سلام از {code}")
         self.login(self.owner)
         nav = {i["label"] for i in self.client.get("/owner/").context["nav_items"]}
-        self.assertIn("بررسی و پیام‌ها (۳)", nav)                  # T-024 menu heading with the unread badge
+        self.assertIn("بیشتر (۳)", nav)               # T-086: the heading moved under «بیشتر»; the badge stays on the bar
         tabs = {i["label"] for i in self.client.get("/owner/messages/").context["owner_tabs"]}
         self.assertIn("پیام‌های شعب (۳)", tabs)
         page = self.client.get("/owner/messages/").content.decode()

@@ -45,6 +45,18 @@ def _expense_initial():
 # ------------------------------------------------------------------ dashboard
 
 @branch_access()
+def more(request):
+    """T-086 (owner): the branch's «بیشتر» — suppliers, personnel, file sending (menu items until T-086) and the
+    password change. Same page for the manager, a partner and the owner (each sees only what it may open)."""
+    from apps.core.context_processors import branch_more_items
+    items = branch_more_items(request.location)
+    if not request.user.is_owner:
+        items.append(("تغییر رمز", reverse("accounts:password_change")))
+    return render(request, "core/more.html", {"sections": [{"title": "", "items": items}],
+                                              "title": f"بیشتر — شعبه {request.location.name}"})
+
+
+@branch_access()
 def dashboard(request):
     """Tab 1 «گزارش صندوق»: today's shift boxes and day total (T-007), then — for the day picked in the Jalali date
     picker (default today, T-008) — the daily sales of that Jalali month up to that day and the month-to-date total

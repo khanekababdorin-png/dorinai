@@ -54,6 +54,7 @@ unbuilt for that reason.
   charts ruby / sand / gold with legend + words; reduced motion respected.
 
 ### Choices to confirm (owner away — recommended, easy to change)
+**Approved by the owner, 1405/10/02 (2026-12-23), T-086 prompt: «All 16 choices in your T-085 report are approved».**
 1. Base average = Σ month totals ÷ Σ days of those months (not the mean of monthly averages; same when all months have equal length).
 2. A base month without the owner's number = the app's complete days (their average per day); no number and no data = growth not shown («فروش ماه‌های قبل وارد نشده»).
 3. Period = first base month + first contest month chosen by the owner; each contest month is compared with ALL earlier months of the period (a finished contest month becomes base for the next one).

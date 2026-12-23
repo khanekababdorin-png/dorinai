@@ -16,7 +16,7 @@ from . import cash, services
 from .models import CashClosing, CashClosingPersonLine, CashFieldDef, Expense, PaymentSource, Receivable
 
 PW = "Test-pass-12345"
-MENU = ["گزارش صندوق", "کارت‌ها", "حساب با مرکزی", "تأمین‌کنندگان", "پرسنل", "ارسال فایل"]
+MENU = ["گزارش صندوق", "کارت‌ها", "حساب با مرکزی", "بیشتر"]     # T-086 (owner): suppliers / personnel / files under «بیشتر»
 
 
 class T028CashReportTests(TestCase):

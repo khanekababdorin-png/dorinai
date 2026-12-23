@@ -122,7 +122,7 @@ class MultiBranchTests(Base):
         for code in ("shahrara", "fatemi"):                                  # the owner opens every branch page
             self.assertEqual(self.client.get(f"/branch/{code}/").status_code, 200)
         tabs = self.client.get("/branch/shahin/").context["owner_tabs"]        # T-024: heading «شعب و مرکزی»
-        self.assertTrue({"شعبه شاهین", "شعبه شهرآرا", "شعبه فاطمی"} <= {i["label"] for i in tabs})
+        self.assertTrue({"شاهین", "شهرآرا", "فاطمی"} <= {i["label"] for i in tabs})      # T-086: short names
 
     def test_owner_creates_managers_for_the_new_branches(self):
         self.login(self.owner)

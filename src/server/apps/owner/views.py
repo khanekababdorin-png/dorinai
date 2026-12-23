@@ -26,6 +26,15 @@ def dashboard(request):
 
 
 @owner_required
+def more(request):
+    """T-086 (owner): «بیشتر» — every owner page that is not in the menu bar, grouped by heading (nothing removed)."""
+    from apps.core.context_processors import owner_more_sections
+    sections = [{"title": g["label"], "items": [(label, url) for label, url, _ in g["items"]]}
+                for g in owner_more_sections()]
+    return render(request, "core/more.html", {"sections": sections, "title": "بیشتر"})
+
+
+@owner_required
 def dashboard_old(request):
     today = timezone.localdate()
     day = today

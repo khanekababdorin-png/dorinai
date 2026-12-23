@@ -1229,3 +1229,48 @@ html { overscroll-behavior-y: contain; }   /* our own pull-to-refresh replaces t
   .daygrid:not(.charcoal) tbody tr:not(.dg--new) > th { padding-inline-end: 50px; }
   .daygrid:not(.charcoal) tbody tr:not(.dg--new) > th .dg-plus { inset-inline-end: 4px; }
 }
+
+/* ==== T-086 (owner, D-101): uncluttered, large, easy — ONE minimum text size (14px) and finger-size controls (44px)
+   for every page outside the new home (body.home2 keeps home.css). Only sizes and spacing; no page logic. ==== */
+:root { --t-min: .875rem; --t-label: 1rem; --tap: 44px; }
+/* header (all pages): the version stays under the name (T-072), readable */
+.bismillah { font-size: var(--t-min); }
+.topbar__date, .topbar__ctx { font-size: var(--t-min); }
+.topbar__who .ver-badge, .topbar .ver-badge { font-size: var(--t-min); line-height: 1.6; padding: 1px 10px; }
+.topbar__side .btn--sm, .topbar .btn--sm { min-height: var(--tap); padding: 6px 14px; font-size: var(--t-min); }
+.nav a { min-height: var(--tap); display: inline-flex; align-items: center; font-size: 1rem; }
+.nav__badge { display: inline-grid; place-items: center; min-width: 1.5em; height: 1.5em; margin-inline-start: 6px;
+  padding: 0 5px; border-radius: 999px; background: var(--bad); color: #fff; font-size: var(--t-min); font-weight: 800; }
+.app-pw { text-align: center; margin: 8px 0 0; }
+.app-pw a { display: inline-flex; align-items: center; min-height: var(--tap); padding: 0 16px; color: var(--burgundy-700);
+  font-weight: 600; }
+.app-footer { font-size: var(--t-min); }
+/* «بیشتر» pages: large buttons */
+.hub { margin: 0 0 18px; }
+.hub__title { font-size: 1.1rem; margin: 0 0 8px; color: var(--burgundy-800); }
+.hub__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.hub__item { display: flex; align-items: center; min-height: 56px; padding: 10px 18px; border-radius: 14px;
+  background: var(--surface); border: 1px solid var(--gold-300); box-shadow: var(--shadow); color: var(--burgundy-800);
+  font-size: 1.1rem; font-weight: 700; text-decoration: none; }
+.hub__item::after { content: "‹"; margin-inline-start: auto; color: var(--gold-600); font-size: 1.3rem; }
+/* text: nothing under 14px on the working pages */
+body:not(.home2) :is(small, .small, .hint, .muted, .field__help, .field__error, .amount-preview, .pill, dt, label,
+  .file-item__meta, .formula, .history li, .bcard__note, .dg-none, .dg-edit, .dg-remove, .entry-row__by,
+  .entry-row__del, .cash-days__os, .mtd__note, .mtd__label, .mtd__reset, .mtd__head, .jdp__wd, .sub-title,
+  .shift-hint, .cash-log__changes, .pline__body, .source-panel__sub, .docs-form__chosen, .dg--entry th, .dg--entry td,
+  .closing-view li.cv__sub, .shift__meta, .date-chip, .file-item__actions) { font-size: var(--t-min); }
+body:not(.home2) .entry-row__title .pill, body:not(.home2) .name-list > li > a > .pill { font-size: var(--t-min); }
+body:not(.home2) .table { font-size: 1rem; }
+body:not(.home2) .table th, body:not(.home2) .mtd__table th { font-size: .9rem; }
+body:not(.home2) .table--cards td::before { font-size: var(--t-min); }
+body:not(.home2) .daygrid tbody th { font-size: 1rem; }
+body:not(.home2) .daygrid .amount-preview { font-size: var(--t-min); }
+body:not(.home2) .field label, body:not(.home2) .field > .label { font-size: var(--t-label); }
+/* controls: finger size */
+body:not(.home2) .page :is(.btn, .btn--sm, .jdate-btn, .dg-plus, summary) { min-height: var(--tap); }
+body:not(.home2) .btn--sm { font-size: .95rem; padding: 8px 14px; }
+body:not(.home2) .page summary { padding-block: 10px; box-sizing: border-box; }
+body:not(.home2) .page :is(input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]), select) { min-height: var(--tap); }
+body:not(.home2) .page :is(.link, .table .actions a, .mtd__reset, .file-item__actions a, .dg-edit, .dg-remove, .entry-row__del) {
+  display: inline-flex; align-items: center; min-height: var(--tap); }
+body:not(.home2) .page input[type=checkbox], body:not(.home2) .page input[type=radio] { width: 22px; height: 22px; }

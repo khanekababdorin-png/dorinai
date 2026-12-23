@@ -12,15 +12,19 @@ def nav(request):
     """Navigation items for the signed-in user. Only links the user is allowed to open."""
     u = getattr(request, "user", None)
     items = []
+    badges = {}          # T-086: label -> number shown as a small badge (the label itself never changes)
     menu_cache = {}      # T-071: the owner menu's branches and review counts are read once per page (was twice)
     if u is not None and u.is_authenticated:
         if u.is_owner:
             groups = owner_groups(cache=menu_cache)      # headings: «شعب و مرکزی» opens a branch's «حساب با مرکزی» (T-067)
-            items = [(g["label"], g["items"][0][1], g["prefixes"]) for g in groups]
+            # T-086 (owner): only the daily headings in the bar; the rest under «بیشتر» (one hub page, badge = waiting)
+            items = [(g["label"], g["items"][0][1], g["prefixes"]) for g in groups if g["label"] in OWNER_MAIN]
+            items.append((_more_label(menu_cache), reverse("owner:more"), ("owner:more",)))
         elif u.is_branch_manager and u.location and u.location.branch_ops_enabled:
-            # T-028 (owner 1405/09/24): the manager's menu = the 6 branch items (same list as the owner's tab bar).
-            # T-084 (owner): «داشبورد» (the new home) first.
+            # T-028 (owner 1405/09/24): the manager's menu = the branch items (same list as the owner's tab bar).
+            # T-084 (owner): «داشبورد» (the new home) first. T-086: 4 branch items, the rest under «بیشتر».
             items = [("داشبورد", reverse("home:dashboard"), ("home:",)), *branch_tab_items(u.location)]
+            badges = {"حساب با مرکزی": central_waiting(u, u.location)}
         elif u.is_accountant:
             # T-077 (D-097): the accountant's view-only menu (branch pages get the 4 section tabs below)
             items = accountant_items()
@@ -56,21 +60,25 @@ def nav(request):
     if central_menu:     # T-012: tabs share one URL name (T-059: a partner on the central side too)
         nav_items = [{"label": l, "url": url, "active": request.path.startswith(url)} for l, url, _ in items]
     else:
-        nav_items = [{"label": l, "url": url, "active": current.startswith(p)} for l, url, p in items]
+        nav_items = [{"label": l, "url": url, "active": current.startswith(p), "badge": badges.get(l, 0)}
+                     for l, url, p in items]
     owner_tabs = []
     if u is not None and u.is_authenticated and u.is_owner:
         # T-024 (owner menu): the items of the active heading, as tabs on the same page
         groups = owner_groups(_branch_section(loc, current), cache=menu_cache)
         active_g = _owner_active_group(groups, current, request)
-        if active_g is not None:
+        if active_g is not None and len(active_g["items"]) > 1:
             kitchen = loc is not None and loc.kind == Location.Kind.KITCHEN   # T-050: central staff = central dashboard
             owner_tabs = [{"label": l, "url": url,
                            "active": (kitchen and url.startswith("/central-office/")) or (
                                _same_area(request.path, url) if url.startswith(("/branch/", "/central-office/"))
                                else (current.startswith(p) or request.path == url))}
                           for l, url, p in active_g["items"]]
-            nav_items = [{"label": n["label"], "url": n["url"], "active": n["label"] == active_g["label"]}
-                         for n in nav_items]
+        on_more = current == "owner:more" or (active_g is not None and active_g["label"] not in OWNER_MAIN)
+        nav_items = [{"label": n["label"], "url": n["url"],
+                      "active": (n["url"] == reverse("owner:more")) if on_more else (
+                          active_g is not None and n["label"] == active_g["label"])}
+                     for n in nav_items]
     switch = partner_switch(u, loc, request.path) if u is not None else []
     q = selected_day_query(request)
     if q:          # T-072 (owner): a day chosen on this page stays when moving to the cash report / a card (any branch)
@@ -168,16 +176,17 @@ def owner_groups(section=None, cache=None):
     live = cache["live"]
     reviews, unread, exits = cache["counts"]
     idx = BRANCHES_DEFAULT_SECTION if section is None else section
-    branches = [(f"شعبه {loc.name}", branch_tab_items(loc)[idx][1], ("branch:",)) for loc in live]
+    branches = [(loc.name, branch_tab_items(loc)[min(idx, 3)][1], ("branch:",)) for loc in live]
     # T-028 (owner): «گزارش صندوق» → pick branch → the branch's cash report page (the same page as the manager's).
     cash = [(f"شعبه {loc.name}", reverse("branch:cash", args=[loc.code]), ("branch:cash",)) for loc in live]
     raw = [
-        ("داشبورد", [("داشبورد", reverse("owner:dashboard"), ("owner:dashboard",)),
-                     ("مسابقه", reverse("home:contest"), ("home:contest",))]),          # T-085 (D-100)
+        ("داشبورد", [("داشبورد", reverse("owner:dashboard"), ("owner:dashboard",))]),
         # T-052 (owner): no «انتخاب شعبه» item — the three branch entries are enough (owner:cash stays reachable)
         ("گزارش صندوق", cash or [("انتخاب شعبه", reverse("owner:cash"), ("owner:cash",))]),
-        ("شعب و مرکزی", [*branches, ("داشبورد مرکزی", reverse("office:home"), ("office:",)),
+        # T-086: short names (one row on a phone); «مرکزی» = the central dashboard
+        ("شعب و مرکزی", [*branches, ("مرکزی", reverse("office:home"), ("office:",)),
                          ("قرض کالا", reverse("loans:home"), ("loans:",))]),      # T-076 (D-096): owner views only
+        # ---- T-086 (owner): the headings below are under «بیشتر» (OWNER_MAIN = the three above)
         (_reviews_group_label(reviews, unread, exits),
          [(_reviews_label(reviews), reverse("owner:expense_reviews"), ("owner:expense_review", "owner:standing")),
           (_exit_reviews_label(exits), reverse("owner:exit_reviews"), ("owner:exit_review",)),
@@ -188,10 +197,12 @@ def owner_groups(section=None, cache=None):
                      ("شروع از صفر", reverse("owner:restart_list"), ("owner:restart",))]),
         ("پرسنل و فایل‌ها", [("پرسنل شعب", reverse("owner:personnel"), ("owner:personnel",)),
                              ("فایل‌ها", reverse("owner:files"), ("owner:files", "files:"))]),
-        ("تنظیمات", [("کاربران و آنلاین‌ها", reverse("accounts:user_list"), ("accounts:",)),
+        ("مسابقه", [("مسابقه", reverse("home:contest"), ("home:contest",))]),          # T-085 (D-100)
+        ("تنظیمات", [("کاربران و آنلاین‌ها", reverse("accounts:user_list"), ("accounts:user",)),
                      ("سقف کسری روزانه", reverse("owner:allowances"), ("owner:allowances",)),     # T-060 (D-074)
                      ("سایت", reverse("website:home"), ("website:",)),
-                     ("سوابق عملیات", reverse("owner:audit_log"), ("owner:audit_log", "owner:record"))]),
+                     ("سوابق عملیات", reverse("owner:audit_log"), ("owner:audit_log", "owner:record")),
+                     ("تغییر رمز", reverse("accounts:password_change"), ("accounts:password",))]),
     ]
     out = []
     for label, items in raw:
@@ -204,6 +215,19 @@ def owner_groups(section=None, cache=None):
 def _reviews_group_label(reviews, unread, exits):
     n = reviews + unread + exits
     return f"بررسی و پیام‌ها ({jalali.to_fa_digits(n)})" if n else "بررسی و پیام‌ها"
+
+
+OWNER_MAIN = ("داشبورد", "گزارش صندوق", "شعب و مرکزی")      # T-086: the owner's bar; every other heading = «بیشتر»
+
+
+def _more_label(cache):
+    n = sum(cache.get("counts", (0, 0, 0)))
+    return f"بیشتر ({jalali.to_fa_digits(n)})" if n else "بیشتر"
+
+
+def owner_more_sections(cache=None):
+    """T-086: the owner's «بیشتر» page = every heading not in the bar, with its items (nothing removed, only moved)."""
+    return [g for g in owner_groups(cache=cache) if g["label"] not in OWNER_MAIN]
 
 
 BRANCH_NAMESPACES = ("branch:", "finance:", "parties:", "central:", "files:", "personnel:")
@@ -221,10 +245,25 @@ def branch_tab_items(loc):
         ("کارت‌ها", reverse("finance:cards", args=[c]),          # T-029: one page per card
          ("finance:card", "finance:sources", "finance:real_balance", "finance:exit", "branch:expense")),
         ("حساب با مرکزی", reverse("central:home", args=[c]), ("central:",)),
-        ("تأمین‌کنندگان", reverse("parties:suppliers", args=[c]), ("parties:", "finance:person")),
-        ("پرسنل", reverse("personnel:list", args=[c]), ("personnel:",)),
-        ("ارسال فایل", reverse("files:branch_list", args=[c]), ("files:",)),
+        # T-086 (owner): suppliers, personnel and file sending under «بیشتر» (the branch hub page)
+        ("بیشتر", reverse("branch:more", args=[c]), ("branch:more", "parties:", "finance:person", "personnel:", "files:")),
     ]
+
+
+def branch_more_items(loc):
+    """T-086: the items of a branch's «بیشتر» page (they were menu items until T-086)."""
+    c = loc.code
+    return [("تأمین‌کنندگان", reverse("parties:suppliers", args=[c])),
+            ("پرسنل", reverse("personnel:list", args=[c])),
+            ("ارسال فایل", reverse("files:branch_list", args=[c]))]
+
+
+def central_waiting(user, loc):
+    """T-086 (owner): the badge on the manager's «حساب با مرکزی» — central invoices, invoice edit proposals and goods
+    loans / returns waiting for THIS user's approval (the same lists the page shows; display only)."""
+    from apps.central import services as cs
+    from apps.loans import services as ls
+    return len(cs.awaiting(user, loc)) + len(cs.awaiting_changes(user, loc)) + ls.waiting_count(user, loc)
 
 
 def accountant_items():

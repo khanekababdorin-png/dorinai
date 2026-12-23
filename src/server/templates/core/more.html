@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+{# T-086 (owner): «بیشتر» — the pages that are not in the menu bar, as large buttons. Nothing removed, only moved. #}
+<h1>{{ title }}</h1>
+{% for s in sections %}
+<section class="hub">
+  {% if s.title %}<h2 class="hub__title">{{ s.title }}</h2>{% endif %}
+  <ul class="hub__list">
+    {% for label, url in s.items %}<li><a class="hub__item" href="{{ url }}">{{ label }}</a></li>{% endfor %}
+  </ul>
+</section>
+{% endfor %}
+{% endblock %}

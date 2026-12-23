@@ -32,7 +32,7 @@
         <span class="topbar__date" data-clock-date>{{ clock_date }}</span>{# T-072: date only, no year, no clock #}
       </div>
       <div class="topbar__user">
-        <a class="btn btn--ghost btn--sm" href="{% url 'accounts:password_change' %}">تغییر رمز</a>
+        {# T-086 (owner): «تغییر رمز» moved to «بیشتر» (and the page footer) #}
         <form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}
           <button type="submit" class="btn btn--ghost btn--sm">خروج</button>
         </form>
@@ -46,7 +46,7 @@
   {% endif %}
   {% if nav_items %}
   <nav class="nav" aria-label="منوی اصلی">
-    {% for item in nav_items %}<a href="{{ item.url }}"{% if item.active %} class="is-active" aria-current="page"{% endif %}>{{ item.label }}</a>{% endfor %}
+    {% for item in nav_items %}<a href="{{ item.url }}"{% if item.active %} class="is-active" aria-current="page"{% endif %}>{{ item.label }}{% if item.badge %} <span class="nav__badge" aria-label="{{ item.badge }} مورد منتظر تأیید شما">{{ item.badge }}</span>{% endif %}</a>{% endfor %}
   </nav>
   {% endif %}
   {% if owner_tabs and owner_tabs|length > 1 %}{# T-024: the items of the owner's active menu heading #}
@@ -69,6 +69,7 @@
     {% endif %}
     {% block content %}{% endblock %}
   </main>
+  {% if user.is_authenticated %}<p class="app-pw"><a href="{% url 'accounts:password_change' %}">تغییر رمز</a></p>{% endif %}{# T-086: moved here from the header (and in «بیشتر») #}
   {% if app_version %}<footer class="app-footer"><small>{{ app_version }}</small></footer>{% endif %}{# T-039 (D-049) #}
   <script src="{% asset 'js/app.js' %}" defer></script>
   {% block extra_js %}{% endblock %}

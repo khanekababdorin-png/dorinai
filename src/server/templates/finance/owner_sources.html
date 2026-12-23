@@ -24,34 +24,39 @@
     </div>
   </div>
   {% if b.data %}{% include "finance/_table.html" with data=b.data show_actions=False %}{% else %}<p class="missing">داشبورد این شعبه هنوز فعال نیست</p>{% endif %}
-  <h3>مدیریت منابع این شعبه</h3>
-  <ul class="file-list">
-  {% for s in b.all_sources %}
-    <li class="file-item{% if not s.is_active %} is-void{% endif %}">
-      <span class="file-item__name">{{ s.name }}</span>
-      <span class="file-item__meta muted">{{ s.get_kind_display }} — {% if s.is_active %}<span class="pill pill--good">فعال</span>{% else %}<span class="pill pill--muted">غیرفعال</span>{% endif %}</span>
-      <span class="file-item__actions">
-        <a href="{% url 'owner:source_opening' s.pk %}">موجودی افتتاحیه</a>
-        <a href="{% url 'owner:source_exit_titles' s.pk %}">افراد مجاز خروج ({% if s.exit_titles %}{{ s.exit_titles }}{% else %}هیچ‌کس{% endif %})</a>
-        <a href="{% url 'owner:source_rename' s.pk %}">تغییر نام</a>
-        <a href="{% url 'owner:source_toggle' s.pk %}">{% if s.is_active %}غیرفعال‌کردن{% else %}فعال‌کردن{% endif %}</a>
-        <a class="link--danger" href="{% url 'owner:source_delete' s.pk %}">حذف</a>
-      </span>
-    </li>
-  {% empty %}<li class="muted">منبعی تعریف نشده است.</li>{% endfor %}
-  </ul>
-  <div class="card__head"><h3>پوزهای X این شعبه</h3>
-    {% if b.location.branch_ops_enabled %}<a class="btn btn--ghost btn--sm" href="{% url 'finance:persons' b.location.code %}">مدیریت پوزهای X این شعبه</a>{% endif %}</div>
-  <ul class="file-list">
-  {% for p in b.people %}<li class="file-item{% if not p.is_active %} is-void{% endif %}"><span class="file-item__name">{{ p.pos_label }}</span>
-    <span class="file-item__meta muted">طرف‌حساب: <bdi>{{ p.name }}</bdi>{% if p.counterparty and not p.counterparty.is_active %} <span class="pill pill--muted">طرف‌حساب غیرفعال</span>{% endif %} — {% if p.is_active %}فعال{% else %}غیرفعال{% endif %}</span></li>
-  {% empty %}<li class="muted">پوز X ندارد.</li>{% endfor %}
-  </ul>
+  {# T-086 (owner): managing the sources (rare) opens with a tap — nothing removed #}
+  <details class="fold">
+    <summary><strong>مدیریت منابع این شعبه</strong> <span class="muted">— افتتاحیه، افراد مجاز خروج، تغییر نام، غیرفعال، حذف</span></summary>
+    <ul class="mlist">
+    {% for s in b.all_sources %}
+      <li class="mlist__item{% if not s.is_active %} is-void{% endif %}">
+        <div class="mlist__head"><strong>{{ s.name }}</strong> <span class="muted">{{ s.get_kind_display }}</span> {% if s.is_active %}<span class="pill pill--good">فعال</span>{% else %}<span class="pill pill--muted">غیرفعال</span>{% endif %}</div>
+        <div class="btn-row">
+          <a class="btn btn--ghost btn--sm" href="{% url 'owner:source_opening' s.pk %}">موجودی افتتاحیه</a>
+          <a class="btn btn--ghost btn--sm" href="{% url 'owner:source_exit_titles' s.pk %}">افراد مجاز خروج ({% if s.exit_titles %}{{ s.exit_titles }}{% else %}هیچ‌کس{% endif %})</a>
+          <a class="btn btn--ghost btn--sm" href="{% url 'owner:source_rename' s.pk %}">تغییر نام</a>
+          <a class="btn btn--ghost btn--sm" href="{% url 'owner:source_toggle' s.pk %}">{% if s.is_active %}غیرفعال‌کردن{% else %}فعال‌کردن{% endif %}</a>
+          <a class="btn btn--ghost btn--sm link--danger" href="{% url 'owner:source_delete' s.pk %}">حذف</a>
+        </div>
+      </li>
+    {% empty %}<li class="muted">منبعی تعریف نشده است.</li>{% endfor %}
+    </ul>
+  </details>
+  <details class="fold">
+    <summary><strong>پوزهای X این شعبه</strong> <span class="muted">({{ b.people|length }})</span></summary>
+    {% if b.location.branch_ops_enabled %}<a class="btn btn--ghost btn--sm" href="{% url 'finance:persons' b.location.code %}">مدیریت پوزهای X این شعبه</a>{% endif %}
+    <ul class="file-list">
+    {% for p in b.people %}<li class="file-item{% if not p.is_active %} is-void{% endif %}"><span class="file-item__name">{{ p.pos_label }}</span>
+      <span class="file-item__meta muted">طرف‌حساب: <bdi>{{ p.name }}</bdi>{% if p.counterparty and not p.counterparty.is_active %} <span class="pill pill--muted">طرف‌حساب غیرفعال</span>{% endif %} — {% if p.is_active %}فعال{% else %}غیرفعال{% endif %}</span></li>
+    {% empty %}<li class="muted">پوز X ندارد.</li>{% endfor %}
+    </ul>
+  </details>
 </section>
 {% endif %}{% endwith %}
 
 <section class="card">
-  <h2>مقایسه‌ی شعب — {{ day|jdate:"weekday" }}</h2>
+  <details class="fold">
+  <summary><h2 class="fold__h">مقایسه‌ی شعب — {{ day|jdate:"weekday" }}</h2></summary>
   <div class="table-wrap"><table class="table table--cards">
     <thead><tr><th>شعبه</th><th class="num-col">ورودی و واریزی</th><th class="num-col">خرج‌کرد</th><th class="num-col">خروج</th><th class="num-col">پرداخت به تأمین‌کننده</th><th class="num-col">موجودی محاسباتی</th><th class="num-col">موجودی واقعی</th><th>هشدارها</th></tr></thead>
     <tbody>
@@ -80,6 +85,7 @@
     </tr></tfoot>
   </table></div>
   <p class="hint">هر شعبه منابع مستقل خودش را دارد (مثلاً «پوز PM شهرآرا» و «پوز PM شاهین» دو منبع جدا هستند)؛ ردیف جمع فقط برای دید تجمیعی مالک است.</p>
+  </details>
 </section>
 
 {% endblock %}

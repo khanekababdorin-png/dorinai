@@ -19,16 +19,11 @@
     <h2>{{ r.source.name }} <span class="muted small">({{ r.source.get_kind_display }})</span>{% if not r.source.is_active %} <span class="pill pill--muted">غیرفعال</span>{% endif %}</h2>
     <span>{% include "finance/_status.html" %}</span>
   </div>
-  <dl class="kv">
-    <div><dt>افتتاحیه{% if r.start_date %} <span class="muted small">از {{ r.start_date|jdate }}</span>{% endif %}</dt><dd>{{ r.opening|rial }}</dd></div>
-    <div><dt>ورودی از گزارش صندوق</dt><dd>{{ r.inflow|rial }}</dd></div>
-    <div><dt>خرج‌کرد</dt><dd>{{ r.expenses|rial }}</dd></div>
-    {% if exits_full %}<div><dt>خروج شرکا</dt><dd>{{ r.exits|rial }}</dd></div>{% endif %}{# T-074 (D-093): owner and partner (as before: no manager) #}
-    <div><dt>پرداخت به تأمین‌کننده</dt><dd>{{ r.supplier|rial }}</dd></div>
-    <div><dt><strong>موجودی محاسباتی</strong></dt><dd><strong>{{ r.computed|rial }}</strong></dd></div>
-    <div><dt>موجودی واقعی</dt><dd>{% if r.real is not None %}{{ r.real|rial }}{% else %}<span class="missing">ثبت نشده</span>{% endif %}</dd></div>
-    <div><dt>اختلاف</dt><dd>{% if r.diff is not None %}{{ r.diff|rial }}{% else %}<span class="muted">—</span>{% endif %}</dd></div>
-  </dl>
+  {# T-086 (owner): balance + «ثبت موجودی واقعی» first; the breakdown and the day's lists open with a tap #}
+  <div class="src-big">
+    <div><span class="src-big__lbl">موجودی محاسباتی</span><strong class="src-big__num">{{ r.computed|rial }}</strong></div>
+    <div><span class="src-big__lbl">موجودی واقعی</span>{% if r.real is not None %}<strong>{{ r.real|rial }}</strong>{% else %}<span class="missing">ثبت نشده</span>{% endif %}</div>
+  </div>
   {% if request.can_write and can_edit_day and r.source.is_active %}
   <form method="post" action="{% url 'finance:real_balance' request.location.code r.source.pk %}" class="real-form">
     {% csrf_token %}<input type="hidden" name="date" value="{{ data.day|jinput }}">
@@ -36,12 +31,24 @@
     <input type="hidden" name="note" value="">
     <button type="submit" class="btn btn--ghost btn--sm">{% if r.real is not None %}اصلاح موجودی واقعی{% else %}ثبت موجودی واقعی{% endif %}</button>
   </form>{% endif %}
+  <details class="fold">
+    <summary>جزئیات حساب{% if r.diff %} — اختلاف {{ r.diff|rial }}{% endif %}</summary>
+    <dl class="kv">
+      <div><dt>افتتاحیه{% if r.start_date %} (از {{ r.start_date|jdate }}){% endif %}</dt><dd>{{ r.opening|rial }}</dd></div>
+      <div><dt>ورودی از گزارش صندوق</dt><dd>{{ r.inflow|rial }}</dd></div>
+      <div><dt>خرج‌کرد</dt><dd>{{ r.expenses|rial }}</dd></div>
+      {% if exits_full %}<div><dt>خروج شرکا</dt><dd>{{ r.exits|rial }}</dd></div>{% endif %}{# T-074 (D-093): owner and partner (as before: no manager) #}
+      <div><dt>پرداخت به تأمین‌کننده</dt><dd>{{ r.supplier|rial }}</dd></div>
+      {% if not r.diff %}<div><dt>اختلاف</dt><dd>{% if r.diff is not None %}{{ r.diff|rial }}{% else %}<span class="muted">—</span>{% endif %}</dd></div>{% endif %}
+    </dl>
+  </details>
 
-  <h3 class="source-panel__sub">هزینه‌های این روز از این منبع</h3>
+  <details class="fold">
+    <summary>هزینه‌ها{% if exits_any %} و خروج‌های{% endif %} این روز از این منبع</summary>
   <ul class="source-mini">
   {% for e in expenses %}{% if e.payment_source_id == r.source.pk %}
     <li{% if e.is_void %} class="is-void"{% endif %}><span class="source-mini__name"><bdi>{{ e.description }}</bdi>{% if e.supplier_settlement and not e.is_void %} <span class="pill pill--warn">تسویه مرکزی</span>{% endif %}{% if e.is_void %} <span class="pill pill--bad">باطل‌شده</span>{% endif %}</span><span class="source-mini__val">{{ e.amount|rial }} <small>ریال</small></span></li>
-  {% endif %}{% endfor %}
+  {% endif %}{% empty %}<li class="muted">هزینه‌ای ثبت نشده است.</li>{% endfor %}
   </ul>
 
   {% if exits_any %}{# T-074 (D-093): a manager «هیچ» sees no exit at all #}
@@ -52,6 +59,7 @@
   {% endif %}{% endfor %}
   {% if p.exits_total %}<li><span class="source-mini__name">{{ exits_label }}</span><span class="source-mini__val">{{ p.exits_total|rial }} <small>ریال</small></span></li>{% endif %}
   </ul>{% endif %}
+  </details>
   {% if p.can_exit %}
   <a class="btn btn--ghost btn--sm" href="{% url 'finance:exit_new' request.location.code r.source.pk %}?date={{ data.day|jinput }}">+ ثبت خروج از {{ r.source.name }}</a>{% endif %}
 
@@ -87,9 +95,10 @@
     <summary><strong>جدول خلاصه‌ی همه‌ی منابع تا پایان {{ day|jdate:"weekday" }}</strong></summary>
     {% include "finance/_table.html" with show_actions=False %}
   </details>
+  <details class="fold"><summary>این عددها چطور حساب می‌شوند؟</summary>
   <p class="formula">موجودی محاسباتی = موجودی افتتاحیه + ورودی و واریزی گزارش صندوق − خرج‌کرد (هزینه‌ها){% if exits_any %} − خروج‌ها{% endif %} − پرداخت به تأمین‌کننده.{% if exits_any %} خروج‌ها هزینه‌ی عملیاتی نیست.{% endif %} اختلاف = موجودی واقعی − موجودی محاسباتی.
   برای پوزها کسری جدیدِ هر روز تا {{ fee_limit|rial }} ریال (۱۵۰ هزار تومان) «کسری احتمالی کارمزد شاپرک» است و بیشتر از آن «هشدار مغایرت». کارمزد خودکار خرج یا خروج ثبت نمی‌شود.
-  «پوزهای X» و فیش مرجوعی در این حساب‌ها نیستند.</p>
+  «پوزهای X» و فیش مرجوعی در این حساب‌ها نیستند.</p></details>
 </section>
 
 <section class="card">

@@ -4,40 +4,30 @@
 {% block content %}
 <div class="page-head"><h1>طرف‌حساب: <bdi>{{ cp.name }}</bdi></h1>
   {% url 'owner:parties' as back_url %}{% include "branch/_back.html" with url=back_url label="طرف‌حساب‌ها" %}</div>
-<p class="muted">همه‌ی اطلاعات و گزینه‌های این طرف‌حساب در همین صفحه است (T-024). هر تغییر در «سوابق عملیات» ثبت می‌شود؛ سوابق مالی حذف نمی‌شوند.</p>
 {% if not cp.is_active %}<div class="msg msg--warning">این طرف‌حساب غیرفعال است؛ سوابق همه‌ی حساب‌هایش باقی است.</div>{% endif %}
 
-{# T-047 (owner): main actions first (the edit form opens in place), details below #}
-<section class="actions-panel" aria-label="کارها">
-  <details class="act">
-  <summary class="act__btn">ویرایش نام و توضیحات</summary>
-  <div class="act__body">
-  <form method="post" class="form">{% csrf_token %}<input type="hidden" name="action" value="edit">
-    <div class="field"><label for="id_name">نام</label><input id="id_name" name="name" value="{{ cp.name }}" maxlength="100" autocomplete="off"></div>
-    <div class="field"><label for="id_cp_note">توضیحات (فقط مالک می‌بیند)</label><input id="id_cp_note" name="cp_note" value="{{ cp.note }}" maxlength="300" autocomplete="off" data-suggest="party.note" data-suggest-scope="owner"></div>
-    <div class="field"><label for="id_reason_e">دلیل تغییر (اختیاری)</label><input id="id_reason_e" name="reason" maxlength="300" autocomplete="off" data-suggest="party.reason" data-suggest-scope="owner"></div>
-    <div class="form__actions"><button type="submit" class="btn btn--primary">ذخیره‌ی مشخصات</button></div>
-  </form>
-  </div></details>
-  <div class="act-links">
-    <form method="post" class="inline">{% csrf_token %}<input type="hidden" name="action" value="toggle"><button type="submit" class="btn btn--ghost" data-confirm="{% if cp.is_active %}این طرف‌حساب غیرفعال شود؟{% else %}دوباره فعال شود؟{% endif %}">{% if cp.is_active %}غیرفعال‌کردن طرف‌حساب{% else %}فعال‌کردن طرف‌حساب{% endif %}</button></form>
-    <a class="btn btn--ghost link--danger" href="{% url 'owner:party_delete' cp.pk %}">حذف طرف‌حساب</a>
-  </div>
-</section>
-
+{# T-086 (owner): rare actions (edit, deactivate, delete) in one fold under the accounts #}
 <section class="card">
-  <h2>حساب‌ها، افتتاحیه و مانده</h2>
+  <h2>حساب‌ها و مانده</h2>
   {% for a in rows %}
   <article class="acct{% if not a.acc.is_active %} is-void{% endif %}">
-    <div class="card__head"><h3>{{ a.acc.scope_label }}{% if not a.acc.is_active %} <span class="pill pill--muted">غیرفعال</span>{% endif %}</h3>
-      <a class="btn btn--primary btn--sm" href="{% url 'owner:party_account' a.acc.pk %}">گردش حساب</a></div>
+    <div class="acct__top">
+      <h3 class="acct__name">{{ a.acc.scope_label }}{% if not a.acc.is_active %} <span class="pill pill--muted">غیرفعال</span>{% endif %}</h3>
+      <div class="acct__bal">{% if a.balance is not None %}<strong class="acct__num">{{ a.balance_abs|rial }}</strong> <span>{{ a.balance_label }}</span>{% else %}<span class="missing">ناقص — افتتاحیه ثبت نشده</span>{% endif %}</div>
+      <a class="btn btn--primary btn--sm" href="{% url 'owner:party_account' a.acc.pk %}">گردش حساب</a>
+    </div>
+    <details class="fold">
+      <summary>جزئیات و ثبت (فاکتور، پرداخت، افتتاحیه)</summary>
     <dl class="kv">
       <div><dt>افتتاحیه</dt><dd>{% if a.opening %}{{ a.opening.amount|rial }} — {{ a.opening.direction_label }} از {{ a.opening.start_date|jdate }}{% else %}<span class="missing">ثبت نشده</span>{% endif %}</dd></div>
       <div><dt>فاکتورها</dt><dd>{{ a.invoices|rial }}</dd></div>
       <div><dt>پرداخت‌ها</dt><dd>{{ a.payments_all|rial }}</dd></div>
       {% if a.writeoffs %}<div><dt>حذف اختلاف (مالک)</dt><dd>{{ a.writeoffs_abs|rial }} — {{ a.writeoffs_label }}</dd></div>{% endif %}
-      <div><dt>مانده</dt><dd>{% if a.balance is not None %}<strong>{{ a.balance_abs|rial }}</strong> — {{ a.balance_label }}{% else %}<span class="missing">ناقص — افتتاحیه ثبت نشده</span>{% endif %}</dd></div>
     </dl>
+    <div class="btn-row">
+      <a class="btn btn--ghost btn--sm" href="{% url 'owner:party_entry_new' a.acc.pk %}?kind=invoice">+ فاکتور</a>
+      {% if not a.acc.is_central %}<a class="btn btn--ghost btn--sm" href="{% url 'owner:party_entry_new' a.acc.pk %}?kind=payment">+ پرداخت</a>{% endif %}
+    </div>
     <details>
       <summary>ثبت / اصلاح افتتاحیه</summary>
       <form method="post" class="form">{% csrf_token %}<input type="hidden" name="action" value="opening"><input type="hidden" name="account" value="{{ a.acc.pk }}">
@@ -48,11 +38,8 @@
         <div class="form__actions"><button type="submit" class="btn btn--primary">ذخیره‌ی افتتاحیه</button></div>
       </form>
     </details>
-    <div class="btn-row">
-      <a class="btn btn--ghost btn--sm" href="{% url 'owner:party_entry_new' a.acc.pk %}?kind=invoice">+ فاکتور</a>
-      {% if not a.acc.is_central %}<a class="btn btn--ghost btn--sm" href="{% url 'owner:party_entry_new' a.acc.pk %}?kind=payment">+ پرداخت</a>{% endif %}
-      <form method="post" class="inline">{% csrf_token %}<input type="hidden" name="action" value="acc_toggle"><input type="hidden" name="account" value="{{ a.acc.pk }}"><button type="submit" class="btn btn--ghost btn--sm">{% if a.acc.is_active %}غیرفعال‌کردن این حساب{% else %}فعال‌کردن این حساب{% endif %}</button></form>
-    </div>
+    <form method="post" class="inline">{% csrf_token %}<input type="hidden" name="action" value="acc_toggle"><input type="hidden" name="account" value="{{ a.acc.pk }}"><button type="submit" class="btn btn--ghost btn--sm">{% if a.acc.is_active %}غیرفعال‌کردن این حساب{% else %}فعال‌کردن این حساب{% endif %}</button></form>
+    </details>
   </article>
   {% empty %}<p class="muted">حسابی ندارد.</p>{% endfor %}
   {% if ov.branches %}<p>جمع مانده حساب‌های شعب: {% if ov.branch_total is not None %}<strong>{{ ov.branch_total|rial }}</strong>{% else %}<span class="missing">ناقص</span>{% endif %}</p>{% endif %}
@@ -65,16 +52,33 @@
 </section>
 
 <section class="card">
-  <h2>پوزهای X این شخص در شعب</h2>
+  <details class="fold">
+  <summary><strong>ویرایش نام و توضیحات، غیرفعال‌کردن یا حذف طرف‌حساب</strong></summary>
+  <div class="act__body">
+  <form method="post" class="form">{% csrf_token %}<input type="hidden" name="action" value="edit">
+    <div class="field"><label for="id_name">نام</label><input id="id_name" name="name" value="{{ cp.name }}" maxlength="100" autocomplete="off"></div>
+    <div class="field"><label for="id_cp_note">توضیحات (فقط مالک می‌بیند)</label><input id="id_cp_note" name="cp_note" value="{{ cp.note }}" maxlength="300" autocomplete="off" data-suggest="party.note" data-suggest-scope="owner"></div>
+    <div class="field"><label for="id_reason_e">دلیل تغییر (اختیاری)</label><input id="id_reason_e" name="reason" maxlength="300" autocomplete="off" data-suggest="party.reason" data-suggest-scope="owner"></div>
+    <div class="form__actions"><button type="submit" class="btn btn--primary">ذخیره‌ی مشخصات</button></div>
+  </form>
+  </div>
+  <div class="btn-row">
+    <form method="post" class="inline">{% csrf_token %}<input type="hidden" name="action" value="toggle"><button type="submit" class="btn btn--ghost" data-confirm="{% if cp.is_active %}این طرف‌حساب غیرفعال شود؟{% else %}دوباره فعال شود؟{% endif %}">{% if cp.is_active %}غیرفعال‌کردن طرف‌حساب{% else %}فعال‌کردن طرف‌حساب{% endif %}</button></form>
+    <a class="btn btn--ghost link--danger" href="{% url 'owner:party_delete' cp.pk %}">حذف طرف‌حساب</a>
+  </div>
+  </details>
+</section>
+
+
+<section class="card"><details class="fold"><summary><strong>پوزهای X این شخص در شعب</strong> ({{ pos|length }})</summary>
   <ul class="file-list">{% for p in pos %}<li class="file-item{% if not p.is_active %} is-void{% endif %}"><span class="file-item__name">شعبه {{ p.location.name }}: <bdi>{{ p.pos_label }}</bdi></span>
     <span class="file-item__meta muted">پرداخت‌ها به: {% if p.account %}{{ p.account.scope_label }}{% else %}—{% endif %}</span></li>{% empty %}<li class="muted">پوز X ندارد.</li>{% endfor %}</ul>
-</section>
-<section class="card">
-  <h2>سابقه‌ی نام</h2>
+</details></section>
+<section class="card"><details class="fold"><summary><strong>سابقه‌ی نام</strong></summary>
   <ul class="file-list">
   {% for n in names %}<li class="file-item"><span class="file-item__name"><bdi>{{ n.old }}</bdi> ← <bdi>{{ n.new }}</bdi></span>
     <span class="file-item__meta muted">{{ n.at|jdatetime }} — <bdi>{{ n.by }}</bdi> — <bdi>{{ n.summary }}</bdi></span></li>
   {% empty %}<li class="muted">نام این طرف‌حساب تغییر نکرده است.</li>{% endfor %}
   </ul>
-</section>
+</details></section>
 {% endblock %}

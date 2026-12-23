@@ -165,7 +165,7 @@ def audit_log(request):
     action = request.GET.get("action", "")
     if action in ACTION_LABELS:
         qs = qs.filter(action=action)
-    page = Paginator(qs, 50).get_page(request.GET.get("page"))
+    page = Paginator(qs, 20).get_page(request.GET.get("page"))        # T-086 (owner): 20 per page, «قدیمی‌تر» for more
     return render(request, "owner/audit_log.html", {"page": page, "action": action, "actions": ACTION_LABELS})
 
 

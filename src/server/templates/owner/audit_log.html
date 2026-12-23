@@ -10,23 +10,15 @@
   </select>
 </form>
 <section class="card">
-  <div class="table-wrap">
-  <table class="table table--cards">
-    <thead><tr><th>زمان</th><th>کاربر</th><th>عملیات</th><th>شعبه</th><th>شرح</th><th>نشانی IP</th></tr></thead>
-    <tbody>
+  {# T-086 (owner): two lines per record — what happened, then when / who / where #}
+  <ul class="alog">
     {% for h in page %}
-      <tr>
-        <td data-label="زمان">{{ h.created_at|jdatetime }}</td>
-        <td data-label="کاربر">{% if h.actor_username %}<bdi dir="ltr">{{ h.actor_username }}</bdi>{% if h.actor_role_label %} <span class="pill{% if h.actor_role == 'partner' %} pill--warn{% else %} pill--muted{% endif %}">{{ h.actor_role_label }}</span>{% endif %}{% else %}—{% endif %}</td>
-        <td data-label="عملیات">{{ h.action|action_label }}</td>
-        <td data-label="شعبه">{{ h.location.name|default:"—" }}</td>
-        <td data-label="شرح"><bdi>{{ h.summary }}</bdi></td>
-        <td data-label="IP">{% if h.ip_address %}<bdi dir="ltr">{{ h.ip_address }}</bdi>{% else %}—{% endif %}</td>
-      </tr>
-    {% empty %}<tr><td colspan="6" class="empty-row">سابقه‌ای نیست.</td></tr>{% endfor %}
-    </tbody>
-  </table>
-  </div>
+    <li class="alog__row">
+      <div class="alog__what"><strong>{{ h.action|action_label }}</strong>{% if h.summary %} — <bdi>{{ h.summary }}</bdi>{% endif %}</div>
+      <div class="alog__meta">{{ h.created_at|jdatetime }} · {% if h.actor_username %}<bdi dir="ltr">{{ h.actor_username }}</bdi>{% if h.actor_role_label %} <span class="pill{% if h.actor_role == 'partner' %} pill--warn{% else %} pill--muted{% endif %}">{{ h.actor_role_label }}</span>{% endif %}{% else %}—{% endif %}{% if h.location %} · {{ h.location.name }}{% endif %}{% if h.ip_address %} · IP <bdi dir="ltr">{{ h.ip_address }}</bdi>{% endif %}</div>
+    </li>
+    {% empty %}<li class="empty-row">سابقه‌ای نیست.</li>{% endfor %}
+  </ul>
   {% if page.has_other_pages %}
   <div class="pager">
     {% if page.has_previous %}<a class="btn btn--ghost btn--sm" href="?action={{ action }}&page={{ page.previous_page_number }}">→ جدیدتر</a>{% endif %}

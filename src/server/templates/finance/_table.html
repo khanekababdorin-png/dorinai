@@ -1,45 +1,48 @@
 {% load fa %}{# data = BranchSources; show_actions = branch page with write access #}
-<div class="table-wrap">
-<table class="table table--cards sources-table">
-  <thead><tr><th>منبع</th><th class="num-col">افتتاحیه</th><th class="num-col">ورودی و واریزی</th><th class="num-col">خرج‌کرد</th>{% if user.is_owner or user.is_partner %}<th class="num-col">خروج</th>{% endif %}<th class="num-col">پرداخت به تأمین‌کننده</th><th class="num-col">موجودی محاسباتی</th><th class="num-col">موجودی واقعی</th><th class="num-col">اختلاف</th><th>وضعیت</th>{% if show_actions %}<th></th>{% endif %}</tr></thead>
-  <tbody>
+{# T-086 (owner): one line per source — name, computed balance, real balance; the breakdown opens with a tap. #}
+{# Same figures as before (finance.services.branch_sources), only moved. #}
+<div class="srows">
   {% for r in data.rows %}
-    <tr{% if not r.source.is_active %} class="is-void"{% endif %}>
-      <td data-label="منبع"><strong>{{ r.source.name }}</strong> <span class="muted small">({{ r.source.get_kind_display }})</span>{% if not r.source.is_active %} <span class="pill pill--muted">غیرفعال</span>{% endif %}</td>
-      <td data-label="افتتاحیه" class="num-col">{{ r.opening|rial }}{% if r.start_date %}<div class="muted small">از {{ r.start_date|jdate }}</div>{% endif %}</td>
-      <td data-label="ورودی و واریزی" class="num-col">{{ r.inflow|rial }}</td>
-      <td data-label="خرج‌کرد" class="num-col">{{ r.expenses|rial }}</td>
-      {% if user.is_owner or user.is_partner %}<td data-label="خروج" class="num-col">{{ r.exits|rial }}</td>{% endif %}
-      <td data-label="پرداخت به تأمین‌کننده" class="num-col">{{ r.supplier|rial }}</td>
-      <td data-label="موجودی محاسباتی" class="num-col"><strong>{{ r.computed|rial }}</strong></td>
-      <td data-label="موجودی واقعی" class="num-col">
-        {% if r.real is not None %}{{ r.real|rial }}{% else %}<span class="missing">ثبت نشده</span>{% endif %}
-        {% if show_actions and can_edit_day and r.source.is_active %}
-        <form method="post" action="{% url 'finance:real_balance' request.location.code r.source.pk %}" class="real-form">
-          {% csrf_token %}<input type="hidden" name="date" value="{{ data.day|jinput }}">
-          <input type="text" name="amount" class="amount" dir="ltr" inputmode="numeric" autocomplete="off" placeholder="مبلغ واقعی" aria-label="موجودی واقعی {{ r.source.name }}" value="">
-          <input type="hidden" name="note" value="">
-          <button type="submit" class="btn btn--ghost btn--sm">{% if r.real is not None %}اصلاح{% else %}ثبت{% endif %}</button>
-        </form>{% endif %}
-      </td>
-      <td data-label="اختلاف" class="num-col">{% if r.diff is not None %}{{ r.diff|rial }}{% else %}<span class="muted">—</span>{% endif %}</td>
-      <td data-label="وضعیت">{% include "finance/_status.html" %}</td>
-      {% if show_actions %}<td class="actions">{% if r.source.is_active and can_edit_day and r.source.exit_titles %}<a class="btn btn--ghost btn--sm" href="{% url 'finance:exit_new' request.location.code r.source.pk %}?date={{ data.day|jinput }}">خروج</a>{% endif %}</td>{% endif %}
-    </tr>
-  {% empty %}<tr><td colspan="11" class="empty-row">منبعی تعریف نشده است.</td></tr>{% endfor %}
-  </tbody>
-  {% if data.rows %}<tfoot><tr class="sources-total">
-    <td data-label="جمع کل منابع"><strong>جمع کل منابع</strong></td>
-    <td data-label="افتتاحیه" class="num-col">{{ data.opening|rial }}</td>
-    <td data-label="ورودی و واریزی" class="num-col">{{ data.inflow|rial }}</td>
-    <td data-label="خرج‌کرد" class="num-col">{{ data.expenses|rial }}</td>
-    {% if user.is_owner or user.is_partner %}<td data-label="خروج" class="num-col">{{ data.exits|rial }}</td>{% endif %}
-    <td data-label="پرداخت به تأمین‌کننده" class="num-col">{{ data.supplier|rial }}</td>
-    <td data-label="موجودی محاسباتی" class="num-col"><strong>{{ data.computed|rial }}</strong></td>
-    <td data-label="موجودی واقعی" class="num-col">{% if data.real is not None %}{{ data.real|rial }}{% else %}<span class="missing">ناقص ({{ data.real_count|fa }} از {{ data.rows|length|fa }})</span>{% endif %}</td>
-    <td data-label="اختلاف" class="num-col">{% if data.diff is not None %}{{ data.diff|rial }}{% else %}<span class="muted">—</span>{% endif %}</td>
-    <td data-label="وضعیت">{% if data.warnings %}<span class="pill pill--bad">{{ data.warnings|length|fa }} هشدار</span>{% endif %}</td>
-    {% if show_actions %}<td></td>{% endif %}
-  </tr></tfoot>{% endif %}
-</table>
+  <details class="srow{% if not r.source.is_active %} is-void{% endif %}">
+    <summary class="srow__sum">
+      <span class="srow__name"><strong>{{ r.source.name }}</strong> <span class="muted">({{ r.source.get_kind_display }})</span>{% if not r.source.is_active %} <span class="pill pill--muted">غیرفعال</span>{% endif %}</span>
+      <span class="srow__val"><span class="srow__lbl">موجودی محاسباتی</span> <strong class="num">{{ r.computed|rial }}</strong></span>
+      <span class="srow__real">{% if r.real is not None %}واقعی: {{ r.real|rial }}{% else %}<span class="missing">موجودی واقعی ثبت نشده</span>{% endif %}</span>
+    </summary>
+    <dl class="kv srow__kv">
+      <div><dt>افتتاحیه{% if r.start_date %} (از {{ r.start_date|jdate }}){% endif %}</dt><dd>{{ r.opening|rial }}</dd></div>
+      <div><dt>ورودی و واریزی</dt><dd>{{ r.inflow|rial }}</dd></div>
+      <div><dt>خرج‌کرد</dt><dd>{{ r.expenses|rial }}</dd></div>
+      {% if user.is_owner or user.is_partner %}<div><dt>خروج</dt><dd>{{ r.exits|rial }}</dd></div>{% endif %}
+      <div><dt>پرداخت به تأمین‌کننده</dt><dd>{{ r.supplier|rial }}</dd></div>
+      <div><dt>اختلاف</dt><dd>{% if r.diff is not None %}{{ r.diff|rial }}{% else %}<span class="muted">—</span>{% endif %}</dd></div>
+      <div><dt>وضعیت</dt><dd>{% include "finance/_status.html" %}</dd></div>
+    </dl>
+    {% if show_actions and can_edit_day and r.source.is_active %}
+    <form method="post" action="{% url 'finance:real_balance' request.location.code r.source.pk %}" class="real-form">
+      {% csrf_token %}<input type="hidden" name="date" value="{{ data.day|jinput }}">
+      <input type="text" name="amount" class="amount" dir="ltr" inputmode="numeric" autocomplete="off" placeholder="مبلغ واقعی" aria-label="موجودی واقعی {{ r.source.name }}" value="">
+      <input type="hidden" name="note" value="">
+      <button type="submit" class="btn btn--ghost btn--sm">{% if r.real is not None %}اصلاح{% else %}ثبت{% endif %}</button>
+    </form>{% endif %}
+    {% if show_actions and r.source.is_active and can_edit_day and r.source.exit_titles %}<a class="btn btn--ghost btn--sm" href="{% url 'finance:exit_new' request.location.code r.source.pk %}?date={{ data.day|jinput }}">خروج</a>{% endif %}
+  </details>
+  {% empty %}<p class="empty-row">منبعی تعریف نشده است.</p>{% endfor %}
+  {% if data.rows %}
+  <details class="srow srow--total">
+    <summary class="srow__sum">
+      <span class="srow__name"><strong>جمع کل منابع</strong>{% if data.warnings %} <span class="pill pill--bad">{{ data.warnings|length|fa }} هشدار</span>{% endif %}</span>
+      <span class="srow__val"><span class="srow__lbl">موجودی محاسباتی</span> <strong class="num">{{ data.computed|rial }}</strong></span>
+      <span class="srow__real">{% if data.real is not None %}واقعی: {{ data.real|rial }}{% else %}<span class="missing">واقعی ناقص ({{ data.real_count|fa }} از {{ data.rows|length|fa }})</span>{% endif %}</span>
+    </summary>
+    <dl class="kv srow__kv">
+      <div><dt>افتتاحیه</dt><dd>{{ data.opening|rial }}</dd></div>
+      <div><dt>ورودی و واریزی</dt><dd>{{ data.inflow|rial }}</dd></div>
+      <div><dt>خرج‌کرد</dt><dd>{{ data.expenses|rial }}</dd></div>
+      {% if user.is_owner or user.is_partner %}<div><dt>خروج</dt><dd>{{ data.exits|rial }}</dd></div>{% endif %}
+      <div><dt>پرداخت به تأمین‌کننده</dt><dd>{{ data.supplier|rial }}</dd></div>
+      <div><dt>اختلاف</dt><dd>{% if data.diff is not None %}{{ data.diff|rial }}{% else %}<span class="muted">—</span>{% endif %}</dd></div>
+    </dl>
+  </details>
+  {% endif %}
 </div>

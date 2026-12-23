@@ -475,7 +475,7 @@ class PartnerExitBox:
 
 
 def partner_exits(day: date, locations):
-    """OWNER ONLY (owner dashboard). Partners' withdrawals from the first day of the Jalali month of `day` up to `day`,
+    """Owner dashboard; T-084 (D-099): also the partner's home (its combined A + F + M box). Partners' withdrawals from the first day of the Jalali month of `day` up to `day`,
     by the exits' own dates, non-void exits only. One box per branch with its own partners, and a combined box that
     counts only the partners shared by all branches (A + F + M; O and H are left out)."""
     start = jalali.month_start(day)
@@ -540,6 +540,11 @@ def home_exits(user, day: date, locations) -> HomeExits | None:
 
     if user.is_owner or user.is_partner:
         _, boxes, combined = partner_exits(day, locations)
+        from django.db.models import Q
+        same = Q(pk__in=[])                     # finance-reviewer WARN: the statement lists exactly the boxes' titles
+        for b in boxes:
+            same |= Q(location=b.location, title__in=b.titles)
+        month = month.filter(same)
         if user.is_owner:
             by = {}
             for b in boxes:

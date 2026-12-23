@@ -273,6 +273,12 @@ class ExitsWindowTests(HomeBase):
             self.assertRedirects(r, reverse("owner:dashboard"), fetch_redirect_response=False)
             body = self.page(self.partner).split('id="h-exits"')[1].split("</article>")[0]
             self.assertIn(str(rial(3_300_000)), body)
+        # «تأیید» from the home returns only to a LOCAL page; a foreign «next» falls back to the review list
+        rv = ExitReview.objects.filter(status=ExitReview.Status.PENDING).first()
+        self.login(self.owner)
+        r = self.client.post(reverse("owner:exit_review_decide", args=[rv.pk]),
+                             {"decision": "approved", "next": "https://evil.invalid/"})
+        self.assertRedirects(r, reverse("owner:exit_reviews"), fetch_redirect_response=False)
 
     def test_partner_letter_in_user_form(self):
         self.login(self.owner)

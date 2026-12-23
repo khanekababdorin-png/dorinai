@@ -85,6 +85,11 @@ T-083 step 2 (version 1.6) on hold until the owner says OK.
 | UI | headless Edge, 390px (iframe) + 1280px, test data | three sales windows on the first phone screen; cash «+» column straight; no browser extension connected, so no live click-through |
 
 ## 9. Open issues
+- finance-reviewer (/task-close, 1405/10/02): **PASS, no BLOCKER**. WARNs: (1) owner statement could list exits whose
+  title was later removed from a branch while the total did not → fixed (statement built from the same box titles);
+  (2) `partner_exits` docstring said «OWNER ONLY» → updated; (3) no test for the new local-only `next` of
+  `exit_review_decide` → test added (foreign URL falls back to the review list); (4) a partner's own figure leaves out
+  exits with no review row at all (recorded before T-005) — consistent with D-099, left as is.
 - `/owner/old-dashboard/` is a temporary safety copy; remove in T-085.
 - The dev database has no cash reports, so the local page shows «داده ثبت نشده» everywhere; the windows with figures
   were checked with test data.

@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}قرض کالا — همه{% endblock %}
+{% block content %}
+<nav class="nav nav--tabs" aria-label="مکان‌ها">{% for t in places %}<a href="{% url 'loans:place' t.code %}">{{ t.name }}</a>{% endfor %}<a class="is-active" aria-current="page" href="{% url 'loans:home' %}">همه</a></nav>
+<div class="page-head"><h1>قرض کالا — همه‌ی مکان‌ها</h1></div>
+<p class="muted">فقط نمایش (مالک). فقط کالا و مقدار؛ بدون مبلغ و بدون اثر روی هیچ حسابی.</p>
+<section class="card">
+  <ul class="loan-list">{% for l in loans %}
+    <li class="loan-item{% if l.status != 'approved' %} loan-item--pending{% endif %}"><div class="loan-item__main">
+      <a href="{% url 'loans:detail' l.lender.code l.pk %}"><bdi>{{ l.goods }}</bdi></a>
+      <strong class="loan-item__qty">{{ l.remaining_label }} {{ l.unit }}</strong>
+      <span>{{ l.lender.name }} داده به {{ l.borrower.name }}</span>
+      <small class="muted">{{ l.loan_date|jdate }}{% if l.remaining != l.quantity %} · از {{ l.qty_label }} {{ l.unit }}{% endif %}</small>
+      {% if l.settled %}<span class="pill pill--good">تسویه شد</span>{% elif l.status == "pending" %}<span class="pill pill--warn">منتظر تأیید {{ l.borrower.name }}</span>{% elif l.status == "rejected" %}<span class="pill pill--bad">رد شد</span>{% else %}<span class="pill pill--muted">باز</span>{% endif %}
+    </div></li>
+  {% empty %}<li class="muted">قرض کالایی ثبت نشده است.</li>{% endfor %}</ul>
+</section>
+{% endblock %}

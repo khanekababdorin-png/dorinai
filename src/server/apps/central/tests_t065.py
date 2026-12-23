@@ -80,7 +80,11 @@ class CentralPageTests(Base):
             self.assertIn("سوابق حساب", hist.split("</summary>", 1)[0])
             for later in ('id="payments"', 'id="returns"', 'id="invoices"', 'id="balance"'):
                 self.assertLess(page.index(later), page.index('id="history"'), later)
-            self.assertNotIn("<details", hist.split("</details>", 1)[1].split("</main>", 1)[0])
+            # (Superseded 1405/10/02 (2026-12-23), T-076 / D-096: «سوابق حساب» is the last part of «پرداخت‌ها به
+            # مرکزی»; after it only the 4th title «قرض کالا» follows.)
+            after = hist.split("</details>", 1)[1].split("</main>", 1)[0]
+            self.assertTrue(after.lstrip().startswith("</details>"), after[:80])           # closes «پرداخت‌ها»
+            self.assertIn('id="f-loans"', after)
 
     def test_owner_dashboard_link_opens_the_pending_box(self):
         js = (STATIC / "js" / "app.js").read_text(encoding="utf-8")

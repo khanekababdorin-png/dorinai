@@ -35,7 +35,7 @@ class CentralManagerSeesDebtTests(T014aBase):
         self.login(self.cm)
         for code in BRANCHES:
             page = self.client.get(f"/central-office/{code}/").content.decode()
-            self.assertIn("بدهی شعبه به مرکزی", page, code)
+            self.assertIn("با مرکزی (امروز)", page, code)   # T-076 (D-096): «حساب کل شعبه X با مرکزی», signed
             self.assertNotIn("ثبت حواله‌ی مرکزی", page)                 # owner-only actions not shown
             # the branch's own central page stays closed to the central manager
             self.assertEqual(self.client.get(f"/branch/{code}/central/").status_code, 404)

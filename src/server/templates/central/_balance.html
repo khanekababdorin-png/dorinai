@@ -1,10 +1,7 @@
-{% load fa %}
-<section class="card box balance-card balance-card--{{ balance.status }}" id="balance">
-  <div class="card__head">
-    <h2>مانده حساب با مرکزی{% if balance.as_of %} <small class="muted">تا {{ balance.as_of|jdate }}</small>{% endif %}</h2>
-    <span class="pill {% if balance.status == 'branch_owes' %}pill--warn{% elif balance.status == 'settled' %}pill--good{% else %}pill--muted{% endif %}">{{ balance.status_label }}</span>
-  </div>
-  <div class="big-number">{{ balance.amount_abs|rial }} <small>ریال</small></div>
+{% load fa %}{# T-076 (owner, D-096): the balance DETAILS (was the balance card) — now inside «پرداخت‌ها به مرکزی». #}
+{# The big «مانده حساب کل» is its own title at the top of the page (title + signed amount only). Display only. #}
+<div class="box__part" id="balance-parts">
+  <h3 class="box__sub">ریز مانده حساب{% if balance.as_of %} <small class="muted">تا {{ balance.as_of|jdate }}</small>{% endif %}</h3>
   <dl class="kv">
     <div><dt>مانده افتتاحیه{% if balance.opening_obj %} (از {{ balance.opening_obj.start_date|jdate }}){% endif %}</dt><dd>{% if balance.opening_obj %}{{ balance.opening_obj.amount|rial }} — {{ balance.opening_obj.get_direction_display }}{% else %}<span class="missing">ثبت نشده (صفر فرض شده)</span>{% endif %}</dd></div>
     <div><dt>جمع فاکتورهای ورودی از مرکزی</dt><dd>{{ balance.invoices|rial }}</dd></div>
@@ -13,7 +10,6 @@
     {% if balance.central_staff %}<div><dt>پرداخت به پرسنل مرکزی از کارت‌های شعبه (مساعده / تسویه حقوق)</dt><dd>{{ balance.central_staff|rial }}</dd></div>{% endif %}
     {% if balance.central_expenses %}<div><dt>هزینه‌های مرکزی پرداخت‌شده از منابع شعبه («خروج مرکزی»)</dt><dd>{{ balance.central_expenses|rial }}</dd></div>{% endif %}
   </dl>
-  {# T-052 (owner): the formula notes at the end of the table removed #}
   {% if user.is_owner %}<p><a class="btn btn--ghost btn--sm" href="{% url 'owner:central_transfer' request.location.code %}">ثبت حواله‌ی مرکزی (فقط مالک)</a>
     <a class="btn btn--ghost btn--sm" href="{% url 'owner:central_opening' request.location.code %}">{% if balance.opening_obj %}اصلاح{% else %}ثبت{% endif %} مانده افتتاحیه (فقط مالک)</a></p>{% endif %}
-</section>
+</div>

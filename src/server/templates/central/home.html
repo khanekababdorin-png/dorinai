@@ -9,17 +9,23 @@
 <div class="head-tools">
   {% if user.is_owner %}{% url 'owner:central' as back_url %}{% include "branch/_back.html" with url=back_url label="همه‌ی شعب" %}{% else %}{% url 'branch:cash' request.location.code as back_url %}{% include "branch/_back.html" with url=back_url %}{% endif %}
 </div>
+{# T-076 (owner, D-096): the first view shows ONLY 4 titles; details open after a click. Display only. #}
+{# (a) «مانده حساب کل»: title + amount, no click. From the branch's side: branch owes = − red, central owes = + green. #}
+<section class="card acct-total acct-total--{{ balance.tone }}" id="balance">
+  <h2 class="acct-total__title">مانده حساب کل{% if balance.as_of %} <small class="muted">تا {{ balance.as_of|jdate }}</small>{% endif %}</h2>
+  <div class="acct-total__amt">{{ balance.branch_signed|signed_rial }} <small>ریال</small></div>
+</section>
 
-
-
-{% include "central/_balance.html" %}
+{# (b) «فاکتورهای دریافتی از مرکزی» with a count badge when invoices / edit proposals wait for YOUR approval #}
+<details class="card acct-fold" id="f-invoices" data-keep-open>
+<summary class="acct-fold__title">فاکتورهای دریافتی از مرکزی{% if awaiting_count %} <span class="count-badge" aria-label="{{ awaiting_count|fa }} مورد منتظر تأیید شما">{{ awaiting_count|fa }}</span>{% endif %}</summary>
 
 {# T-065 (owner, D-081): «فاکتورهای ورودی از مرکزی» + «فاکتورهای منتظر تأیید» = ONE «منتظر تأیید» button with a count #}
 {# badge (invoices waiting for YOUR confirmation); it opens them with تأیید / درخواست اصلاح, and the other not-yet- #}
 {# confirmed invoices read only. Below it: confirmed invoices as slim rows (items right, amount left, date tab on top). #}
-<section class="card box box--invoices" id="invoices">
+<section class="box box--invoices" id="invoices">
   <div class="card__head">
-    <h2 class="box__title">فاکتورهای مرکزی</h2>
+    <h3 class="box__sub">فاکتورهای مرکزی</h3>
     {% if request.can_write %}<a class="btn btn--primary btn--sm" href="{% url 'central:invoice_new' request.location.code %}">+ ثبت فاکتور</a>{% endif %}
   </div>
   <details class="pending-box" id="awaiting" data-keep-open>
@@ -74,10 +80,14 @@
   {% empty %}<li class="muted">فاکتور تأییدشده‌ای نیست.</li>{% endfor %}
   </ul>
 </section>
+</details>
 
-<section class="card box box--payments" id="payments">
+{# (c) «پرداخت‌ها به مرکزی»: payments, «برگشت کالا به مرکزی», the balance details, owner buttons, «سوابق حساب» #}
+<details class="card acct-fold" id="f-payments" data-keep-open>
+<summary class="acct-fold__title">پرداخت‌ها به مرکزی</summary>
+<section class="box box--payments" id="payments">
   <div class="card__head">
-    <h2 class="box__title">پرداخت بدهی به مرکزی</h2>
+    <h3 class="box__sub">پرداخت بدهی به مرکزی</h3>
     {% if request.can_write %}<a class="btn btn--primary btn--sm" href="{% url 'central:payment_new' request.location.code %}">+ ثبت پرداخت</a>{% endif %}
   </div>
   {% if can_pay %}
@@ -126,9 +136,9 @@
   </table></div>
 </section>
 
-<section class="card box box--returns" id="returns">
+<section class="box box--returns" id="returns">
   <div class="card__head">
-    <h2 class="box__title">برگشت کالا به مرکزی</h2>
+    <h3 class="box__sub">برگشت کالا به مرکزی</h3>
     {% if request.can_write %}<a class="btn btn--primary btn--sm" href="{% url 'central:return_new' request.location.code %}">+ ثبت برگشت کالا</a>{% endif %}
   </div>
   <p class="muted">کالایی که شعبه به مرکزی پس می‌دهد. بدون هیچ پرداختی از بدهی شعبه کم می‌شود؛ پرداخت نیست.</p>
@@ -147,5 +157,13 @@
   </table></div>
 </section>
 
-{% include "central/_history.html" %}{# T-065: at the very bottom of the page #}
+{% include "central/_balance.html" %}
+{% include "central/_history.html" %}{# T-065; T-076: at the bottom of «پرداخت‌ها به مرکزی» #}
+</details>
+
+{# (d) «قرض کالا» (goods and quantity only, never money) with a badge when something waits for this branch #}
+<details class="card acct-fold" id="f-loans" data-keep-open>
+<summary class="acct-fold__title">قرض کالا{% if loan_waiting %} <span class="count-badge" aria-label="{{ loan_waiting|fa }} مورد منتظر تأیید شما">{{ loan_waiting|fa }}</span>{% endif %}</summary>
+{% include "loans/_boxes.html" %}
+</details>
 {% endblock %}

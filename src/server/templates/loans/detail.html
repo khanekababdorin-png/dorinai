@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}قرض کالا — {{ loan.goods }}{% endblock %}
+{% block content %}
+<div class="page-head"><h1>قرض کالا: <bdi>{{ loan.goods }}</bdi></h1>{% include "branch/_back.html" with url=back_url %}</div>
+<section class="card">
+  <dl class="kv">
+    <div><dt>دهنده (ثبت می‌کند)</dt><dd>{{ loan.lender.name }}</dd></div>
+    <div><dt>گیرنده (تأیید می‌کند)</dt><dd>{{ loan.borrower.name }}</dd></div>
+    <div><dt>تاریخ</dt><dd>{{ loan.loan_date|jdate }}</dd></div>
+    <div><dt>مقدار</dt><dd>{{ loan.qty_label }} {{ loan.unit }}</dd></div>
+    <div><dt>مانده</dt><dd><strong>{{ loan.remaining_label }} {{ loan.unit }}</strong> {% if loan.we_owe %}<span class="pill pill--bad">ما بدهکاریم</span>{% else %}<span class="pill pill--good">ما طلبکاریم</span>{% endif %}</dd></div>
+    <div><dt>وضعیت</dt><dd>{% if loan.settled %}تسویه شد{% else %}{{ loan.get_status_display }}{% endif %}{% if loan.review_note %} — دلیل رد: <bdi>{{ loan.review_note }}</bdi>{% endif %}{% if loan.cancel_reason %} — دلیل لغو: <bdi>{{ loan.cancel_reason }}</bdi>{% endif %}</dd></div>
+    {% if loan.note %}<div><dt>توضیحات</dt><dd><bdi>{{ loan.note }}</bdi></dd></div>{% endif %}
+    <div><dt>ثبت</dt><dd>{{ loan.created_by.label }} — {{ loan.created_at|jdatetime }}</dd></div>
+  </dl>
+  <div class="loan-acts">
+    {% if loan.can_review %}<form method="post" action="{% url 'loans:approve' place.code 'loan' loan.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="btn btn--primary btn--sm" type="submit">تأیید دریافت</button></form>
+      <a class="btn btn--ghost btn--sm" href="{% url 'loans:reject' place.code 'loan' loan.pk %}">رد</a>{% endif %}
+    {% if loan.can_review_change %}<form method="post" action="{% url 'loans:change_approve' place.code loan.change.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="btn btn--primary btn--sm" type="submit">تأیید {{ loan.change.get_kind_display }}</button></form>
+      <a class="btn btn--ghost btn--sm" href="{% url 'loans:change_reject' place.code loan.change.pk %}">رد درخواست</a>{% endif %}
+    {% if loan.can_edit %}<a class="btn btn--ghost btn--sm" href="{% url 'loans:edit' place.code 'loan' loan.pk %}">اصلاح</a>
+      <a class="btn btn--ghost btn--sm link--danger" href="{% url 'loans:cancel' place.code 'loan' loan.pk %}">لغو</a>{% endif %}
+    {% if loan.can_change %}<a class="btn btn--ghost btn--sm" href="{% url 'loans:edit' place.code 'loan' loan.pk %}">درخواست اصلاح</a>
+      <a class="btn btn--ghost btn--sm link--danger" href="{% url 'loans:cancel' place.code 'loan' loan.pk %}">درخواست لغو</a>{% endif %}
+    {% if loan.can_return %}<a class="btn btn--primary btn--sm" href="{% url 'loans:return_new' place.code loan.pk %}">ثبت برگشت کالا</a>{% endif %}
+  </div>
+</section>
+
+<section class="card"><h2>برگشت‌ها</h2>
+  <ul class="loan-list">{% for r in loan.rets %}
+    <li class="loan-item"><div class="loan-item__main">{{ r.qty_label }} {{ loan.unit }} — {{ r.return_date|jdate }} <span class="pill {% if r.status == 'approved' %}pill--good{% elif r.status == 'pending' %}pill--warn{% else %}pill--muted{% endif %}">{{ r.get_status_display }}</span>{% if r.note %} <small class="muted"><bdi>{{ r.note }}</bdi></small>{% endif %}{% if r.review_note %} <small class="muted">دلیل رد: <bdi>{{ r.review_note }}</bdi></small>{% endif %}</div>
+      <div class="loan-acts">
+        {% if r.can_review %}<form method="post" action="{% url 'loans:approve' place.code 'return' r.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="btn btn--primary btn--sm" type="submit">تأیید دریافت</button></form>
+          <a class="btn btn--ghost btn--sm" href="{% url 'loans:reject' place.code 'return' r.pk %}">رد</a>{% endif %}
+        {% if r.can_review_change %}<form method="post" action="{% url 'loans:change_approve' place.code r.change.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="btn btn--primary btn--sm" type="submit">تأیید {{ r.change.get_kind_display }}</button></form>
+          <a class="btn btn--ghost btn--sm" href="{% url 'loans:change_reject' place.code r.change.pk %}">رد درخواست</a>{% endif %}
+        {% if r.can_edit %}<a class="btn btn--ghost btn--sm" href="{% url 'loans:edit' place.code 'return' r.pk %}">اصلاح</a>
+          <a class="btn btn--ghost btn--sm link--danger" href="{% url 'loans:cancel' place.code 'return' r.pk %}">لغو</a>{% endif %}
+        {% if r.can_change %}<a class="btn btn--ghost btn--sm" href="{% url 'loans:edit' place.code 'return' r.pk %}">درخواست اصلاح</a>
+          <a class="btn btn--ghost btn--sm link--danger" href="{% url 'loans:cancel' place.code 'return' r.pk %}">درخواست لغو</a>{% endif %}
+      </div></li>
+  {% empty %}<li class="muted">برگشتی ثبت نشده است.</li>{% endfor %}</ul>
+</section>
+
+{% if changes %}<section class="card"><h2>درخواست‌های اصلاح / لغو</h2>
+  <ul class="loan-list">{% for c in changes %}<li class="loan-item"><div class="loan-item__main">
+    {{ c.get_kind_display }}{% if c.loan_return %} برگشت{% endif %} — {{ c.get_status_display }} — {{ c.created_by.label }} {{ c.created_at|jdatetime }}
+    {% if c.data %}<small class="muted">{% for k, v in c.data.items %}{{ k }}: <bdi>{{ v }}</bdi>{% if not forloop.last %} · {% endif %}{% endfor %}</small>{% endif %}
+    {% if c.reason %}<small class="muted">دلیل: <bdi>{{ c.reason }}</bdi></small>{% endif %}{% if c.review_note %}<small class="muted">دلیل رد: <bdi>{{ c.review_note }}</bdi></small>{% endif %}
+  </div></li>{% endfor %}</ul>
+</section>{% endif %}
+
+<details class="card history-box"><summary class="btn btn--ghost history-box__btn">سوابق تغییرات</summary>
+  <ul class="loan-list">{% for h in history %}<li class="loan-item"><div class="loan-item__main">{{ h.created_at|jdatetime }} — {{ h.actor_username }} — {{ h.action|action_label }}<small class="muted"><bdi>{{ h.summary }}</bdi></small></div></li>
+  {% empty %}<li class="muted">سابقه‌ای نیست.</li>{% endfor %}</ul>
+</details>
+{% endblock %}

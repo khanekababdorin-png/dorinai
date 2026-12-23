@@ -103,9 +103,12 @@ class CentralAccountTests(Base):
         b = services.balance(self.shahin)
         self.assertEqual((b.invoices, b.payments, b.balance, b.status), (12500000, 0, 12500000, "branch_owes"))
         page = self.client.get("/branch/shahin/central/").content.decode()
-        self.assertIn("شعبه به مرکزی بدهکار است", page)
-        self.assertIn("۱۲٬۵۰۰٬۰۰۰", page)
-        self.assertIn("مانده حساب با مرکزی", page)
+        # (Superseded 1405/10/02 (2026-12-23), T-076 / D-096: the sentence «شعبه به مرکزی بدهکار است» is removed and
+        # the title is «مانده حساب کل»; the branch owing central is shown as a red minus.)
+        self.assertNotIn("شعبه به مرکزی بدهکار است", page)
+        self.assertIn("-۱۲٬۵۰۰٬۰۰۰", page.replace("−", "-"))
+        self.assertIn("مانده حساب کل", page)
+        self.assertIn("acct-total--neg", page)
         self.assertEqual(AuditLog.objects.filter(action="central_invoice.create").count(), 2)
 
     def test_payment_sources_only_person_pos_and_expenses_of_that_day(self):
@@ -237,7 +240,10 @@ class CentralAccountTests(Base):
         self.barat(c, shahin_person("آقای آرش"), 400_000)
         b = services.balance(self.shahin)
         self.assertEqual((b.balance, b.status, b.amount_abs), (-300000, "central_owes", 300000))
-        self.assertContains(self.client.get("/branch/shahin/central/"), "مرکزی به شعبه بدهکار است")
+        # (Superseded 1405/10/02 (2026-12-23), T-076 / D-096: central owing the branch = a green plus, no sentence.)
+        page = self.client.get("/branch/shahin/central/").content.decode()
+        self.assertIn("+۳۰۰٬۰۰۰", page)
+        self.assertIn("acct-total--pos", page)
 
     @override_settings(BRANCH_BACKFILL_UNTIL="")   # T-006: one-day rule, backfill period off
     def test_invoice_edit_void_history_and_window(self):

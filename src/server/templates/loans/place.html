@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}قرض کالا — {{ place.name }}{% endblock %}
+{% block content %}
+{% if tabs|length > 1 %}<nav class="nav nav--tabs" aria-label="مکان‌ها">{% for t in tabs %}<a href="{% url 'loans:place' t.code %}"{% if t == place %} class="is-active" aria-current="page"{% endif %}>{{ t.name }}</a>{% endfor %}{% if user.is_owner %}<a href="{% url 'loans:home' %}">همه</a>{% endif %}</nav>{% endif %}
+<div class="page-head"><h1>قرض کالا — {{ place.name }}{% if loan_waiting %} <span class="count-badge">{{ loan_waiting|fa }}</span>{% endif %}</h1></div>
+{% if user.is_owner %}<p class="muted">مالک فقط می‌بیند؛ ثبت، تأیید، اصلاح و لغو با مدیران دو طرف است.</p>{% endif %}
+<section class="card">{% include "loans/_boxes.html" %}</section>
+{% endblock %}

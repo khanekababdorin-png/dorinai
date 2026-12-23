@@ -182,10 +182,12 @@ class AccessAndWindowTests(Base):
             self.assertIn(f"شعبه {b.name}", page)                                   # one tab per branch
             # (Superseded 1405/09/26 (2026-12-17), T-055 / D-042: the central manager now SEES the branch's debt to
             # central — amount and status only; the ledger, its details and owner actions stay hidden.)
-            self.assertIn("بدهی شعبه به مرکزی", page)
+            # (Superseded 1405/10/02 (2026-12-23), T-076 / D-096: label «حساب کل شعبه X با مرکزی», signed from the
+            # branch's side — the branch owing central is a minus.)
+            self.assertIn(f"حساب کل شعبه {b.name} با مرکزی", page)
             if b == loc:
-                from apps.core.templatetags.fa import rial
-                self.assertIn(str(rial(9_876_543)), page)
+                from apps.core.templatetags.fa import signed_rial
+                self.assertIn(str(signed_rial(-9_876_543)), page)
             for word in ("فاکتور (بدهکار)", "سوابق حساب", "ثبت حواله‌ی مرکزی", "مانده افتتاحیه"):
                 self.assertNotIn(word, page, (b.code, word))
         for url in (f"/branch/{loc.code}/", f"/branch/{loc.code}/central/", "/owner/", "/owner/central/",

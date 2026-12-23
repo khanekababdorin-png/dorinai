@@ -18,6 +18,7 @@ from apps.core import jalali
 from apps.core.models import AuditLog, Location
 from apps.core.money import format_amount, parse_amount
 from apps.files import services as file_services
+from apps.loans import views as loan_views
 from . import services
 from .forms import InvoiceForm, RejectForm, ReturnForm, TransferForm
 from .models import CentralInvoice, CentralInvoiceChange, CentralPayment, CentralReturn
@@ -73,6 +74,8 @@ def home(request):
         "direct_cards": services.direct_cards(loc), "direct_persons": services.direct_pos_persons(loc),
         "token_card": uuid.uuid4().hex, "token_pos": uuid.uuid4().hex,     # T-029a: one-time form tokens
         "shifts": CashClosing.Shift.choices, "today": today,
+        # T-076 (D-096): the 4th title «قرض کالا» (goods only, never money; read from apps.loans, nothing here uses it)
+        **loan_views.place_context(request, loc),
     })
 
 

@@ -152,6 +152,17 @@ Check the diff for:
      (c) D-095: the central manager's view of central supplier debts must come from `central_supplier_debts` (the
      owner dashboard's function, shared template `parties/_supplier_debts.html`), view only; a second calculation, a
      change button in it, or a branch manager reaching it = BLOCKER.
+   - **T-076 (owner, D-096) — goods loans «قرض کالا» are QUANTITY ONLY and must NEVER touch money**: the app
+     `apps/loans` (`GoodsLoan`, `GoodsLoanReturn`, `GoodsLoanChange`) has no amount / price field and nothing in
+     branch, finance, parties, personnel, owner or `central/services.py` may import or read it. A goods loan or its
+     return / edit / cancel that creates or changes any money record, balance, card, cash box, debt, counterparty
+     account or `central.services.balance` = BLOCKER; adding an amount field to these models = BLOCKER. Rule: the
+     GIVER records, the RECEIVER approves (loan: lender → borrower; return: borrower → lender; edit / cancel after
+     approval: the recording side asks, the other side approves); nobody approves their own record (a partner never
+     approves what they recorded / last edited / asked); the OWNER ONLY VIEWS (every write refused on the server);
+     nothing counts before approval; never deleted (cancelled with a reason), audited. A path breaking any of these = BLOCKER.
+     The «حساب با مرکزی» 4-title layout is display only: `Balance.branch_signed` / `tone` only flip the sign for the
+     view; a change to `balance()` itself in that task = BLOCKER.
 7. Also: money as float (must be integer rial), calculations in views/templates, missing data shown as 0 instead of
    «داده ثبت نشده» / «ناقص», business rules changed without a D-entry, new tests missing for changed behaviour.
 

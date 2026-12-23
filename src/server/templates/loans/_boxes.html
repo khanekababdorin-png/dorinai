@@ -1,0 +1,60 @@
+{% load fa %}{# T-076 (owner, D-096): «قرض کالا» of one place — goods and quantity only, NO amount. #}
+{# For a branch the FIRST and main box is Central, then the other branches as smaller boxes. #}
+{# The giver records, the receiver approves; the owner only views (buttons hidden here, refused on the server). #}
+<div class="loans" data-place="{{ place.code }}">
+  {% if loan_can_record %}<p><a class="btn btn--primary btn--sm" href="{% url 'loans:new' place.code %}?next={{ loan_back|urlencode }}">+ ثبت قرض کالا (ما کالا می‌دهیم)</a></p>
+  <p class="muted">قرض را مکانی ثبت می‌کند که کالا را می‌دهد؛ مکان گیرنده تأیید می‌کند. برگشت را مکانی ثبت می‌کند که کالا را پس می‌دهد. فقط مقدار کالا؛ هیچ مبلغی ندارد و روی هیچ حسابی اثر ندارد.</p>{% endif %}
+  {% for b in loan_boxes %}
+  <section class="loan-box{% if b.main %} loan-box--main{% endif %}" id="loans-{{ b.place.code }}">
+    <h3 class="loan-box__title">{{ b.place.name }}{% if b.waiting %} <span class="count-badge" aria-label="{{ b.waiting|fa }} مورد منتظر تأیید شما">{{ b.waiting|fa }}</span>{% endif %}</h3>
+    <ul class="loan-list">
+    {% for l in b.open %}
+      <li class="loan-item{% if l.status != 'approved' %} loan-item--pending{% endif %}">
+        <div class="loan-item__main">
+          <a href="{% url 'loans:detail' place.code l.pk %}?next={{ loan_back|urlencode }}"><bdi>{{ l.goods }}</bdi></a>
+          {% if l.status == "approved" %}<strong class="loan-item__qty">{{ l.remaining_label }} {{ l.unit }}</strong>
+          {% if l.we_owe %}<span class="pill pill--bad">ما بدهکاریم</span>{% else %}<span class="pill pill--good">ما طلبکاریم</span>{% endif %}
+          {% else %}<span class="loan-item__qty">{{ l.qty_label }} {{ l.unit }}</span> <small class="muted">{% if l.we_owe %}گرفته از{% else %}داده به{% endif %} {{ l.other.name }} — هنوز حساب نشده</small>{% endif %}
+          <small class="muted">{{ l.loan_date|jdate }}{% if l.remaining != l.quantity %} · از {{ l.qty_label }} {{ l.unit }}{% endif %}{% if l.note %} · <bdi>{{ l.note }}</bdi>{% endif %}</small>
+          {% if l.status == "pending" %}<span class="pill pill--warn">منتظر تأیید {{ l.borrower.name }}</span>
+          {% elif l.status == "rejected" %}<span class="pill pill--bad">رد شد</span> <small class="muted">دلیل: <bdi>{{ l.review_note }}</bdi></small>{% endif %}
+          {% if l.change %}<span class="pill pill--warn">درخواست {{ l.change.get_kind_display }} — منتظر تأیید {{ l.borrower.name }}</span>{% endif %}
+          {% for r in l.rets %}{% if r.status == "pending" or r.status == "rejected" or r.change %}
+            <div class="loan-ret">برگشت {{ r.qty_label }} {{ l.unit }} ({{ r.return_date|jdate }})
+              {% if r.status == "pending" %}<span class="pill pill--warn">منتظر تأیید {{ l.lender.name }}</span>{% elif r.status == "rejected" %}<span class="pill pill--bad">رد شد</span> <small class="muted">دلیل: <bdi>{{ r.review_note }}</bdi></small>{% endif %}
+              {% if r.change %}<span class="pill pill--warn">درخواست {{ r.change.get_kind_display }}</span>{% endif %}
+              <span class="loan-acts">
+              {% if r.can_review %}<form method="post" action="{% url 'loans:approve' place.code 'return' r.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ loan_back }}"><button class="btn btn--primary btn--sm" type="submit">تأیید دریافت</button></form>
+                <a class="btn btn--ghost btn--sm" href="{% url 'loans:reject' place.code 'return' r.pk %}?next={{ loan_back|urlencode }}">رد</a>{% endif %}
+              {% if r.can_review_change %}<form method="post" action="{% url 'loans:change_approve' place.code r.change.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ loan_back }}"><button class="btn btn--primary btn--sm" type="submit">تأیید {{ r.change.get_kind_display }}</button></form>
+                <a class="btn btn--ghost btn--sm" href="{% url 'loans:change_reject' place.code r.change.pk %}?next={{ loan_back|urlencode }}">رد درخواست</a>{% endif %}
+              {% if r.can_edit %}<a class="btn btn--ghost btn--sm" href="{% url 'loans:edit' place.code 'return' r.pk %}?next={{ loan_back|urlencode }}">اصلاح</a>
+                <a class="btn btn--ghost btn--sm link--danger" href="{% url 'loans:cancel' place.code 'return' r.pk %}?next={{ loan_back|urlencode }}">لغو</a>{% endif %}
+              </span></div>
+          {% endif %}{% endfor %}
+        </div>
+        <div class="loan-acts">
+          {% if l.can_review %}<form method="post" action="{% url 'loans:approve' place.code 'loan' l.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ loan_back }}"><button class="btn btn--primary btn--sm" type="submit">تأیید دریافت</button></form>
+            <a class="btn btn--ghost btn--sm" href="{% url 'loans:reject' place.code 'loan' l.pk %}?next={{ loan_back|urlencode }}">رد</a>{% endif %}
+          {% if l.can_review_change %}<form method="post" action="{% url 'loans:change_approve' place.code l.change.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ loan_back }}"><button class="btn btn--primary btn--sm" type="submit">تأیید {{ l.change.get_kind_display }}</button></form>
+            <a class="btn btn--ghost btn--sm" href="{% url 'loans:change_reject' place.code l.change.pk %}?next={{ loan_back|urlencode }}">رد درخواست</a>{% endif %}
+          {% if l.can_edit %}<a class="btn btn--ghost btn--sm" href="{% url 'loans:edit' place.code 'loan' l.pk %}?next={{ loan_back|urlencode }}">اصلاح</a>
+            <a class="btn btn--ghost btn--sm link--danger" href="{% url 'loans:cancel' place.code 'loan' l.pk %}?next={{ loan_back|urlencode }}">لغو</a>{% endif %}
+          {% if l.can_return %}<a class="btn btn--primary btn--sm" href="{% url 'loans:return_new' place.code l.pk %}?next={{ loan_back|urlencode }}">ثبت برگشت کالا</a>{% endif %}
+        </div>
+      </li>
+    {% empty %}<li class="muted">قرض بازی نیست.</li>{% endfor %}
+    </ul>
+    {% if b.closed %}
+    <details class="loan-closed"><summary>تسویه‌شده ({{ b.closed|length|fa }})</summary>
+      <ul class="loan-list">{% for l in b.closed %}
+        <li class="loan-item loan-item--closed"><div class="loan-item__main">
+          <a href="{% url 'loans:detail' place.code l.pk %}?next={{ loan_back|urlencode }}"><bdi>{{ l.goods }}</bdi></a> {{ l.qty_label }} {{ l.unit }}
+          <small class="muted">{{ l.loan_date|jdate }} · {% if l.we_owe %}گرفته از{% else %}داده به{% endif %} {{ l.other.name }}</small>
+          {% if l.status == "cancelled" %}<span class="pill pill--muted">لغو شد</span>{% else %}<span class="pill pill--good">تسویه شد</span>{% endif %}
+        </div></li>{% endfor %}
+      </ul>
+    </details>{% endif %}
+  </section>
+  {% endfor %}
+</div>

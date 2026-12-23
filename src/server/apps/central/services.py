@@ -67,6 +67,17 @@ class Balance:
     def amount_abs(self):
         return abs(self.balance)
 
+    # T-076 (owner, D-096) — DISPLAY ONLY, the balance itself is unchanged: «مانده حساب کل» is shown from the
+    # BRANCH's side on every view (branch, owner, central): branch owes central = minus (red), central owes the
+    # branch = plus (green), zero = neutral.
+    @property
+    def branch_signed(self):
+        return -self.balance
+
+    @property
+    def tone(self):
+        return "neg" if self.balance > 0 else ("zero" if self.balance == 0 else "pos")
+
 
 def current_opening(location):
     return CentralOpening.objects.filter(location=location, superseded_at__isnull=True).first()

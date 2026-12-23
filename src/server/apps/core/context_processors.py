@@ -158,7 +158,8 @@ def owner_groups(section=None, cache=None):
         ("داشبورد", [("داشبورد", reverse("owner:dashboard"), ("owner:dashboard",))]),
         # T-052 (owner): no «انتخاب شعبه» item — the three branch entries are enough (owner:cash stays reachable)
         ("گزارش صندوق", cash or [("انتخاب شعبه", reverse("owner:cash"), ("owner:cash",))]),
-        ("شعب و مرکزی", [*branches, ("داشبورد مرکزی", reverse("office:home"), ("office:",))]),
+        ("شعب و مرکزی", [*branches, ("داشبورد مرکزی", reverse("office:home"), ("office:",)),
+                         ("قرض کالا", reverse("loans:home"), ("loans:",))]),      # T-076 (D-096): owner views only
         (_reviews_group_label(reviews, unread, exits),
          [(_reviews_label(reviews), reverse("owner:expense_reviews"), ("owner:expense_review", "owner:standing")),
           (_exit_reviews_label(exits), reverse("owner:exit_reviews"), ("owner:exit_review",)),

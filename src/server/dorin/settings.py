@@ -76,6 +76,7 @@ INSTALLED_APPS = [
     "apps.parties",
     "apps.personnel",
     "apps.website",
+    "apps.loans",          # T-076 (D-096): «قرض کالا» — goods and quantity only, never money
 ]
 # Note: django.contrib.admin is intentionally NOT installed. All management is done
 # through owner-only pages that write audit records.

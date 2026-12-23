@@ -391,3 +391,6 @@ openings. Refused in production and for any DB outside `data/dev/`. Take a backu
 | Card expense ↔ its central payment stay one document | `central.services.sync_auto_payment` (called after every expense edit / void) |
 | Owner deletes a counterparty (preview, hard delete, audit) | `parties.services.deletion_preview` / `hard_delete_counterparty` |
 | Return to the page that opened an edit | `core.nexturl.follow_next` (local `?next=` only) |
+| «مانده حساب کل» sign from the branch's side (display only) (T-076, D-096) | `central.services.Balance.branch_signed` / `tone`; the balance itself stays `central.services.balance` |
+| Goods loans: who may record / approve / edit / cancel (giver records, receiver approves; owner views only) (T-076, D-096) | `loans.services.can_act`, `can_review`, `can_edit_pending`, `can_request_change`, `can_review_change` |
+| Goods loan remaining quantity / settled (quantity only, never money) | `loans.services.remaining` / `returnable` / `is_settled`; page boxes `loans.services.boxes`; badge `waiting_count` |

@@ -1147,3 +1147,42 @@ html { overscroll-behavior-y: contain; }   /* our own pull-to-refresh replaces t
 .writeoff-item__amt { font-size: clamp(1.8rem, 7vw, 2.4rem); font-weight: 800; color: var(--ruby-800); line-height: 1.2; }
 .writeoff-item__amt small { font-size: 1rem; color: var(--logo-gold-dark); }
 .writeoff-item__dir { font-size: 1.1rem; font-weight: 700; color: var(--ruby-700); }
+
+/* T-076 (owner, D-096): «حساب با مرکزی» = 4 titles; details open on a click. «مانده حساب کل» = title + big signed
+   amount from the branch's side (− red: branch owes, + green: central owes, zero neutral). Display only. */
+.acct-total { text-align: center; }
+.acct-total__title { margin: 0 0 4px; font-size: 1.05rem; }
+.acct-total__amt { font-size: clamp(1.9rem, 8vw, 2.6rem); font-weight: 900; line-height: 1.2; color: var(--ink); }
+.acct-total__amt small { font-size: 1rem; font-weight: 600; color: var(--ink-2); }
+.acct-total--neg .acct-total__amt, .acct-total__amt.is-neg { color: var(--bad); }
+.acct-total--pos .acct-total__amt { color: var(--good); }
+.acct-total--neg { border-color: #f1c6c1; }
+.acct-total--pos { border-color: #bfe0cc; }
+.acct-fold > summary.acct-fold__title { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px;
+  min-height: 48px; font-size: 1.08rem; font-weight: 800; color: var(--burgundy-800); }
+.acct-fold > summary.acct-fold__title::-webkit-details-marker { display: none; }
+.acct-fold > summary.acct-fold__title::after { content: "▾"; margin-inline-start: auto; color: var(--ink-2); }
+.acct-fold[open] > summary.acct-fold__title::after { content: "▴"; }
+.acct-fold[open] > summary.acct-fold__title { margin-bottom: 10px; border-bottom: 1px solid var(--line); }
+.acct-fold .box { margin-bottom: 16px; }
+/* «قرض کالا»: Central = the main box, the other branches smaller; quantity only, never an amount */
+.loans { display: grid; gap: 12px; }
+.loan-box { border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; }
+.loan-box--main { border: 2px solid var(--gold-300); padding: 12px 14px; }
+.loan-box__title { margin: 0 0 6px; font-size: .98rem; display: flex; align-items: center; gap: 8px; }
+.loan-box--main .loan-box__title { font-size: 1.12rem; }
+.loan-list { list-style: none; margin: 0; padding: 0; }
+.loan-item { display: grid; grid-template-columns: 1fr; gap: 6px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.loan-item:last-child { border-bottom: 0; }
+.loan-item__main small { display: block; }
+.loan-item__qty { font-size: 1.05rem; margin-inline: 4px; }
+.loan-item--pending { opacity: .92; }
+.loan-ret { margin-top: 4px; font-size: .92rem; }
+.loan-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.loan-acts form { display: inline; }
+.loan-closed > summary { cursor: pointer; font-weight: 700; min-height: 40px; display: flex; align-items: center; }
+@media (min-width: 900px) {
+  .loans { grid-template-columns: 1fr 1fr; }
+  .loans > p { grid-column: 1 / -1; }
+  .loan-box--main { grid-column: 1 / -1; }
+}

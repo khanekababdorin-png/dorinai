@@ -5,7 +5,7 @@
 <div class="page-head"><h1>طرف‌حساب‌ها — شعبه {{ request.location.name }}</h1>
   <div class="btn-row">
     {% if user.is_owner %}<a class="btn btn--primary" href="{% url 'parties:supplier_new' request.location.code %}">+ طرف حساب جدید</a>{% endif %}
-    <a class="btn btn--ghost btn--sm" href="{% url 'finance:persons' request.location.code %}">پوزهای X</a>
+    {% if not user.is_accountant %}<a class="btn btn--ghost btn--sm" href="{% url 'finance:persons' request.location.code %}">پوزهای X</a>{% endif %}
   </div></div>
 {# T-075 (owner): first view = name (bold) + balance with this branch (bold, labelled); tap the name for details and history #}
 <section class="card box party-box">

@@ -35,7 +35,7 @@
       <div><dt>افتتاحیه</dt><dd>{% if a.opening %}{{ a.opening.amount|rial }} — {{ a.opening.direction_label }} از {{ a.opening.start_date|jdate }}{% else %}<span class="missing">ثبت نشده</span>{% endif %}</dd></div>
       <div><dt>فاکتورها</dt><dd>{{ a.invoices|rial }}</dd></div>
       <div><dt>پرداخت‌ها</dt><dd>{{ a.payments_all|rial }}</dd></div>
-      {% if a.writeoffs %}<div><dt>حذف اختلاف (مالک)</dt><dd>{{ a.writeoffs|rial }}</dd></div>{% endif %}
+      {% if a.writeoffs %}<div><dt>حذف اختلاف (مالک)</dt><dd>{{ a.writeoffs_abs|rial }} — {{ a.writeoffs_label }}</dd></div>{% endif %}
       <div><dt>مانده</dt><dd>{% if a.balance is not None %}<strong>{{ a.balance_abs|rial }}</strong> — {{ a.balance_label }}{% else %}<span class="missing">ناقص — افتتاحیه ثبت نشده</span>{% endif %}</dd></div>
     </dl>
     <details>

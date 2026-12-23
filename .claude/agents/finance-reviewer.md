@@ -163,6 +163,15 @@ Check the diff for:
      nothing counts before approval; never deleted (cancelled with a reason), audited. A path breaking any of these = BLOCKER.
      The «حساب با مرکزی» 4-title layout is display only: `Balance.branch_signed` / `tone` only flip the sign for the
      view; a change to `balance()` itself in that task = BLOCKER.
+   - **T-077 (owner, D-097) — the accountant «حسابدار» is VIEW ONLY and sees ONLY THE TOTAL of exits**: role
+     `accountant` (`User.is_accountant`); `can_write_location` always False; `accounts.middleware.AccountantGuard`
+     refuses (403) every non-GET request except sign-out / own password change and hides (404) every page outside
+     `ACCOUNTANT_PAGES` (cash report, cards, expenses, branch counterparties, `apps/accountant` pages). Exits: no row,
+     name, letter, note or link — only ONE line «مجموع خروج‌ها» (`finance.services.hidden_exits_total` /
+     `exits_total_label`); `exit_scope(accountant)` must stay `frozenset()`. Numbers must come from the SAME functions
+     as the owner's (no second calculation). A new URL added to `ACCOUNTANT_PAGES` that shows exit detail, a write
+     path reachable by the accountant, a visible change button, or a separate accountant calculation = BLOCKER. Only
+     the owner creates / changes this role (user form, `owner_required`).
 7. Also: money as float (must be integer rial), calculations in views/templates, missing data shown as 0 instead of
    «داده ثبت نشده» / «ناقص», business rules changed without a D-entry, new tests missing for changed behaviour.
 

@@ -21,8 +21,9 @@
   <div class="msg msg--warning guess-hint" role="status"><span class="guess-hint__title">حدس هوشمند</span>{{ guess.text }}</div>
   {% endif %}
   {# T-052 (owner): no extra notes — the column head already says «(خودکار)» #}
-  <form method="post" action="{% url 'branch:cash_save' request.location.code %}" class="form" novalidate data-no-date-banner>
-    {% csrf_token %}
+  {# T-077 (D-097): the accountant (view only) gets the same table without a save form #}
+  {% if user.is_accountant %}<div class="form">{% else %}<form method="post" action="{% url 'branch:cash_save' request.location.code %}" class="form" novalidate data-no-date-banner>
+    {% csrf_token %}{% endif %}
     <input type="hidden" name="date" value="{{ day|jinput }}">
     <input type="hidden" name="show_col" value="{{ show_col }}" data-dg-showcol>
     <div class="dg-switch" role="tablist" aria-label="ستون">
@@ -33,7 +34,7 @@
     <table class="daygrid" data-show="{{ show_col }}"{% if grid.rc_open %} data-open-rc{% endif %}{% if grid.rp_open %} data-open-rp{% endif %}>
       {# T-041: explicit columns — on phones the hidden shift columns get width 0 (rows with colspan kept all 4 tracks) #}
       <colgroup><col class="c0">{% for c in grid.columns %}<col class="c{{ c.col }}">{% endfor %}</colgroup>
-      <thead><tr><th scope="col">موضوع</th>{% for c in grid.columns %}<th scope="col" class="c{{ c.col }} dg-colhead{% if c.calc %} is-calc{% endif %}">{# T-066 (owner): bolder, eye-catching heads #}<span class="dg-colhead__name">{% if c.col == 3 %}جمع کل{% else %}{{ c.label }}{% endif %}</span>{% if c.calc %} <small>(خودکار)</small>{% endif %}{% if c.closing %} <a class="dg-open" href="{% url 'branch:closing_detail' request.location.code c.closing.pk %}" title="جزئیات این ستون">⋯</a>{% endif %}</th>{% endfor %}</tr></thead>
+      <thead><tr><th scope="col">موضوع</th>{% for c in grid.columns %}<th scope="col" class="c{{ c.col }} dg-colhead{% if c.calc %} is-calc{% endif %}">{# T-066 (owner): bolder, eye-catching heads #}<span class="dg-colhead__name">{% if c.col == 3 %}جمع کل{% else %}{{ c.label }}{% endif %}</span>{% if c.calc %} <small>(خودکار)</small>{% endif %}{% if c.closing and not user.is_accountant %} <a class="dg-open" href="{% url 'branch:closing_detail' request.location.code c.closing.pk %}" title="جزئیات این ستون">⋯</a>{% endif %}</th>{% endfor %}</tr></thead>
       <tbody>
       {% for row in grid.rows %}
         {% if row.kind == "group" %}
@@ -94,7 +95,7 @@
         {% endif %}
         {# each «وجه مانده» / «پرداختی وجه مانده» entry in its own row, with its own edit (void) link #}
         {% if row.role == "receivable_created" %}{% for r in rc_entries %}
-        <tr class="dg dg--entry dg-sub" data-sub="rc"><th scope="row"><bdi>· {{ r.customer_label }}</bdi> <a class="dg-edit" href="{% url 'branch:receivable_detail' request.location.code r.pk %}" title="ویرایش / ابطال" aria-label="ویرایش / ابطال">✎<span class="dg-txt"> ویرایش</span></a></th>
+        <tr class="dg dg--entry dg-sub" data-sub="rc"><th scope="row"><bdi>· {{ r.customer_label }}</bdi>{% if not user.is_accountant %} <a class="dg-edit" href="{% url 'branch:receivable_detail' request.location.code r.pk %}" title="ویرایش / ابطال" aria-label="ویرایش / ابطال">✎<span class="dg-txt"> ویرایش</span></a>{% endif %}</th>
           {% for c in grid.columns %}<td class="c{{ c.col }}">{% if c.col == r.closing.shift %}{{ r.amount|rial }}{% endif %}</td>{% endfor %}</tr>
         {% endfor %}
         {% if can_edit_day and grid.editable_cols %}{% for l in grid.rc_lines %}
@@ -106,7 +107,7 @@
         </tr>
         {% endfor %}{% endif %}{% endif %}
         {% if row.role == "receivable_paid" %}{% for p in rp_entries %}
-        <tr class="dg dg--entry dg-sub" data-sub="rp"><th scope="row"><bdi>· {{ p.receivable.customer_label }}</bdi> <a class="dg-edit" href="{% url 'branch:receivable_detail' request.location.code p.receivable_id %}" title="ویرایش / ابطال" aria-label="ویرایش / ابطال">✎<span class="dg-txt"> ویرایش</span></a></th>
+        <tr class="dg dg--entry dg-sub" data-sub="rp"><th scope="row"><bdi>· {{ p.receivable.customer_label }}</bdi>{% if not user.is_accountant %} <a class="dg-edit" href="{% url 'branch:receivable_detail' request.location.code p.receivable_id %}" title="ویرایش / ابطال" aria-label="ویرایش / ابطال">✎<span class="dg-txt"> ویرایش</span></a>{% endif %}</th>
           {% for c in grid.columns %}<td class="c{{ c.col }}">{% if c.col == p.closing.shift %}{{ p.amount|rial }}{% endif %}</td>{% endfor %}</tr>
         {% endfor %}
         {% if can_edit_day and grid.editable_cols %}{% for l in grid.rp_lines %}{# T-040: also without an earlier «وجه مانده» #}
@@ -144,7 +145,7 @@
       <button type="submit" name="final" value="1" class="btn btn--ghost" title="فقط نمایشی؛ بعد از آن هم ویرایش ممکن است">ثبت نهایی</button>
     </div>
     {% endif %}
-  </form>
+  {% if user.is_accountant %}</div>{% else %}</form>{% endif %}
   {% if can_edit_day and moves or can_edit_day and cleared %}
   {# T-066 (owner, D-086): day tools — move a saved column to another one (swap if that one is saved too), clear the #}
   {# day (soft delete, logged) and bring it back. One click + confirm; every check is in branch.services. #}

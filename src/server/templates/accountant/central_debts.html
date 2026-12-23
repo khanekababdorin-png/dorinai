@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}بدهی مرکزی به طرف‌حساب‌ها{% endblock %}
+{% block content %}
+<div class="page-head"><h1>بدهی مرکزی به طرف‌حساب‌های مرکزی</h1></div>
+<form method="get" class="daynav" aria-label="تاریخ">
+  <label for="cd-date">تا تاریخ</label> <input id="cd-date" type="text" name="date" value="{{ day|jinput }}" class="jdate" dir="ltr" readonly autocomplete="off">
+  <button type="submit" class="btn btn--ghost btn--sm">نمایش</button>
+</form>
+<section class="card">{% include "parties/_supplier_debts.html" %}</section>
+<p class="muted">همان فهرست و همان عددهای داشبورد مالک؛ فقط مشاهده.</p>
+{% endblock %}

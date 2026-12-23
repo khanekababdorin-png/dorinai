@@ -95,7 +95,7 @@ def sources_home(request):
         "next_day": day + timedelta(days=1), "exits": exits, "can_edit_day": edit_day,
         "exits_full": request.user.is_owner or request.user.is_partner,     # T-074: exit totals column
         "exits_any": services.exit_scope(request.user) != frozenset(),
-        "exits_label": services.EXITS_TOTAL_LABEL,
+        "exits_label": services.exits_total_label(request.user),
         "exits_day_total": services.hidden_exits_total(request.user, day_exits),
         "fee_limit": services.SHAPARAK_FEE_LIMIT_PER_DAY, "expenses": expenses,
         "summary": branch_services.day_summary(loc, day)})

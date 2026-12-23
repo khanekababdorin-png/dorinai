@@ -9,6 +9,7 @@ class Role(models.TextChoices):
     BRANCH_MANAGER = "branch_manager", "مدیر شعبه"
     CENTRAL_MANAGER = "central_manager", "مدیر مرکزی"   # T-012: central dashboard (invoices to branches only)
     PARTNER = "partner", "شریک"     # T-059 (owner, D-071): manager of ALL branches + central manager; never owner pages
+    ACCOUNTANT = "accountant", "حسابدار"   # T-077 (owner, D-097): VIEW ONLY, 3 branches + central; exits only as a total
 
 
 class ExitAccess(models.TextChoices):
@@ -63,6 +64,13 @@ class User(AbstractUser):
         return self.is_active and self.role == Role.PARTNER
 
     @property
+    def is_accountant(self):
+        """T-077 (owner, D-097): VIEW ONLY of the 3 branches and Central (cash reports, cards, expenses, exits as ONE
+        total, counterparty debts, central invoices). Never writes anything: accounts.middleware.AccountantGuard refuses
+        every change and every page outside ACCOUNTANT_PAGES on the server; can_write_location is always False."""
+        return self.is_active and self.role == Role.ACCOUNTANT
+
+    @property
     def sees_shortage_alerts(self):
         """T-066 (owner, D-085): THE ONE rule for the old shortage alerts — «هشدار کسری صندوق» (D-065), «هشدار کسری
         کارت» (D-073) and the red / green colour of the month strip: owner and partners only; managers never (their
@@ -106,7 +114,7 @@ class User(AbstractUser):
             return True
         if self.role == Role.CENTRAL_MANAGER:          # T-049 (D-058): the central kitchen's own pages (personnel)
             return location.kind == location.Kind.KITCHEN
-        if self.role == Role.PARTNER:                  # T-059 (D-071): every branch + the central kitchen
+        if self.role in (Role.PARTNER, Role.ACCOUNTANT):   # T-059 (D-071) / T-077 (D-097, view only)
             return location.kind in (location.Kind.BRANCH, location.Kind.KITCHEN)
         return self.role == Role.BRANCH_MANAGER and self.location_id == location.id
 

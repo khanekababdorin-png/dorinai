@@ -97,7 +97,7 @@ def entries(location, source, day, back, user=None):
                          owner_key="source_exit", obj=x))
     hidden = services.hidden_exits_total(user, day_exits)
     if hidden:
-        out.append(Entry("exit_total", "خروج", services.EXITS_TOTAL_LABEL, hidden))
+        out.append(Entry("exit_total", "خروج", services.exits_total_label(user), hidden))
     for p in (CounterpartyEntry.objects.filter(payment_source=source, entry_date=day, is_void=False,
                                                kind=CounterpartyEntry.Kind.PAYMENT)
               .select_related("counterparty", "created_by").order_by("id")):

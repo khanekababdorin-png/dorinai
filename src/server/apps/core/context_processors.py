@@ -20,6 +20,9 @@ def nav(request):
         elif u.is_branch_manager and u.location and u.location.branch_ops_enabled:
             # T-028 (owner 1405/09/24): the manager's menu = the 6 branch items (same list as the owner's tab bar).
             items = branch_tab_items(u.location)
+        elif u.is_accountant:
+            # T-077 (D-097): the accountant's view-only menu (branch pages get the 4 section tabs below)
+            items = accountant_items()
         elif u.is_central_manager:
             # T-012: the central manager's menu = one tab per branch of its dashboard (no other page).
             from apps.central.office_views import office_tab_items
@@ -41,6 +44,9 @@ def nav(request):
     if (u is not None and u.is_authenticated and u.is_owner and loc is not None and loc.kind == Location.Kind.BRANCH
             and current.startswith(BRANCH_NAMESPACES)):      # T-049: the central kitchen's personnel has no branch tabs
         tabs = [{"label": l, "url": url, "active": current.startswith(p)} for l, url, p in branch_tab_items(loc)]
+    if (u is not None and u.is_authenticated and getattr(u, "is_accountant", False) and loc is not None
+            and loc.kind == Location.Kind.BRANCH):      # T-077: the accountant's 4 sections of this branch
+        tabs = [{"label": l, "url": url, "active": current.startswith(p)} for l, url, p in accountant_branch_tabs(loc)]
     central_menu = u is not None and u.is_authenticated and (u.is_central_manager or (
         u.is_partner and not (loc is not None and loc.kind == Location.Kind.BRANCH)))
     if central_menu:     # T-012: tabs share one URL name (T-059: a partner on the central side too)
@@ -91,9 +97,15 @@ def with_day(url, q):
 
 def partner_switch(u, loc, path):
     """T-059 (owner, D-071): the partner's compact switcher at the top — each live branch + «مرکزی»."""
+    on_branch = loc is not None and loc.kind == Location.Kind.BRANCH
+    if u.is_authenticated and getattr(u, "is_accountant", False):     # T-077 (D-097): same switcher, view only
+        out = [{"label": l.name, "url": reverse("branch:cash", args=[l.code]), "active": on_branch and loc.pk == l.pk}
+               for l in Location.objects.filter(kind=Location.Kind.BRANCH, is_active=True, branch_ops_enabled=True)]
+        out.append({"label": "مرکزی", "url": reverse("accountant:central_debts"),
+                    "active": path.startswith(("/accountant/central-debts/", "/accountant/invoices/"))})
+        return out
     if not (u.is_authenticated and u.is_partner):
         return []
-    on_branch = loc is not None and loc.kind == Location.Kind.BRANCH
     out = [{"label": l.name, "url": reverse("branch:cash", args=[l.code]), "active": on_branch and loc.pk == l.pk}
            for l in Location.objects.filter(kind=Location.Kind.BRANCH, is_active=True, branch_ops_enabled=True)]
     out.append({"label": "مرکزی", "url": reverse("office:home"), "active": not on_branch and (
@@ -207,6 +219,22 @@ def branch_tab_items(loc):
         ("پرسنل", reverse("personnel:list", args=[c]), ("personnel:",)),
         ("ارسال فایل", reverse("files:branch_list", args=[c]), ("files:",)),
     ]
+
+
+def accountant_items():
+    """T-077 (owner, D-097): the accountant's menu — view only."""
+    return [("داشبورد حسابدار", reverse("accountant:home"), ("accountant:home",)),
+            ("بدهی مرکزی", reverse("accountant:central_debts"), ("accountant:central_debts",)),
+            ("فاکتورهای مرکزی", reverse("accountant:invoices"), ("accountant:invoices",))]
+
+
+def accountant_branch_tabs(loc):
+    """T-077: the 4 sections the accountant sees of a branch (same pages as the owner's)."""
+    c = loc.code
+    return [(f"گزارش صندوق {loc.name}", reverse("branch:cash", args=[c]), ("branch:cash",)),
+            ("کارت‌ها", reverse("finance:cards", args=[c]), ("finance:card",)),
+            ("خرج‌کرد", reverse("branch:expense_list", args=[c]), ("branch:expense",)),
+            ("طرف‌حساب‌ها", reverse("parties:suppliers", args=[c]), ("parties:",))]
 
 
 def _reviews_label(n):

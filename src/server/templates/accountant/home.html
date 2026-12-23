@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}حسابدار{% endblock %}
+{% block content %}
+<div class="page-head"><h1>داشبورد حسابدار</h1></div>
+<p class="muted">فقط مشاهده. همان صفحه‌ها و همان عددهایی که مالک می‌بیند؛ هیچ ثبت، اصلاح، ابطال یا تأییدی ندارد.</p>
+<form method="get" class="card form form--row acct-pick" aria-label="انتخاب شعبه و تاریخ">
+  <div class="field"><label for="ap-branch">شعبه</label><select id="ap-branch" name="branch">{% for b in branches %}<option value="{{ b.loc.code }}">{{ b.loc.name }}</option>{% endfor %}</select></div>
+  <div class="field"><label for="ap-section">بخش</label><select id="ap-section" name="section">{% for k, label, _ in sections %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select></div>
+  <div class="field"><label for="ap-date">تاریخ</label><input id="ap-date" type="text" name="date" value="{{ day|jinput }}" class="jdate" dir="ltr" readonly autocomplete="off"></div>
+  <button type="submit" class="btn btn--primary">نمایش</button>
+</form>
+<div class="acct-grid">
+{% for b in branches %}
+  <section class="card"><h2>شعبه {{ b.loc.name }}</h2>
+    <ul class="acct-links">{% for label, url in b.links %}<li><a class="btn btn--ghost" href="{{ url }}">{{ label }}</a></li>{% endfor %}</ul>
+  </section>
+{% endfor %}
+  <section class="card"><h2>مرکزی</h2>
+    <ul class="acct-links">
+      <li><a class="btn btn--ghost" href="{% url 'accountant:central_debts' %}?date={{ day|jinput }}">بدهی مرکزی به طرف‌حساب‌ها</a></li>
+      <li><a class="btn btn--ghost" href="{% url 'accountant:invoices' %}?date={{ day|jinput }}">فاکتورهای مرکزی به شعب</a></li>
+    </ul>
+  </section>
+</div>
+{% endblock %}

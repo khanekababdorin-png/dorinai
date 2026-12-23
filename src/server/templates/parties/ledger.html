@@ -20,7 +20,7 @@
     <div><dt>مبلغ افتتاحیه</dt><dd>{% if led.account.opening %}{{ led.account.opening.amount|rial }} — {{ led.account.opening.direction_label }} (از {{ led.account.opening.start_date|jdate }}){% else %}<span class="missing">ثبت نشده</span>{% endif %}</dd></div>
     <div><dt>جمع فاکتورها</dt><dd>{{ led.account.invoices|rial }}</dd></div>
     <div><dt>جمع پرداخت‌ها (در مانده)</dt><dd>{{ led.account.payments|rial }}</dd></div>
-    {% if led.account.writeoffs %}<div><dt>حذف اختلاف (مالک)</dt><dd>{{ led.account.writeoffs|rial }}</dd></div>{% endif %}
+    {% if led.account.writeoffs %}<div><dt>حذف اختلاف (مالک)</dt><dd>{{ led.account.writeoffs_abs|rial }} — {{ led.account.writeoffs_label }}</dd></div>{% endif %}
     <div><dt>مانده فعلی</dt><dd>{% if led.account.balance is not None %}<strong>{{ led.account.balance_abs|rial }}</strong> — {{ led.account.balance_label }}{% else %}<span class="missing">ناقص — افتتاحیه ثبت نشده</span>{% endif %}</dd></div>
   </dl>
 </section>
@@ -46,8 +46,12 @@
       <td data-label="شعبه">{% if r.location %}<span class="pill pill--muted">شعبه {{ r.location.name }}</span>{% else %}<span class="muted">مرکزی</span>{% endif %}</td>
       <td data-label="نوع">{{ r.kind_label }}{% for b in r.barats %}<div><span class="pill pill--good">تسویه مرکزی</span></div>{% endfor %}{% if r.before_opening %}<div class="muted">پیش از افتتاحیه — داخل مبلغ افتتاحیه</div>{% endif %}</td>
       <td data-label="شرح"><bdi>{{ r.description|default:"—" }}</bdi>{% if r.edit_url or r.void_url %}<div class="btn-row">{% if r.edit_url %}<a href="{{ r.edit_url }}">اصلاح</a>{% endif %} {% if r.void_url %}<a class="link--danger" href="{{ r.void_url }}">ابطال</a>{% endif %}</div>{% endif %}</td>
+      {% if r.is_writeoff %}{# T-077 (D-097): a write-off is neither a payment nor an invoice — shown apart, in words #}
+      <td data-label="حذف اختلاف" class="num-col writeoff-cell" colspan="2"><span class="pill pill--muted">حذف اختلاف (مالک)</span> {{ r.amount|rial }} — {{ r.writeoff_label }} <small class="muted">(جدا از جمع پرداخت‌ها و فاکتورها)</small></td>
+      {% else %}
       <td data-label="پرداخت" class="num-col">{% if r.signed < 0 %}{{ r.amount|rial }}{% endif %}</td>
       <td data-label="فاکتور" class="num-col">{% if r.signed > 0 %}{{ r.amount|rial }}{% endif %}</td>
+      {% endif %}
       {% if led.show_running %}<td data-label="مانده" class="num-col">{% if r.running is not None %}{{ r.running|rial }}{% else %}<span class="muted">—</span>{% endif %}</td>{% endif %}
       <td data-label="زمان ثبت" class="muted">{{ r.recorded_at|jdatetime }} — <bdi>{{ r.by }}</bdi></td>
     </tr>{% empty %}<tr><td colspan="8" class="empty-row muted">سابقه‌ای در این بازه نیست.</td></tr>{% endfor %}
@@ -57,6 +61,7 @@
     <div><dt>جمع پرداخت‌های نمایش‌داده‌شده</dt><dd>{{ led.payments|rial }}</dd></div>
     {% if acc.is_central %}{% for loc, total in led.by_branch %}<div><dt>— از شعبه {{ loc.name }}</dt><dd>{{ total|rial }}</dd></div>{% endfor %}{% endif %}
     <div><dt>جمع فاکتورهای نمایش‌داده‌شده</dt><dd>{{ led.invoices|rial }}</dd></div>
+    {% if led.writeoffs %}<div><dt>حذف اختلاف (مالک)، جدا از پرداخت‌ها و فاکتورها</dt><dd>{{ led.writeoffs_abs|rial }} — {{ led.writeoffs_label }}</dd></div>{% endif %}
     {% if led.show_running %}<div><dt>مانده پایان بازه</dt><dd>{{ led.balance_end|rial }} — {{ end_label }}</dd></div>{% elif led.location %}<div><dt>مانده</dt><dd class="muted">با فیلتر شعبه، مانده‌ی جاری نمایش داده نمی‌شود چون حساب مرکزی بین سه شعبه مشترک است.</dd></div>{% endif %}
   </dl>
 </section>

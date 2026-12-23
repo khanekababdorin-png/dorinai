@@ -136,6 +136,15 @@ class Account:
     def balance_label(self):
         return balance_label(self.balance, self.acc)
 
+    # T-077 (owner, D-097) — display only: «حذف اختلاف (مالک)» with its direction in words, not only a sign
+    @property
+    def writeoffs_abs(self):
+        return abs(self.writeoffs)
+
+    @property
+    def writeoffs_label(self):
+        return writeoff_direction(self.writeoffs)
+
     @property
     def balance_abs(self):
         return None if self.balance is None else abs(self.balance)
@@ -196,6 +205,11 @@ def overview(cp) -> Overview:
     return Overview(cp, central, [account(a) for a in accs if not a.is_central])
 
 
+def writeoff_direction(signed) -> str:
+    """T-077 (owner, D-097): the direction of a write-off in words (− lowers what DORIN owes, + lowers what it is owed)."""
+    return "کم‌شدن بدهی ما" if signed < 0 else "کم‌شدن طلب ما"
+
+
 @dataclass
 class Row:
     day: date
@@ -216,6 +230,11 @@ class Row:
     @property
     def is_writeoff(self):
         return self.kind in CounterpartyEntry.WRITEOFFS
+
+    @property
+    def writeoff_label(self):
+        """T-077 (D-097): the write-off's direction in words (the one rule: writeoff_direction)."""
+        return writeoff_direction(self.signed)
 
     @property
     def is_payment(self):
@@ -243,6 +262,20 @@ class Ledger:
     @property
     def invoices(self):
         return sum(r.amount for r in self.rows if r.is_invoice and not r.is_void)
+
+    @property
+    def writeoffs(self):
+        """T-077 (D-097): Σ signed write-offs of the listed rows — shown on their own line, never in the payment /
+        invoice columns or totals (display only; the balance already counts them once)."""
+        return sum(r.signed for r in self.rows if r.is_writeoff and not r.is_void)
+
+    @property
+    def writeoffs_abs(self):
+        return abs(self.writeoffs)
+
+    @property
+    def writeoffs_label(self):
+        return writeoff_direction(self.writeoffs)
 
     @property
     def balance_end(self):

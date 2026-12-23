@@ -382,10 +382,20 @@ def can_see_exit(user, title) -> bool:
     return scope is None or title in scope
 
 
+ACCOUNTANT_EXITS_LABEL = "مجموع خروج‌ها"     # T-077 (owner, D-097)
+
+
 def shows_exits_total(user) -> bool:
-    """The user sees the other exits as ONE total «خروج درین» (manager «فقط خودش»)."""
+    """The user sees the other exits as ONE total «خروج درین» (manager «فقط خودش»); T-077 (D-097): the accountant
+    sees EVERY exit only as one total «مجموع خروج‌ها» (no row, name, letter or note anywhere)."""
+    if getattr(user, "is_accountant", False):
+        return True
     scope = exit_scope(user)
     return bool(scope)
+
+
+def exits_total_label(user) -> str:
+    return ACCOUNTANT_EXITS_LABEL if getattr(user, "is_accountant", False) else EXITS_TOTAL_LABEL
 
 
 def check_exit_write(user, title):
@@ -402,7 +412,9 @@ def visible_exits(user, qs):
 
 def hidden_exits_total(user, qs):
     """«خروج درین»: Σ of the non-void exits of `qs` the user does not see one by one — only for a manager «فقط خودش»
-    (None for everyone else: they see all rows, or nothing at all)."""
+    (None for everyone else: they see all rows, or nothing at all). T-077 (D-097): the accountant — Σ of EVERY exit."""
+    if getattr(user, "is_accountant", False):
+        return sum_amount(qs.filter(is_void=False))
     scope = exit_scope(user)
     if not scope:
         return None

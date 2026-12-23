@@ -16,6 +16,7 @@ urlpatterns = [
     path("record/<slug:key>/<int:pk>/", owner_views.record_edit, name="record_edit"),   # T-042: managers' ✎ (own branch)
     path("central-office/", include("apps.central.office_urls")),   # T-012
     path("loans/", include("apps.loans.urls")),                      # T-076 (D-096): «قرض کالا»
+    path("accountant/", include("apps.accountant.urls")),            # T-077 (D-097): view only
 ]
 
 handler403 = "apps.core.views.error_403"

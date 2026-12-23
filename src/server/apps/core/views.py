@@ -19,6 +19,8 @@ def home(request):
         return redirect("branch:cash", location_code=u.location.code)       # T-028: «گزارش صندوق»
     if u.is_central_manager:                                    # T-012
         return redirect("office:home")
+    if u.is_accountant:                                         # T-077 (D-097): view only
+        return redirect("accountant:home")
     if u.is_partner:                                            # T-059 (D-071): the first branch; switcher on top
         first = Location.objects.filter(kind=Location.Kind.BRANCH, is_active=True, branch_ops_enabled=True).first()
         return redirect("branch:cash", location_code=first.code) if first else redirect("office:home")

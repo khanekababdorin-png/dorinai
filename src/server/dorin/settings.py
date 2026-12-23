@@ -77,6 +77,7 @@ INSTALLED_APPS = [
     "apps.personnel",
     "apps.website",
     "apps.loans",          # T-076 (D-096): «قرض کالا» — goods and quantity only, never money
+    "apps.accountant",     # T-077 (D-097): the accountant's view-only pages (no models)
 ]
 # Note: django.contrib.admin is intentionally NOT installed. All management is done
 # through owner-only pages that write audit records.
@@ -90,6 +91,7 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "apps.accounts.middleware.LastSeenMiddleware",
+    "apps.accounts.middleware.AccountantGuard",          # T-077 (D-097): the accountant is view only (server-side)
     "apps.core.pilot.CurrentRequestMiddleware",         # T-024 pilot: warnings instead of blocks
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "apps.core.middleware.SecurityHeadersMiddleware",

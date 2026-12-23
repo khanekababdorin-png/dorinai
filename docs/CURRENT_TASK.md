@@ -4,11 +4,11 @@ Pointer only. Details live in the task file.
 
 | Field | Value |
 |---|---|
-| Active task | [T-076 — «حساب با مرکزی» in 4 titles + goods loans «قرض کالا»](tasks/T-076-central-account-titles-goods-loans.md) |
+| Active task | [T-077 — Accountant «حسابدار» (view only) + write-off display](tasks/T-077-accountant-view-only.md) |
 | Status | review |
-| Next step owner | Owner (T-076: confirm 2 defaults (loan date never future; returns / details / history inside «پرداخت‌ها به مرکزی»), phone / desktop check of the 4 titles and «قرض کالا»; T-075: /task-close, then phone / desktop check of «طرف‌حساب‌ها», write-off, «خرید مرکزی»; T-074: choose the Shahin «O» manager in the user form; phone / desktop check of exits per manager, salary read only, cashier window, real balance edit; after the next server update run `manage.py cashier_full_day_report`; T-073: phone / desktop check — owner dashboard «پاداش‌های در انتظار تأیید شما», status on the person window, تأهل / بیمه, «علت ترک کار»; T-072: phone / desktop check — login, header, «حلب», day kept between pages; T-071: phone / desktop check — card, cash, owner dashboard faster, logo unchanged; optional `manage.py check_balances` on the server after the update; T-068: phone / desktop check; T-067: phone / desktop check; T-066: phone / desktop check incl. cash day tools; T-065 / T-064: check; T-063: 2 questions) |
+| Next step owner | Owner (T-077: create the accountant user, phone / desktop check, the 3 choices in §6; T-076: defaults approved (D-097), phone / desktop check of the 4 titles and «قرض کالا»; T-075: /task-close, then phone / desktop check of «طرف‌حساب‌ها», write-off, «خرید مرکزی»; T-074: choose the Shahin «O» manager in the user form; phone / desktop check of exits per manager, salary read only, cashier window, real balance edit; after the next server update run `manage.py cashier_full_day_report`; T-073: phone / desktop check — owner dashboard «پاداش‌های در انتظار تأیید شما», status on the person window, تأهل / بیمه, «علت ترک کار»; T-072: phone / desktop check — login, header, «حلب», day kept between pages; T-071: phone / desktop check — card, cash, owner dashboard faster, logo unchanged; optional `manage.py check_balances` on the server after the update; T-068: phone / desktop check; T-067: phone / desktop check; T-066: phone / desktop check incl. cash day tools; T-065 / T-064: check; T-063: 2 questions) |
 | Branch | feature/shahin-central-account-files |
-| Updated | 1405/10/02 (2026-12-23) by Claude Code (T-076); previous: T-075 (review) |
+| Updated | 1405/10/02 (2026-12-23) by Claude Code (T-077); previous: T-076 (review) |
 
 ## Queue (not approved unless marked)
 

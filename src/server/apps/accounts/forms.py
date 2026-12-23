@@ -72,8 +72,10 @@ class UserCreateForm(_ExitAccessMixin, _PasswordPairMixin, forms.Form):
     display_name = forms.CharField(label="نام نمایشی", max_length=100, required=False)
     role = forms.ChoiceField(label="نقش", choices=[(Role.BRANCH_MANAGER, Role.BRANCH_MANAGER.label),
                                                    (Role.CENTRAL_MANAGER, Role.CENTRAL_MANAGER.label),   # T-024
-                                                   (Role.PARTNER, Role.PARTNER.label)],                  # T-059
-                             help_text="شریک: مثل مدیر هر سه شعبه و مدیر مرکزی؛ بدون دسترسی به صفحه‌های مالک.")
+                                                   (Role.PARTNER, Role.PARTNER.label),                   # T-059
+                                                   (Role.ACCOUNTANT, Role.ACCOUNTANT.label)],            # T-077
+                             help_text="شریک: مثل مدیر هر سه شعبه و مدیر مرکزی؛ بدون دسترسی به صفحه‌های مالک. "
+                                       "حسابدار: فقط مشاهده‌ی سه شعبه و مرکزی (هیچ ثبت و تغییری ندارد).")
     location = forms.ModelChoiceField(label="شعبه", queryset=Location.objects.none(), empty_label="— انتخاب شعبه —",
                                       required=False, help_text="فقط برای مدیر شعبه لازم است.")
     password1 = forms.CharField(label="رمز عبور", strip=False, help_text=PASSWORD_HELP,
@@ -97,7 +99,7 @@ class UserCreateForm(_ExitAccessMixin, _PasswordPairMixin, forms.Form):
         # T-024: a branch manager needs a branch; the central manager has none.
         if self.cleaned_data.get("role") == Role.BRANCH_MANAGER and not self.cleaned_data.get("location"):
             self.add_error("location", "برای مدیر شعبه، انتخاب شعبه الزامی است.")
-        elif self.cleaned_data.get("role") in (Role.CENTRAL_MANAGER, Role.PARTNER):   # T-059: no single branch
+        elif self.cleaned_data.get("role") in (Role.CENTRAL_MANAGER, Role.PARTNER, Role.ACCOUNTANT):   # T-059 / T-077
             self.cleaned_data["location"] = None
         self._clean_exit_fields()                   # T-074 (D-093)
         self._clean_password_pair(User(username=self.cleaned_data.get("username", ""),

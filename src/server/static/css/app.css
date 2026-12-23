@@ -1186,3 +1186,10 @@ html { overscroll-behavior-y: contain; }   /* our own pull-to-refresh replaces t
   .loans > p { grid-column: 1 / -1; }
   .loan-box--main { grid-column: 1 / -1; }
 }
+
+/* T-077 (owner, D-097): the accountant's view-only picker */
+.acct-pick { align-items: end; }
+.acct-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.acct-links { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.acct-links .btn { width: 100%; justify-content: center; }
+.writeoff-cell { text-align: start; }

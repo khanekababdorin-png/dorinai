@@ -1,0 +1,6 @@
+{% load fa %}{# T-075: one labelled balance chip — side («با مرکزی» / «با شعبه فاطمی»), amount bold, بدهکار / طلبکار #}
+<span class="party-bal{% if a.balance is None %} party-bal--missing{% elif a.balance > 0 %} party-bal--owe{% elif a.balance < 0 %} party-bal--due{% endif %}">
+  <span class="party-bal__side">{{ side }}</span>
+  {% if a.balance is None %}<span class="missing">ناقص — افتتاحیه ثبت نشده</span>
+  {% else %}<strong class="party-bal__amt">{{ a.balance_abs|rial }}</strong>{% if a.balance %} <span class="party-bal__tag">{{ a.acc.side_name }} {{ a.balance_short }}</span>{% else %} <span class="party-bal__tag">تسویه</span>{% endif %}{% endif %}
+</span>

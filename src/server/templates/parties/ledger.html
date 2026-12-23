@@ -17,10 +17,11 @@
     </div>{% endif %}
     {% if edit_name_url %}<div class="btn-row">{% if not can_write %}<a class="btn btn--ghost btn--sm" href="{{ opening_url }}">مبلغ افتتاحیه</a>{% endif %}<a class="btn btn--ghost btn--sm" href="{{ edit_name_url }}">ویرایش نام</a></div>{% endif %}</div>
   <dl class="kv">
-    <div><dt>مبلغ افتتاحیه</dt><dd>{% if led.account.opening %}{{ led.account.opening.signed_amount|rial }} — {{ led.account.opening.get_direction_display }} (از {{ led.account.opening.start_date|jdate }}){% else %}<span class="missing">ثبت نشده</span>{% endif %}</dd></div>
+    <div><dt>مبلغ افتتاحیه</dt><dd>{% if led.account.opening %}{{ led.account.opening.amount|rial }} — {{ led.account.opening.direction_label }} (از {{ led.account.opening.start_date|jdate }}){% else %}<span class="missing">ثبت نشده</span>{% endif %}</dd></div>
     <div><dt>جمع فاکتورها</dt><dd>{{ led.account.invoices|rial }}</dd></div>
     <div><dt>جمع پرداخت‌ها (در مانده)</dt><dd>{{ led.account.payments|rial }}</dd></div>
-    <div><dt>مانده فعلی</dt><dd>{% if led.account.balance is not None %}<strong>{{ led.account.balance|rial }}</strong> — {{ led.account.balance_label }}{% else %}<span class="missing">ناقص — افتتاحیه ثبت نشده</span>{% endif %}</dd></div>
+    {% if led.account.writeoffs %}<div><dt>حذف اختلاف (مالک)</dt><dd>{{ led.account.writeoffs|rial }}</dd></div>{% endif %}
+    <div><dt>مانده فعلی</dt><dd>{% if led.account.balance is not None %}<strong>{{ led.account.balance_abs|rial }}</strong> — {{ led.account.balance_label }}{% else %}<span class="missing">ناقص — افتتاحیه ثبت نشده</span>{% endif %}</dd></div>
   </dl>
 </section>
 
@@ -44,9 +45,9 @@
       <td data-label="تاریخ">{{ r.day|jdate }}</td>
       <td data-label="شعبه">{% if r.location %}<span class="pill pill--muted">شعبه {{ r.location.name }}</span>{% else %}<span class="muted">مرکزی</span>{% endif %}</td>
       <td data-label="نوع">{{ r.kind_label }}{% for b in r.barats %}<div><span class="pill pill--good">تسویه مرکزی</span></div>{% endfor %}{% if r.before_opening %}<div class="muted">پیش از افتتاحیه — داخل مبلغ افتتاحیه</div>{% endif %}</td>
-      <td data-label="شرح"><bdi>{{ r.description|default:"—" }}</bdi>{% if r.editable %}<div class="btn-row"><a href="{{ r.edit_url }}">اصلاح</a> <a class="link--danger" href="{{ r.void_url }}">ابطال</a></div>{% endif %}</td>
-      <td data-label="پرداخت" class="num-col">{% if r.is_payment %}{{ r.amount|rial }}{% endif %}</td>
-      <td data-label="فاکتور" class="num-col">{% if not r.is_payment %}{{ r.amount|rial }}{% endif %}</td>
+      <td data-label="شرح"><bdi>{{ r.description|default:"—" }}</bdi>{% if r.edit_url or r.void_url %}<div class="btn-row">{% if r.edit_url %}<a href="{{ r.edit_url }}">اصلاح</a>{% endif %} {% if r.void_url %}<a class="link--danger" href="{{ r.void_url }}">ابطال</a>{% endif %}</div>{% endif %}</td>
+      <td data-label="پرداخت" class="num-col">{% if r.signed < 0 %}{{ r.amount|rial }}{% endif %}</td>
+      <td data-label="فاکتور" class="num-col">{% if r.signed > 0 %}{{ r.amount|rial }}{% endif %}</td>
       {% if led.show_running %}<td data-label="مانده" class="num-col">{% if r.running is not None %}{{ r.running|rial }}{% else %}<span class="muted">—</span>{% endif %}</td>{% endif %}
       <td data-label="زمان ثبت" class="muted">{{ r.recorded_at|jdatetime }} — <bdi>{{ r.by }}</bdi></td>
     </tr>{% empty %}<tr><td colspan="8" class="empty-row muted">سابقه‌ای در این بازه نیست.</td></tr>{% endfor %}
@@ -64,11 +65,12 @@
   <h2>سابقه‌ی مبلغ افتتاحیه</h2>
   <ul class="file-list">
   {% for o in openings %}<li class="file-item{% if o.superseded_at %} is-void{% endif %}">
-    <span class="file-item__name">{{ o.signed_amount|rial }} — {{ o.get_direction_display }} از {{ o.start_date|jdate }}</span>
+    <span class="file-item__name">{{ o.amount|rial }} — {{ o.direction_label }} از {{ o.start_date|jdate }}</span>
     <span class="file-item__meta muted">{{ o.created_at|jdatetime }} — <bdi>{{ o.created_by.username }}</bdi>{% if user.is_owner %} — <bdi>{{ o.note }}</bdi>{% endif %}{% if o.superseded_at %} — جایگزین‌شده{% else %} — <span class="pill pill--good">نسخه‌ی فعلی</span>{% endif %}</span>
   </li>{% empty %}<li class="muted">افتتاحیه‌ای ثبت نشده است.</li>{% endfor %}
   </ul>
-  {% if can_manage %}<p><a class="{% if acc.is_active %}link--danger{% endif %}" href="{{ toggle_url }}">{% if acc.is_active %}غیرفعال‌کردن این حساب{% else %}فعال‌کردن این حساب{% endif %}</a></p>{% endif %}
+  {% if can_manage %}<p><a class="{% if acc.is_active %}link--danger{% endif %}" href="{{ toggle_url }}">{% if acc.is_active %}{% if open_problem %}حذف اختلاف و غیرفعال‌کردن این حساب{% else %}غیرفعال‌کردن این حساب{% endif %}{% else %}فعال‌کردن این حساب{% endif %}</a></p>
+  {% if open_problem %}<p class="hint">مانده‌ی باز دارد؛ تا تسویه نشود غیرفعال نمی‌شود (یا مالک اختلاف را با دلیل حذف کند).</p>{% endif %}{% endif %}
 </section>
 {% if edit_name_url %}<section class="card">
   <h2>سابقه‌ی نام</h2>

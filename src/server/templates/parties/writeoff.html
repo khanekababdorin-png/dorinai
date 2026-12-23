@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="page-head"><h1>{{ title }}</h1>{% include "branch/_back.html" with url=back_url %}</div>
+{# T-075 (owner): an account with an open balance is never deactivated; only the owner may write off the leftover (no cap). #}
+<section class="card box">
+  <h2 class="box__title">مانده‌ی باز — غیرفعال نمی‌شود</h2>
+  {% if error %}<div class="msg msg--error" role="alert">{{ error }}</div>{% endif %}
+  <ul class="writeoff-list">{% for r in rows %}
+    <li class="writeoff-item">
+      <div class="writeoff-item__who"><strong><bdi>{{ r.acc.counterparty.name }}</bdi></strong> — {{ r.acc.scope_label }}</div>
+      {% if r.a.balance is None %}
+        <div class="msg msg--warning">{{ no_opening_msg }}. {% if can_write_off %}<a href="{% url 'owner:party_account_opening' r.acc.pk %}">ثبت مبلغ افتتاحیه</a>{% endif %}</div>
+      {% else %}
+        <div class="writeoff-item__amt">{{ r.a.balance_toman.0|rial }}{% if r.a.balance_toman.1 %}٫{{ r.a.balance_toman.1|fa }}{% endif %} <small>تومان</small></div>
+        <div class="writeoff-item__dir">{{ r.a.balance_label }}</div>
+        <div class="muted small">= {{ r.a.balance_abs|rial }} ریال</div>
+      {% endif %}
+    </li>
+  {% endfor %}</ul>
+  <p class="hint">بهتر است حساب با فاکتور یا پرداخت واقعی تسویه شود. سوابق قبلی هرگز تغییر نمی‌کند.</p>
+  {% if can_write_off and not missing %}
+  <form method="post" class="form">{% csrf_token %}
+    <p>حذف اختلاف: مبلغ بالا با یک ردیف جدید «حذف اختلاف جزئی (مالک)» در گردش حساب صفر می‌شود و بعد غیرفعال می‌شود. پول جابه‌جا نمی‌شود و هزینه حساب نمی‌شود.</p>
+    <div class="field"><label for="id_reason">دلیل (الزامی)</label><input id="id_reason" name="reason" maxlength="300" required autocomplete="off"></div>
+    <label class="radio"><input type="checkbox" name="confirm" value="1" required> تأیید می‌کنم که این اختلاف حذف و حساب غیرفعال شود.</label>
+    <div class="form__actions"><button type="submit" class="btn btn--primary">حذف اختلاف و غیرفعال‌کردن</button>
+      <a class="btn btn--ghost" href="{{ back_url }}">انصراف</a></div>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

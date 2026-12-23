@@ -72,6 +72,22 @@ class PartyAccount(models.Model):
     def scope_label(self):
         return "حساب مرکزی" if self.is_central else f"حساب شعبه {self.location.name}"
 
+    @property
+    def side_name(self):
+        """T-075 (owner): the real name of DORIN's side of this account — «مرکزی» or the branch name."""
+        return "مرکزی" if self.is_central else self.location.name
+
+    def direction_label(self, direction):
+        """T-075 (owner): opening / balance wording with the real names (labels only; sign and amounts unchanged)."""
+        name = self.counterparty.name
+        return {"we_owe": f"{self.side_name} به {name} بدهکار است",
+                "party_owes": f"{self.side_name} از {name} طلبکار است",
+                "settled": "حساب تسویه است"}[direction]
+
+    @property
+    def direction_choices(self):
+        return [(v, self.direction_label(v)) for v in CounterpartyOpening.Direction.values]
+
     def __str__(self):
         return f"{self.counterparty.name} — {self.scope_label}"
 
@@ -110,6 +126,11 @@ class CounterpartyOpening(models.Model):
             return 0
         return self.amount if self.direction == self.Direction.WE_OWE else -self.amount
 
+    @property
+    def direction_label(self):
+        """T-075: «فاطمی به X بدهکار است» … (display only)."""
+        return self.account.direction_label(self.direction)
+
     def snapshot(self):
         return {"account": self.account_id, "counterparty": self.counterparty.name, "direction": self.direction, "amount": self.amount,
                 "start_date": self.start_date.isoformat(), "note": self.note}
@@ -123,9 +144,18 @@ class CounterpartyEntry(VoidableModel):
     class Kind(models.TextChoices):
         INVOICE = "invoice", "فاکتور خرید / بدهی"
         PAYMENT = "payment", "پرداخت"
+        # T-075 (owner): OWNER ONLY — a small leftover difference written off before deactivating (no money moves,
+        # no source, never an expense). DOWN lowers what DORIN owes, UP lowers what the counterparty owes DORIN.
+        WRITEOFF_DOWN = "writeoff_down", "حذف اختلاف جزئی (کم‌شدن بدهی ما)"
+        WRITEOFF_UP = "writeoff_up", "حذف اختلاف جزئی (کم‌شدن طلب ما)"
 
     # Effect on the balance (+ = increases what DORIN owes the counterparty). Every new kind must be listed here.
-    SIGN = {Kind.INVOICE: +1, Kind.PAYMENT: -1}
+    SIGN = {Kind.INVOICE: +1, Kind.PAYMENT: -1, Kind.WRITEOFF_DOWN: -1, Kind.WRITEOFF_UP: +1}
+    WRITEOFFS = (Kind.WRITEOFF_DOWN, Kind.WRITEOFF_UP)
+
+    @property
+    def is_writeoff(self):
+        return self.kind in self.WRITEOFFS
 
     counterparty = models.ForeignKey(Counterparty, on_delete=models.PROTECT, related_name="entries")
     account = models.ForeignKey(PartyAccount, on_delete=models.PROTECT, related_name="entries")

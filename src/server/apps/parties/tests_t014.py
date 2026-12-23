@@ -138,7 +138,9 @@ class SupplierPaymentTests(Base):
         with self.assertRaises(BusinessError):                                  # central manager
             parties.pay_central_supplier(req(self.cm), location=loc, source=src, account=self.crockery,
                                          day=D, amount=1, client_token="x2")
-        with self.assertRaises(BusinessError):              # central purchases from suppliers: owner only (unchanged)
-            parties.save_entry(req(self.cm), acc=self.gc, kind=CounterpartyEntry.Kind.INVOICE, entry_date=D, amount=1)
+        # (Superseded 1405/10/02 (2026-12-23), T-075 / D-094: the central manager may record central purchase invoices;
+        # a branch manager never.)
+        with self.assertRaises(BusinessError):
+            parties.save_entry(req(self.mgr["fatemi"]), acc=self.gc, kind=CounterpartyEntry.Kind.INVOICE, entry_date=D, amount=1)
         self.login(self.cm)
         self.assertEqual(self.client.get(f"/branch/fatemi/sources/").status_code, 404)

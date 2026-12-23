@@ -1,0 +1,13 @@
+{% load fa %}{# T-025 / T-075 (D-094): central's debt to each central supplier — ONE list used by the owner dashboard and the central manager's «خرید مرکزی» (view only), from parties.services.central_supplier_debts #}
+    <ul class="debt-list">
+      {% for a in supplier_debts.rows %}
+      <li><span class="debt-list__name">{{ a.counterparty.name }}{% if not a.acc.is_active %} <small class="muted">(غیرفعال)</small>{% endif %}</span>
+        <span>{% if a.balance is None %}<span class="missing">افتتاحیه ثبت نشده</span>{% else %}<span class="debt-list__value">{{ a.balance|rial }}</span> <small>ریال</small>{% if a.balance < 0 %} <span class="pill pill--muted">{{ a.balance_label }}</span>{% endif %}{% endif %}</span></li>
+      {% empty %}<li><span class="missing">تأمین‌کننده‌ی مرکزی ثبت نشده</span></li>
+      {% endfor %}
+      {% if supplier_debts.rows %}
+      <li class="debt-list__total"><span class="debt-list__name">جمع بدهی مرکزی</span>
+        <span>{% if supplier_debts.total is None %}<span class="missing">افتتاحیه ثبت نشده</span>{% else %}<span class="debt-list__value">{{ supplier_debts.total|rial }}</span> <small>ریال</small>{% endif %}
+          {% if supplier_debts.missing %}<span class="pill pill--warn">ناقص</span>{% endif %}</span></li>
+      {% endif %}
+    </ul>

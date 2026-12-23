@@ -1121,3 +1121,29 @@ html { overscroll-behavior-y: contain; }   /* our own pull-to-refresh replaces t
 .charcoal__unit { display: inline-block; margin-inline-start: 6px; vertical-align: middle; }
 .charcoal__unit select { min-height: 32px; padding: 2px 6px; font-size: .85rem; width: auto; }
 .charcoal__hint { display: block; font-size: .72rem; font-weight: 400; }
+
+/* T-075 (owner): counterparty lists — name bold, balance bold in brand colours, each side labelled; 390px first */
+.party-box { padding-bottom: 0; }
+.party-list { list-style: none; margin: 0 calc(-1 * var(--pad)); padding: 0; }
+.party-list > li { border-bottom: 1px solid var(--line); }
+.party-list > li:last-child { border-bottom: 0; }
+.party-list > li > a { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px;
+  min-height: 60px; padding: 12px var(--pad); color: var(--ink); text-decoration: none; }
+.party-list > li > a:hover, .party-list > li > a:focus-visible { background: var(--gold-50, #fbf6ea); }
+.party-list__name { font-size: 1.2rem; font-weight: 800; color: var(--ruby-800); }
+.party-list__bals { display: flex; flex-wrap: wrap; gap: 6px; }
+.party-bal { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; padding: 5px 10px; border-radius: 10px;
+  border: 1px solid var(--logo-gold); background: var(--cream-100, #fbf3e4); font-size: .9rem; }
+.party-bal__side { color: var(--ink-3); font-weight: 600; }
+.party-bal__amt { font-size: 1.08rem; font-weight: 800; color: var(--ruby-800); }
+.party-bal__tag { font-weight: 700; color: var(--logo-gold-dark); }
+.party-bal--owe { border-color: var(--ruby-700); }
+.party-bal--due .party-bal__amt { color: var(--good); }
+.party-bal--missing { border-style: dashed; }
+@media (max-width: 420px) { .party-list__bals { width: 100%; } }
+.writeoff-list { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 10px; }
+.writeoff-item { border: 1px solid var(--logo-gold); border-radius: 12px; padding: 12px 14px; background: var(--cream-100, #fbf3e4); }
+.writeoff-item__who { font-size: 1.05rem; margin-bottom: 4px; }
+.writeoff-item__amt { font-size: clamp(1.8rem, 7vw, 2.4rem); font-weight: 800; color: var(--ruby-800); line-height: 1.2; }
+.writeoff-item__amt small { font-size: 1rem; color: var(--logo-gold-dark); }
+.writeoff-item__dir { font-size: 1.1rem; font-weight: 700; color: var(--ruby-700); }

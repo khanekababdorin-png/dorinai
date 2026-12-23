@@ -35,6 +35,7 @@ def office_tab_items():
     kitchen = Location.objects.filter(kind=Location.Kind.KITCHEN, is_active=True).first()
     if kitchen is not None:
         items.append(("پرسنل مرکزی", reverse("personnel:list", args=[kitchen.code]), "personnel:"))
+    items.append(("خرید مرکزی", reverse("office:purchases"), "office:purchase"))      # T-075 (owner)
     return items
 
 
@@ -217,3 +218,114 @@ def invoice_reject(request, code, pk):
     return render(request, "branch/void_confirm.html", {
         "form": form, "title": "درخواست اصلاح فاکتور ثبت‌شده‌ی شعبه", "back_url": _url(loc),
         "what": f"شعبه {loc.name} — {format_amount(inv.amount)} ریال — {jalali.format_date(inv.invoice_date)}"})
+
+
+# ------------------------------------------------------------------ T-075: central purchase invoices
+
+def _purchase_save(request, form, entry=None):
+    """Shared POST handling of the purchase form: similar-invoice warning (never blocks), then ONE save through the
+    single record the owner also uses (parties.services.save_entry, CounterpartyEntry INVOICE on the central
+    account). Returns (entry or None, warning message)."""
+    from apps.parties import services as parties
+    from apps.parties.models import CounterpartyEntry
+    d = form.cleaned_data
+    acc = entry.account if entry is not None else d["account"]
+    if not request.POST.get("confirm_similar") and not (entry is None and parties.already_saved(d.get("client_token"))):
+        msg = parties.similar_purchase_message(
+            parties.similar_purchases(acc, d["entry_date"], d["amount"], exclude_pk=entry.pk if entry else None),
+            d["entry_date"])
+        if msg:
+            return None, msg
+    try:
+        e = parties.save_entry(request, acc=acc, entry=entry, kind=CounterpartyEntry.Kind.INVOICE,
+                               entry_date=d["entry_date"], amount=d["amount"],
+                               description=entry.description if entry else "فاکتور خرید مرکزی",
+                               client_token=(d.get("client_token") or None) if entry is None else None)
+    except BusinessError as err:
+        form.add_error(None, str(err))
+        return None, ""
+    return e, ""
+
+
+@central_office_required
+def purchases(request):
+    """T-075 (owner): «خرید مرکزی» — the central manager records an incoming purchase invoice: ONLY a central supplier,
+    the invoice date and the amount. Saved = central's debt to that supplier + amount, once (the one account
+    calculation). Same record as the owner's central «+ فاکتور». Owner answer T-075 (D-094): the page also shows
+    central's debt to each central supplier, VIEW ONLY — the same function and list as the owner dashboard
+    (parties.services.central_supplier_debts). Branch managers never reach this page (central_office_required → 404)."""
+    import uuid
+    from apps.parties import services as parties
+    from apps.parties.forms import CentralPurchaseForm
+    form = CentralPurchaseForm(request.POST or None, accounts=parties.central_purchase_accounts(),
+                               initial={"entry_date": timezone.localdate(), "client_token": uuid.uuid4().hex})
+    similar_msg = ""
+    if request.method == "POST" and form.is_valid():
+        e, similar_msg = _purchase_save(request, form)
+        if e is not None:
+            messages.success(request, f"فاکتور خرید {format_amount(e.amount)} ریال از «{e.account.counterparty.name}» "
+                                      f"({jalali.format_date(e.entry_date)}) ثبت شد؛ بدهی مرکزی به او همین مقدار زیاد شد.")
+            return redirect("office:purchases")
+    rows = list(parties.central_purchases())
+    for r in rows:
+        r.can_edit = not r.is_void and parties.can_write_central_purchase(request.user, r)
+    today = timezone.localdate()
+    return render(request, "central/purchases.html", {
+        "form": form, "rows": rows, "similar_msg": similar_msg, "window_hint": edit_window_message(),
+        "supplier_debts": parties.central_supplier_debts(today), "day": today,
+        "office_tabs": [{"label": l, "url": u, "active": u == reverse("office:purchases")} for l, u, _ in office_tab_items()]})
+
+
+def _purchase(request, pk):
+    from apps.parties import services as parties
+    from apps.parties.models import CounterpartyEntry
+    e = get_object_or_404(CounterpartyEntry.objects.select_related("account__counterparty", "created_by"), pk=pk,
+                          account__location__isnull=True, kind=CounterpartyEntry.Kind.INVOICE)
+    if e.is_void or not parties.can_write_central_purchase(request.user, e):
+        raise BusinessError("این فاکتور قابل اصلاح یا ابطال نیست (باطل‌شده، ثبت مالک، یا خارج از بازه‌ی مجاز).")
+    return e
+
+
+@central_office_required
+def purchase_edit(request, pk):
+    from apps.parties.forms import CentralPurchaseForm
+    try:
+        e = _purchase(request, pk)
+    except BusinessError as err:
+        messages.error(request, str(err))
+        return redirect("office:purchases")
+    form = CentralPurchaseForm(request.POST or None, accounts=e.account.__class__.objects.filter(pk=e.account_id),
+                               initial={"account": e.account_id, "entry_date": e.entry_date, "amount": e.amount})
+    form.fields["account"].disabled = True          # the supplier is fixed; another supplier = void and record again
+    similar_msg = ""
+    if request.method == "POST" and form.is_valid():
+        saved, similar_msg = _purchase_save(request, form, entry=e)
+        if saved is not None:
+            messages.success(request, "فاکتور خرید اصلاح شد؛ بدهی مرکزی به همان اندازه اصلاح شد (مقدار قبلی در سوابق ماند).")
+            return redirect("office:purchases")
+    history = AuditLog.objects.filter(object_type="CounterpartyEntry", object_id=str(e.pk)).select_related("actor")
+    return render(request, "central/purchase_form.html", {
+        "form": form, "title": f"اصلاح فاکتور خرید — {e.account.counterparty.name}", "back_url": reverse("office:purchases"),
+        "history": history, "similar_msg": similar_msg})
+
+
+@central_office_required
+def purchase_void(request, pk):
+    from apps.parties import services as parties
+    try:
+        e = _purchase(request, pk)
+    except BusinessError as err:
+        messages.error(request, str(err))
+        return redirect("office:purchases")
+    form = VoidForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        try:
+            parties.void_entry(request, e, form.cleaned_data["reason"])
+        except BusinessError as err:
+            messages.error(request, str(err))
+        else:
+            messages.success(request, "فاکتور خرید باطل شد؛ بدهی مرکزی به همان اندازه کم شد (سابقه باقی است).")
+        return redirect("office:purchases")
+    return render(request, "branch/void_confirm.html", {
+        "form": form, "title": "ابطال فاکتور خرید مرکزی", "back_url": reverse("office:purchases"),
+        "what": f"{e.account.counterparty.name} — {format_amount(e.amount)} ریال — {jalali.format_date(e.entry_date)}"})

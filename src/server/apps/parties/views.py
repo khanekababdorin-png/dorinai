@@ -6,6 +6,8 @@ T-038 (owner, D-048): the barat pages (branch and owner) are removed from the UI
 (cash report «پوز X» of a central supplier, «بابت حساب مرکزی» on the cards page) by apps/parties/services.py. A central account is never reachable through a branch URL (404). Every operation is ALSO checked in
 apps/parties/services.py. Both sides use the same helpers and templates.
 """
+import uuid
+
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import get_object_or_404, redirect, render
@@ -95,13 +97,16 @@ def _ledger_page(request, acc, urls):
     for r in led.rows:
         r.editable = (isinstance(r.obj, CounterpartyEntry) and not r.is_void and can_write
                       and (request.user.is_owner or can_edit_day(request.user, acc.location, r.day)))
-        r.edit_url = urls.entry_edit(r.obj) if r.editable else ""
-        r.void_url = urls.entry_void(r.obj) if r.editable else ""
+        r.edit_url = urls.entry_edit(r.obj) if r.editable and not r.is_writeoff else ""
+        # T-075: a write-off is never edited; only the owner may void it
+        r.void_url = urls.entry_void(r.obj) if r.editable and (request.user.is_owner or not r.is_writeoff) else ""
     return render(request, "parties/ledger.html", {
         "acc": acc, "cp": acc.counterparty, "led": led, "form": form, "urls": urls, "can_write": can_write,
         "can_manage": request.user.is_owner,          # opening / activate / deactivate: owner only (T-005)
         "filtered": bool(loc or date_from or date_to), "openings": acc.openings.select_related("created_by"),
-        "before_label": services.balance_label(led.balance_before), "end_label": services.balance_label(led.balance_end),
+        "before_label": services.balance_label(led.balance_before, acc),
+        "end_label": services.balance_label(led.balance_end, acc),
+        "open_problem": services.open_balance_problem(acc) if request.user.is_owner and acc.is_active else None,
         "names": services.name_history(acc.counterparty) if request.user.is_owner else (),
         "edit_name_url": reverse("owner:party_edit", args=[acc.counterparty_id]) if request.user.is_owner else "",
         "opening_url": urls.opening(acc), "entry_url": urls.entry_new(acc), "toggle_url": urls.toggle(acc),
@@ -117,7 +122,7 @@ def _opening_page(request, acc, urls):
         services.set_opening(request, acc=acc, direction=d["direction"], amount=d["amount"], start_date=d["start_date"],
                              note=d["note"])
         messages.success(request, f"مبلغ افتتاحیه‌ی {acc} ثبت شد.")
-    return _form(request, OpeningForm(request.POST or None, initial=initial), f"مبلغ افتتاحیه — {acc}",
+    return _form(request, OpeningForm(request.POST or None, initial=initial, acc=acc), f"مبلغ افتتاحیه — {acc}",
                  "سوابق قبلی تغییر نمی‌کنند؛ نسخه‌ی قبلی افتتاحیه نگه داشته می‌شود و فقط مانده دوباره محاسبه می‌شود. "
                  "ثبت‌های پیش از تاریخ شروع داخل همین مبلغ افتتاحیه حساب می‌شوند.", act, urls.ledger(acc))
 
@@ -127,29 +132,44 @@ def _entry_page(request, acc, urls, entry=None):
     initial = ({"kind": entry.kind, "entry_date": entry.entry_date, "amount": entry.amount,
                 "description": entry.description, "external_ref": entry.external_ref,
                 "payment_source": entry.payment_source_id} if entry
-               else {"kind": kind if kind in CounterpartyEntry.Kind.values else "invoice",
-                     "entry_date": timezone.localdate()})
+               else {"kind": kind if kind in ("invoice", "payment") else "invoice",
+                     "entry_date": timezone.localdate(), "client_token": uuid.uuid4().hex})
     sources = None if acc.is_central else PaymentSource.objects.filter(location=acc.location, is_active=True)
     form = EntryForm(request.POST or None, initial=initial, owner_scope=request.user.is_owner, sources=sources)
-
-    def act(d):
-        e = services.save_entry(request, acc=acc, entry=entry, kind=d["kind"], entry_date=d["entry_date"],
-                                amount=d["amount"], description=d["description"], external_ref=d["external_ref"],
-                                payment_source=d.get("payment_source"))
-        messages.success(request, f"{e.get_kind_display()} {format_amount(e.amount)} ریال در {acc} ثبت شد.")
-        if e.payment_source_id:            # D-034 (T-016a): never blocked; warning only
-            from apps.finance.services import source_balance_warning
-            msg = source_balance_warning(e.payment_source, e.entry_date, "پرداخت")
-            if msg:
-                messages.warning(request, msg)
-        if not entry and request.POST.get("next") == "suppliers" and urls.loc is not None:   # T-008 inline form
-            return reverse("parties:suppliers", args=[urls.loc.code])
+    back, similar_msg = urls.ledger(acc), ""
+    if request.method == "POST" and form.is_valid():
+        d = form.cleaned_data
+        # T-075 (owner): a similar central purchase on the same invoice date -> warning with «باز هم ثبت شود»
+        if (acc.is_central and d["kind"] == "invoice" and not request.POST.get("confirm_similar")
+                and not (entry is None and services.already_saved(d.get("client_token")))):
+            similar_msg = services.similar_purchase_message(
+                services.similar_purchases(acc, d["entry_date"], d["amount"], exclude_pk=entry.pk if entry else None),
+                d["entry_date"])
+        if not similar_msg:
+            try:
+                e = services.save_entry(request, acc=acc, entry=entry, kind=d["kind"], entry_date=d["entry_date"],
+                                        amount=d["amount"], description=d["description"],
+                                        external_ref=d["external_ref"], payment_source=d.get("payment_source"),
+                                        client_token=(d.get("client_token") or None) if entry is None else None)
+            except BusinessError as err:
+                form.add_error(None, str(err))
+            else:
+                messages.success(request, f"{e.get_kind_display()} {format_amount(e.amount)} ریال در {acc} ثبت شد.")
+                if e.payment_source_id:            # D-034 (T-016a): never blocked; warning only
+                    from apps.finance.services import source_balance_warning
+                    msg = source_balance_warning(e.payment_source, e.entry_date, "پرداخت")
+                    if msg:
+                        messages.warning(request, msg)
+                if not entry and request.POST.get("next") == "suppliers" and urls.loc is not None:   # T-008 inline
+                    return redirect(reverse("parties:suppliers", args=[urls.loc.code]))
+                return redirect(back)
     title = f"اصلاح {entry.get_kind_display()} — {acc}" if entry else f"ثبت فاکتور یا پرداخت — {acc}"
-    return _form(request, form, title, "فاکتور بدهی دُرین را زیاد و پرداخت آن را کم می‌کند. هر پرداخت باید منبع داشته "
-                 "باشد و از موجودی همان منبع شعبه کم می‌شود. اصلاح‌ها با مقدار قبلی و جدید در سوابق عملیات ثبت می‌شوند. "
-                 "پرداخت از پوز X لازم نیست اینجا ثبت شود؛ از گزارش صندوق خودکار می‌آید." if not acc.is_central else
-                 "در حساب مرکزی فقط فاکتور ثبت می‌شود؛ پرداخت به تأمین‌کننده‌ی مرکزی از پوز X او (گزارش صندوق) یا «بابت حساب مرکزی» در کارت شعبه ثبت می‌شود.",
-                 act, urls.ledger(acc))
+    what = ("فاکتور بدهی دُرین را زیاد و پرداخت آن را کم می‌کند. هر پرداخت باید منبع داشته "
+            "باشد و از موجودی همان منبع شعبه کم می‌شود. اصلاح‌ها با مقدار قبلی و جدید در سوابق عملیات ثبت می‌شوند. "
+            "پرداخت از پوز X لازم نیست اینجا ثبت شود؛ از گزارش صندوق خودکار می‌آید." if not acc.is_central else
+            "در حساب مرکزی فقط فاکتور ثبت می‌شود؛ پرداخت به تأمین‌کننده‌ی مرکزی از پوز X او (گزارش صندوق) یا «بابت حساب مرکزی» در کارت شعبه ثبت می‌شود.")
+    return render(request, "finance/owner_form.html", {"form": form, "title": title, "what": what, "back_url": back,
+                                                       "similar_msg": similar_msg})
 
 
 def _entry_void_page(request, entry, urls):
@@ -168,7 +188,32 @@ def _entry_void_page(request, entry, urls):
         "what": f"{entry.account} — {format_amount(entry.amount)} ریال — {jalali.format_date(entry.entry_date)}"})
 
 
+def _writeoff_page(request, *, cp=None, acc=None, back):
+    """T-075 (owner): deactivation with an open balance. Lists the open accounts; the OWNER may write off the leftover
+    (either direction) with a reason and a clear confirmation — one new entry each — and deactivate in one step."""
+    accs = [acc] if acc is not None else list(PartyAccount.objects.filter(counterparty=cp).select_related("location", "counterparty"))
+    rows = [{"acc": a, "a": services.account(a), "problem": services.open_balance_problem(a)} for a in accs]
+    rows = [r for r in rows if r["problem"]]
+    error = None
+    if request.method == "POST" and request.user.is_owner:
+        try:
+            services.write_off_and_deactivate(request, cp=cp, acc=acc, reason=request.POST.get("reason", ""),
+                                              confirm=request.POST.get("confirm") == "1")
+        except BusinessError as e:
+            error = str(e)
+        else:
+            messages.success(request, "اختلاف حذف شد (در گردش حساب ثبت شد) و " +
+                             (f"{acc} غیرفعال شد." if acc is not None else f"طرف‌حساب «{cp.name}» غیرفعال شد."))
+            return redirect(back)
+    return render(request, "parties/writeoff.html", {
+        "title": f"غیرفعال‌کردن {acc}" if acc is not None else f"غیرفعال‌کردن طرف‌حساب «{cp.name}»",
+        "rows": rows, "error": error, "back_url": back, "can_write_off": request.user.is_owner,
+        "missing": any(r["a"].balance is None for r in rows), "no_opening_msg": services.NO_OPENING_MSG})
+
+
 def _toggle_page(request, acc, urls):
+    if acc.is_active and services.open_balance_problem(acc):        # T-075: open balance -> write-off page
+        return _writeoff_page(request, acc=acc, back=urls.ledger(acc))
     verb = "غیرفعال‌کردن" if acc.is_active else "فعال‌کردن"
 
     def act(d):
@@ -182,12 +227,27 @@ def _toggle_page(request, acc, urls):
 
 @owner_required
 def party_list(request):
-    rows = [{"ov": services.overview(cp),
-             "pos": list(PersonAccount.objects.filter(counterparty=cp).select_related("location", "account"))}
-            for cp in Counterparty.objects.all()]
-    # T-047 (owner): names only; the inactive ones in one collapsed group
-    return render(request, "parties/list.html", {"active": [r for r in rows if r["ov"].counterparty.is_active],
-                                                 "inactive": [r for r in rows if not r["ov"].counterparty.is_active]})
+    # T-075 (owner): two boxes — central counterparties and branch counterparties; first view = name + balance only
+    # (with central / with each branch, labelled); details and history open from the name. Deactivated ones (or a
+    # deactivated account) only in the separate «غیرفعال» list, where the owner can reactivate them.
+    central, branch, inactive = [], [], []
+    for cp in Counterparty.objects.order_by("name"):
+        ov = services.overview(cp)
+        accs = ([ov.central] if ov.central else []) + list(ov.branches)
+        if not cp.is_active:
+            inactive.append({"cp": cp, "what": "طرف‌حساب غیرفعال", "open": [a for a in accs if a.balance]})
+            continue
+        if ov.central and ov.central.acc.is_active:
+            central.append({"cp": cp, "a": ov.central})
+        live = [a for a in ov.branches if a.acc.is_active]
+        if live:
+            branch.append({"cp": cp, "accounts": live})
+        for a in accs:
+            if not a.acc.is_active:     # (accounts deactivated before T-075 may still hold a balance: shown here)
+                inactive.append({"cp": cp, "what": f"{a.acc.scope_label} غیرفعال", "open": [a] if a.balance else []})
+        if not any(a.acc.is_active for a in accs):
+            inactive.append({"cp": cp, "what": "بدون حساب فعال", "open": []})
+    return render(request, "parties/list.html", {"central": central, "branch": branch, "inactive": inactive})
 
 
 @owner_required
@@ -218,6 +278,8 @@ def party_detail(request, pk):
                 services.update_counterparty(request, cp=cp, name=P.get("name", cp.name).strip() or cp.name,
                                              note=P.get("cp_note", ""), reason=reason)
             elif act == "toggle":
+                if cp.is_active and any(services.open_balance_problem(a) for a in PartyAccount.objects.filter(counterparty=cp)):
+                    return redirect("owner:party_toggle", cp.pk)          # T-075: open balance -> write-off page
                 services.set_active(request, cp=cp, active=not cp.is_active, reason=reason)
             elif act == "open_central":
                 services.ensure_central_account(request, cp)
@@ -227,6 +289,8 @@ def party_detail(request, pk):
             elif act in ("opening", "acc_toggle"):
                 acc = get_object_or_404(PartyAccount, pk=P.get("account"), counterparty=cp)
                 if act == "acc_toggle":
+                    if acc.is_active and services.open_balance_problem(acc):
+                        return redirect("owner:party_account_toggle", acc.pk)     # T-075: write-off page
                     services.set_account_active(request, acc=acc, active=not acc.is_active, reason=reason)
                 else:
                     raw = (P.get("amount") or "").strip()
@@ -284,6 +348,8 @@ def party_opening(request, pk):
 @owner_required
 def party_toggle(request, pk):
     cp = get_object_or_404(Counterparty, pk=pk)
+    if cp.is_active and any(services.open_balance_problem(a) for a in PartyAccount.objects.filter(counterparty=cp)):
+        return _writeoff_page(request, cp=cp, back=reverse("owner:party_detail", args=[cp.pk]))   # T-075
     verb = "غیرفعال‌کردن" if cp.is_active else "فعال‌کردن"
 
     def act(d):
@@ -366,7 +432,8 @@ def owner_balances(request):
     branch. Read-only; balances come from services.account (no new formula). Correction = a new opening version."""
     branches = list(_branches())
     code = request.GET.get("branch", "")
-    qs = PartyAccount.objects.select_related("counterparty", "location")
+    # T-075 (owner): deactivated accounts / counterparties are only in the owner's «غیرفعال» list
+    qs = PartyAccount.objects.filter(is_active=True, counterparty__is_active=True).select_related("counterparty", "location")
     if code == "central":
         qs = qs.filter(location__isnull=True)
     elif any(b.code == code for b in branches):
@@ -392,7 +459,9 @@ def suppliers(request):
     # T-047 (owner): names only; «ثبت فاکتور» / «پرداخت» are at the top of each account's page (replaces the T-008
     # inline form in the list). The inactive accounts in one collapsed group.
     inactive = [a for a in accounts if not (a.acc.is_active and a.acc.counterparty.is_active)]
-    active = [a for a in accounts if a not in inactive]
+    active = sorted([a for a in accounts if a not in inactive], key=lambda a: a.acc.counterparty.name)
+    if not request.user.is_owner:            # T-075 (owner): deactivated ones are listed for the owner only
+        inactive = []
     return render(request, "parties/branch_list.html", {"accounts": accounts, "active": active, "inactive": inactive,
                                                         "urls": Urls(loc)})
 

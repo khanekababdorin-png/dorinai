@@ -6,7 +6,9 @@
   {% csrf_token %}
   {% for e in form.non_field_errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
   {% if what %}<p class="hint">{{ what }}</p>{% endif %}
-  {% for field in form %}{% include "accounts/_field.html" %}{% endfor %}
+  {% include "parties/_similar_warning.html" with cancel_url=back_url %}
+  {% for field in form.hidden_fields %}{{ field }}{% endfor %}
+  {% for field in form.visible_fields %}{% include "accounts/_field.html" %}{% endfor %}
   <div class="form__actions"><button type="submit" class="btn btn--primary">ذخیره</button>
     <a class="btn btn--ghost" href="{{ back_url }}">انصراف</a></div>
 </form>

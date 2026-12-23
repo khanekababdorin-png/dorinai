@@ -32,15 +32,16 @@
     <div class="card__head"><h3>{{ a.acc.scope_label }}{% if not a.acc.is_active %} <span class="pill pill--muted">غیرفعال</span>{% endif %}</h3>
       <a class="btn btn--primary btn--sm" href="{% url 'owner:party_account' a.acc.pk %}">گردش حساب</a></div>
     <dl class="kv">
-      <div><dt>افتتاحیه</dt><dd>{% if a.opening %}{{ a.opening.signed_amount|rial }} — {{ a.opening.get_direction_display }} از {{ a.opening.start_date|jdate }}{% else %}<span class="missing">ثبت نشده</span>{% endif %}</dd></div>
+      <div><dt>افتتاحیه</dt><dd>{% if a.opening %}{{ a.opening.amount|rial }} — {{ a.opening.direction_label }} از {{ a.opening.start_date|jdate }}{% else %}<span class="missing">ثبت نشده</span>{% endif %}</dd></div>
       <div><dt>فاکتورها</dt><dd>{{ a.invoices|rial }}</dd></div>
       <div><dt>پرداخت‌ها</dt><dd>{{ a.payments_all|rial }}</dd></div>
-      <div><dt>مانده</dt><dd>{% if a.balance is not None %}<strong>{{ a.balance|rial }}</strong> — {{ a.balance_label }}{% else %}<span class="missing">ناقص — افتتاحیه ثبت نشده</span>{% endif %}</dd></div>
+      {% if a.writeoffs %}<div><dt>حذف اختلاف (مالک)</dt><dd>{{ a.writeoffs|rial }}</dd></div>{% endif %}
+      <div><dt>مانده</dt><dd>{% if a.balance is not None %}<strong>{{ a.balance_abs|rial }}</strong> — {{ a.balance_label }}{% else %}<span class="missing">ناقص — افتتاحیه ثبت نشده</span>{% endif %}</dd></div>
     </dl>
     <details>
       <summary>ثبت / اصلاح افتتاحیه</summary>
       <form method="post" class="form">{% csrf_token %}<input type="hidden" name="action" value="opening"><input type="hidden" name="account" value="{{ a.acc.pk }}">
-        <fieldset class="field"><legend>وضعیت حساب</legend>{% for v, l in directions %}<label class="radio"><input type="radio" name="direction" value="{{ v }}"{% if a.opening and a.opening.direction == v %} checked{% elif not a.opening and v == "settled" %} checked{% endif %}> {{ l }}</label>{% endfor %}</fieldset>
+        <fieldset class="field"><legend>وضعیت حساب</legend>{% for v, l in a.acc.direction_choices %}<label class="radio"><input type="radio" name="direction" value="{{ v }}"{% if a.opening and a.opening.direction == v %} checked{% elif not a.opening and v == "settled" %} checked{% endif %}> {{ l }}</label>{% endfor %}</fieldset>
         <div class="field"><label>مبلغ (ریال)</label><input name="amount" class="amount" inputmode="numeric" dir="ltr" autocomplete="off" value="{% if a.opening %}{{ a.opening.amount }}{% endif %}"></div>
         <div class="field"><label>تاریخ شروع</label><input name="start_date" class="jdate" dir="ltr" readonly autocomplete="off" value="{% if a.opening %}{{ a.opening.start_date|jinput }}{% else %}{{ today|jinput }}{% endif %}"></div>
         <div class="field"><label>توضیح (اختیاری)</label><input name="note" maxlength="300" autocomplete="off" data-suggest="party.reason" data-suggest-scope="owner"></div>

@@ -77,6 +77,8 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [ ] **proposed** — T-058: role suggestions on the CENTRAL staff form for the central manager (the suggest URL is branch-only; not opened to avoid sharing branch texts).
 - [ ] **owner** — T-073: check on phone + desktop: owner dashboard «پاداش‌های در انتظار تأیید شما» (تأیید / رد), status pills on the person window and «پاداش / جریمه» page, «وضعیت تأهل» / «بیمه» on the form and window, «علت ترک کار».
 - [ ] **owner** — T-074: in the user form choose which Shahin manager records «O» (both start with «هیچ»); phone + desktop check: card / sources pages as Fatemi, Shahin «O», Shahin «هیچ», Shahrara (only own exit + «خروج درین» / no exits), salary read only for managers, cashier window without «نیم‌روز», «موجودی واقعی» edit; after the next server update run `manage.py cashier_full_day_report` (read only) and read the migration output (duplicate real balances, expected none).
+- [x] 1405/10/02 (2026-12-23) T-075 owner answers (D-095): central manager sees central supplier debts (view only, built); no write-off cap; central-side edit rule and «opening first» approved.
+- [ ] **owner** — T-075: phone + desktop check: «طرف‌حساب‌ها» two boxes with balances, opening labels with names, deactivation refused with open balance + «حذف اختلاف و غیرفعال‌کردن», central dashboard «خرید مرکزی» (warning, edit, void), cards supplier list on iPhone.
 - [ ] **owner** — T-057: check on phone + desktop: card «پرداخت به تأمین‌کننده» (مرکزی / شعبه → person), person panel rows پاداش / جریمه / اضافه‌کاری.
 
 ## 4. Approved or queued work (not started)
@@ -136,4 +138,5 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [x] 1405/09/29 (2026-12-20) T-066 — card reset buttons (D-082), two-sided edit proposals of confirmed central invoices (D-084), smart guess for big differences (D-083, 3A).
 - [x] 1405/09/29 (2026-12-20) T-066 owner answers — void request of a confirmed invoice (D-084a), shortage alerts owner + partners only (D-085), cash-report column transfer / clear day + bold heads (D-086).
 - [x] 1405/10/02 (2026-12-23) T-073 — «علت ترک کار», «وضعیت تأهل» / «بیمه», owner approval of manager / partner bonuses (D-092).
+- [x] 1405/10/02 (2026-12-23) T-075 — counterparties: real-name labels, two-box list with balances, no deactivation with an open balance + owner write-off, central manager's purchase invoices (D-094).
 - [x] 1405/10/02 (2026-12-23) T-074 — exits per user («خروج درین»), cashier shift = one full day from 1405/10/01, monthly salary owner only (PILOT A5 restricted), one live «موجودی واقعی» per day (D-093).

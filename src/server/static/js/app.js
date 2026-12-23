@@ -522,14 +522,16 @@
     var v = side.value;
     var box = party.closest(".field") || party;
     box.hidden = !v && !box.querySelector(".field__error");
-    Array.prototype.forEach.call(party.options, function (o) {
-      if (!o.value) return;
-      var ok = !!v && (" " + (o.getAttribute("data-acc") || "") + " ").indexOf(" " + v + " ") >= 0;
-      o.hidden = !ok;
-      o.disabled = !ok;
+    // T-075: the list is REBUILT from the full copy on every change (iPhone Safari shows hidden <option>s)
+    if (!party._all) party._all = Array.prototype.slice.call(party.options).map(function (o) { return o.cloneNode(true); });
+    var keep = party.value;
+    while (party.options.length) party.remove(0);
+    party._all.forEach(function (o) {
+      var ok = !o.value || (!!v && (" " + (o.getAttribute("data-acc") || "") + " ").indexOf(" " + v + " ") >= 0);
+      if (ok) party.appendChild(o.cloneNode(true));
     });
-    var cur = party.options[party.selectedIndex];
-    if (cur && cur.disabled) party.value = "";
+    party.value = keep;
+    if (party.value !== keep) party.value = "";
   }
   document.addEventListener("change", function (e) {
     if (e.target.matches && e.target.matches("select[data-pay-side]")) filterPayParty(e.target);

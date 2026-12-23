@@ -7,16 +7,19 @@
     {% if user.is_owner %}<a class="btn btn--primary" href="{% url 'parties:supplier_new' request.location.code %}">+ طرف حساب جدید</a>{% endif %}
     <a class="btn btn--ghost btn--sm" href="{% url 'finance:persons' request.location.code %}">پوزهای X</a>
   </div></div>
-{# T-047 (owner): one row per supplier — only the name, large; tapping opens its account (ثبت فاکتور / پرداخت at the top) #}
-<section class="card card--flush">
-  <ul class="name-list">
-    {% for a in active %}<li><a href="{% url 'parties:supplier' request.location.code a.acc.pk %}"><bdi>{{ a.acc.counterparty.name }}</bdi></a></li>
+{# T-075 (owner): first view = name (bold) + balance with this branch (bold, labelled); tap the name for details and history #}
+<section class="card box party-box">
+  <h2 class="box__title">طرف‌حساب‌های شعبه {{ request.location.name }}</h2>
+  <ul class="party-list">
+    {% for a in active %}<li><a href="{% url 'parties:supplier' request.location.code a.acc.pk %}">
+      <span class="party-list__name"><bdi>{{ a.acc.counterparty.name }}</bdi></span>
+      <span class="party-list__bals">{% include "parties/_bal.html" with a=a side="با شعبه "|add:request.location.name %}</span></a></li>
     {% empty %}<li class="name-list__empty muted">حساب تأمین‌کننده‌ای برای این شعبه باز نشده است.</li>{% endfor %}
   </ul>
 </section>
 {% if inactive %}
 <details class="card name-group">
-  <summary>غیرفعال‌ها ({{ inactive|length|fa }})</summary>
+  <summary>غیرفعال ({{ inactive|length|fa }})</summary>
   <ul class="name-list name-list--muted">
     {% for a in inactive %}<li><a href="{% url 'parties:supplier' request.location.code a.acc.pk %}"><bdi>{{ a.acc.counterparty.name }}</bdi></a></li>{% endfor %}
   </ul>

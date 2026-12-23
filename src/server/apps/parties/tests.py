@@ -96,7 +96,7 @@ class CentralAccountTests(Base):
         acc = services.account(self.gc)
         self.assertEqual(acc.payments, 400_000)
         self.assertEqual(acc.balance, 4_600_000)
-        self.assertEqual(acc.balance_label, "دُرین به تأمین‌کننده بدهکار است")
+        self.assertEqual(acc.balance_label, "مرکزی به آقای قاسمی بدهکار است")   # T-075 (D-094): real names
         self.assertEqual(services.account(services.central_account(Counterparty.objects.get(name="آقای حامدی"))).payments, 200_000)
 
     def test_closing_edit_never_counts_twice(self):

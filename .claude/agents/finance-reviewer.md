@@ -132,6 +132,26 @@ Check the diff for:
      `finance.services.exit_scope` (`visible_exits`, `hidden_exits_total` «خروج درین», `can_see_exit`,
      `check_exit_write`, `exit_titles(…, user)`, `restrict_exit_rows`). Balances never depend on the viewer (every exit
      stays counted). A hidden exit's title, single amount or note reaching a manager «فقط خودش» / «هیچ» = BLOCKER.
+   - **T-075 (D-094) — counterparties: write-off owner only, central purchase invoice once** —
+     (a) **Write-off is OWNER ONLY**: a `CounterpartyEntry` of kind `writeoff_down` / `writeoff_up` is created only
+     by `parties.services.write_off` (`_require_owner`), for the WHOLE current balance of ONE account, with a reason
+     and an explicit confirmation, no `payment_source`, audited `counterparty_entry.writeoff`; voiding it is owner
+     only; it is never edited (`save_entry` refuses write-off kinds). It must never count as a payment / expense /
+     source outflow (every source or expense sum filters `kind="payment"`). Old records are never changed. A manager /
+     partner / central-manager path to a write-off, a write-off without reason / confirmation, or one that moves a
+     source balance = BLOCKER. Deactivating a counterparty or account with an open (or unknown, records but no
+     opening) balance must be refused — owner included (`_check_can_deactivate`).
+     (b) **A central purchase invoice raises central's debt ONCE**: the central manager's «خرید مرکزی» and the
+     owner's central «+ فاکتور» write the SAME record (`CounterpartyEntry` kind `invoice` on a CENTRAL account via
+     `save_entry`); `account()` counts it once. One form = one record (`client_token`, `already_saved`); edit changes
+     the amount in place (audited before / after), void = `is_void` (never deleted). Only central accounts may be
+     chosen (form queryset + `_check_central_write`); the central manager edits / voids only central-side invoices
+     within `central.services.can_edit_invoice_day`. A second record for the same invoice (e.g. also a
+     `CentralInvoice`), a branch account reachable from that form, or a delete = BLOCKER. The similar-invoice warning
+     (`similar_purchases`, same supplier + invoice date, within 10 %) never blocks.
+     (c) D-095: the central manager's view of central supplier debts must come from `central_supplier_debts` (the
+     owner dashboard's function, shared template `parties/_supplier_debts.html`), view only; a second calculation, a
+     change button in it, or a branch manager reaching it = BLOCKER.
 7. Also: money as float (must be integer rial), calculations in views/templates, missing data shown as 0 instead of
    «داده ثبت نشده» / «ناقص», business rules changed without a D-entry, new tests missing for changed behaviour.
 

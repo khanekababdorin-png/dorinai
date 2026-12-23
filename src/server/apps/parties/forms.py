@@ -50,6 +50,28 @@ class OpeningForm(forms.Form):
     start_date = JalaliDateField(label="تاریخ شروع")
     note = forms.CharField(**REASON)
 
+    def __init__(self, *args, acc=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        if acc is not None:              # T-075 (owner): «فاطمی به X بدهکار است» … — labels only, same values
+            self.fields["direction"].choices = acc.direction_choices
+
+
+ENTRY_KINDS = [(k, v) for k, v in CounterpartyEntry.Kind.choices if k in ("invoice", "payment")]
+
+
+class CentralPurchaseForm(forms.Form):
+    """T-075 (owner): «فاکتور خرید مرکزی» — only the supplier (central accounts only), invoice date and amount.
+    The «باز هم ثبت شود» button (name confirm_similar) follows the similar-invoice warning; client_token = one save."""
+    account = forms.ModelChoiceField(label="تأمین‌کننده‌ی مرکزی", queryset=None, empty_label="انتخاب کنید")
+    entry_date = JalaliDateField(label="تاریخ فاکتور")
+    amount = AmountField(label="مبلغ (ریال)", allow_zero=False)
+    client_token = forms.CharField(widget=forms.HiddenInput, max_length=64, required=False)
+
+    def __init__(self, *args, accounts=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["account"].queryset = accounts
+        self.fields["account"].label_from_instance = lambda a: a.counterparty.name
+
 
 class BranchAccountForm(forms.Form):
     """OWNER ONLY (T-005): open a counterparty account from a branch page. Required choice «طرف حساب مرکزی» /
@@ -75,7 +97,7 @@ class BranchAccountForm(forms.Form):
 
 
 class EntryForm(forms.Form):
-    kind = forms.ChoiceField(label="نوع", choices=CounterpartyEntry.Kind.choices, widget=forms.RadioSelect)
+    kind = forms.ChoiceField(label="نوع", choices=ENTRY_KINDS, widget=forms.RadioSelect)   # T-075: no write-offs here
     entry_date = JalaliDateField(label="تاریخ")
     amount = AmountField(label="مبلغ (ریال)", allow_zero=False)
     description = forms.CharField(label="شرح", max_length=300, required=False, widget=forms.TextInput(
@@ -85,11 +107,12 @@ class EntryForm(forms.Form):
     payment_source = forms.ModelChoiceField(label="منبع پرداخت (برای پرداخت الزامی)", queryset=None, required=False,
                                             empty_label="— انتخاب منبع —",
                                             help_text="مبلغ پرداخت از موجودی همین منبع شعبه کم می‌شود.")
+    client_token = forms.CharField(widget=forms.HiddenInput, max_length=64, required=False)   # T-075: one save
 
     def __init__(self, *args, owner_scope=False, sources=None, **kwargs):
         super().__init__(*args, **kwargs)
         if sources is None:              # central account: invoices only (payments come from «پوز X» / barat)
-            self.fields["kind"].choices = [(k, v) for k, v in CounterpartyEntry.Kind.choices if k == "invoice"]
+            self.fields["kind"].choices = [(k, v) for k, v in ENTRY_KINDS if k == "invoice"]
             del self.fields["payment_source"]
         else:
             self.fields["payment_source"].queryset = sources

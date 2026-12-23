@@ -1,0 +1,9 @@
+{# T-075 (owner): a similar central purchase on the same invoice date — warning only, never blocks. #}
+{% if similar_msg %}
+<div class="msg msg--warning dup-warn" role="alert">
+  <strong>{{ similar_msg }}</strong>
+  <p>اگر فاکتور جداگانه‌ای است «باز هم ثبت شود» را بزنید؛ وگرنه «انصراف».</p>
+  <div class="btn-row"><button type="submit" name="confirm_similar" value="1" class="btn btn--primary btn--sm">باز هم ثبت شود</button>
+    <a class="btn btn--ghost btn--sm" href="{{ cancel_url }}">انصراف</a></div>
+</div>
+{% endif %}

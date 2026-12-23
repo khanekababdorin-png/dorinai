@@ -31,7 +31,9 @@
       <td data-label="تاریخ">{{ b.barat_date|jdate }}</td><td data-label="حساب">مرکزی — تسویه {{ b.number }} (شعبه {{ b.location.name }})</td>
       <td data-label="از کجا"><bdi>{{ b.where }}</bdi>{% if b.deletes_expense %} <span class="pill pill--warn">هزینه‌ی کارت هم حذف می‌شود</span>{% endif %}{% if b.is_void %} <span class="pill pill--bad">باطل‌شده</span>{% endif %}</td>
       <td data-label="مبلغ" class="num-col">{{ b.amount|rial }}</td></tr>{% endfor %}
-    {% if not pv.payments and not pv.barats %}<tr><td colspan="4" class="empty-row">پرداختی نیست.</td></tr>{% endif %}
+    {% for e in pv.writeoffs %}<tr{% if e.is_void %} class="is-void"{% endif %}><td data-label="تاریخ">{{ e.entry_date|jdate }}</td><td data-label="حساب">{{ e.account.scope_label }}</td>
+      <td data-label="از کجا">{{ e.get_kind_display }}{% if e.description %} — <bdi>{{ e.description }}</bdi>{% endif %}</td><td data-label="مبلغ" class="num-col">{{ e.amount|rial }}</td></tr>{% endfor %}
+    {% if not pv.payments and not pv.barats and not pv.writeoffs %}<tr><td colspan="4" class="empty-row">پرداختی نیست.</td></tr>{% endif %}
     </tbody>
   </table></div>
   {% if pv.barats %}<p class="muted">این تسویه‌ها پرداخت بدهی شعبه به مرکزی هم بوده‌اند؛ با حذف، بدهی آن شعبه به مرکزی به اندازه‌ی تسویه‌های باطل‌نشده بالا می‌رود.</p>{% endif %}
@@ -41,7 +43,7 @@
 <section class="card box">
   <h2 class="box__title">سایر موارد</h2>
   <ul class="file-list">
-  {% for o in pv.openings %}<li class="file-item"><span class="file-item__name">مانده افتتاحیه {{ o.amount|rial }} ریال — {{ o.get_direction_display }}</span><span class="file-item__meta">{{ o.account.scope_label }} — از {{ o.start_date|jdate }}{% if o.superseded_at %} (نسخه‌ی قبلی){% endif %}</span></li>{% endfor %}
+  {% for o in pv.openings %}<li class="file-item"><span class="file-item__name">مانده افتتاحیه {{ o.amount|rial }} ریال — {{ o.direction_label }}</span><span class="file-item__meta">{{ o.account.scope_label }} — از {{ o.start_date|jdate }}{% if o.superseded_at %} (نسخه‌ی قبلی){% endif %}</span></li>{% endfor %}
   {% for p in pv.persons %}<li class="file-item"><span class="file-item__name">{{ p.pos_label }} (شعبه {{ p.location.name }})</span><span class="file-item__meta">حذف نمی‌شود: {{ p.rows|fa }} ردیف گزارش صندوق می‌ماند (پول واقعی صندوق)، فقط اتصالش به این طرف‌حساب برداشته و غیرفعال می‌شود.</span></li>{% endfor %}
   </ul>
 </section>

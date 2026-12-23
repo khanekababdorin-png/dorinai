@@ -33,7 +33,7 @@ from django.db.models import Max, Q, Sum
 from django.utils import timezone
 
 from apps.branch.models import CashClosing, CashClosingPersonLine, PersonAccount
-from apps.branch.services import BusinessError, soft, check_edit_day
+from apps.branch.services import BusinessError, soft, check_edit_day, check_future_day, edit_window_message
 from apps.central import services as central_services
 from apps.central.models import CentralPayment
 from apps.core import audit, jalali
@@ -99,9 +99,12 @@ def _expense_barats(acc):
         "location", "created_by", "expense")
 
 
-def balance_label(value):
+def balance_label(value, acc=None):
+    """With `acc` (T-075, owner): the real names, e.g. «فاطمی به آرش بدهکار است». Wording only, same sign."""
     if value is None:
         return "افتتاحیه ثبت نشده"
+    if acc is not None and value:
+        return acc.direction_label("we_owe" if value > 0 else "party_owes")
     if value > 0:
         return "دُرین به تأمین‌کننده بدهکار است"
     if value < 0:
@@ -116,6 +119,7 @@ class Account:
     payments: int            # Σ payments counted in the balance (from the opening's start date)
     invoices: int            # Σ invoices counted in the balance
     payments_all: int        # Σ every payment, also those before the opening's start date
+    writeoffs: int = 0       # T-075: Σ signed owner write-offs counted in the balance (+ raises what DORIN owes)
 
     @property
     def counterparty(self):
@@ -126,11 +130,27 @@ class Account:
         """None when no opening is recorded (never shown as zero)."""
         if self.opening is None:
             return None
-        return self.opening.signed_amount + self.invoices - self.payments
+        return self.opening.signed_amount + self.invoices - self.payments + self.writeoffs
 
     @property
     def balance_label(self):
-        return balance_label(self.balance)
+        return balance_label(self.balance, self.acc)
+
+    @property
+    def balance_abs(self):
+        return None if self.balance is None else abs(self.balance)
+
+    @property
+    def balance_toman(self):
+        """T-075 (owner): display only — (whole toman, leftover rial digit) of the absolute balance; rial stays stored."""
+        b = self.balance_abs
+        return None if b is None else (b // 10, b % 10)
+
+    @property
+    def balance_short(self):
+        """T-075 list chip: «بدهکار» / «طلبکار» / «تسویه» seen from DORIN's side (مرکزی / the branch)."""
+        b = self.balance
+        return "" if b is None else "بدهکار" if b > 0 else "طلبکار" if b < 0 else "تسویه"
 
 
 def account(acc, as_of: date | None = None) -> Account:
@@ -140,14 +160,19 @@ def account(acc, as_of: date | None = None) -> Account:
     pays = _entries(acc).filter(kind=CounterpartyEntry.Kind.PAYMENT)
     invs = _entries(acc).filter(kind=CounterpartyEntry.Kind.INVOICE)
     barats = _expense_barats(acc)
+    w_down = _entries(acc).filter(kind=CounterpartyEntry.Kind.WRITEOFF_DOWN)     # T-075 owner write-offs
+    w_up = _entries(acc).filter(kind=CounterpartyEntry.Kind.WRITEOFF_UP)
     if as_of:
         lines, pays = lines.filter(closing__business_date__lte=as_of), pays.filter(entry_date__lte=as_of)
         invs, barats = invs.filter(entry_date__lte=as_of), barats.filter(barat_date__lte=as_of)
+        w_down, w_up = w_down.filter(entry_date__lte=as_of), w_up.filter(entry_date__lte=as_of)
     payments_all = sum_amount(lines) + sum_amount(pays) + sum_amount(barats)
     if op:
         lines, pays = lines.filter(closing__business_date__gte=op.start_date), pays.filter(entry_date__gte=op.start_date)
         invs, barats = invs.filter(entry_date__gte=op.start_date), barats.filter(barat_date__gte=op.start_date)
-    return Account(acc, op, sum_amount(lines) + sum_amount(pays) + sum_amount(barats), sum_amount(invs), payments_all)
+        w_down, w_up = w_down.filter(entry_date__gte=op.start_date), w_up.filter(entry_date__gte=op.start_date)
+    return Account(acc, op, sum_amount(lines) + sum_amount(pays) + sum_amount(barats), sum_amount(invs), payments_all,
+                   sum_amount(w_up) - sum_amount(w_down))
 
 
 @dataclass
@@ -189,8 +214,16 @@ class Row:
     is_void: bool = False                          # listed for traceability, never counted
 
     @property
+    def is_writeoff(self):
+        return self.kind in CounterpartyEntry.WRITEOFFS
+
+    @property
     def is_payment(self):
-        return self.signed < 0
+        return self.signed < 0 and not self.is_writeoff
+
+    @property
+    def is_invoice(self):
+        return self.signed > 0 and not self.is_writeoff
 
 
 @dataclass
@@ -209,7 +242,7 @@ class Ledger:
 
     @property
     def invoices(self):
-        return sum(r.amount for r in self.rows if not r.is_payment and not r.is_void)
+        return sum(r.amount for r in self.rows if r.is_invoice and not r.is_void)
 
     @property
     def balance_end(self):
@@ -388,11 +421,78 @@ def name_history(cp):
     return out
 
 
+def open_balance_problem(acc):
+    """T-075 (owner): why `acc` may NOT be deactivated now, or None. An account with a non-zero balance, or with
+    records but no opening (balance unknown, «ناقص»), is open. Read only."""
+    a = account(acc)
+    if a.balance is None:
+        return f"{acc}: {NO_OPENING_MSG}" if account_has_history(acc) else None
+    if a.balance:
+        return f"{acc}: {format_amount(abs(a.balance))} ریال — {a.balance_label}"
+    return None
+
+
+NO_OPENING_MSG = "اول مبلغ افتتاحیه را ثبت کنید (صفر هم مجاز است)"     # T-075 owner answer
+
+
+DEACTIVATE_HINT = ("اول حساب را تسویه کنید. اگر فقط اختلاف جزئی مانده، مالک می‌تواند آن را با دلیل حذف کند "
+                   "(«حذف اختلاف و غیرفعال‌کردن»).")
+
+
+def _check_can_deactivate(accs):
+    problems = [p for p in (open_balance_problem(a) for a in accs) if p]
+    if problems:
+        raise BusinessError("مانده‌ی باز دارد و غیرفعال نمی‌شود: " + "؛ ".join(problems) + ". " + DEACTIVATE_HINT)
+
+
+@transaction.atomic
+def write_off(request, *, acc, reason, confirm):
+    """T-075 (owner): OWNER ONLY. Writes off the WHOLE remaining balance of `acc` (either direction) as ONE new entry
+    of its own (kind writeoff_down / writeoff_up, no source, no money moves, never an expense), so the balance becomes
+    0 and the account can be deactivated. Old records never change; the entry is in the history and the audit log."""
+    _require_owner(request.user)
+    reason = (reason or "").strip()
+    if not reason:
+        raise BusinessError("دلیل حذف اختلاف را بنویسید.")
+    if not confirm:
+        raise BusinessError("برای حذف اختلاف، تأیید را علامت بزنید.")
+    a = account(acc)
+    if a.balance is None:
+        raise BusinessError(f"{acc}: {NO_OPENING_MSG}.")
+    if not a.balance:
+        return None
+    day = max(timezone.localdate(), a.opening.start_date)
+    kind = CounterpartyEntry.Kind.WRITEOFF_DOWN if a.balance > 0 else CounterpartyEntry.Kind.WRITEOFF_UP
+    label_before = a.balance_label
+    e = CounterpartyEntry.objects.create(counterparty=acc.counterparty, account=acc, location=acc.location, kind=kind,
+                                         entry_date=day, amount=abs(a.balance), description=reason[:300],
+                                         created_by=request.user)
+    audit.log(request, "counterparty_entry.writeoff", obj=e, location=acc.location, after=e.snapshot(),
+              summary=f"حذف اختلاف جزئی {acc}: {format_amount(e.amount)} ریال ({label_before}) توسط مالک. دلیل: {reason}")
+    return e
+
+
+@transaction.atomic
+def write_off_and_deactivate(request, *, cp=None, acc=None, reason, confirm):
+    """T-075: the owner's «حذف اختلاف و غیرفعال‌کردن» — write off every open account (of the counterparty, or the one
+    account), then deactivate. One transaction: if any account cannot be written off nothing is saved."""
+    _require_owner(request.user)
+    accs = [acc] if acc is not None else list(PartyAccount.objects.filter(counterparty=cp).select_related("location", "counterparty"))
+    done = [e for e in (write_off(request, acc=a, reason=reason, confirm=confirm) for a in accs) if e]
+    if acc is not None:
+        set_account_active(request, acc=acc, active=False, reason=reason)
+    else:
+        set_active(request, cp=cp, active=False, reason=reason)
+    return done
+
+
 @transaction.atomic
 def set_active(request, *, cp, active, reason):
     _require_owner(request.user)
     if not reason.strip():
         raise BusinessError("دلیل را بنویسید.")
+    if not active:                      # T-075 (owner): never with an open balance (owner included)
+        _check_can_deactivate(PartyAccount.objects.filter(counterparty=cp).select_related("location", "counterparty"))
     before = cp.snapshot()
     cp.is_active = active
     cp.save(update_fields=["is_active"])
@@ -451,8 +551,10 @@ def deletion_preview(cp):
     return {"accounts": accounts, "openings": list(CounterpartyOpening.objects.filter(counterparty=cp)
                                                    .select_related("account__location").order_by("start_date", "id")),
             "invoices": [e for e in entries if e.kind == CounterpartyEntry.Kind.INVOICE],
-            "payments": [e for e in entries if e.kind != CounterpartyEntry.Kind.INVOICE],
-            "barats": barats, "persons": persons, "payment_count": len(entries) - sum(1 for e in entries if e.kind == CounterpartyEntry.Kind.INVOICE) + len(barats),
+            "payments": [e for e in entries if e.kind == CounterpartyEntry.Kind.PAYMENT],
+            "writeoffs": [e for e in entries if e.is_writeoff],                   # T-075
+            "barats": barats, "persons": persons,
+            "payment_count": sum(1 for e in entries if e.kind == CounterpartyEntry.Kind.PAYMENT) + len(barats),
             "central_payments": _CP.objects.filter(barat__in=barats).count()}
 
 
@@ -486,7 +588,7 @@ def hard_delete_counterparty(request, *, cp, reason, confirm_name):
         "counterparty": cp.snapshot() | {"id": cp.pk},
         "accounts": [a.snapshot() | {"id": a.pk} for a in pv["accounts"]],
         "openings": [o.snapshot() | {"id": o.pk} for o in pv["openings"]],
-        "entries": [e.snapshot() | {"id": e.pk} for e in pv["invoices"] + pv["payments"]],
+        "entries": [e.snapshot() | {"id": e.pk} for e in pv["invoices"] + pv["payments"] + pv["writeoffs"]],
         "barats": [b.snapshot() | {"id": b.pk} for b in barats],
         "central_payments": [p.snapshot() | {"id": p.pk} for p in payments],
         "expenses": [e.snapshot() | {"id": e.pk, "location": e.location_id} for e in expenses],
@@ -503,7 +605,7 @@ def hard_delete_counterparty(request, *, cp, reason, confirm_name):
             Attachment.objects.filter(linked_type=ContentType.objects.get_for_model(type(o)),
                                       linked_id=str(o.pk)).update(linked_type=None, linked_id="")
 
-    unlink_files(pv["invoices"] + pv["payments"] + barats + payments + expenses + pv["accounts"] + pv["openings"] + [cp])
+    unlink_files(pv["invoices"] + pv["payments"] + pv["writeoffs"] + barats + payments + expenses + pv["accounts"] + pv["openings"] + [cp])
     Barat.objects.filter(pk__in=[b.pk for b in barats]).delete()
     _CP.objects.filter(pk__in=[p.pk for p in payments]).delete()
     ExpenseReview.objects.filter(expense__in=expenses).delete()
@@ -565,6 +667,8 @@ def set_account_active(request, *, acc, active, reason):
     _require_owner(request.user)          # every account, central or branch: owner only (T-005)
     if not reason.strip():
         raise BusinessError("دلیل را بنویسید.")
+    if not active:                      # T-075 (owner): never with an open balance (owner included)
+        _check_can_deactivate([acc])
     before = acc.snapshot()
     acc.is_active = active
     acc.save(update_fields=["is_active"])
@@ -619,20 +723,95 @@ def _check_payment_source(acc, source, day, amount, exclude_entry=None):
         raise BusinessError("منبع پرداخت باید یکی از منابع فعال همین شعبه باشد.")
 
 
+def can_write_central_purchase(user, entry=None) -> bool:
+    """T-075 (owner): who may record / edit / void a PURCHASE invoice on a CENTRAL account: the owner (any), the
+    central manager (or a partner on a central-office page) — only invoices the central side recorded, within THE
+    one central edit window (central.services.can_edit_invoice_day). Branch managers never."""
+    if user.is_owner:
+        return True
+    if not user.acts_central:
+        return False
+    if entry is None:
+        return True
+    return (entry.kind == CounterpartyEntry.Kind.INVOICE and not entry.is_void and entry.created_by_id is not None
+            and not entry.created_by.is_owner
+            and central_services.can_edit_invoice_day(user, None, entry.entry_date))
+
+
+def _check_central_write(user, kind, entry, *days):
+    if user.is_owner:
+        return
+    if kind != CounterpartyEntry.Kind.INVOICE or not can_write_central_purchase(user, entry):
+        raise BusinessError("در حساب مرکزی، مدیر مرکزی فقط فاکتور خرید خودش را ثبت یا اصلاح می‌کند.")
+    for d in days:
+        if d is not None:
+            check_future_day(user, d)                       # T-040: future = owner only
+            if not central_services.can_edit_invoice_day(user, None, d):
+                raise BusinessError(edit_window_message())
+
+
+def similar_purchases(acc, day, amount, exclude_pk=None):
+    """T-075 (owner): live purchase invoices of the SAME central supplier on the SAME invoice date whose amount is equal
+    or within 10 % of `amount` (of the earlier invoice). Warning only — the caller asks «باز هم ثبت شود» / «انصراف»
+    and never blocks. Read only."""
+    if not (acc and day and amount):
+        return []
+    qs = _entries(acc).filter(kind=CounterpartyEntry.Kind.INVOICE, entry_date=day)
+    if exclude_pk:
+        qs = qs.exclude(pk=exclude_pk)
+    return [e for e in qs.order_by("created_at") if abs(e.amount - amount) * 10 <= e.amount]
+
+
+def already_saved(client_token) -> bool:
+    """T-075: the form was already saved once (double click / resubmit) — no warning, save_entry returns it."""
+    return bool(client_token) and CounterpartyEntry.objects.filter(client_token=client_token).exists()
+
+
+def similar_purchase_message(rows, day):
+    if not rows:
+        return ""
+    amounts = "، ".join(f"{format_amount(e.amount)} ریال" for e in rows)
+    when = "امروز" if day == timezone.localdate() else f"در تاریخ {jalali.format_date(day)}"
+    return f"برای این تأمین‌کننده {when} قبلاً فاکتور {amounts} ثبت شده است."
+
+
+def central_purchase_accounts():
+    """Active central accounts of active counterparties — the only choice in the central purchase form (T-075)."""
+    return (PartyAccount.objects.filter(location__isnull=True, is_active=True, counterparty__is_active=True)
+            .select_related("counterparty").order_by("counterparty__name"))
+
+
+def central_purchases(limit=50):
+    """Recent purchase invoices on central accounts (both voided and live, newest first) for the central dashboard."""
+    return (CounterpartyEntry.objects.filter(account__location__isnull=True, kind=CounterpartyEntry.Kind.INVOICE)
+            .select_related("account__counterparty", "created_by").order_by("-entry_date", "-id")[:limit])
+
+
 @transaction.atomic
 def save_entry(request, *, acc, entry=None, kind, entry_date, amount, description="", external_ref="",
                payment_source=None, client_token=None):
     """Create or correct an invoice / manual payment of ONE account. A correction keeps the before/after values in the
-    audit log; the date limits apply to both the old and the new date. A payment needs a main source of the branch."""
-    if acc.is_central:
-        _require_owner(request.user)
-    if kind not in CounterpartyEntry.Kind.values:
+    audit log; the date limits apply to both the old and the new date. A payment needs a main source of the branch.
+    T-075: a central PURCHASE invoice may also be recorded by the central manager (can_write_central_purchase); it
+    raises central's debt to that supplier once (the one `account` calculation); edit / void correct it."""
+    if kind not in (CounterpartyEntry.Kind.INVOICE, CounterpartyEntry.Kind.PAYMENT):   # write-offs: write_off() only
         raise BusinessError("نوع رویداد نامعتبر است.")
+    if entry is not None and entry.is_writeoff:
+        raise BusinessError("حذف اختلاف اصلاح نمی‌شود؛ در صورت نیاز آن را باطل کنید.")
     if not amount or amount <= 0:
         raise BusinessError("مبلغ باید بیشتر از صفر باشد.")
     if not acc.is_active or not acc.counterparty.is_active:
         soft("این حساب غیرفعال است.")
-    _check_account_write(request.user, acc, entry_date, entry.entry_date if entry else None)
+    if acc.is_central:
+        _check_central_write(request.user, kind, entry, entry_date, entry.entry_date if entry else None)
+    else:
+        _check_account_write(request.user, acc, entry_date, entry.entry_date if entry else None)
+    if entry is None and client_token:          # T-075: a double click / resubmit records only once (after access)
+        existing = CounterpartyEntry.objects.filter(client_token=client_token).first()
+        if existing:
+            if existing.account_id != acc.pk or existing.created_by_id != request.user.pk:
+                raise BusinessError("فرم نامعتبر است؛ صفحه را دوباره باز کنید.")
+            return existing
     if kind == CounterpartyEntry.Kind.PAYMENT:
         if acc.is_central:
             _check_payment_source(acc, payment_source, entry_date, amount)       # always refused, with the reason
@@ -664,9 +843,12 @@ def save_entry(request, *, acc, entry=None, kind, entry_date, amount, descriptio
 @transaction.atomic
 def void_entry(request, entry, reason):
     acc = entry.account
+    if entry.is_writeoff:
+        _require_owner(request.user)            # T-075: write-offs are owner only, also their void
     if acc.is_central:
-        _require_owner(request.user)
-    _check_account_write(request.user, acc, entry.entry_date)
+        _check_central_write(request.user, entry.kind, entry, entry.entry_date)
+    else:
+        _check_account_write(request.user, acc, entry.entry_date)
     if entry.is_void:
         raise BusinessError("این رویداد قبلاً باطل شده است.")
     if not reason.strip():

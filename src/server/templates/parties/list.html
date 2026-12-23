@@ -7,20 +7,31 @@
     <a class="btn btn--primary" href="{% url 'owner:party_new' %}">+ طرف‌حساب جدید</a>
     <a class="btn btn--ghost btn--sm" href="{% url 'owner:party_balances' %}">مانده‌ی همه‌ی حساب‌ها</a>
   </div></div>
-{# T-047 (owner): one row per counterparty — only the name, large; tapping opens its window (accounts, balances, ledger) #}
-<section class="card card--flush">
-  <ul class="name-list">
-    {% for r in active %}<li><a href="{% url 'owner:party_detail' r.ov.counterparty.pk %}"><bdi>{{ r.ov.counterparty.name }}</bdi></a></li>
-    {% empty %}<li class="name-list__empty muted">طرف‌حسابی ثبت نشده است.</li>{% endfor %}
+{# T-075 (owner): two boxes; first view = name (bold) + balance (bold) with central / with each branch. Tap the name for details and history. #}
+<section class="card box party-box">
+  <h2 class="box__title">طرف‌حساب‌های مرکزی</h2>
+  <ul class="party-list">
+    {% for r in central %}<li><a href="{% url 'owner:party_detail' r.cp.pk %}">
+      <span class="party-list__name"><bdi>{{ r.cp.name }}</bdi></span>
+      <span class="party-list__bals">{% include "parties/_bal.html" with a=r.a side="با مرکزی" %}</span></a></li>
+    {% empty %}<li class="name-list__empty muted">طرف‌حساب مرکزی فعالی ثبت نشده است.</li>{% endfor %}
+  </ul>
+</section>
+<section class="card box party-box">
+  <h2 class="box__title">طرف‌حساب‌های شعب</h2>
+  <ul class="party-list">
+    {% for r in branch %}<li><a href="{% url 'owner:party_detail' r.cp.pk %}">
+      <span class="party-list__name"><bdi>{{ r.cp.name }}</bdi></span>
+      <span class="party-list__bals">{% for a in r.accounts %}{% include "parties/_bal.html" with a=a side="با شعبه "|add:a.acc.location.name %}{% endfor %}</span></a></li>
+    {% empty %}<li class="name-list__empty muted">طرف‌حساب شعبه‌ی فعالی ثبت نشده است.</li>{% endfor %}
   </ul>
 </section>
 {% if inactive %}
 <details class="card name-group">
-  <summary>غیرفعال‌ها ({{ inactive|length|fa }})</summary>
+  <summary>غیرفعال ({{ inactive|length|fa }})</summary>
   <ul class="name-list name-list--muted">
-    {% for r in inactive %}<li><a href="{% url 'owner:party_detail' r.ov.counterparty.pk %}"><bdi>{{ r.ov.counterparty.name }}</bdi></a></li>{% endfor %}
+    {% for r in inactive %}<li><a href="{% url 'owner:party_detail' r.cp.pk %}"><bdi>{{ r.cp.name }}</bdi> <span class="pill pill--muted">{{ r.what }}</span>{% for a in r.open %} {% include "parties/_bal.html" with a=a side=a.acc.scope_label %}{% endfor %}</a></li>{% endfor %}
   </ul>
 </details>
 {% endif %}
-<p class="hint">مانده‌ی هر حساب در صفحه‌ی همان طرف‌حساب و در «مانده‌ی همه‌ی حساب‌ها» است. حساب مرکزی و حساب هر شعبه جدا محاسبه می‌شوند.</p>
 {% endblock %}

@@ -203,7 +203,16 @@ Required fields → `clean_employee_data` (name + national ID; اتباع name o
 `void_attendance_day`; page `personnel.views.attendance_days`. Absence stays `Attendance.absence_days` (`AbsenceForm`). (Superseded 1405/09/26 (2026-12-17): T-052 / D-062 — absence per date → `month_absence`; `AbsenceForm` removed.)
 **Supplier payment side** (T-057, D-067) → `parties.services.pay_supplier(target=«central»|«branch», required)` with
 `account_for_target` (strict; `resolve_account` keeps its fallback only for cash-report «پوز X» rows); person list per
-side `supplier_sides` (`data-acc`). **پاداش / جریمه / اضافه‌کاری** (T-057, D-068 / D-069) → rows
+side `supplier_sides` (`data-acc`; T-075: `app.js` `filterPayParty` rebuilds the list on every side change).
+**Counterparty wording** (T-075, D-094) → `PartyAccount.direction_label` / `direction_choices` («فاطمی به X بدهکار
+است» …, labels only), `parties.services.balance_label(value, acc)`. **No deactivation with an open balance** →
+`parties.services.open_balance_problem` / `_check_can_deactivate` (in `set_active`, `set_account_active`, owner
+included); **owner write-off** → `write_off` / `write_off_and_deactivate` (kinds `writeoff_down` / `writeoff_up`,
+`CounterpartyEntry.SIGN`, counted in `account()` as `writeoffs`). **Central purchase invoice** (central manager +
+owner) → ONE record `CounterpartyEntry` kind invoice on a central account via `save_entry`; who: 
+`can_write_central_purchase` / `_check_central_write`; similar warning `similar_purchases` (same supplier + invoice
+date, within 10 %, never blocks); double click `client_token` + `already_saved`; page `central.office_views.purchases`
+(`/central-office/purchases/`). Owner list two boxes `parties.views.party_list`. **پاداش / جریمه / اضافه‌کاری** (T-057, D-068 / D-069) → rows
 `personnel.SalaryAdjustment`; month totals `month_adjustments`; overtime money `overtime_pay` (only `Employee.is_cashier`);
 save / delete `save_adjustment` / `void_adjustment`; page `personnel.views.adjustments`. (Superseded T-058: `JobRole` /
 `save_role` / owner page removed.) **Job role** (T-058, D-070) → free text with dated history `personnel.RoleChange`;

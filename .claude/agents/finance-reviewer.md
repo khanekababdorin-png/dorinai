@@ -91,6 +91,20 @@ Check the diff for:
      approved after the month's «تسویه حقوق کامل» stays in ITS salary month (never moved) and keeps the month / final
      settlement unsettled until paid (`late_bonus_after_full`). A pending or rejected bonus counted anywhere, a
      non-owner path that approves, or a manager edit that keeps «approved» after an amount / month change = BLOCKER.
+   - **No owner approval of exits / expenses (T-087, D-102)** — an exit COUNTS AND SHOWS as soon as it is recorded:
+     no new `finance.ExitReview` row, no pending step, no decide path (the pages `/owner/exit-reviews/`,
+     `/owner/expense-reviews/`, `/owner/standing-approvals/` are gone). Every exit total (`partner_exits`, `home_exits`,
+     a partner's own total) uses ONE rule, `finance.services.counted_exits`: live (`is_void=False`) exits, also old ones
+     that were pending / had no review; ONLY an old exit the owner had REJECTED is left out of the exit totals (listed by
+     `rejected_exits` for the owner). Card / cash balances (`computed_balance`, `source_status`, `CardDay`, the card's
+     hidden-exit total) never read ExitReview: a rejected exit still leaves its source. Expenses: no approval; each
+     expense keeps its `ExpenseReview` marker, `pending` = «بررسی‌نشده» (for a later AI review) — old pending rows are
+     NEVER marked approved, nothing is deleted. «خرج‌های نیاز به بررسی» (`branch/expense_flags.py`) is READ ONLY: owner +
+     partners only (manager = no window, «دیدم» 404), at most 5 a week, never salary / staff payments / «پرداخت به مرکزی»
+     / exits; «دیدم» (`ExpenseFlagSeen`) hides an item for that user only and never changes a figure. A path that brings
+     back an owner approval for exits or expenses, an exit total that reads approval status other than the old
+     REJECTED, a balance that changes because of a review status, or a flag that edits / hides an expense in a total
+     = BLOCKER. Bonus approval (T-073), central invoice two-side approval (D-084) and goods-loan approval (D-096) stay.
    - **اضافه‌کاری (T-057, D-069; eligibility changed by T-058, D-070)** — allowed ONLY on a date whose dated role
      `personnel.services.role_on(employee, day)` is «صندوقدار» per `is_cashier_title` (normalized: Arabic ي / ك, ZWNJ /
      spaces ignored), checked inside `save_adjustment` for create AND edit (the edited date). The role is free text with

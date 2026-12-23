@@ -1,6 +1,12 @@
 """
 Owner oversight of expenses (owner request 1405/09/21) — a control and notification layer ONLY.
 
+T-087 (owner, D-102): the owner's APPROVAL of expenses is removed (no queue, buttons, counts or notices). Each expense
+still gets its marker row here: «بررسی‌نشده» (status `pending`) = not looked at yet, kept for a later AI review — old
+pending rows are NOT marked approved. Old decisions and standing approvals stay as they are; nothing is deleted. The
+owner / partners now see the few unusual expenses in «خرج‌های نیاز به بررسی» (apps/branch/expense_flags.py).
+The text below describes the earlier (T-008) flow; the decide / revoke functions were removed in T-087.
+
 - Recording an expense never waits for the owner and is never blocked, changed, removed or left out of any total
   because of a review decision. Expense totals, source balances (apps/finance) and central payments (apps/central)
   never read this module.
@@ -11,13 +17,9 @@ Owner oversight of expenses (owner request 1405/09/21) — a control and notific
   not sent for review. The owner can revoke it; later expenses are then sent for review again.
 - Every decision is written to the audit log with user, time and before/after.
 """
-from django.db import transaction
-from django.utils import timezone
-
 from apps.core import audit
 from apps.core.suggest import normalize
 from .models import Expense, ExpenseReview, StandingApproval
-from .services import BusinessError
 
 S = ExpenseReview.Status
 
@@ -57,50 +59,3 @@ def on_expense_saved(request, expense: Expense):
     audit.log(request, "expense_review.reset", obj=review, location=expense.location, before=before,
               after=review.snapshot(), summary=f"شرح هزینه تغییر کرد؛ وضعیت بررسی: {review.get_status_display()}")
     return review
-
-
-@transaction.atomic
-def decide(request, review: ExpenseReview, decision: str, note: str = ""):
-    if not request.user.is_owner:
-        raise BusinessError("تصمیم درباره‌ی خرج‌ها فقط با مالک است.")
-    if decision not in (S.APPROVED, S.REJECTED, S.STANDING):
-        raise BusinessError("تصمیم نامعتبر است.")
-    now = timezone.now()
-    before = review.snapshot()
-    review.status, review.decided_by, review.decided_at, review.note = decision, request.user, now, note.strip()[:300]
-    review.save()
-    audit.log(request, "expense_review.decide", obj=review, location=review.location, before=before,
-              after=review.snapshot(),
-              summary=f"{review.get_status_display()} — «{review.expense.description}» (شعبه {review.location.name})")
-    if decision == S.STANDING and not active_standing(review.location, review.key):
-        sa = StandingApproval.objects.create(location=review.location, key=review.key, label=review.expense.description,
-                                             granted_by=request.user)
-        audit.log(request, "standing_approval.grant", obj=sa, location=review.location, after=sa.snapshot(),
-                  summary=f"تأیید موقت «{sa.label}» برای شعبه {review.location.name}")
-        # Other expenses of this description in this branch that are still waiting are covered now.
-        for other in ExpenseReview.objects.filter(location=review.location, key=review.key, status=S.PENDING):
-            ob = other.snapshot()
-            other.status = S.COVERED
-            other.save(update_fields=["status"])
-            audit.log(request, "expense_review.decide", obj=other, location=other.location, before=ob,
-                      after=other.snapshot(), summary=f"مشمول تأیید موقت «{sa.label}»")
-    return review
-
-
-@transaction.atomic
-def revoke(request, sa: StandingApproval, reason: str):
-    if not request.user.is_owner:
-        raise BusinessError("لغو تأیید موقت فقط با مالک است.")
-    if sa.revoked_at:
-        raise BusinessError("این تأیید موقت قبلاً لغو شده است.")
-    if not reason.strip():
-        raise BusinessError("دلیل لغو را بنویسید.")
-    before = sa.snapshot()
-    sa.revoked_by, sa.revoked_at, sa.revoke_reason = request.user, timezone.now(), reason.strip()[:300]
-    sa.save()
-    audit.log(request, "standing_approval.revoke", obj=sa, location=sa.location, before=before, after=sa.snapshot(),
-              summary=f"لغو تأیید موقت «{sa.label}» در شعبه {sa.location.name}. دلیل: {reason}")
-
-
-def pending_count():
-    return ExpenseReview.objects.filter(status=S.PENDING).count()

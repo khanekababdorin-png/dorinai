@@ -24,11 +24,13 @@ class T086MenuTests(TestCase):
         more = self.client.get("/owner/more/")
         self.assertEqual(more.status_code, 200)
         page = more.content.decode()
-        for url in ("/owner/expense-reviews/", "/owner/exit-reviews/", "/owner/messages/", "/owner/sources/",
+        for url in ("/owner/messages/", "/owner/sources/",          # T-087: the two review pages are removed
                     "/owner/parties/", "/owner/central/", "/owner/restart/", "/owner/personnel/", "/owner/files/",
                     "/home/contest/", "/accounts/users/", "/owner/allowances/", "/owner/website/", "/owner/audit/",
                     "/accounts/password/"):
             self.assertIn(f'href="{url}"', page, url)          # nothing removed: every former menu page is here
+        self.assertNotIn("/owner/expense-reviews/", page)
+        self.assertNotIn("/owner/exit-reviews/", page)
         r = self.client.get("/owner/sources/")                  # a page under «بیشتر»: the bar marks «بیشتر»
         self.assertEqual([i["label"] for i in r.context["nav_items"] if i["active"]], ["بیشتر"])
         self.assertIn("طرف‌حساب‌ها", self.labels(r, "owner_tabs"))

@@ -1,4 +1,4 @@
-{% load fa %}{# T-084 d) exits by the T-074 rules (finance.services.home_exits). Approve: owner only (existing right); #}
+{% load fa %}{# T-084 d) exits by the T-074 rules (finance.services.home_exits). T-087 (D-102): no approval step; #}
 {# record: a manager who already records exits (the cards page). Tap = the statement with source and date. #}
 <article class="win win--list" aria-labelledby="h-exits">
   <span class="win__tab">از {{ exits.start|jshort:"noweek" }} تا {{ exits.day|jshort:"noweek" }}</span>
@@ -7,23 +7,13 @@
     <div>
       <h2 id="h-exits">{% if exits.mode == "owner" or exits.mode == "all" %}خروج‌ها{% elif exits.letter %}خروج شما ({{ exits.letter }}){% else %}خروج‌ها{% endif %}</h2>
       {% if exits.total is not None %}<p class="big">{{ exits.total|rial }} <small>ریال</small></p>
-      {% if exits.mode == "partner" %}<p class="note">فقط خروج‌های تأییدشده‌ی شما در این ماه</p>{% endif %}
+      {% if exits.mode == "partner" %}<p class="note">همه‌ی خروج‌های شما در این ماه</p>{% endif %}
       {% elif exits.mode == "partner" %}<p class="note">حرف خروج شما هنوز در فرم کاربر انتخاب نشده است.</p>{% endif %}
     </div>
     {% include "home/_art.html" with art="coins" %}
   </div>
   {% if exits.by_title|length > 1 %}<ul class="chips">{% for label, v in exits.by_title %}<li><span>{{ label|cut:"خروج " }}</span> {{ v|rial }}</li>{% endfor %}</ul>{% endif %}
   {% if exits.others_label %}<p class="sum"><span>{{ exits.others_label }}</span><b>{{ exits.others_total|rial }} <small>ریال</small></b></p>{% endif %}
-  {% if exits.mode == "owner" %}
-    {% if exits.pending %}
-    <ul class="rows pend act">
-      {% for rv in exits.pending|slice:":3" %}<li><div class="row">
-        <span><span class="med">{{ rv.exit.title }}</span>{{ rv.exit.amount|rial }} <small>شعبه {{ rv.location.name }}، {{ rv.exit.exit_date|jshort:"noweek" }}</small></span>
-        <form method="post" action="{% url 'owner:exit_review_decide' rv.pk %}" class="inline">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}#h-exits"><button type="submit" name="decision" value="approved" class="btn-h btn-h--ruby">تأیید</button></form>
-      </div></li>{% endfor %}
-    </ul>
-    <a class="more act" href="{% url 'owner:exit_reviews' %}">بررسی همه‌ی خروج‌های منتظر ({{ exits.pending|length|fa }})</a>
-    {% else %}<p class="note">خروجی منتظر تأیید نیست.</p>{% endif %}
-  {% endif %}
+  {% if exits.rejected %}<p class="note act"><a href="#exits-sheet" data-sheet="exits-sheet">{{ exits.rejected|length|fa }} خروج ردشده‌ی قبلی حساب نمی‌شود — تصمیم با شما</a></p>{% endif %}
   {% if exits.can_record and locations %}<p class="act"><a class="btn-h" href="{% url 'finance:cards' locations.0.code %}">ثبت خروج</a></p>{% endif %}
 </article>

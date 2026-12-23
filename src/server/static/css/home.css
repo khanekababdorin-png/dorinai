@@ -283,3 +283,22 @@ html.hdlg-open { overflow: hidden; }
 .chart__dot--s1 { fill: var(--h-ruby); } .chart__dot--s2 { fill: #b9a489; }
 .chart__bar--s1 { fill: var(--h-ruby); } .chart__bar--s3 { fill: #b8860b; }
 @media (forced-colors: active) { .chart__line, .chart__bar, .chart__dot, .podium__block { forced-color-adjust: auto; } }
+
+/* ---- T-087: «خرج‌های نیاز به بررسی» (owner + partners) — date, amount, branch in large text; tap = details ---- */
+.flags .win__head h2 { margin: 0 0 4px; }
+.flags__list { list-style: none; margin: 4px 0 0; padding: 0; }
+.flag { border-bottom: 1px dashed var(--h-edge); }
+.flags__list li:last-child .flag { border-bottom: 0; }
+.flag__sum { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; min-height: 52px; padding: 10px 2px;
+  cursor: pointer; list-style: none; font-size: 1.15rem; font-weight: 700; }
+.flag__sum::-webkit-details-marker { display: none; }
+.flag__amt { font-size: 1.35rem; font-weight: 850; white-space: nowrap; }
+.flag__amt small { font-size: .8rem; font-weight: 500; }
+.flag__loc { margin-inline-start: auto; color: var(--h-crimson); }
+.flag__body { padding: 0 2px 12px; }
+.flag__why { margin: 0 0 8px; font-weight: 700; }
+.flag__dl { margin: 0 0 10px; }
+.flag__dl div { display: flex; gap: 8px; padding: 3px 0; }
+.flag__dl dt { flex: none; min-width: 3.5em; color: var(--h-ink-2); }
+.flag__dl dd { margin: 0; }
+@media (max-width: 420px) { .flag__sum { font-size: 1.05rem; } .flag__amt { font-size: 1.2rem; } }

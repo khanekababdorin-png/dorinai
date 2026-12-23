@@ -367,7 +367,7 @@ class ExpenseReview(models.Model):
     StandingApproval («فعلاً مورد تأیید هست»)."""
 
     class Status(models.TextChoices):
-        PENDING = "pending", "در انتظار بررسی مالک"
+        PENDING = "pending", "بررسی‌نشده"        # T-087 (D-102): no owner approval; kept for a later AI review
         APPROVED = "approved", "تأیید"
         REJECTED = "rejected", "عدم تأیید"
         STANDING = "standing", "فعلاً مورد تأیید هست"
@@ -390,6 +390,17 @@ class ExpenseReview(models.Model):
 
     def snapshot(self):
         return {"expense_id": self.expense_id, "key": self.key, "status": self.status, "note": self.note}
+
+
+class ExpenseFlagSeen(models.Model):
+    """T-087 (owner, D-102): «دیدم» on an item of «خرج‌های نیاز به بررسی» (apps/branch/expense_flags.py) — hides it for
+    THAT user only. A view preference, not a decision: it never changes the expense or any total."""
+    user = models.ForeignKey(USER, on_delete=models.CASCADE, related_name="+")
+    expense = models.ForeignKey(Expense, on_delete=models.CASCADE, related_name="+")
+    seen_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["user", "expense"], name="uniq_expense_flag_seen")]
 
 
 class StandingApproval(models.Model):

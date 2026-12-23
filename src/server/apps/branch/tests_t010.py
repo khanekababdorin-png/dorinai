@@ -111,7 +111,7 @@ class FatemiCentralExitTests(ExitFixture):
         self.assertEqual(r.status_code, 302)
         ex = SourceExit.objects.get(location=self.fatemi, title="C")
         self.assertEqual(self.fs.source_status(cash, self.today).computed, 10_000_000 - 250_000)
-        self.assertEqual(ex.review.status, ExitReview.Status.PENDING)
+        self.assertFalse(ExitReview.objects.filter(exit=ex).exists())         # T-087: no approval step
 
     def test_owner_dashboard_central_expense_separate_from_partners(self):
         """T-010a: «خروج مرکزی» is a central expense, not a partner withdrawal."""

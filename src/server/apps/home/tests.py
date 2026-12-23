@@ -257,28 +257,19 @@ class ExitsWindowTests(HomeBase):
         chips = html.split('<ul class="chips">')[1].split("</ul>")[0]          # per letter, the same boxes
         for t, x in f_exits.items():
             self.assertIn(f"<span>{t}</span> {rial(x.amount)}", chips)
-        self.assertIn(reverse("owner:exit_review_decide", args=[ExitReview.objects.order_by("pk").first().pk]), html)
-        # partner (letter F): only APPROVED own exits; A + F + M total from the combined box
+        self.assertNotIn("exit_review_decide", html)                          # T-087 (D-102): no approval step
+        # partner (letter F): every own live exit at once (T-087); A + F + M total from the combined box
         if "F" in f_exits:
             html = self.page(self.partner)
             self.assertIn("خروج شما (F)", html)
             body = html.split('id="h-exits"')[1].split("</article>")[0]
-            self.assertIn(str(rial(0)), body)                      # still pending → not counted
+            self.assertIn(str(rial(3_300_000)), body)              # counted as soon as recorded
             self.assertIn(str(rial(combined.total)), body)
-            self.assertNotIn("exit_review_decide", body)
-            rv = ExitReview.objects.get(exit=f_exits["F"])
-            self.login(self.owner)
-            r = self.client.post(reverse("owner:exit_review_decide", args=[rv.pk]),
-                                 {"decision": "approved", "next": reverse("owner:dashboard")})
-            self.assertRedirects(r, reverse("owner:dashboard"), fetch_redirect_response=False)
+            # an OLD exit the owner had rejected is left out of the partner's total (T-087), never out of the card
+            ExitReview.objects.create(exit=f_exits["F"], location=f_exits["F"].location,
+                                      status=ExitReview.Status.REJECTED)
             body = self.page(self.partner).split('id="h-exits"')[1].split("</article>")[0]
-            self.assertIn(str(rial(3_300_000)), body)
-        # «تأیید» from the home returns only to a LOCAL page; a foreign «next» falls back to the review list
-        rv = ExitReview.objects.filter(status=ExitReview.Status.PENDING).first()
-        self.login(self.owner)
-        r = self.client.post(reverse("owner:exit_review_decide", args=[rv.pk]),
-                             {"decision": "approved", "next": "https://evil.invalid/"})
-        self.assertRedirects(r, reverse("owner:exit_reviews"), fetch_redirect_response=False)
+            self.assertNotIn(str(rial(3_300_000)), body)
 
     def test_partner_letter_in_user_form(self):
         self.login(self.owner)

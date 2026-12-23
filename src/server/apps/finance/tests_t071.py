@@ -220,9 +220,10 @@ class CashWindowTests(ChainBase):
 class SmallSpeedItemsTests(ChainBase):
     def test_owner_menu_counts_read_once_per_page(self):
         from unittest import mock
-        from apps.branch import review
+        from apps.files import services as files_services     # T-087: the only count left in the owner menu
         self.login(self.owner)
-        with mock.patch.object(review, "pending_count", wraps=review.pending_count) as pc:
+        with mock.patch.object(files_services, "unread_message_count",
+                               wraps=files_services.unread_message_count) as pc:
             r = self.client.get("/branch/shahin/cash/")
         self.assertEqual(r.status_code, 200)
         self.assertEqual(pc.call_count, 1)

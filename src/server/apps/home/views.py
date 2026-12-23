@@ -32,3 +32,18 @@ def dashboard(request):
     if not services.sees_home(u):
         raise Http404
     return render_home(request)
+
+
+@login_required
+def flag_seen(request, pk):
+    """T-087 (owner, D-102): «دیدم» on an item of «خرج‌های نیاز به بررسی» — owner and partners only (POST). Hides the
+    item for this user; never changes the expense or any figure. A branch the user may not see → 404."""
+    from django.shortcuts import get_object_or_404, redirect
+    from apps.branch.models import Expense, ExpenseFlagSeen
+    from apps.core.nexturl import safe_next
+    u = request.user
+    if request.method != "POST" or not (u.is_owner or u.is_partner):
+        raise Http404
+    e = get_object_or_404(Expense, pk=pk, location__in=services.home_locations(u))
+    ExpenseFlagSeen.objects.get_or_create(user=u, expense=e)
+    return redirect(safe_next(request) or ("owner:dashboard" if u.is_owner else "home:dashboard"))

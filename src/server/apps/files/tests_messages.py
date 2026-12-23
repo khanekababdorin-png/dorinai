@@ -85,7 +85,7 @@ class MessageTests(TestCase):
         nav = {i["label"] for i in self.client.get("/owner/").context["nav_items"]}
         self.assertIn("بیشتر (۳)", nav)               # T-086: the heading moved under «بیشتر»; the badge stays on the bar
         tabs = {i["label"] for i in self.client.get("/owner/messages/").context["owner_tabs"]}
-        self.assertIn("پیام‌های شعب (۳)", tabs)
+        self.assertEqual(tabs, set())                 # T-087: «پیام‌ها» has one page only → no tab row
         page = self.client.get("/owner/messages/").content.decode()
         for code in BRANCHES:
             self.assertIn(f"سلام از {code}", page)
@@ -97,7 +97,7 @@ class MessageTests(TestCase):
         self.assertEqual(self.client.post(f"/owner/messages/{m.pk}/read/").status_code, 302)
         m.refresh_from_db()
         self.assertIsNotNone(m.read_by_owner_at)
-        self.assertIn("پیام‌های شعب (۲)", {i["label"] for i in self.client.get("/owner/messages/").context["owner_tabs"]})
+        self.assertIn("بیشتر (۲)", {i["label"] for i in self.client.get("/owner/").context["nav_items"]})   # T-087
         m2 = BranchMessage.objects.get(text="سلام از fatemi")
         self.assertEqual(self.client.post(f"/owner/messages/{m2.pk}/reply/", {"reply": "دریافت شد"}).status_code, 302)
         m2.refresh_from_db()

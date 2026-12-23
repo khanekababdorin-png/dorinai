@@ -61,7 +61,7 @@ class PermissionMatrixTests(T059Base):
         self.login(self.partner)
         for name in ("owner:dashboard", "owner:audit_log", "owner:cash", "owner:central", "owner:files",
                      "owner:messages", "owner:sources", "owner:personnel", "owner:parties", "owner:restart_list",
-                     "owner:expense_reviews", "owner:exit_reviews", "accounts:user_list", "accounts:user_create"):
+                     "accounts:user_list", "accounts:user_create"):
             self.assertIn(self.client.get(reverse(name)).status_code, (403, 404), name)
         e = Expense.objects.create(location=self.locs["shahin"], expense_date=self.today, amount=1000,
                                    expense_time=timezone.localtime().time(),

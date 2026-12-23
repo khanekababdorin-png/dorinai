@@ -11,6 +11,8 @@
 <h1 class="visually-hidden">داشبورد</h1>
 
 {% if user.is_owner %}{% include "home/_waiting.html" %}{% endif %}
+{# T-087 (D-102): in the place of the old approval notice — owner + partners only #}
+{% if boss %}{% include "home/_flags.html" %}{% endif %}
 
 {# ---- a) branch sales of the shown day (15:00 rule) ---- #}
 <section class="hsec" aria-labelledby="h-sales">

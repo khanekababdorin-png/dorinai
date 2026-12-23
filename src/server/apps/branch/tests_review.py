@@ -1,5 +1,6 @@
 """Owner oversight of expenses (apps/branch/review.py): never waits or blocks, per-branch status, standing approval,
-revoke, audit, and no effect on any financial figure. Temporary test database only."""
+audit, and no effect on any financial figure. T-087 (D-102): the owner's approval (decide / revoke, pages, counts) is
+removed — old decisions are simulated directly in the database. Temporary test database only."""
 import datetime
 
 from django.test import TestCase
@@ -40,7 +41,13 @@ class ExpenseReviewTests(TestCase):
         return Expense.objects.latest("id")
 
     def decide(self, rv, decision, note=""):
-        return self.client.post(f"/owner/expense-reviews/{rv.pk}/decide/", {"decision": decision, "note": note})
+        """T-087: an OLD owner decision (made before the approval step was removed), written directly."""
+        ExpenseReview.objects.filter(pk=rv.pk).update(status=decision, note=note, decided_by=self.owner,
+                                                       decided_at=timezone.now())
+        if decision == S.STANDING:
+            StandingApproval.objects.create(location=rv.location, key=rv.key, label=rv.expense.description,
+                                            granted_by=self.owner)
+            ExpenseReview.objects.filter(location=rv.location, key=rv.key, status=S.PENDING).update(status=S.COVERED)
 
     def test_expense_saved_without_waiting_and_marked_first(self):
         e = self.add("خرید ذغال")
@@ -103,58 +110,23 @@ class ExpenseReviewTests(TestCase):
         shahrara = Location.objects.get(code="shahrara")
         self.assertFalse(review.active_standing(shahrara, rv.key))
 
-    def test_revoke_sends_later_ones_back_to_review(self):
-        e = self.add("خرید یخ")
-        self.login(self.owner)
-        self.decide(e.review, S.STANDING)
-        sa = StandingApproval.objects.get()
-        r = self.client.post(f"/owner/standing-approvals/{sa.pk}/revoke/", {"reason": "باید دوباره بررسی شود"})
-        self.assertEqual(r.status_code, 302)
-        sa.refresh_from_db()
-        self.assertTrue(sa.revoked_at)                                         # kept, not deleted
-        e.review.refresh_from_db()
-        self.assertEqual(e.review.status, S.STANDING)                          # earlier decision unchanged
-        self.login(self.mgr)
-        self.assertEqual(self.add("خرید یخ").review.status, S.PENDING)
-        self.assertTrue(AuditLog.objects.filter(action="standing_approval.revoke", object_id=str(sa.pk)).exists())
-
-    def test_decisions_audited_and_owner_only(self):
+    def test_t087_approval_removed_everywhere(self):
         e = self.add("خرید ذغال")
-        for u in (self.mgr, self.other):
-            self.login(u)
-            self.assertEqual(self.decide(e.review, S.APPROVED).status_code, 403)
-            self.assertEqual(self.client.get("/owner/expense-reviews/").status_code, 403)
-        e.review.refresh_from_db()
         self.assertEqual(e.review.status, S.PENDING)
-        req = self.client.get("/").wsgi_request
-        with self.assertRaises(services.BusinessError):
-            review.decide(req, e.review, S.APPROVED)                           # service refuses too
+        self.assertEqual(e.review.get_status_display(), "بررسی‌نشده")              # kept for a later AI review
+        self.assertFalse(hasattr(review, "decide") or hasattr(review, "revoke") or hasattr(review, "pending_count"))
         self.login(self.owner)
-        self.decide(e.review, S.APPROVED, "درست است")
-        self.decide(e.review, S.REJECTED, "بعداً معلوم شد اشتباه است")       # a decision can be changed, with history
-        logs = AuditLog.objects.filter(action="expense_review.decide", object_id=str(e.review.pk)).order_by("id")
-        self.assertEqual([(l.before["status"], l.after["status"]) for l in logs],
-                         [("pending", "approved"), ("approved", "rejected")])
-        self.assertTrue(all(l.actor == self.owner for l in logs))
+        for url in ("/owner/expense-reviews/", f"/owner/expense-reviews/{e.pk}/",
+                    f"/owner/expense-reviews/{e.review.pk}/decide/", "/owner/exit-reviews/"):
+            self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertEqual(self.client.post(f"/owner/expense-reviews/{e.review.pk}/decide/",
+                                          {"decision": "approved"}).status_code, 404)
+        home = self.client.get("/owner/").content.decode()
+        self.assertNotIn("بررسی خرج‌ها", home)                                   # no menu item, count or chip
+        self.assertNotIn("بررسی خروج‌ها", home)
+        self.assertNotIn("expense-reviews", home)
         e.review.refresh_from_db()
-        self.assertEqual((e.review.decided_by, e.review.note), (self.owner, "بعداً معلوم شد اشتباه است"))
-
-    def test_owner_pages_list_status_date_history(self):
-        e = self.add("خرید ذغال")
-        self.login(self.owner)
-        page = self.client.get("/owner/expense-reviews/").content.decode()
-        self.assertIn("خرید ذغال", page)
-        self.assertIn("در انتظار بررسی مالک", page)
-        self.assertIn("فعلاً مورد تأیید هست", page)
-        self.assertIn("بررسی خرج‌ها (۱)", page)                                # menu badge
-        self.assertIn('href="/owner/expense-reviews/">خرج <b>۱</b>', self.client.get("/owner/").content.decode())   # T-084: «منتظر شما»
-        self.decide(e.review, S.APPROVED)
-        row = f'href="/owner/expense-reviews/{e.pk}/"'
-        self.assertNotIn(row, self.client.get("/owner/expense-reviews/").content.decode())        # pending list
-        self.assertIn(row, self.client.get("/owner/expense-reviews/?status=all").content.decode())
-        detail = self.client.get(f"/owner/expense-reviews/{e.pk}/").content.decode()
-        self.assertIn("ثبت هزینه", detail)
-        self.assertIn("تصمیم مالک درباره‌ی خرج", detail)
+        self.assertEqual(e.review.status, S.PENDING)                             # never marked approved
 
     def test_owner_expense_not_sent_for_review_and_edit_resets(self):
         self.login(self.owner)

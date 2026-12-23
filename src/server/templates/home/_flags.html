@@ -1,0 +1,36 @@
+{% load fa %}{# T-087 (owner, D-102): «خرج‌های نیاز به بررسی» — owner + partners only. At most 5 a week for all branches #}
+{# (apps/branch/expense_flags.py, the ONE place of the rules). No approval: «دیدم» only hides an item for this user. #}
+<section class="hsec" aria-labelledby="h-flags">
+<article class="win flags">
+  <span class="win__tab">این هفته</span>
+  <div class="win__head"><div>
+    <h2 id="h-flags">خرج‌های نیاز به بررسی</h2>
+    {% if not expense_flags %}<p class="note">این هفته خرج غیرعادی دیده نشد.</p>{% endif %}
+  </div></div>
+  {% if expense_flags %}
+  <ul class="flags__list">
+    {% for f in expense_flags %}{% with e=f.expense %}
+    <li><details class="flag">
+      <summary class="flag__sum">
+        <span class="flag__date">{{ e.expense_date|jshort:"noweek" }}</span>
+        <b class="flag__amt">{{ e.amount|rial }} <small>ریال</small></b>
+        <span class="flag__loc">{{ e.location.name }}</span>
+      </summary>
+      <div class="flag__body">
+        <p class="flag__why">{{ f.reason }}</p>
+        <dl class="flag__dl">
+          <div><dt>شرح</dt><dd><bdi>{{ e.description|default:"—" }}</bdi>{% if e.category %} <small class="muted">({{ e.category }})</small>{% endif %}</dd></div>
+          <div><dt>کارت</dt><dd><bdi>{{ e.payment_source.card_label }}</bdi></dd></div>
+          <div><dt>ثبت</dt><dd>{{ e.created_by.label }} — {{ e.created_at|jdatetime }}</dd></div>
+        </dl>
+        <form method="post" action="{% url 'home:flag_seen' e.pk %}" class="act">{% csrf_token %}
+          <input type="hidden" name="next" value="{{ request.get_full_path }}#h-flags">
+          <button type="submit" class="btn-h">دیدم</button>
+        </form>
+      </div>
+    </details></li>
+    {% endwith %}{% endfor %}
+  </ul>
+  {% endif %}
+</article>
+</section>

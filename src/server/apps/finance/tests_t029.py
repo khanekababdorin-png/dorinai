@@ -273,7 +273,8 @@ class CentralPageTests(Base):
 
 
 class ReviewBoxTests(Base):
-    def test_decided_expense_box_closes(self):
+    def test_expense_marked_unreviewed_no_owner_box(self):
+        """T-087 (D-102): the expense still gets its marker «بررسی‌نشده»; the owner's decide box is gone."""
         loc = self.locs["shahin"]
         src, _ = self.bank_source(loc)
         self.login(self.mgr["shahin"])
@@ -282,17 +283,7 @@ class ReviewBoxTests(Base):
         rv = ExpenseReview.objects.get(expense__location=loc)
         self.assertEqual(rv.status, "pending")
         self.login(self.owner)
-        page = self.client.get("/owner/expense-reviews/").content.decode()
-        self.assertIn('name="decision" value="approved"', page)
-        self.assertNotIn('class="review-change"', page)                         # pending: the box is open
-        for decision in ("approved", "rejected", "standing"):
-            r = self.client.post(f"/owner/expense-reviews/{rv.pk}/decide/", {"decision": decision, "back": "?status=all"})
-            self.assertEqual(r.status_code, 302)
-            page = self.client.get("/owner/expense-reviews/?status=all").content.decode()
-            self.assertIn('class="review-change"', page)                        # decided: closed toggle only
-            pending = self.client.get("/owner/expense-reviews/").content.decode()
-            self.assertNotIn('name="decision"', pending.split("تأییدهای موقت فعال")[0])   # gone from the open list
-
+        self.assertEqual(self.client.get("/owner/expense-reviews/").status_code, 404)
 
 class DeleteCounterpartyTests(Base):
     def setup_records(self, loc):

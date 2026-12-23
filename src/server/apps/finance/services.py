@@ -474,12 +474,31 @@ class PartnerExitBox:
         return " + ".join(labels.get(c, c).removeprefix("خروج ") for c in self.titles)
 
 
+def counted_exits(qs):
+    """T-087 (owner, D-102): THE ONE rule of which partner exits count in the exit totals (partner_exits, the home
+    «خروج‌ها» window, a partner's own total): every live (not voided) exit as soon as it is recorded — also old ones that
+    were «در انتظار تأیید» or had no review row. Only an exit the owner had REJECTED before T-087 is left out (listed
+    for the owner's later decision, rejected_exits). Card / cash balances never use this: an exit always leaves its
+    source (computed_balance, CardDay read SourceExit directly)."""
+    from .models import ExitReview
+    return qs.filter(is_void=False).exclude(review__status=ExitReview.Status.REJECTED)
+
+
+def rejected_exits(locations):
+    """T-087 (owner): live exits the owner REJECTED before the approval step was removed — not counted in any exit
+    total (counted_exits), still deducted from their source. Owner only (home «خروج‌ها» sheet)."""
+    from .models import ExitReview
+    return list(SourceExit.objects.filter(is_void=False, location__in=locations,
+                                          review__status=ExitReview.Status.REJECTED)
+                .select_related("location", "source", "created_by", "review").order_by("-exit_date", "-id"))
+
+
 def partner_exits(day: date, locations):
     """Owner dashboard; T-084 (D-099): also the partner's home (its combined A + F + M box). Partners' withdrawals from the first day of the Jalali month of `day` up to `day`,
     by the exits' own dates, non-void exits only. One box per branch with its own partners, and a combined box that
     counts only the partners shared by all branches (A + F + M; O and H are left out)."""
     start = jalali.month_start(day)
-    rows = (SourceExit.objects.filter(is_void=False, exit_date__gte=start, exit_date__lte=day, location__in=locations)
+    rows = (counted_exits(SourceExit.objects.filter(exit_date__gte=start, exit_date__lte=day, location__in=locations))
             .values("location_id", "title").annotate(s=Sum("amount")))
     sums = {(r["location_id"], r["title"]): r["s"] for r in rows}
     boxes = []
@@ -505,20 +524,17 @@ class HomeExits:
     letter: str = ""                     # partner / manager «فقط خودش»: their own letter
     others_label: str = ""               # «مجموع A و F و M» (partner) / «خروج درین» (manager «فقط خودش»)
     others_total: int | None = None
-    pending: list = field(default_factory=list)       # owner: ExitReview rows waiting for the owner
+    rejected: list = field(default_factory=list)      # owner: old exits the owner had rejected (T-087, not counted)
     rows: list = field(default_factory=list)          # the statement: exits the user may see, newest first
     can_record: bool = False                          # manager who already records exits (cards page)
 
 
-APPROVED_FOR_HOME = ("approved", "not_required")      # T-084: «تأییدشده» = owner approved, or recorded by the owner
-
-
 def home_exits(user, day: date, locations) -> HomeExits | None:
     """T-084 (owner): None = no window (manager «هیچ», central manager, accountant). Owner: every partner exit of the
-    branches (= the partner_exits boxes) + the exits waiting for approval. Partner: their own APPROVED exits (letter
+    branches (= the partner_exits boxes) + the old rejected exits (not counted). Partner: their own exits (letter
     chosen by the owner in the user form) and the month's A + F + M (= the partner_exits combined box); details: every
-    exit (partners see every exit, D-093). Manager: only what exit_scope allows, of their own branch."""
-    from .models import ExitReview
+    exit (partners see every exit, D-093). Manager: only what exit_scope allows, of their own branch.
+    T-087 (D-102): no approval step — every exit counts as soon as it is recorded (counted_exits)."""
     locations = list(locations)
     if not locations or getattr(user, "is_accountant", False) or getattr(user, "is_central_manager", False):
         return None
@@ -526,13 +542,13 @@ def home_exits(user, day: date, locations) -> HomeExits | None:
     if scope is not None and not scope:
         return None
     start = jalali.month_start(day)
-    month = (SourceExit.objects.filter(is_void=False, exit_date__gte=start, exit_date__lte=day, location__in=locations)
-             .exclude(title__in=SourceExit.CENTRAL_EXPENSE_TITLES))
+    month = (counted_exits(SourceExit.objects.filter(exit_date__gte=start, exit_date__lte=day, location__in=locations))
+             .exclude(title__in=SourceExit.CENTRAL_EXPENSE_TITLES))                 # T-087: no approval step
     labels = dict(SourceExit.Title.choices)
     order = [c for c, _ in SourceExit.Title.choices]
 
     def statement(qs):
-        return list(qs.select_related("location", "source", "review").order_by("-exit_date", "-id"))
+        return list(qs.select_related("location", "source", "created_by").order_by("-exit_date", "-id"))
 
     def per_title(qs):
         sums = dict(qs.order_by().values("title").annotate(s=Sum("amount")).values_list("title", "s"))
@@ -550,13 +566,11 @@ def home_exits(user, day: date, locations) -> HomeExits | None:
             for b in boxes:
                 for c, v in b.by_title.items():
                     by[c] = by.get(c, 0) + v
-            pending = list(ExitReview.objects.filter(status=ExitReview.Status.PENDING)
-                           .select_related("exit", "exit__source", "location").order_by("exit__exit_date", "pk"))
             return HomeExits(start, day, "owner", sum(b.total for b in boxes),
-                             [(labels.get(c, c), by[c]) for c in order if by.get(c)], pending=pending,
-                             rows=statement(month))
+                             [(labels.get(c, c), by[c]) for c in order if by.get(c)],
+                             rejected=rejected_exits(locations), rows=statement(month))
         letter = user.exit_letter if user.exit_letter in ("A", "F", "M") else ""
-        own = (month.filter(title=letter, review__status__in=APPROVED_FOR_HOME) if letter else month.none())
+        own = month.filter(title=letter) if letter else month.none()              # T-087: every counted exit
         return HomeExits(start, day, "partner", sum_amount(own) if letter else None, [], letter=letter,
                          others_label="مجموع " + " و ".join(combined.titles), others_total=combined.total,
                          rows=statement(month))
@@ -618,7 +632,6 @@ def save_exit(request, *, location, source, exit_obj=None, day, title, amount, n
     exit_obj.save()
     audit.log(request, action, obj=exit_obj, location=location, before=before, after=exit_obj.snapshot(),
               summary=f"{exit_obj.get_title_display()} از «{source.name}»: {format_amount(amount)} ریال")
-    on_exit_saved(request, exit_obj, created=before is None)    # owner review: marks only, never blocks (T-005)
     return exit_obj
 
 
@@ -799,50 +812,10 @@ def delete_source(request, *, source, reason):
     source.delete()
 
 
-# ------------------------------------------------------------------ owner review of exits (T-005; control only)
-# Recording, balances, caps and partner_exits never read ExitReview. Every new exit is «در انتظار تأیید مالک» (T-036:
-# also an owner-recorded one, until the owner decides). A manager's later edit of a decided exit sends it for review again.
-
-def on_exit_saved(request, exit_obj, created):
-    from .models import ExitReview
-    S = ExitReview.Status
-    rv = ExitReview.objects.filter(exit=exit_obj).first()
-    if request.user.is_owner:
-        # T-036 (owner): EVERY exit shows «در انتظار تأیید» until the owner decides — also one the owner recorded
-        # (before T-036: «ثبت مالک (بدون نیاز به بررسی)»). Control only; saving never waits for it.
-        if rv is None and created:
-            ExitReview.objects.create(exit=exit_obj, location=exit_obj.location, status=S.PENDING)
-        return                                        # an owner edit keeps the current review status
-    if rv is None:
-        ExitReview.objects.create(exit=exit_obj, location=exit_obj.location, status=S.PENDING)
-    elif rv.status != S.PENDING:
-        before = rv.snapshot()
-        rv.status, rv.decided_by, rv.decided_at, rv.note = S.PENDING, None, None, ""
-        rv.save()
-        audit.log(request, "exit_review.reset", obj=rv, location=rv.location, before=before, after=rv.snapshot(),
-                  summary="خروج اصلاح شد؛ دوباره در انتظار تأیید مالک.")
-
-
-@transaction.atomic
-def decide_exit(request, review, decision, note=""):
-    from .models import ExitReview
-    _require_owner(request.user)
-    if decision not in (ExitReview.Status.APPROVED, ExitReview.Status.REJECTED):
-        raise BusinessError("تصمیم نامعتبر است.")
-    before = review.snapshot()
-    review.status, review.decided_by, review.decided_at = decision, request.user, timezone.now()
-    review.note = note.strip()[:300]
-    review.save()
-    ex = review.exit
-    audit.log(request, "exit_review.decide", obj=review, location=review.location, before=before, after=review.snapshot(),
-              summary=f"{review.get_status_display()} — {ex.get_title_display()} از «{ex.source.name}» "
-                      f"{format_amount(ex.amount)} ریال (شعبه {review.location.name})")
-    return review
-
-
-def pending_exit_count():
-    from .models import ExitReview
-    return ExitReview.objects.filter(status=ExitReview.Status.PENDING).count()
+# ------------------------------------------------------------------ owner review of exits (T-005) — REMOVED in T-087
+# (owner, D-102): no owner approval of exits any more. New exits get no ExitReview row; the old rows are kept as they
+# are (nothing deleted). Only an old REJECTED decision still matters: counted_exits leaves such an exit out of the exit
+# totals until the owner decides about it.
 
 
 # ------------------------------------------------------------------ T-029: one card for one day (paper form card-*.jpg)

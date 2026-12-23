@@ -110,18 +110,12 @@ def entries(location, source, day, back, user=None):
 
 
 def _exit_review_label(rv):
-    """T-036 (owner): an exit shows «در انتظار تأیید» until the owner decides (display only, never blocks)."""
+    """T-087 (owner, D-102): no approval step — an exit shows no status, except one the owner had REJECTED before
+    T-087: it still leaves the card, but is not counted in the partners' exit totals (display only)."""
     from .models import ExitReview
-    S = ExitReview.Status
-    if rv is not None and rv.status == S.APPROVED:
-        return "تأیید مالک", "good"
-    if rv is not None and rv.status == S.REJECTED:
-        return "عدم تأیید مالک", "bad"
-    if rv is None:                       # recorded before the review feature (T-005): nothing to decide
-        return "بدون بررسی", "muted"
-    if rv.status == S.NOT_REQUIRED:      # owner-recorded before T-036
-        return "ثبت مالک", "muted"
-    return "در انتظار تأیید", "warn"
+    if rv is not None and rv.status == ExitReview.Status.REJECTED:
+        return "رد مالک — در جمع خروج‌ها حساب نمی‌شود", "bad"
+    return "", ""
 
 
 def past_days(source, day, n=PAST_DAYS, ledger=None):

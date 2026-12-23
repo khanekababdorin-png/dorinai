@@ -4,6 +4,8 @@ T-005 (owner decision 1405/09/22): owner controls. Temporary test database only.
 1-2. Owner edits / creates a cash closing of ANY branch on ANY past date; the branch manager's window is unchanged and
      the manager then sees and edits an owner-created report within that window.
 3.   Owner review of partner exits: CONTROL ONLY — balances, caps and partner_exits never read the review status.
+     T-087 (owner, D-102): the review is REMOVED — every live exit counts at once; only an old REJECTED one is left
+     out of the exit totals (never out of the card / cash balance).
 4-5. Supplier / counterparty accounts: opening, activating / deactivating and opening balances are OWNER ONLY; the
      owner's form has a required choice «طرف حساب مرکزی» / «طرف حساب خود شعبه».
 """
@@ -132,68 +134,53 @@ class ExitReviewTests(Base):
         _, boxes, total = fs.partner_exits(self.today, [self.shahin])
         return fs.computed_balance(self.cash, self.today), boxes[0].by_title, total.by_title
 
-    def test_manager_exit_pending_owner_exit_not_required(self):
-        ex = self.mgr_exit()
-        self.assertEqual(ex.review.status, ExitReview.Status.PENDING)
-        own = fs.save_exit(req(self.owner), location=self.shahin, source=self.cash, day=self.today, title="F",
-                           amount=200_000)
-        # T-036 (owner, supersedes T-005 «ثبت مالک بدون نیاز به بررسی»): an owner exit is pending too
-        self.assertEqual(own.review.status, ExitReview.Status.PENDING)
-        self.assertEqual(fs.pending_exit_count(), 2)
-        self.login(self.owner)
-        self.assertContains(self.client.get("/owner/"), "بررسی همه‌ی خروج‌های منتظر (۲)")     # T-084: home exits window
-        page = self.client.get("/owner/exit-reviews/")
-        self.assertContains(page, "در انتظار تأیید مالک")
-        self.assertContains(page, "بررسی خروج‌ها (۲)")       # menu shows the count
-
-    def test_decisions_never_change_any_total(self):
+    def test_t087_exit_counts_at_once_without_review(self):
         before = self.figures()
         ex = self.mgr_exit()
-        after_record = self.figures()
-        self.assertEqual(after_record[0], before[0] - 1_000_000)             # recorded at once, never waits
-        self.assertEqual(after_record[1]["A"], 1_000_000)
+        own = fs.save_exit(req(self.owner), location=self.shahin, source=self.cash, day=self.today, title="F",
+                           amount=200_000)
+        self.assertFalse(ExitReview.objects.filter(exit__in=[ex, own]).exists())      # no approval step any more
+        after = self.figures()
+        self.assertEqual(after[0], before[0] - 1_200_000)                              # card balance: same as always
+        self.assertEqual((after[1]["A"], after[1]["F"]), (1_000_000, 200_000))         # counted as soon as recorded
         self.login(self.owner)
-        for decision, status in (("rejected", "rejected"), ("approved", "approved")):
-            r = self.client.post(f"/owner/exit-reviews/{ex.review.pk}/decide/", {"decision": decision, "note": "بررسی"})
-            self.assertEqual(r.status_code, 302)
-            ex.review.refresh_from_db()
-            self.assertEqual(ex.review.status, status)
-            self.assertEqual(self.figures(), after_record)                   # balance, boxes, combined: unchanged
-            ex.refresh_from_db()
-            self.assertFalse(ex.is_void)
-        self.assertEqual(AuditLog.objects.filter(action="exit_review.decide").count(), 2)
-        log = AuditLog.objects.filter(action="exit_review.decide").latest("pk")
-        self.assertEqual((log.actor, log.before["status"], log.after["status"]), (self.owner, "rejected", "approved"))
-        # a rejected exit still counts against the balance (the review never changes a figure)
-        self.client.post(f"/owner/exit-reviews/{ex.review.pk}/decide/", {"decision": "rejected"})
-        before = fs.computed_balance(self.cash, self.today)
-        fs.save_exit(req(self.mgr), location=self.shahin, source=self.cash, day=self.today, title="A",
-                     amount=9_500_000)                       # D-034 (T-016a): never blocked
-        self.assertEqual(fs.computed_balance(self.cash, self.today), before - 9_500_000)
-
-    def test_manager_edit_resets_decision_owner_only_decides(self):
-        ex = self.mgr_exit()
-        rv = ex.review
-        with self.assertRaises(BusinessError):
-            fs.decide_exit(req(self.mgr), rv, "approved")
-        self.assertEqual(self.client.post(f"/owner/exit-reviews/{rv.pk}/decide/", {"decision": "approved"}).status_code, 403)
-        self.assertEqual(self.client.get("/owner/exit-reviews/").status_code, 403)
-        fs.decide_exit(req(self.owner), rv, "approved")
+        home = self.client.get("/owner/").content.decode()
+        self.assertNotIn("منتظر تأیید", home)
+        self.assertIn(self.mgr.label, home)                                            # who recorded it (statement)
+        for url in ("/owner/exit-reviews/", f"/owner/exit-reviews/{ex.pk}/decide/"):
+            self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertFalse(hasattr(fs, "decide_exit") or hasattr(fs, "pending_exit_count"))
+        # editing an exit never creates or resets a review row
         fs.save_exit(req(self.mgr), location=self.shahin, source=self.cash, exit_obj=ex, day=self.today, title="A",
                      amount=1_500_000)
-        rv.refresh_from_db()
-        self.assertEqual(rv.status, ExitReview.Status.PENDING)
-        self.assertTrue(AuditLog.objects.filter(action="exit_review.reset", object_id=str(rv.pk)).exists())
-        with self.assertRaises(BusinessError):
-            fs.decide_exit(req(self.owner), rv, "standing")                    # only تأیید / عدم تأیید
-
-    def test_old_exits_without_review_still_count(self):
-        ex = SourceExit.objects.create(location=self.shahin, source=self.cash, exit_date=self.today, title="M",
-                                       amount=300_000, created_by=self.mgr)       # as before T-005: no review row
         self.assertFalse(ExitReview.objects.filter(exit=ex).exists())
-        self.assertEqual(self.figures()[1]["M"], 300_000)
+        self.assertEqual(self.figures()[1]["A"], 1_500_000)
+
+    def test_t087_old_statuses_before_after(self):
+        """Old exits: pending / approved / owner-recorded / no row all count now; a REJECTED one is left out of the
+        exit totals only — the card balance is exactly the same before and after T-087."""
+        S = ExitReview.Status
+        rows = {}
+        for title, amount, status in (("A", 100_000, S.PENDING), ("A", 200_000, S.APPROVED),
+                                      ("F", 400_000, S.NOT_REQUIRED), ("M", 800_000, None), ("M", 1_600_000, S.REJECTED)):
+            ex = SourceExit.objects.create(location=self.shahin, source=self.cash, exit_date=self.today, title=title,
+                                           amount=amount, created_by=self.mgr)
+            if status:
+                ExitReview.objects.create(exit=ex, location=self.shahin, status=status)
+            rows[(title, amount)] = ex
+        balance, box, combined = self.figures()
+        self.assertEqual(balance, 10_000_000 - 3_100_000)             # every live exit leaves the card (unchanged rule)
+        self.assertEqual((box["A"], box["F"], box["M"]), (300_000, 400_000, 800_000))     # rejected 1.6M left out
+        self.assertEqual(sum(combined.values()), 1_500_000)
+        self.assertEqual([x.pk for x in fs.rejected_exits([self.shahin])], [rows[("M", 1_600_000)].pk])
         self.login(self.owner)
-        self.assertContains(self.client.get("/owner/exit-reviews/?status=none"), "بدون بررسی")
+        home = self.client.get("/owner/").content.decode()
+        self.assertIn("خروج ردشده‌ی قبلی حساب نمی‌شود", home)
+        self.assertIn("خروج‌هایی که قبلاً رد کرده بودید", home)
+        # voided exits never count anywhere
+        rows[("A", 100_000)].is_void = True
+        rows[("A", 100_000)].save()
+        self.assertEqual(self.figures()[1]["A"], 200_000)
 
 
 # ------------------------------------------------------------------ 4-5: supplier / counterparty accounts

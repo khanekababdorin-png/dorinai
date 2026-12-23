@@ -91,7 +91,9 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 
 - [x] 1405/10/02 (2026-12-23) T-085 (D-100) — home page part 2: sales contest, sales targets, charts, central-expenses window; «سایر» emptied of the central expenses. (`/owner/old-dashboard/` kept — see the next line.)
 - [x] 1405/10/02 (2026-12-23) T-086 (D-101) — declutter: short menus + «بیشتر» pages, manager badge on «حساب با مرکزی», 14px / 44px minimum on every working page, sources / counterparty / users / «شروع از صفر» / audit / contest / cards / staff / balances / central pages decluttered (nothing removed, only moved; task file §7), `/owner/old-dashboard/` removed.
-- [ ] **next (owner, 1405/10/02)** — T-087: fewer approvals (removes the owner's exit / expense approval pages); then version 1.6.
+- [x] 1405/10/02 (2026-12-23) T-087 (D-102) — fewer approvals: exits count at once (old REJECTED left out of exit totals, listed for the owner), no expense approval (old pending stay «بررسی‌نشده»), new «خرج‌های نیاز به بررسی» (≤ 5 a week). Was: **next (owner, 1405/10/02)** — T-087: fewer approvals (removes the owner's exit / expense approval pages); then version 1.6.
+- [ ] **owner** — T-087: decide about the old exits you had rejected (listed on the home «خروج‌ها»); phone + desktop look of «خرج‌های نیاز به بررسی».
+- [ ] **next (owner)** — version 1.6.
 - [ ] **owner** — T-086: phone + desktop check of the decluttered pages and menus (local app; before / after pictures in data/dev/t086-compare/index.html).
 - [ ] **proposed** — T-086: owner home speed — batch `parties.services.account` for the home counterparty lists (money code: own task + finance-reviewer).
 - [ ] **owner** — (1405/10/02, T-086: the 16 choices are APPROVED by the owner; still open: start the contest + phone/desktop check) T-085: confirm or change the 16 choices in docs/tasks/T-085-dashboard-home-part2.md §7; start the contest («مسابقه») and enter Mehr / Aban / Azar 1405 for the 3 branches; phone + desktop check of the contest, targets, charts, central-expenses window.

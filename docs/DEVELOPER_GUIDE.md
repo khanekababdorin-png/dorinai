@@ -165,8 +165,8 @@ A restart is just a new opening version with a start date; nothing is deleted.
 
 **Likely duplicate expense** (T-036, D-046, warning only) → `branch.services.likely_duplicate_expenses`: same branch +
 date + payment source + amount, any user, not void. Used by `branch.views.expense_create` and `finance.views.card_save`;
-the form asks «باز هم ثبت شود» (`confirm_duplicate=1`) and never blocks. Exit review (control only): every new exit is
-PENDING, also the owner's (`finance.services.on_exit_saved`, T-036).
+the form asks «باز هم ثبت شود» (`confirm_duplicate=1`) and never blocks. (Superseded 1405/10/02 by T-087, D-102: no
+exit review — `on_exit_saved` removed; which exits count = `finance.services.counted_exits`.)
 
 **Future dates** (T-040, D-050) → `branch.services.future_allowed` / `check_future_day`: owner only (warning),
 managers refused; used by `can_edit_day`, `check_edit_day`, central `_check_day` / `can_edit_invoice_day`, personnel
@@ -403,7 +403,9 @@ openings. Refused in production and for any DB outside `data/dev/`. Take a backu
 | Home page: who sees which branch / window (owner, partner = 3 branches; manager = own; others none) (T-084) | `home.services.home_locations` / `sees_home` / `build`; card warnings `User.sees_shortage_alerts` |
 | Home «فروش» of a day (= `day_summary.sales`, from a cash window) (T-084) | `branch.cash.DayTotal.sales` (`day_total`, `past_days`) |
 | Home counterparty lists, largest debt first (T-084) | `parties.services.branch_supplier_debts` / `central_supplier_debts` + `largest_debt_first` |
-| Home exits window by the T-074 rules (partner: own approved exits, letter from the user form) (T-084) | `finance.services.home_exits` (`APPROVED_FOR_HOME`); letter form rule `accounts.forms._ExitAccessMixin` |
+| Home exits window by the T-074 rules (partner: own exits, letter from the user form) (T-084; T-087: no approval) | `finance.services.home_exits`; letter form rule `accounts.forms._ExitAccessMixin` |
+| Which exits count in every exit total: live, all statuses except an old owner REJECTED (T-087, D-102) | `finance.services.counted_exits`; the rejected list `rejected_exits` |
+| «خرج‌های نیاز به بررسی»: ≤ 5 a week, the 5 rules, owner + partners only, «دیدم» per user (T-087, D-102) | `branch.expense_flags.week_flags` (rules `score_expenses`, constants at the top); «دیدم» `home.views.flag_seen` |
 | Contest growth: base average, live (complete days, missing), final (month ÷ days) (T-085, D-100) | `home.contest.base_month` / `base_average`, `live_standing`, `final_standing`, `growth`, `winners`; data `daily_sales` |
 | Manager sales target (bar, weekday pattern, usual ≤ target ≤ 1.1 × usual, «هدف امشب») + last night / streak (T-085) | `home.contest.plan_targets` / `plan_for` / `night_result` / `streak` |
 | Contest owner actions (month totals, new period, «اعلام نتیجه», void) — AuditLog (T-085) | `home.contest.set_month_sales` / `start_period` / `announce` / `void_announcement`; page `home.views_contest` |

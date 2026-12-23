@@ -167,14 +167,12 @@ def owner_groups(section=None, cache=None):
     review counts are read once. Never kept between pages, so a count is never stale."""
     cache = {} if cache is None else cache
     if "live" not in cache:
-        from apps.branch.review import pending_count
         from apps.files.services import unread_message_count
-        from apps.finance.services import pending_exit_count
         cache["live"] = list(Location.objects.filter(kind=Location.Kind.BRANCH, is_active=True,
                                                      branch_ops_enabled=True))
-        cache["counts"] = (pending_count(), unread_message_count(), pending_exit_count())
+        cache["counts"] = (unread_message_count(),)     # T-087: no expense / exit approval counts any more
     live = cache["live"]
-    reviews, unread, exits = cache["counts"]
+    (unread,) = cache["counts"]
     idx = BRANCHES_DEFAULT_SECTION if section is None else section
     branches = [(loc.name, branch_tab_items(loc)[min(idx, 3)][1], ("branch:",)) for loc in live]
     # T-028 (owner): «گزارش صندوق» → pick branch → the branch's cash report page (the same page as the manager's).
@@ -187,10 +185,8 @@ def owner_groups(section=None, cache=None):
         ("شعب و مرکزی", [*branches, ("مرکزی", reverse("office:home"), ("office:",)),
                          ("قرض کالا", reverse("loans:home"), ("loans:",))]),      # T-076 (D-096): owner views only
         # ---- T-086 (owner): the headings below are under «بیشتر» (OWNER_MAIN = the three above)
-        (_reviews_group_label(reviews, unread, exits),
-         [(_reviews_label(reviews), reverse("owner:expense_reviews"), ("owner:expense_review", "owner:standing")),
-          (_exit_reviews_label(exits), reverse("owner:exit_reviews"), ("owner:exit_review",)),
-          (_messages_label(unread), reverse("owner:messages"), ("owner:message",))]),
+        (_reviews_group_label(unread),            # T-087 (D-102): «بررسی خرج‌ها» / «بررسی خروج‌ها» removed
+         [(_messages_label(unread), reverse("owner:messages"), ("owner:message",))]),
         ("حساب‌ها", [("منابع شعب و پوزها", reverse("owner:sources"), ("owner:source", "owner:persons", "finance:")),
                      ("طرف‌حساب‌ها", reverse("owner:parties"), ("owner:part",)),
                      ("حساب با مرکزی", reverse("owner:central"), ("owner:central", "central:")),
@@ -212,9 +208,8 @@ def owner_groups(section=None, cache=None):
     return out
 
 
-def _reviews_group_label(reviews, unread, exits):
-    n = reviews + unread + exits
-    return f"بررسی و پیام‌ها ({jalali.to_fa_digits(n)})" if n else "بررسی و پیام‌ها"
+def _reviews_group_label(unread):
+    return f"پیام‌ها ({jalali.to_fa_digits(unread)})" if unread else "پیام‌ها"
 
 
 OWNER_MAIN = ("داشبورد", "گزارش صندوق", "شعب و مرکزی")      # T-086: the owner's bar; every other heading = «بیشتر»
@@ -282,19 +277,9 @@ def accountant_branch_tabs(loc):
             ("طرف‌حساب‌ها", reverse("parties:suppliers", args=[c]), ("parties:",))]
 
 
-def _reviews_label(n):
-    """«بررسی خرج‌ها» with the number of expenses waiting for the owner, e.g. «بررسی خرج‌ها (۳)»."""
-    return f"بررسی خرج‌ها ({jalali.to_fa_digits(n)})" if n else "بررسی خرج‌ها"
-
-
 def _messages_label(n):
     """«پیام‌های شعب» with the number of branch messages the owner has not read yet (T-009)."""
     return f"پیام‌های شعب ({jalali.to_fa_digits(n)})" if n else "پیام‌های شعب"
-
-
-def _exit_reviews_label(n):
-    """«بررسی خروج‌ها» with the number of partner exits waiting for the owner (T-005)."""
-    return f"بررسی خروج‌ها ({jalali.to_fa_digits(n)})" if n else "بررسی خروج‌ها"
 
 
 def clock(request):

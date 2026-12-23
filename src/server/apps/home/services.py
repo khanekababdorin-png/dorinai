@@ -98,6 +98,10 @@ def build(user, *, day: date | None = None, now: datetime | None = None) -> dict
         ctx["card_alerts"] = card_mtd_alerts(ctx["mtd_rows"])
         ctx["_ledgers"] = ledgers
 
+    if boss:                                            # T-087 (D-102): owner + partners only; managers never
+        from apps.branch.expense_flags import week_flags
+        ctx["expense_flags"] = week_flags(locs, today, user)
+
     ctx.update(_part2(user, locs, day, today, windows, rng))           # T-085: contest / targets, charts, central expenses
 
     if user.is_owner:
@@ -264,10 +268,8 @@ def _owner_extras(day, locs, windows, ledgers) -> dict:
     """The owner only: «منتظر شما» (everything that waits for an owner action) and the closed «سایر» part (old
     dashboard items that have no window yet — nothing is lost)."""
     from apps.branch import services as branch
-    from apps.branch.review import pending_count
     from apps.central.services import pending_changes, pending_invoices
     from apps.finance.guess import branch_hints
-    from apps.finance.services import pending_exit_count
     from apps.personnel.services import pending_bonuses
     from apps.sitefeed.services import unseen_count
 
@@ -275,8 +277,6 @@ def _owner_extras(day, locs, windows, ledgers) -> dict:
         "bonuses": pending_bonuses(),                 # T-073 (D-092)
         "invoices": pending_invoices(),               # T-042
         "changes": pending_changes(),                 # T-066 (D-084)
-        "exits": pending_exit_count(),                # T-005
-        "reviews": pending_count(),                   # expenses to review
         "site": unseen_count(),                       # T-081 (D-098): database only, never a fetch here
         "shortages": branch.open_shortage_alerts(),   # T-054 (D-065): until «دیدم»
     }

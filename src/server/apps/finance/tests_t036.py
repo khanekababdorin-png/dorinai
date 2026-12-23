@@ -85,7 +85,8 @@ class DecisionTests(Base):
         self.assertIn("data-submitter-copy", js)
         self.assertIn("e.submitter", js)
 
-    def test_exit_pending_until_owner_decides_then_notice_goes(self):
+    def test_exit_counts_at_once_no_pending_label(self):
+        """T-087 (D-102, supersedes T-036 «every exit pending»): no approval step, no «در انتظار تأیید» on the card."""
         for code in BRANCHES:
             loc = self.locs[code]
             from apps.finance import cards
@@ -96,36 +97,24 @@ class DecisionTests(Base):
                                    amount=300_000)
             own = finance.save_exit(req(self.owner), location=loc, source=src, day=D, title=titles[0][0],
                                     amount=200_000)
-            self.assertEqual(ex.review.status, ExitReview.Status.PENDING)
-            self.assertEqual(own.review.status, ExitReview.Status.PENDING)     # every exit, also the owner's
-            self.login(self.mgr[code])
-            self.assertContains(self.client.get(card_url(loc, src)), "در انتظار تأیید")
-            self.login(self.owner)
-            for x in (ex, own):
-                r = self.client.post(f"/owner/exit-reviews/{x.review.pk}/decide/", {"decision": "approved"})
-                self.assertEqual(r.status_code, 302)
-                x.review.refresh_from_db()
-                self.assertEqual(x.review.status, ExitReview.Status.APPROVED)
-            self.assertFalse(ExitReview.objects.filter(location=loc, status=ExitReview.Status.PENDING).exists())
+            self.assertFalse(ExitReview.objects.filter(exit__in=[ex, own]).exists())
             self.login(self.mgr[code])
             page = self.client.get(card_url(loc, src)).content.decode()
-            self.assertNotIn(">در انتظار تأیید<", page)
-            self.assertIn("تأیید مالک", page)
+            self.assertNotIn("در انتظار تأیید", page)
+            self.assertNotIn("تأیید مالک", page)
 
-    def test_expense_decision_clears_pending(self):
+    def test_expense_stays_unreviewed(self):
         loc = self.locs["shahin"]
         src, _ = self.bank_source(loc)
         self.login(self.mgr["shahin"])
         self.client.post(f"/branch/shahin/cards/{src.pk}/save/", {"action": "expense", "date": DI, "category": "نان",
                                                                   "amount": "700,000"})
         rv = ExpenseReview.objects.get(expense__location=loc)
-        self.assertEqual(rv.status, ExpenseReview.Status.PENDING)
+        self.assertEqual(rv.status, ExpenseReview.Status.PENDING)        # «بررسی‌نشده», never marked approved
         self.login(self.owner)
-        r = self.client.post(reverse("owner:expense_review_decide", args=[rv.pk]), {"decision": "rejected"})
-        self.assertEqual(r.status_code, 302)
+        self.assertEqual(self.client.post(f"/owner/expense-reviews/{rv.pk}/decide/", {"decision": "rejected"}).status_code, 404)
         rv.refresh_from_db()
-        self.assertEqual(rv.status, ExpenseReview.Status.REJECTED)
-        self.assertFalse(ExpenseReview.objects.filter(status=ExpenseReview.Status.PENDING).exists())
+        self.assertEqual(rv.status, ExpenseReview.Status.PENDING)
 
 
 class DuplicateTests(Base):

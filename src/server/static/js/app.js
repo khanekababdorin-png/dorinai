@@ -1369,6 +1369,32 @@
     }
   }, true);
 
+  // ---- T-081 (owner, D-098): the owner's site section is fetched AFTER the page opened (never slows the dashboard).
+  // The fragment is server-rendered and escaped (comments are plain text); period links reload only the section.
+  function loadPanel(box, url) {
+    fetch(url, { credentials: "same-origin", headers: { "Accept": "text/html" } })
+      .then(function (r) { return r.ok ? r.text() : Promise.reject(r.status); })
+      .then(function (html) {
+        box.innerHTML = html;
+        var p = box.querySelector("[data-new-count]"), note = document.getElementById("site-notice");
+        if (p && note) {
+          var n = parseInt(p.getAttribute("data-new-count"), 10) || 0, out = note.querySelector("[data-site-new]");
+          if (out) out.textContent = String(n).replace(/\d/g, function (d) { return "۰۱۲۳۴۵۶۷۸۹"[d]; });
+          note.hidden = n === 0;
+        }
+      })
+      .catch(function () { box.innerHTML = '<p class="muted">بخش سایت الان باز نشد.</p>'; });
+  }
+  document.querySelectorAll("[data-load-panel]").forEach(function (box) {
+    loadPanel(box, box.getAttribute("data-load-panel"));
+    box.addEventListener("click", function (e) {
+      var a = e.target.closest("a[data-panel-link]");
+      if (!a) return;
+      e.preventDefault();
+      loadPanel(box, a.getAttribute("data-panel-link"));
+    });
+  });
+
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
     navigator.serviceWorker.register("/sw.js").catch(function () {});
   }

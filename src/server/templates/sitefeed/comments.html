@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}نظرات مشتریان{% endblock %}
+{% block content %}
+<div class="page-head"><h1>نظرات مشتریان</h1>{% url 'owner:dashboard' as back_url %}{% include "branch/_back.html" with url=back_url %}</div>
+{% if not configured %}<p class="muted">هنوز وصل نشده.</p>{% endif %}
+{% if st.last_error and st.last_success_at %}<p class="msg msg--warning">سایت الان در دسترس نیست؛ نظرهای دریافت‌شده تا {{ st.last_success_at|jdatetime }} نمایش داده می‌شوند.</p>{% endif %}
+<p class="muted">جدیدترین در بالا. {% if total > limit %}{{ limit|fa }} نظر آخر از {{ total|fa }} نظر.{% endif %} متن‌ها فقط به‌صورت متن ساده نمایش داده می‌شوند.</p>
+<ul class="site-comments">{% for c in items %}
+  <li class="card site-comment{% if c.is_new %} is-new{% endif %}">
+    <div class="site-comment__head">{% if c.is_new %}<span class="pill pill--warn">جدید</span>{% endif %}
+      <span class="muted">{% if c.sent_at %}{{ c.sent_at|jdatetime }}{% else %}تاریخ ثبت نشده{% endif %}{% if c.kind %} · {{ c.kind }}{% endif %}{% if c.branch %} · {{ c.branch }}{% endif %}</span></div>
+    <p class="site-comment__text">{{ c.message }}</p>
+    {% if c.name or c.phone %}<p class="site-comment__who muted">{% if c.name %}{{ c.name }}{% endif %}{% if c.phone %} · <span dir="ltr">{{ c.phone }}</span>{% endif %}</p>{% endif %}
+  </li>
+{% empty %}<li class="muted">نظری دریافت نشده است.</li>{% endfor %}</ul>
+{% endblock %}

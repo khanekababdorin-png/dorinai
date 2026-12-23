@@ -78,6 +78,7 @@ INSTALLED_APPS = [
     "apps.website",
     "apps.loans",          # T-076 (D-096): «قرض کالا» — goods and quantity only, never money
     "apps.accountant",     # T-077 (D-097): the accountant's view-only pages (no models)
+    "apps.sitefeed",       # T-081 (D-098): website comments + statistics for the owner (read only, no money)
 ]
 # Note: django.contrib.admin is intentionally NOT installed. All management is done
 # through owner-only pages that write audit records.
@@ -235,7 +236,11 @@ FILE_UPLOAD_PERMISSIONS = 0o640
 # Source of the public site (pages, styles, images). Published versions are exported to WEBSITE_EXPORT_DIR as a
 # complete static site; nothing is uploaded to the live host by the application.
 WEBSITE_SOURCE_DIR = Path(env("DORIN_WEBSITE_SOURCE", str(BASE_DIR.parent / "website")))
-WEBSITE_EXPORT_DIR = Path(env("DORIN_WEBSITE_EXPORT", str(PROJECT_ROOT / ("data/live/website" if IS_PRODUCTION else "data/dev/website"))))
+# T-081 (owner, D-098): the website feed (host site-feed.php). BOTH only from .env — never in code, git, logs or pages.
+# Empty = «هنوز وصل نشده». The address must be https://… (anything else is refused).
+SITE_FEED_URL = (env("DORIN_SITE_FEED_URL", "") or "").strip()
+SITE_FEED_KEY = (env("DORIN_SITE_FEED_KEY", "") or "").strip()
+WEBSITE_EXPORT_DIR =Path(env("DORIN_WEBSITE_EXPORT", str(PROJECT_ROOT / ("data/live/website" if IS_PRODUCTION else "data/dev/website"))))
 
 # ---------------------------------------------------------------- static files
 STATIC_URL = "/static/"

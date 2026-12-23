@@ -1,0 +1,45 @@
+{% load fa %}{# T-081 (owner, D-098): the owner's site section — real data only, no outside chart library #}
+<div class="site-panel" data-new-count="{{ new_count }}">
+{% if not configured %}
+  <p class="site-panel__status muted">هنوز وصل نشده.</p>
+{% else %}
+  {% if st.last_error %}
+    {% if st.last_success_at %}<p class="site-panel__status msg msg--warning">سایت الان در دسترس نیست؛ آخرین داده‌ی دریافت‌شده از {{ st.last_success_at|jdatetime }} نمایش داده می‌شود.</p>
+    {% else %}<p class="site-panel__status msg msg--warning">اتصال به سایت هنوز برقرار نشده است <small>({{ st.last_error }})</small>.</p>{% endif %}
+  {% elif st.last_success_at %}<p class="site-panel__status muted">به‌روز شده: {{ st.last_success_at|jdatetime }}</p>{% endif %}
+
+  <div class="site-panel__comments">
+    <a class="btn btn--primary btn--sm" href="{% url 'sitefeed:comments' %}">نظرات مشتریان{% if new_count %} <span class="count-badge">{{ new_count|fa }} جدید</span>{% endif %}</a>
+    {% if latest %}<ul class="site-comments site-comments--mini">{% for c in latest %}
+      <li class="site-comment{% if not c.seen_at %} is-new{% endif %}">
+        <div class="site-comment__head">{% if not c.seen_at %}<span class="pill pill--warn">جدید</span>{% endif %} <span class="muted">{% if c.sent_at %}{{ c.sent_at|jdatetime }}{% endif %}{% if c.kind %} · {{ c.kind }}{% endif %}{% if c.branch %} · {{ c.branch }}{% endif %}</span></div>
+        <p class="site-comment__text">{{ c.message|truncatechars:160 }}</p>
+      </li>{% endfor %}</ul>{% endif %}
+  </div>
+
+  {% if chart %}
+  <nav class="subtabs site-periods" aria-label="بازه">{% for key, p in periods.items %}<a href="{% url 'sitefeed:page' %}?period={{ key }}" data-panel-link="{% url 'sitefeed:panel' %}?period={{ key }}"{% if key == period %} class="is-active" aria-current="page"{% endif %}>{{ p.1 }}</a>{% endfor %}</nav>
+  {% if chart.empty %}<p class="missing">هنوز بازدیدی ثبت نشده است.</p>{% else %}
+  {% if chart.partial %}<p class="site-panel__note">از تاریخ {{ chart.data_from|jdate }} ثبت شده.</p>{% endif %}
+  <figure class="site-chart">
+    <figcaption>رشد بازدید — {{ chart.label }} <small class="muted">(جمع {{ chart.visits_total|fa }} بازدید؛ بیشترین در یک ستون {{ chart.peak|fa }})</small></figcaption>
+    <svg class="site-bars" viewBox="0 0 {{ chart.width }} 100" preserveAspectRatio="none" role="img" aria-label="نمودار بازدید {{ chart.label }}">
+      <line class="site-bars__base" x1="0" y1="100" x2="{{ chart.width }}" y2="100"></line>
+      {% for b in chart.buckets %}<rect class="site-bars__bar" x="{{ b.x }}" y="{{ b.y }}" width="8" height="{{ b.pct }}"><title>{{ b.title }}: {{ b.visits|fa }} بازدید</title></rect>{% endfor %}
+    </svg>
+    <div class="site-bars__axis"><span>{{ chart.buckets.0.title }}</span><span>{{ chart.to|jdate }}</span></div>
+    <details class="site-table"><summary>جدول عددها</summary>
+      <table class="table"><thead><tr><th>بازه</th><th class="num-col">بازدید</th></tr></thead>
+        <tbody>{% for b in chart.buckets %}<tr><td>{{ b.title }}</td><td class="num-col">{{ b.visits|fa }}</td></tr>{% endfor %}</tbody></table>
+    </details>
+  </figure>
+  <figure class="site-chart">
+    <figcaption>کلیک هر شعبه (تلفن، گوگل‌مپ، نشان) — {{ chart.label }}</figcaption>
+    <ul class="site-hbars">{% for c in chart.clicks %}
+      <li><span class="site-hbars__name">{{ c.name }}</span><svg class="site-hbars__track" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><rect class="site-hbars__fill" x="0" y="0" width="{{ c.pct }}" height="10"></rect></svg><span class="site-hbars__val">{{ c.total|fa }}</span></li>{% endfor %}
+    </ul>
+  </figure>
+  {% endif %}
+  {% elif st.last_success_at is None and not st.last_error %}<p class="muted">در حال دریافت از سایت…</p>{% endif %}
+{% endif %}
+</div>

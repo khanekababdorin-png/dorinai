@@ -12,6 +12,7 @@ urlpatterns = [
     path("branch/", include("apps.parties.urls")),
     path("branch/", include("apps.personnel.urls")),
     path("owner/website/", include("apps.website.urls")),
+    path("owner/site-feed/", include("apps.sitefeed.urls")),          # T-081 (D-098): owner only
     path("owner/", include("apps.owner.urls")),
     path("record/<slug:key>/<int:pk>/", owner_views.record_edit, name="record_edit"),   # T-042: managers' ✎ (own branch)
     path("central-office/", include("apps.central.office_urls")),   # T-012

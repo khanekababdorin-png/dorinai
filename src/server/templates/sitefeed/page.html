@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block title %}سایت — نظرات و آمار{% endblock %}
+{% block content %}
+<div class="page-head"><h1>سایت — نظرات و آمار</h1>{% url 'owner:dashboard' as back_url %}{% include "branch/_back.html" with url=back_url %}</div>
+<section class="card">{% include "sitefeed/_panel.html" %}</section>
+{% endblock %}

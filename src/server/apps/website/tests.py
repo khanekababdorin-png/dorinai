@@ -178,6 +178,29 @@ class WebsiteTests(TestCase):
         with zipfile.ZipFile(out.with_suffix(".zip")) as z:
             self.assertFalse([n for n in z.namelist() if "CLAUDE.md" in n or n.startswith((".shots", "upload-ready"))])
 
+    def test_host_only_folder_never_exported_or_served(self):
+        """T-081 (owner, D-098): src/website/host-only/ (site-feed.php + its contract) is never exported, zipped or
+        served by the preview; and host PHP lives ONLY in that folder (project rule)."""
+        import zipfile
+        from pathlib import Path
+        for rel in ("host-only/site-feed.php", "host-only/SITE-FEED-CONTRACT.md", "host-only/x/y.txt"):
+            self.assertTrue(services._excluded(Path(rel)), rel)
+        self.assertIsNone(services.render_path(services.get_draft().content, "host-only/SITE-FEED-CONTRACT.md"))
+        self.assertEqual(self.client.get("/owner/website/preview/host-only/SITE-FEED-CONTRACT.md").status_code, 404)
+        slot = services.text_slots("index")[0]
+        self.client.post("/owner/website/texts/", {f"t-{slot.key}": "متن آزمون host-only"})
+        self.publish()
+        out = services.release_dir(SiteRelease.objects.get())
+        names = {p.relative_to(out).as_posix() for p in out.rglob("*")}
+        self.assertFalse([n for n in names if "host-only" in n or n.endswith(".php")])
+        with zipfile.ZipFile(out.with_suffix(".zip")) as z:
+            self.assertFalse([n for n in z.namelist() if "host-only" in n or n.endswith(".php")])
+        # project rule: every host PHP file of the website source is inside host-only/
+        src = services.source_dir()
+        stray = [p.relative_to(src).as_posix() for p in src.rglob("*.php")
+                 if "host-only" not in p.relative_to(src).parts and ".shots" not in p.relative_to(src).parts]
+        self.assertEqual(stray, [], "host PHP may live only in src/website/host-only/")
+
     def test_footer_text_applies_to_every_page(self):
         foot = next(s for s in services.text_slots("index") if s.area == "footer" and "۱۱:۳۰" in s.text)
         import hashlib

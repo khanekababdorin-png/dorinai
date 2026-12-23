@@ -6,6 +6,9 @@
   <h1>داشبورد مالک</h1>
   {% include "branch/_datechip.html" %}
 </div>
+{# T-081 (owner, D-098): «نظر جدید» notice — from the database only (no fetch here); one tap opens the comments #}
+<p class="msg msg--warning site-notice" id="site-notice"{% if not site_new_count %} hidden{% endif %}>
+  <a href="{% url 'sitefeed:comments' %}"><strong>نظر جدید</strong> از سایت: <span data-site-new>{% if site_new_count %}{{ site_new_count|fa }}{% endif %}</span></a></p>
 {% if mtd_rows %}{# T-060 (owner, D-072): month-to-date strip, one row per branch (read only) #}
 <section class="mtd mtd--owner" aria-label="کسر و اضافه‌ی تجمعی از اول ماه">
   <div class="mtd__head">کسر / اضافه‌ی تجمعی از اول ماه تا {{ day|jdate }} <small class="muted">(ریال)</small> · <a href="{% url 'owner:allowances' %}">سقف کسری روزانه</a></div>
@@ -232,4 +235,9 @@
   </div>
 </details>
 {% endif %}
+{# T-081 (owner, D-098): the site section is loaded AFTER the page opened (app.js), so the website never slows it #}
+<section class="card" id="site" aria-label="سایت">
+  <div class="card__head"><h2>سایت — نظرات و آمار</h2><a class="btn btn--ghost btn--sm" href="{% url 'sitefeed:page' %}">صفحه‌ی کامل</a></div>
+  <div data-load-panel="{% url 'sitefeed:panel' %}"><p class="muted">در حال بارگذاری…</p></div>
+</section>
 {% endblock %}

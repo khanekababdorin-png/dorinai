@@ -1187,6 +1187,31 @@ html { overscroll-behavior-y: contain; }   /* our own pull-to-refresh replaces t
   .loan-box--main { grid-column: 1 / -1; }
 }
 
+/* T-081 (owner, D-098): the owner's site section — inline SVG bars (no library, no inline style), plain-text comments */
+.site-panel__status { margin: 0 0 10px; }
+.site-panel__note { font-weight: 700; color: var(--burgundy-800); }
+.site-panel__comments { margin-bottom: 14px; }
+.site-comments { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
+.site-comment { padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; }
+.site-comment.is-new { border-color: var(--gold-300); background: var(--gold-100, #fff8e6); }
+.site-comment__text { margin: 6px 0 0; white-space: pre-line; overflow-wrap: anywhere; }
+.site-comment__who { margin: 4px 0 0; font-size: .9rem; }
+.site-periods { margin: 6px 0 10px; }
+.site-chart { margin: 0 0 16px; }
+.site-chart figcaption { font-weight: 800; margin-bottom: 6px; }
+.site-bars { display: block; width: 100%; height: 160px; }
+.site-bars__bar { fill: var(--ruby-700, #7a1630); }
+.site-bars__bar:hover { fill: var(--gold-600, #b8892b); }
+.site-bars__base { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.site-bars__axis { display: flex; justify-content: space-between; font-size: .8rem; color: var(--ink-2); }
+.site-hbars { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.site-hbars li { display: grid; grid-template-columns: 70px 1fr auto; align-items: center; gap: 8px; }
+.site-hbars__track { display: block; width: 100%; height: 14px; background: var(--line); border-radius: 7px; }
+.site-hbars__fill { fill: var(--ruby-700, #7a1630); }
+.site-hbars__val { font-weight: 800; min-width: 2.5em; text-align: left; }
+.site-table { margin-top: 6px; }
+.site-notice { display: flex; align-items: center; gap: 10px; }
+
 /* T-077 (owner, D-097): the accountant's view-only picker */
 .acct-pick { align-items: end; }
 .acct-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }

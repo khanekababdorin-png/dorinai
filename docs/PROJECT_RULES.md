@@ -117,6 +117,9 @@ Never assume an API, database connection, or automatic data export exists unless
 * Do not upload confidential business data to external services without explicit permission.
 * Never use real business data as test data.
 * Never delete, overwrite, or migrate important files without approval.
+* (Owner 1405/10/02 (2026-12-23), D-098, T-081) PHP for the website host may live ONLY in `src/website/host-only/`.
+  That folder is never exported, zipped or served by the app's website preview (`website.services.DEV_ONLY_PATTERNS`,
+  test `test_host_only_folder_never_exported_or_served`); the owner uploads such a file to the host by hand.
 
 ## §6. Architecture Direction
 

@@ -393,6 +393,8 @@ openings. Refused in production and for any DB outside `data/dev/`. Take a backu
 | Return to the page that opened an edit | `core.nexturl.follow_next` (local `?next=` only) |
 | «مانده حساب کل» sign from the branch's side (display only) (T-076, D-096) | `central.services.Balance.branch_signed` / `tone`; the balance itself stays `central.services.balance` |
 | Goods loans: who may record / approve / edit / cancel (giver records, receiver approves; owner views only) (T-076, D-096) | `loans.services.can_act`, `can_review`, `can_edit_pending`, `can_request_change`, `can_review_change` |
+| Website feed: fetch (HTTPS, key from .env only, 10-minute limit, last good copy) (T-081, D-098) | `sitefeed.services.refresh` / `fetch`; charts `chart`; new count `unseen_count`; test on the server `manage.py site_feed_check` |
+| Host PHP only in `src/website/host-only/`, never exported (T-081) | `website.services.DEV_ONLY_PATTERNS` |
 | Accountant: view only, which pages (T-077, D-097) | `accounts.middleware.AccountantGuard` / `ACCOUNTANT_PAGES`; `User.is_accountant`; pages `apps/accountant` |
 | Accountant: exits only as ONE total «مجموع خروج‌ها» (T-077) | `finance.services.hidden_exits_total` / `exits_total_label` / `shows_exits_total` |
 | Write-off direction in words, shown apart from payments / invoices (T-077) | `parties.services.writeoff_direction`, `Account.writeoffs_label`, `Ledger.writeoffs` |

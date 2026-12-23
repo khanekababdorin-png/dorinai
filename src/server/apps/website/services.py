@@ -42,7 +42,9 @@ _ALT_RE = re.compile(r'\salt="([^"]*)"')
 HOST_ONLY_PATTERNS = ("*.php", ".htaccess", ".user.ini", "dorin-messages")
 # Owner (follow-up after T-049): working files of the website sessions — screenshots (.shots/), the session
 # instructions (CLAUDE.md) and earlier upload packages (upload-ready/) — are never exported, zipped or served.
-DEV_ONLY_PATTERNS = (".shots", "CLAUDE.md", "upload-ready")
+# T-081 (owner, D-098): + «host-only» — host PHP (site-feed.php) and its contract live ONLY in src/website/host-only/
+# and that folder is never exported, zipped or served by the preview (the owner uploads site-feed.php by hand).
+DEV_ONLY_PATTERNS = (".shots", "CLAUDE.md", "upload-ready", "host-only")
 EXPORT_EXCLUDE = HOST_ONLY_PATTERNS + DEV_ONLY_PATTERNS
 
 

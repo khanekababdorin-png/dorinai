@@ -14,6 +14,7 @@ from apps.branch import services
 from apps.core import jalali
 from apps.core.audit import ACTION_LABELS
 from apps.core.models import AuditLog, Location
+from apps.sitefeed.services import unseen_count as site_unseen_count
 
 
 @owner_required
@@ -52,6 +53,7 @@ def dashboard(request):
     from apps.personnel.services import pending_bonuses
     return render(request, "owner/dashboard.html", {
         "pending_bonuses": pending_bonuses(),           # T-073 (D-092): manager / partner bonuses waiting
+        "site_new_count": site_unseen_count(),          # T-081 (D-098): database only, never a fetch here
         # T-025: debt cards (display only, THE ONE balance calculations, as of the shown day)
         "branch_debts": branches_debt(live, day), "supplier_debts": central_supplier_debts(day),
         "pe_start": pe_start, "pe_boxes": pe_boxes, "pe_total": pe_total,

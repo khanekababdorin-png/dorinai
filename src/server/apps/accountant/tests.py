@@ -196,11 +196,15 @@ class SameNumbersTests(AccountantBase):
             self.assertEqual((a_led.account.balance, a_led.payments, a_led.invoices),
                              (o_led.account.balance, o_led.payments, o_led.invoices))
         self.login(self.owner)
-        owner_debts = self.client.get("/owner/old-dashboard/").context["supplier_debts"]   # T-084: the former page
+        # T-086: the former owner page is removed — the owner's home shows the same central list (largest debt first)
+        owner_rows = next(p for p in self.client.get("/owner/").context["party_lists"] if p.key == "central").rows
         self.login(self.acct)
         acct_debts = self.client.get("/accountant/central-debts/").context["supplier_debts"]
-        self.assertEqual([(a.acc.pk, a.balance) for a in acct_debts.rows], [(a.acc.pk, a.balance) for a in owner_debts.rows])
-        self.assertEqual(acct_debts.total, owner_debts.total)
+        self.assertEqual(sorted((a.acc.pk, a.balance) for a in acct_debts.rows),
+                         sorted((a.acc.pk, a.balance) for a in owner_rows))
+        from apps.parties.services import central_supplier_debts
+        from django.utils import timezone as _tz
+        self.assertEqual(acct_debts.total, central_supplier_debts(_tz.localdate()).total)
 
 
 class WriteOffDisplayTests(AccountantBase):

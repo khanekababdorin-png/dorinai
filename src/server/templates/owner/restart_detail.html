@@ -32,7 +32,7 @@
 {% endif %}
 
 <section class="card">
-  <h2>سوابق قبلی</h2>
+  <details class="fold fold--top"><summary><h2 class="fold__h">سوابق قبلی</h2> <span class="muted">({{ archived|length }})</span></summary>{# T-086: opens with a tap #}
   <p class="muted">ثبت‌های قبل از تاریخ شروع فعلی: نگه داشته شده‌اند، فقط خواندنی، و در مانده‌ی فعلی حساب نمی‌شوند.</p>
   <div class="table-wrap"><table class="table table--cards">
     <thead><tr><th>تاریخ</th><th>نوع</th><th>شرح</th><th class="num-col">مبلغ</th></tr></thead>
@@ -45,5 +45,6 @@
     </tr>{% empty %}<tr><td colspan="4" class="empty-row muted">سابقه‌ی قبلی‌ای نیست.</td></tr>{% endfor %}
     </tbody>
   </table></div>
+  </details>
 </section>
 {% endblock %}

@@ -19,8 +19,8 @@ from apps.sitefeed.services import unseen_count as site_unseen_count
 
 @owner_required
 def dashboard(request):
-    """T-084 (owner): the new home page (apps.home) — windows, «منتظر شما», closed «سایر». The old page below stays
-    reachable at owner:dashboard_old until part 2 (T-085) has been checked by the owner."""
+    """T-084 (owner): the new home page (apps.home) — windows, «منتظر شما», closed «سایر». (T-086: the former page
+    /owner/old-dashboard/ is removed; its tests now read the new home and the same service functions.)"""
     from apps.home.views import render_home
     return render_home(request)
 
@@ -32,60 +32,6 @@ def more(request):
     sections = [{"title": g["label"], "items": [(label, url) for label, url, _ in g["items"]]}
                 for g in owner_more_sections()]
     return render(request, "core/more.html", {"sections": sections, "title": "بیشتر"})
-
-
-@owner_required
-def dashboard_old(request):
-    today = timezone.localdate()
-    day = today
-    raw = request.GET.get("date")
-    if raw:
-        try:
-            day = jalali.parse(raw)
-        except ValueError:
-            pass
-    branches = []
-    for loc in Location.objects.filter(kind=Location.Kind.BRANCH, is_active=True):
-        s = services.day_summary(loc, day) if loc.branch_ops_enabled else None
-        branches.append({"location": loc, "summary": s})
-
-    def total(attr):
-        vals = [getattr(b["summary"], attr) for b in branches if b["summary"] and getattr(b["summary"], attr) is not None]
-        return {"value": sum(vals) if vals else None, "count": len(vals), "of": len(branches)}
-
-    from apps.branch.review import pending_count
-    from apps.finance.services import central_expense_exits, partner_exits, pending_exit_count
-    live = [b["location"] for b in branches if b["summary"] is not None]
-    pe_start, pe_boxes, pe_total = partner_exits(day, live)
-    from apps.finance.guess import branch_hints
-    from apps.finance.cards import card_sources
-    from apps.finance.services import card_mtd_alerts, ledgers_for, month_to_date
-    from apps.branch.cash import page_window
-    # T-071: each branch's cards and cash reports read once for the strip and the hints
-    ledgers = {loc.pk: ledgers_for(card_sources(loc)) for loc in live}
-    windows = {loc.pk: page_window(loc, day) for loc in live}
-    mtd = [(loc, month_to_date(loc, day, ledgers[loc.pk], windows[loc.pk])) for loc in live]   # T-060 (D-072)
-    from apps.central.services import branches_debt, pending_changes, pending_invoices
-    from apps.parties.services import central_supplier_debts
-    from apps.personnel.services import pending_bonuses
-    return render(request, "owner/dashboard.html", {
-        "pending_bonuses": pending_bonuses(),           # T-073 (D-092): manager / partner bonuses waiting
-        "site_new_count": site_unseen_count(),          # T-081 (D-098): database only, never a fetch here
-        # T-025: debt cards (display only, THE ONE balance calculations, as of the shown day)
-        "branch_debts": branches_debt(live, day), "supplier_debts": central_supplier_debts(day),
-        "pe_start": pe_start, "pe_boxes": pe_boxes, "pe_total": pe_total,
-        "ce_boxes": central_expense_exits(day, live),     # T-010a: separate, never summed with partners
-        "pending_reviews": pending_count(), "pending_exits": pending_exit_count(),
-        # T-054 (D-065): cash shortages above the threshold, until the owner marks them seen
-        "shortage_alerts": services.open_shortage_alerts(),
-        "mtd_rows": mtd, "card_alerts": card_mtd_alerts(mtd),          # T-060 (D-072, D-073): live
-        "guess_hints": [h for loc in live for h in branch_hints(loc, day, ledgers[loc.pk], windows[loc.pk])],   # T-066 (D-083): hints, read only
-        "pending_invoices": pending_invoices(),         # T-042: each with its branch
-        "pending_changes": pending_changes(),           # T-066 (D-084): proposed edits of confirmed invoices
-        "day": day, "is_today": day == today, "prev_day": day - timedelta(days=1),
-        "next_day": day + timedelta(days=1), "branches": branches,
-        "total_sales": total("sales"), "total_expenses": total("expenses"),
-        "updated_at": timezone.localtime()})
 
 
 @owner_required

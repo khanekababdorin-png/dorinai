@@ -1319,3 +1319,19 @@ body:not(.home2) .page input[type=checkbox], body:not(.home2) .page input[type=r
 .alog__what { font-size: 1rem; overflow-wrap: anywhere; }
 .alog__meta { color: var(--ink-2); font-size: var(--t-min); margin-top: 3px; }
 .pager { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+.cmonth { border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px 4px; margin: 0 0 12px; }
+.cmonth legend { font-weight: 700; font-size: 1.05rem; padding: 0 6px; }
+.cmonth__row input { width: 100%; font-size: 1.1rem; }
+@media (min-width: 900px) { .cmonth { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 14px; } .cmonth legend { grid-column: 1 / -1; } }
+.mtd > details > summary { cursor: pointer; padding: 10px 0; font-size: 1rem; }
+.mtd__now { font-size: 1.1rem; }
+.mtd__more { color: var(--burgundy-700); text-decoration: underline; margin-inline-start: 6px; font-size: var(--t-min); }
+.mtd details[open] .mtd__more { display: none; }
+@media (max-width: 520px) {     /* T-086: the 4–5 menu items fit one row on a 390px phone (text stays ≥ 15px) */
+  .nav { gap: 2px; padding-inline: 6px; }
+  .nav a { padding: 8px 9px; font-size: .95rem; }
+  .nav__badge { margin-inline-start: 3px; }
+}
+@media (max-width: 720px) { .topbar__who .topbar__ctx { font-size: var(--t-min); } }
+.topbar .brand { min-height: var(--tap); display: flex; align-items: center; }
+body:not(.home2) .page a.pencil { display: inline-flex; align-items: center; justify-content: center; min-width: var(--tap); min-height: var(--tap); }

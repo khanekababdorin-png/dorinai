@@ -74,7 +74,7 @@ class CardPastDaysTests(Base):
         self.assertIsNone(rows[d2]["real"])
         self.assertIsNone(rows[d2]["diff"])
         page = self.client.get(f"/branch/shahin/cards/{src.pk}/").content.decode()
-        self.assertIn("ناقص — موجودی واقعی ثبت نشده", page)
+        self.assertIn('title="موجودی واقعی ثبت نشده">ناقص</span>', page)       # T-086: short mark
         self.assertIn("datechip", page)
         self.assertNotIn("محاسبه‌ی سیستم</small>", page.split("روزهای گذشته")[-1])
 

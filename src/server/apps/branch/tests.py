@@ -345,11 +345,10 @@ class FlowTests(TestCase):
     # 6 + 7. owner dashboard ----------------------------------------------
     def test_06_owner_sees_shahin_data_and_missing_labels(self):
         self.login(self.owner)
-        page = self.client.get("/owner/old-dashboard/").content.decode()     # T-084: the former page
-        # T-060 (D-072): the month-to-date strip has its own «داده ثبت نشده» cells; counted here without it
-        cards = re.sub(r'<section class="mtd mtd--owner".*?</section>', "", page, flags=re.S)
-        self.assertEqual(cards.count("داده ثبت نشده"), 8)   # 3 branches × 2 + 2 totals, nothing entered
-        self.assertNotIn(">۰<", page)
+        r = self.client.get("/owner/")          # T-086: the new home (the former page /owner/old-dashboard/ is removed)
+        page = r.content.decode()
+        self.assertEqual([t.total.sales for t in r.context["sales"]], [None, None, None])   # missing, never 0
+        self.assertEqual([s.expenses for _, s in r.context["expenses"]], [None, None, None])
         for banned in ("تراز", "سود", "زیان"):
             self.assertNotIn(banned, page)
 
@@ -361,13 +360,14 @@ class FlowTests(TestCase):
         self.client.post("/branch/shahin/closings/new/?shift=1", closing_post(self.today_s, 1))
 
         self.login(self.owner)
-        page = self.client.get("/owner/old-dashboard/").content.decode()     # T-084: the former page (expenses, totals)
-        self.assertIn(format_amount(1_200_000), page)       # T-024: central «اشخاص» rows are not expenses (D-039)
-        self.assertIn(format_amount(37000000), page)         # Shahin sales (shift 1): 37M + 0.5M − 0.5M returns
-        self.assertIn("فقط شیفت اول ثبت شده است", page)
-        self.assertIn("فقط ۱ شعبه از ۳ شعبه", page)          # totals flagged incomplete
-        cards = re.sub(r'<section class="mtd mtd--owner".*?</section>', "", page, flags=re.S)       # T-060
-        self.assertEqual(cards.count("داده ثبت نشده"), 4)    # Shahrara and Fatemi still empty
+        r = self.client.get("/owner/")          # T-086: the new home (expenses, sales)
+        sales = {t.location.code: t.total for t in r.context["sales"]}
+        exp = {loc.code: s for loc, s in r.context["expenses"]}
+        self.assertEqual(exp["shahin"].expenses, 1_200_000)  # T-024: central «اشخاص» rows are not expenses (D-039)
+        self.assertEqual(sales["shahin"].sales, 37000000)    # Shahin sales (shift 1): 37M + 0.5M − 0.5M returns
+        self.assertFalse(sales["shahin"].complete)           # only the first shift: not the whole day
+        self.assertEqual((sales["shahrara"].sales, sales["fatemi"].sales), (None, None))   # still empty, never 0
+        self.assertIn(format_amount(1_200_000), self.client.get("/owner/").content.decode())
 
     # 9. security ------------------------------------------------------------
     def test_09_passwords_hashed_and_only_owner_manages_users(self):

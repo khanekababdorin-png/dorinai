@@ -90,9 +90,11 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 ## 4. Approved or queued work (not started)
 
 - [x] 1405/10/02 (2026-12-23) T-085 (D-100) — home page part 2: sales contest, sales targets, charts, central-expenses window; «سایر» emptied of the central expenses. (`/owner/old-dashboard/` kept — see the next line.)
+- [x] 1405/10/02 (2026-12-23) T-086 (D-101) — declutter: short menus + «بیشتر» pages, manager badge on «حساب با مرکزی», 14px / 44px minimum on every working page, sources / counterparty / users / «شروع از صفر» / audit / contest / cards / staff / balances / central pages decluttered (nothing removed, only moved; task file §7), `/owner/old-dashboard/` removed.
+- [ ] **owner** — T-086: phone + desktop check of the decluttered pages and menus (local app).
 - [ ] **owner** — (1405/10/02, T-086: the 16 choices are APPROVED by the owner; still open: start the contest + phone/desktop check) T-085: confirm or change the 16 choices in docs/tasks/T-085-dashboard-home-part2.md §7; start the contest («مسابقه») and enter Mehr / Aban / Azar 1405 for the 3 branches; phone + desktop check of the contest, targets, charts, central-expenses window.
 - [ ] **proposed** — T-085 (finance-reviewer WARN): extend `apps.home.tests_t085.DailyExpensesTests` with plain central payments, central-staff expenses, own-supplier «اشخاص» / bank PAYMENT rows and a covered report.
-- [ ] **proposed** — T-085: remove `/owner/old-dashboard/` (17 older tests read it; move their checks to the new page first).
+- [x] 1405/10/02 (2026-12-23) T-086 — done: `/owner/old-dashboard/` removed, its tests read the new home. (was: **proposed** — T-085: remove `/owner/old-dashboard/` (17 older tests read it; move their checks to the new page first).)
 - [ ] **proposed** — T-085: owner home ≈ 200 ms with 100 days of reports (goal 150 ms): cache daily sales per branch per day if it matters on the server.
 - [ ] **decided / PM** — UI redesign v2, one task per menu item, T-030…T-034 (D-042, D-043); PM to renumber (T-030 is now the backup task). Includes the owner «محدودیت» switch (T-034).
 - [ ] **decided** — B1: advance leaving < 5 days' pay becomes a hard block after the pilot (D-051(c)).

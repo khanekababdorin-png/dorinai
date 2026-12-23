@@ -154,7 +154,7 @@ class AccessAndMaskingTests(Base):
 
     def test_tab_in_every_branch(self):
         self.login(self.mgr["shahrara"])
-        self.assertContains(self.client.get("/branch/shahrara/"), "/branch/shahrara/personnel/")
+        self.assertContains(self.client.get("/branch/shahrara/more/"), "/branch/shahrara/personnel/")   # T-086: under «بیشتر»
 
     def test_deactivate_keeps_row_with_date_and_reason(self):
         e = self.emp()

@@ -179,14 +179,14 @@ class OwnerMenuTests(Base):
             self.assertTemplateUsed(r, "central/home.html")
             html = r.content.decode()
             sub = self.nav(html, "زیرمنو")
-            for other in self.locs.values():                                     # «شعبه X» keeps «حساب با مرکزی»
-                self.assertEqual(sub[f"شعبه {other.name}"], f"/branch/{other.code}/central/")
-            self.assertEqual(sub["داشبورد مرکزی"], "/central-office/")
+            for other in self.locs.values():                                     # «X» keeps «حساب با مرکزی»
+                self.assertEqual(sub[other.name], f"/branch/{other.code}/central/")   # T-086: short names
+            self.assertEqual(sub["مرکزی"], "/central-office/")
             tabs = self.nav(html, f"بخش‌های شعبه {loc.name}")
             self.assertEqual(tabs["حساب با مرکزی"], f"/branch/{code}/central/")
-            # on the cards page the branch picker keeps «کارت‌ها»
+            # on a page under «بیشتر» (personnel) the branch picker keeps «بیشتر» (T-086)
             sub = self.nav(self.client.get(f"/branch/{code}/personnel/").content.decode(), "زیرمنو")
-            self.assertEqual(sub[f"شعبه {self.locs['fatemi'].name}"], "/branch/fatemi/personnel/")
+            self.assertEqual(sub[self.locs['fatemi'].name], "/branch/fatemi/more/")
 
     def test_every_owner_menu_link_opens_its_own_page(self):
         self.login(self.owner)
@@ -205,16 +205,20 @@ class OwnerMenuTests(Base):
             html = r.content.decode()
             for label in ("منوی اصلی", "زیرمنو"):
                 todo += [h for h in self.nav(html, label).values() if h not in seen]
+            import re                                                             # T-086: the «بیشتر» page's buttons
+            todo += [h for h in re.findall(r'<a class="hub__item" href="([^"]*)"', html) if h not in seen]
         self.assertGreater(len(seen), 15)
 
     def test_dashboard_four_cards(self):
         self.login(self.owner)
-        html = self.client.get("/owner/old-dashboard/").content.decode()     # T-084: the former page (until T-085)
+        # T-086: the former page is removed — the new home links each branch's «حساب با مرکزی»; the menu «شعب و مرکزی»
+        # holds the three branches and «مرکزی» (the central dashboard)
+        r = self.client.get("/owner/")
+        html = r.content.decode()
         for loc in self.locs.values():
-            self.assertIn(f'<h2 class="bcard__title">شعبه {loc.name}</h2>', html)
-            self.assertIn(f'href="/branch/{loc.code}/central/">حساب با مرکزی</a>', html)
-        self.assertIn('<h2 class="bcard__title">مرکزی</h2>', html)
-        self.assertIn('href="/central-office/">داشبورد مرکزی</a>', html)
+            self.assertIn(f'href="/branch/{loc.code}/central/"', html)
+        tabs = {t["label"]: t["url"] for t in self.client.get("/central-office/", follow=True).context["owner_tabs"]}
+        self.assertEqual(tabs.get("مرکزی"), "/central-office/")
 
     def test_version_tag_beside_title(self):
         # (Superseded 1405/10/01 (2026-12-22), T-072 owner: the version sits under the user's name, in the right block)

@@ -118,9 +118,6 @@
   <div class="box__part box__part--sum" id="summary">
     <table class="sum-table">
       <tbody>
-        <tr><th scope="row">مجموع خرج‌کرد</th><td class="num-col">{{ fig.outflow|rial }}</td></tr>
-        <tr><th scope="row">{{ fig.base_label }}</th><td class="num-col">{{ fig.base|rial }}</td></tr>
-        <tr><th scope="row">{{ fig.inflow_label }} <small class="muted">(خودکار از گزارش صندوق)</small></th><td class="num-col">{{ fig.inflow|rial }}</td></tr>
         <tr class="sum-table__key"><th scope="row">موجودی حقیقی <small class="muted">(محاسبه‌ی سیستم)</small></th><td class="num-col">{{ fig.computed|rial }}</td></tr>
         <tr class="sum-table__key"><th scope="row">موجودی واقعی</th>
           <td class="num-col">{% if fig.real is None %}<span class="missing">ثبت نشده</span>{% else %}{{ fig.real|rial }}{% endif %}
@@ -136,6 +133,15 @@
           <td class="num-col">{% if fig.diff is None %}<span class="missing">ناقص (موجودی واقعی ثبت نشده)</span>{% elif fig.diff > 0 %}<span class="pill pill--good">اضافه {{ fig.diff|rial }}</span>{% elif fig.diff < 0 %}<span class="pill pill--bad">کسر {{ fig.diff|rial }}</span>{% else %}<span class="pill pill--good">برابر</span>{% endif %}</td></tr>
       </tbody>
     </table>
+    {# T-086 (owner): the three working rows of the paper open with a tap; the balance, real balance and کسر / اضافه stay #}
+    <details class="fold">
+      <summary>جزئیات — مجموع خرج‌کرد {{ fig.outflow|rial }}</summary>
+      <table class="sum-table"><tbody>
+        <tr><th scope="row">مجموع خرج‌کرد</th><td class="num-col">{{ fig.outflow|rial }}</td></tr>
+        <tr><th scope="row">{{ fig.base_label }}</th><td class="num-col">{{ fig.base|rial }}</td></tr>
+        <tr><th scope="row">{{ fig.inflow_label }} <small class="muted">(خودکار از گزارش صندوق)</small></th><td class="num-col">{{ fig.inflow|rial }}</td></tr>
+      </tbody></table>
+    </details>
   </div>
 </section>
 {% include "finance/_mtd_strip.html" %}
@@ -147,7 +153,7 @@
   {% for d in past %}
     <li><a class="daybox" href="?date={{ d.day|jinput }}#card">
       <span class="daybox__date">{{ d.day|jdate:"weekday" }}</span>
-      {% if d.real is None %}<span class="daybox__main daybox__main--missing">ناقص — موجودی واقعی ثبت نشده</span>
+      {% if d.real is None %}<span class="daybox__main daybox__main--missing" title="موجودی واقعی ثبت نشده">ناقص</span>
       {% else %}<span class="daybox__main">{{ d.real|rial }}</span>
         {% if d.diff is not None %}<small class="daybox__sub {% if d.diff < 0 %}is-bad{% else %}is-good{% endif %}">{% if d.diff > 0 %}اضافه {{ d.diff|rial }}{% elif d.diff < 0 %}کسر {{ d.diff|rial }}{% else %}برابر{% endif %}</small>{% endif %}
       {% endif %}</a></li>

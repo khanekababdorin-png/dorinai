@@ -107,13 +107,13 @@ class MultiBranchTests(Base):
         from apps.branch.services import day_summary
         shahin_sales = day_summary(self.shahin, self.today).sales
         self.login(self.owner)
-        r = self.client.get("/owner/old-dashboard/")      # T-084: the former page (totals, boxes)
+        r = self.client.get("/owner/")          # T-086: the new home (the former page is removed)
         page = r.content.decode()
-        for name in ("شعبه شاهین", "شعبه شهرآرا", "شعبه فاطمی"):
+        for name in ("شاهین", "شهرآرا", "فاطمی"):
             self.assertIn(name, page)
-        self.assertEqual(r.context["total_sales"]["value"], shahin_sales + 9_500_000)
-        self.assertEqual(r.context["total_sales"]["count"], 2)              # Fatemi has no report: «ناقص»
-        self.assertIn("ناقص", page)
+        entered = [t.total.sales for t in r.context["sales"] if t.total.sales is not None]
+        self.assertEqual(sum(entered), shahin_sales + 9_500_000)
+        self.assertEqual(len(entered), 2)                                    # Fatemi has no report: missing
         r = self.client.get("/owner/sources/")
         self.assertEqual(r.context["totals"]["inflow"],
                          sum(b["data"].inflow for b in r.context["branches"] if b["data"]))
@@ -280,21 +280,27 @@ class PartnerExitTests(Base):
         prev = self.month_start - datetime.timedelta(days=1)
         self.add(self.shahin, "A", 999, day=prev)                                        # previous Jalali month
         self.login(self.owner)
-        r = self.client.get("/owner/old-dashboard/")      # T-084: the former page (totals, boxes)
-        boxes = {b.location.code: b for b in r.context["pe_boxes"]}
+        # T-086: the former page is removed — the same function (partner_exits) feeds the new home's «خروج‌ها»
+        from apps.finance.services import partner_exits
+        live = [self.shahrara, self.fatemi, self.shahin]
+        pe_start, pe_boxes, pe_total = partner_exits(timezone.localdate(), live)
+        r = self.client.get("/owner/")
+        self.assertEqual(r.context["exits"].total, sum(b.total for b in pe_boxes))
+        boxes = {b.location.code: b for b in pe_boxes}
         self.assertEqual((boxes["shahrara"].total, boxes["shahin"].total, boxes["fatemi"].total), (210, 150, 305))
         self.assertEqual(boxes["shahrara"].titles, ["A", "F", "M"])
         self.assertEqual(boxes["shahin"].titles, ["A", "F", "M", "O"])
         self.assertEqual(boxes["fatemi"].titles, ["A", "F", "M", "H"])   # «خروج مرکزی» is not a partner (T-010a)
-        total = r.context["pe_total"]
+        total = pe_total
         self.assertEqual((total.titles, total.total), (["A", "F", "M"], 100 + 200 + 10 + 5))   # O and H left out
-        self.assertEqual(r.context["pe_start"], self.month_start)
-        self.assertContains(r, "خروج شرکا")
+        self.assertEqual(pe_start, self.month_start)
+        self.assertEqual(r.context["exits"].start, self.month_start)
         # another day: the period follows the chosen day's Jalali month
-        r = self.client.get("/owner/old-dashboard/", {"date": jalali.format_input(prev)})
-        self.assertEqual({b.location.code: b.total for b in r.context["pe_boxes"]}["shahin"], 999)
-        # operating expenses on the dashboard are untouched by exits
-        self.assertIsNone(r.context["total_expenses"]["value"])
+        self.assertEqual({b.location.code: b.total for b in partner_exits(prev, live)[1]}["shahin"], 999)
+        r = self.client.get("/owner/", {"date": jalali.format_input(prev)})
+        self.assertEqual(r.context["exits"].total, 999)
+        # operating expenses on the home are untouched by exits
+        self.assertEqual([s.expenses for _, s in r.context["expenses"]], [None, None, None])
 
     def test_managers_never_see_partner_exit_totals(self):
         self.add(self.shahin, "A", 123_456)

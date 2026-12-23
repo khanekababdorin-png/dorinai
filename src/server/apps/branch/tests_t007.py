@@ -12,8 +12,9 @@ BRANCHES = ("shahin", "shahrara", "fatemi")
 
 
 def titles(loc):
-    # T-028 (owner, ui-redesign-v2.md §2): the 6 menu items, same for every branch
-    return ["گزارش صندوق", "کارت‌ها", "حساب با مرکزی", "تأمین‌کنندگان", "پرسنل", "ارسال فایل"]
+    # T-028 (owner, ui-redesign-v2.md §2): the menu items, same for every branch
+    # T-086 (owner, D-101): 4 items; suppliers / personnel / file sending under «بیشتر»
+    return ["گزارش صندوق", "کارت‌ها", "حساب با مرکزی", "بیشتر"]
 
 
 class BranchTabsTests(TestCase):
@@ -38,7 +39,7 @@ class BranchTabsTests(TestCase):
             nav = self.bar(self.client.get(f"/branch/{code}/").content.decode(), "nav")
             pos = [nav.index(t) for t in titles(loc)]
             self.assertEqual(pos, sorted(pos), code)                   # right-to-left order = document order
-            self.assertEqual(nav.count("<a "), 7, code)                # T-011: + «پرسنل»; T-084: + «داشبورد» first
+            self.assertEqual(nav.count("<a "), 5, code)                # T-084: «داشبورد» first; T-086: 4 branch items
             for other in BRANCHES:                                     # no link to another branch
                 if other != code:
                     self.assertNotIn(f"/branch/{other}/", nav, code)
@@ -56,15 +57,15 @@ class BranchTabsTests(TestCase):
         self.login(self.mgrs["fatemi"])
         loc = self.locs["fatemi"]
         for url, title in zip(("/branch/fatemi/cash/", "/branch/fatemi/sources/", "/branch/fatemi/central/",
-                               "/branch/fatemi/suppliers/", "/branch/fatemi/personnel/", "/branch/fatemi/files/"),
-                              titles(loc)):
+                               "/branch/fatemi/more/"), titles(loc)):
             r = self.client.get(url)
             self.assertEqual(r.status_code, 200, url)
             self.assertIn(f'aria-current="page">{title}</a>', r.content.decode(), url)
         # pages reached from a tab keep that tab active (existing URLs still work)
         for url, title in (("/branch/fatemi/", "گزارش صندوق"), ("/branch/fatemi/closings/", "گزارش صندوق"),
                            ("/branch/fatemi/expenses/", "کارت‌ها"),
-                           ("/branch/fatemi/pos-x/", "تأمین‌کنندگان")):
+                           ("/branch/fatemi/pos-x/", "بیشتر"), ("/branch/fatemi/suppliers/", "بیشتر"),
+                           ("/branch/fatemi/personnel/", "بیشتر"), ("/branch/fatemi/files/", "بیشتر")):
             r = self.client.get(url)
             self.assertEqual(r.status_code, 200, url)
             self.assertIn(f'aria-current="page">{title}</a>', r.content.decode(), url)

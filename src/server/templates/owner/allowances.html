@@ -11,19 +11,15 @@
   {% for b in branches %}
   <section class="card">
     <h2>شعبه {{ b.location.name }}</h2>
-    <table class="table table--cards">
-      <thead><tr><th scope="col">صندوق / کارت</th><th scope="col">سقف کسری روزانه (تومان)</th></tr></thead>
-      <tbody>{% for r in b.rows %}
-        <tr><th scope="row"><label for="al-{{ r.key }}">{{ r.label }}</label></th>
-          <td class="field{% if r.key in errors %} has-error{% endif %}">
-            <input id="al-{{ r.key }}" type="text" class="amount" dir="ltr" inputmode="numeric" name="{{ r.key }}" value="{% if r.raw is not None %}{{ r.raw }}{% else %}{{ r.toman|amount_text }}{% endif %}" autocomplete="off">
-            {% for k, e in errors.items %}{% if k == r.key %}<div class="field__error">{{ e }}</div>{% endif %}{% endfor %}
-          </td></tr>{% endfor %}
-      </tbody>
-    </table>
+    {# T-086 (owner): one large box per card (label above, no table) #}
+    {% for r in b.rows %}<div class="field{% if r.key in errors %} has-error{% endif %}">
+      <label for="al-{{ r.key }}">{{ r.label }} <span class="muted">(تومان در روز)</span></label>
+      <input id="al-{{ r.key }}" type="text" class="amount" dir="ltr" inputmode="numeric" name="{{ r.key }}" value="{% if r.raw is not None %}{{ r.raw }}{% else %}{{ r.toman|amount_text }}{% endif %}" autocomplete="off">
+      {% for k, e in errors.items %}{% if k == r.key %}<div class="field__error">{{ e }}</div>{% endif %}{% endfor %}
+    </div>{% endfor %}
   </section>
   {% empty %}<p class="missing">شعبه‌ی فعالی نیست.</p>
   {% endfor %}
-  {% if branches %}<div class="form__actions"><button type="submit" class="btn">ذخیره</button></div>{% endif %}
+  {% if branches %}<div class="form__actions"><button type="submit" class="btn btn--primary">ذخیره</button></div>{% endif %}
 </form>
 {% endblock %}

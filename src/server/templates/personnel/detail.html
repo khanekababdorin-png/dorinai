@@ -43,12 +43,6 @@
   </form>
     </div>
   </details>{% elif e.is_central %}<p class="muted">پرداخت پرسنل مرکزی: از کارت‌های شعبه (بخش «پرسنل»).</p>{% endif %}
-  <div class="act-links">
-    <a class="btn btn--ghost" href="{% url 'personnel:edit' request.location.code e.pk %}">ویرایش مشخصات</a>
-    {% if e.is_active %}<a class="btn btn--ghost" href="{% url 'personnel:resign' request.location.code e.pk %}">ترک کار</a>
-      <a class="btn btn--ghost link--danger" href="{% url 'personnel:deactivate' request.location.code e.pk %}">غیرفعال‌سازی (اصلاح اشتباه)</a>
-    {% else %}<a class="btn btn--primary" href="{% url 'personnel:reactivate' request.location.code e.pk %}">فعال‌سازی دوباره (دوره‌ی جدید)</a>{% endif %}
-  </div>
 </section>
 {% endif %}
 
@@ -218,5 +212,16 @@
   </dl>
   {% if e.missing_info %}<p class="muted">وارد نشده: {{ e.missing_info|join:"، " }}</p>{% endif %}
 </details>
+{% if request.can_write %}{# T-086 (owner): rare actions moved from the top to here, under «بیشتر» #}
+<details class="card fold" id="more-actions">
+  <summary><h2>بیشتر: ویرایش مشخصات، ترک کار، غیرفعال‌سازی</h2></summary>
+  <div class="btn-row">
+    <a class="btn btn--ghost" href="{% url 'personnel:edit' request.location.code e.pk %}">ویرایش مشخصات</a>
+    {% if e.is_active %}<a class="btn btn--ghost" href="{% url 'personnel:resign' request.location.code e.pk %}">ترک کار</a>
+      <a class="btn btn--ghost link--danger" href="{% url 'personnel:deactivate' request.location.code e.pk %}">غیرفعال‌سازی (اصلاح اشتباه)</a>
+    {% else %}<a class="btn btn--primary" href="{% url 'personnel:reactivate' request.location.code e.pk %}">فعال‌سازی دوباره (دوره‌ی جدید)</a>{% endif %}
+  </div>
+</details>
+{% endif %}
 {% include "branch/_history.html" %}
 {% endblock %}

@@ -178,7 +178,7 @@ def owner_groups(section=None, cache=None):
     idx = BRANCHES_DEFAULT_SECTION if section is None else section
     branches = [(loc.name, branch_tab_items(loc)[min(idx, 3)][1], ("branch:",)) for loc in live]
     # T-028 (owner): «گزارش صندوق» → pick branch → the branch's cash report page (the same page as the manager's).
-    cash = [(f"شعبه {loc.name}", reverse("branch:cash", args=[loc.code]), ("branch:cash",)) for loc in live]
+    cash = [(loc.name, reverse("branch:cash", args=[loc.code]), ("branch:cash",)) for loc in live]   # T-086: short
     raw = [
         ("داشبورد", [("داشبورد", reverse("owner:dashboard"), ("owner:dashboard",))]),
         # T-052 (owner): no «انتخاب شعبه» item — the three branch entries are enough (owner:cash stays reachable)

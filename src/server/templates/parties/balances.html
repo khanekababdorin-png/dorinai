@@ -3,8 +3,10 @@
 {% block title %}مانده‌ی حساب طرف‌حساب‌ها{% endblock %}
 {% block content %}
 <div class="page-head"><h1>مانده‌ی همه‌ی حساب‌ها</h1>{% url 'owner:parties' as back_url %}{% include "branch/_back.html" with url=back_url %}</div>
+<details class="fold"><summary>مانده چطور حساب می‌شود؟</summary>
 <p class="muted">مانده = افتتاحیه + فاکتورها − پرداخت‌ها = بدهی دُرین به طرف‌حساب. حساب مرکزی و حساب هر شعبه جدا هستند و جمع زده نمی‌شوند.
   برای اصلاح مانده، مبلغ افتتاحیه‌ی همان حساب را اصلاح کنید (با دلیل؛ نسخه‌ی قبلی نگه داشته می‌شود و در سوابق عملیات ثبت می‌شود).</p>
+</details>
 
 <form method="get" class="daynav">
   <select name="branch" aria-label="حساب">
@@ -14,21 +16,25 @@
   </select>
 </form>
 
-<section class="card">
-  <div class="table-wrap"><table class="table table--cards">
-    <thead><tr><th>طرف‌حساب</th><th>حساب</th><th class="num-col">افتتاحیه</th><th class="num-col">فاکتورها</th><th class="num-col">پرداخت‌ها (در مانده)</th><th class="num-col">مانده</th><th></th></tr></thead>
-    <tbody>
-    {% for a in accounts %}<tr{% if not a.acc.is_active or not a.acc.counterparty.is_active %} class="is-void"{% endif %}>
-      <td data-label="طرف‌حساب"><bdi>{{ a.acc.counterparty.name }}</bdi>{% if not a.acc.is_active %} <span class="pill pill--muted">غیرفعال</span>{% endif %}</td>
-      <td data-label="حساب">{{ a.acc.scope_label }}</td>
-      <td data-label="افتتاحیه" class="num-col">{% if a.opening %}{{ a.opening.signed_amount|rial }}{% else %}<span class="missing">ثبت نشده</span>{% endif %}</td>
-      <td data-label="فاکتورها" class="num-col">{{ a.invoices|rial }}</td>
-      <td data-label="پرداخت‌ها" class="num-col">{{ a.payments|rial }}</td>
-      <td data-label="مانده" class="num-col">{% if a.balance is not None %}<strong>{{ a.balance|rial }}</strong><div class="muted">{{ a.balance_label }}</div>{% else %}<span class="missing">ناقص — افتتاحیه ثبت نشده</span>{% endif %}</td>
-      <td class="actions"><a class="btn btn--ghost btn--sm" href="{% url 'owner:party_account' a.acc.pk %}">گردش حساب</a>
-        <a class="btn btn--ghost btn--sm" href="{% url 'owner:party_account_opening' a.acc.pk %}">اصلاح افتتاحیه</a></td>
-    </tr>{% empty %}<tr><td colspan="7" class="empty-row muted">حسابی نیست.</td></tr>{% endfor %}
-    </tbody>
-  </table></div>
-</section>
+{# T-086 (owner): one line per account (name, account, balance); the breakdown and actions open with a tap #}
+<div class="srows">
+  {% for a in accounts %}
+  <details class="srow{% if not a.acc.is_active or not a.acc.counterparty.is_active %} is-void{% endif %}">
+    <summary class="srow__sum">
+      <span class="srow__name"><strong><bdi>{{ a.acc.counterparty.name }}</bdi></strong> <span class="muted">{{ a.acc.scope_label }}</span>{% if not a.acc.is_active %} <span class="pill pill--muted">غیرفعال</span>{% endif %}</span>
+      <span class="srow__val">{% if a.balance is not None %}<strong class="num">{{ a.balance|rial }}</strong>{% else %}<span class="missing">ناقص — افتتاحیه ثبت نشده</span>{% endif %}</span>
+      <span class="srow__real">{% if a.balance is not None %}{{ a.balance_label }}{% endif %}</span>
+    </summary>
+    <dl class="kv srow__kv">
+      <div><dt>افتتاحیه</dt><dd>{% if a.opening %}{{ a.opening.signed_amount|rial }}{% else %}<span class="missing">ثبت نشده</span>{% endif %}</dd></div>
+      <div><dt>فاکتورها</dt><dd>{{ a.invoices|rial }}</dd></div>
+      <div><dt>پرداخت‌ها (در مانده)</dt><dd>{{ a.payments|rial }}</dd></div>
+    </dl>
+    <div class="btn-row">
+      <a class="btn btn--ghost btn--sm" href="{% url 'owner:party_account' a.acc.pk %}">گردش حساب</a>
+      <a class="btn btn--ghost btn--sm" href="{% url 'owner:party_account_opening' a.acc.pk %}">اصلاح افتتاحیه</a>
+    </div>
+  </details>
+  {% empty %}<p class="empty-row muted">حسابی نیست.</p>{% endfor %}
+</div>
 {% endblock %}

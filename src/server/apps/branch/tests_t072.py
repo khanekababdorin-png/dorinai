@@ -128,7 +128,7 @@ class KeepDayTests(Base):
             links = self.links(page)
             self.assertIn(f"/branch/{code}/cards/?date={DI}", links, code)
             self.assertIn(f"/branch/{code}/cash/?date={DI}", links)
-            self.assertIn(f"/branch/{code}/personnel/", links)                 # other pages unchanged
+            self.assertIn(f"/branch/{code}/more/", links)                      # other pages unchanged (T-086: «بیشتر»)
             r = self.client.get(f"/branch/{code}/cards/?date={DI}")             # «کارت‌ها» → first card, same day
             self.assertEqual(r.status_code, 302)
             from urllib.parse import unquote

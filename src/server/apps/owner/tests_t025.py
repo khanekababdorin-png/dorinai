@@ -46,16 +46,14 @@ class T025Tests(TestCase):
         for i, loc in enumerate(self.branches):
             self.invoice(loc, 2_000_000 * (i + 1))
         self.login(self.owner)
-        r = self.client.get(reverse("owner:dashboard_old"))      # T-084: the former page
-        self.assertContains(r, 'id="branch-debts"')
-        self.assertContains(r, 'id="supplier-debts"')
-        debts = r.context["branch_debts"]
-        self.assertEqual([loc for loc, _ in debts.rows], self.branches)
-        self.assertEqual(debts.total, sum(central_services.balance(loc).balance for loc in self.branches))
-        sup = r.context["supplier_debts"]
-        expected = [a.balance for a in sup.rows if a.balance is not None]
-        self.assertEqual(sup.total, sum(expected) if expected else None)
-        for a in sup.rows:
+        r = self.client.get(reverse("owner:dashboard"))      # T-086: the new home (the former page is removed)
+        rows = r.context["accounts"]                          # «حساب شعب با مرکزی» = central.services.branches_debt
+        self.assertEqual([loc for loc, _ in rows], self.branches)
+        self.assertEqual([b.balance for _, b in rows], [central_services.balance(loc).balance for loc in self.branches])
+        self.assertEqual(central_services.branches_debt(self.branches, self.today).total,
+                         sum(central_services.balance(loc).balance for loc in self.branches))
+        sup = next(p for p in r.context["party_lists"] if p.key == "central").rows
+        for a in sup:
             self.assertEqual(a.balance, party_services.account(a.acc, self.today).balance)
 
     def test_missing_openings_marked_incomplete(self):
@@ -66,12 +64,11 @@ class T025Tests(TestCase):
         acc = PartyAccount.objects.create(counterparty=cp, location=None)
         CounterpartyOpening.objects.filter(account=acc).delete()
         self.login(self.owner)
-        r = self.client.get(reverse("owner:dashboard_old"))      # T-084: the former page
-        self.assertTrue(r.context["branch_debts"].missing)
-        sup = r.context["supplier_debts"]
-        self.assertIn(acc, [a.acc for a in sup.missing])
-        self.assertContains(r, "افتتاحیه ثبت نشده")
-        self.assertContains(r, "ناقص")
+        r = self.client.get(reverse("owner:dashboard"))      # T-086: the new home (the former page is removed)
+        self.assertTrue(central_services.branches_debt(self.branches, self.today).missing)
+        self.assertTrue(all(b.opening_obj is None for _, b in r.context["accounts"]))     # no opening: «ناقص» on the home
+        sup = next(p for p in r.context["party_lists"] if p.key == "central").rows
+        self.assertIn(acc, [a.acc for a in sup if a.balance is None])
         loc = self.branches[0]
         self.login(self.mgr[loc.code])
         self.assertContains(self.client.get(f"/branch/{loc.code}/"), "مانده افتتاحیه ثبت نشده")

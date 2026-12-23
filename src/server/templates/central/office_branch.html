@@ -11,7 +11,9 @@
   <span>حساب کل شعبه {{ loc.name }} با مرکزی (امروز)</span>
   <strong class="debt-strip__amt acct-total__amt">{{ balance.branch_signed|signed_rial }} <small>ریال</small></strong>
 </section>
-<p class="muted">فاکتوری که اینجا ثبت می‌کنید «در انتظار تأیید شعبه» است و فقط بعد از تأیید مدیر شعبه در حساب شعبه اثر می‌گذارد. اگر شعبه درخواست اصلاح کند، دلیل آن کنار فاکتور دیده می‌شود؛ آن را اصلاح کنید تا دوباره برای تأیید برود. هیچ فاکتوری حذف نمی‌شود.</p>
+{# T-086 (owner): one warning line; the rest opens with a tap #}
+<p class="msg msg--warning">فاکتور فقط بعد از تأیید مدیر شعبه در حساب شعبه اثر می‌گذارد.</p>
+<details class="fold"><summary>توضیح بیشتر</summary><p class="muted">فاکتوری که اینجا ثبت می‌کنید «در انتظار تأیید شعبه» است و فقط بعد از تأیید مدیر شعبه در حساب شعبه اثر می‌گذارد. اگر شعبه درخواست اصلاح کند، دلیل آن کنار فاکتور دیده می‌شود؛ آن را اصلاح کنید تا دوباره برای تأیید برود. هیچ فاکتوری حذف نمی‌شود.</p></details>
 
 <section class="card">
   <h2>ثبت فاکتور برای شعبه {{ loc.name }}</h2>
@@ -23,7 +25,7 @@
         <div class="amount-preview" data-for="{{ field.id_for_label }}" aria-live="polite"></div>{% for e in field.errors %}<div class="field__error">{{ e }}</div>{% endfor %}</div>
       {% else %}{% include "accounts/_field.html" %}{% endif %}
     {% endfor %}
-    <p class="hint">{{ window_hint }}</p>
+    <details class="fold"><summary>کدام تاریخ‌ها مجاز است؟</summary><p class="hint">{{ window_hint }}</p></details>
     <div class="form__actions form__actions--bar"><button type="submit" class="btn btn--primary">ثبت فاکتور</button></div>
   </form>
 </section>

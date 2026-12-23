@@ -119,14 +119,18 @@ class FatemiCentralExitTests(ExitFixture):
         self.add(self.fatemi, "A", 5)
         self.add(self.shahin, "A", 10)
         self.login(self.owner)
-        r = self.client.get("/owner/old-dashboard/")      # T-084: the former page
-        box = {b.location.code: b for b in r.context["pe_boxes"]}["fatemi"]
+        # T-086: the former page is removed — the new home: «خروج‌ها» (partners only) and «هزینه‌های مرکزی از فاطمی»
+        from apps.finance.services import partner_exits
+        _, boxes, pe_total = partner_exits(self.today, [self.shahrara, self.fatemi, self.shahin])
+        box = {b.location.code: b for b in boxes}["fatemi"]
         self.assertNotIn("C", box.by_title)
         self.assertEqual(box.total, 5)                                   # Fatemi partners only
-        self.assertEqual(r.context["pe_total"].total, 15)                # 3-branch total: partners only
-        ce = r.context["ce_boxes"]
-        self.assertEqual([(b.location.code, b.total) for b in ce], [("fatemi", 700)])   # only Fatemi has the title
-        self.assertContains(r, "هزینه‌های مرکزی (پرداخت از فاطمی)")
+        self.assertEqual(pe_total.total, 15)                             # 3-branch total: partners only
+        r = self.client.get("/owner/")
+        self.assertEqual(r.context["exits"].total, 15)
+        ce = r.context["central_costs"]
+        self.assertEqual([(c.location.code, c.total) for c in ce], [("fatemi", 700)])   # only Fatemi has the title
+        self.assertContains(r, "هزینه‌های مرکزی از فاطمی")
         # still deducted from the Fatemi source
         self.assertEqual(self.fs.source_status(self.src(self.fatemi, "cash"), self.today).computed, 10_000_000 - 705)
 

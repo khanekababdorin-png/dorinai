@@ -409,3 +409,5 @@ openings. Refused in production and for any DB outside `data/dev/`. Take a backu
 | Contest owner actions (month totals, new period, «اعلام نتیجه», void) — AuditLog (T-085) | `home.contest.set_month_sales` / `start_period` / `announce` / `void_announcement`; page `home.views_contest` |
 | Home part 2: who gets contest vs target, charts, central costs (T-085) | `home.services._part2` / `_part2_range` / `central_costs`; charts `home.charts` |
 | Branch daily expenses over a range (= day_summary.expenses) (T-085) | `branch.services.daily_expenses` / `daily_expenses_many` |
+| Menus (owner bar of 4 + «بیشتر», branch items of 4, manager badge) (T-086, D-101) | `core.context_processors.nav` / `owner_groups` (`OWNER_MAIN`) / `branch_tab_items` / `branch_more_items` / `central_waiting`; pages `owner:more`, `branch:more` (`templates/core/more.html`) |
+| Minimum sizes for the working pages (14px text, 44px controls; not the home) (T-086) | `static/css/app.css` block «T-086» (`--t-min`, `--tap`) |

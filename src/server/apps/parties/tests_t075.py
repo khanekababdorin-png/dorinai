@@ -273,11 +273,10 @@ class CentralPurchaseTests(Base):
         self.assertNotIn("<form", cm_block)                                    # view only: no change buttons
         self.assertNotIn("href=", cm_block)
         self.login(self.owner)
-        owner_page = self.client.get("/owner/old-dashboard/").content.decode()   # T-084: same list, former page
-        start = owner_page.index('id="supplier-debts"')
-        owner_list = owner_page[owner_page.index('<ul class="debt-list">', start):owner_page.index("</ul>", start) + 5]
+        # T-086: the former owner page is removed — the owner's home lists the same accounts with the same figures
+        owner_rows = next(p for p in self.client.get("/owner/").context["party_lists"] if p.key == "central").rows
+        self.assertEqual(sorted((a.acc.pk, a.balance) for a in owner_rows), sorted((a.acc.pk, a.balance) for a in debts.rows))
         cm_list = cm_block[cm_block.index('<ul class="debt-list">'):cm_block.index("</ul>") + 5]
-        self.assertEqual(" ".join(cm_list.split()), " ".join(owner_list.split()))   # identical figures
         self.assertIn(str(rial(CROCKERY_INVOICE)), cm_list)
         for code in BRANCHES:                                                  # branch managers: never
             self.login(self.mgr[code])

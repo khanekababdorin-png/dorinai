@@ -1,0 +1,33 @@
+{% load fa home_tags %}{# T-085 (owner, D-100): a branch manager's own sales target — amounts of THIS branch only; no #}
+{# percentage, rank, lead or other branch (the server never puts them in this page's context). #}
+{% with t=target p=target.plan %}
+<section class="hsec" aria-labelledby="h-target">
+  <article class="win win--stage">
+    {% with n=t.nights.0 %}
+    <span class="win__tab">{% if n %}{{ n.day|jshort }}{% else %}هدف فروش{% endif %}</span>
+    <a class="win__open" href="#target-sheet" data-sheet="target-sheet"><span class="visually-hidden">هدف فروش روزهای بعد</span></a>
+    {% if not n %}
+      <h2 id="h-target" class="stage__title">هدف فروش شما</h2>
+      <p class="stage__sub">{{ p.reason|default:"هدف هنوز آماده نیست." }}</p>
+    {% else %}
+      <h2 id="h-target" class="stage__title">{% if p.title == "هدف امشب" %}هدف امشب{% else %}{{ p.title }}، امشب بفروشید{% endif %}</h2>
+      <p class="big stage__big">{{ n.amount|rial }} <small>ریال</small></p>
+      <p class="stage__sub">{% if n.above_usual > 0 %}{{ n.above_usual|rial }} ریال بیشتر از {{ n.day|weekday }}‌های معمول شما{% else %}هم‌اندازه‌ی {{ n.day|weekday }}‌های معمول شما{% endif %}</p>
+      {% if t.nights|length > 1 %}
+      <ul class="rows stage__next">
+        {% for x in t.nights|slice:"1:" %}<li><div class="row"><span>{{ x.day|jshort }}{% if x.capped %}<small>هدف همان شب</small>{% endif %}</span><b>{{ x.amount|rial }} <small>ریال</small></b></div></li>{% endfor %}
+      </ul>
+      {% endif %}
+    {% endif %}
+    {% endwith %}
+    {% with l=t.last %}
+    <p class="stage__streak">
+      {% if l.met %}{% if t.streak > 1 %}{{ t.streak|fa }} شب پشت هم به هدف رسیدید.{% else %}دیشب به هدف رسیدید.{% endif %}
+      {% elif l.met is False %}دیشب ({{ l.day|jshort:"noweek" }}) به هدف نرسیدید: هدف {{ l.target.amount|rial }}، فروش {{ l.sales|rial }} ریال.
+      {% elif l.target %}گزارش صندوق کامل دیشب هنوز ثبت نشده است.{% endif %}
+    </p>
+    {% endwith %}
+    <p class="stage__sub stage__muted">جایزه‌ی ماه {{ t.prize|toman_words }}، نتیجه بعد از پایان ماه برای همه اعلام می‌شود.</p>
+  </article>
+</section>
+{% endwith %}

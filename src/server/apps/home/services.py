@@ -10,6 +10,7 @@ from datetime import date, datetime, timedelta
 
 from django.utils import timezone
 
+from apps.core import jalali
 from apps.core.models import Location
 
 REPORT_HOUR = 15        # T-084 (owner): until 15:00 Tehran time the home shows yesterday's report, from 15:00 today's
@@ -54,7 +55,8 @@ class PartyList:
 
 
 def build(user, *, day: date | None = None, now: datetime | None = None) -> dict:
-    from apps.branch.cash import page_window, CashWindow, day_total, past_days
+    from apps.branch.cash import CashWindow, day_total, past_days
+    from apps.finance.guess import HISTORY_DAYS as GUESS_DAYS      # = page_window's range (smart guess, month strip)
     from apps.central.services import branches_debt
     from apps.finance.services import home_exits
     from apps.parties.services import branch_supplier_debts, central_supplier_debts, largest_debt_first
@@ -65,7 +67,11 @@ def build(user, *, day: date | None = None, now: datetime | None = None) -> dict
     locs = home_locations(user)
 
     # one cash window per branch: the sales history, and (owner / partner) the month strip of the card warnings
-    windows = {loc.pk: (page_window(loc, day) if boss else CashWindow(loc, day - timedelta(days=HISTORY_DAYS - 1), day))
+    # T-085: for the owner / partner the same window also covers the contest, the charts and the targets' history
+    rng = _part2_range(user, locs, day, today)
+    windows = {loc.pk: (CashWindow(loc, min(day - timedelta(days=GUESS_DAYS * 2), rng["first"].get(loc.pk, day)), day) if boss
+                        else CashWindow(loc, min(day - timedelta(days=HISTORY_DAYS - 1), rng["first"].get(loc.pk, day)),
+                                        max(day, rng["last"])))
                for loc in locs}
     sales = [SalesTile(loc, day_total(loc, day, windows[loc.pk]), past_days(loc, day, HISTORY_DAYS, windows[loc.pk]))
              for loc in locs]
@@ -92,10 +98,166 @@ def build(user, *, day: date | None = None, now: datetime | None = None) -> dict
         ctx["card_alerts"] = card_mtd_alerts(ctx["mtd_rows"])
         ctx["_ledgers"] = ledgers
 
+    ctx.update(_part2(user, locs, day, today, windows, rng))           # T-085: contest / targets, charts, central expenses
+
     if user.is_owner:
         ctx.update(_owner_extras(day, locs, windows, ctx.pop("_ledgers", {})))
     ctx.pop("_ledgers", None)
     return ctx
+
+
+# ------------------------------------------------------------------ T-085 (owner, D-100): part 2 of the home page
+
+@dataclass
+class ChartSet:
+    location: Location
+    charts: list
+
+
+def _part2_range(user, locs, day, today) -> dict:
+    """Which branches and days part 2 reads (one place, so the page's cash window can cover them at once)."""
+    from . import charts as CH, contest as C
+    boss = user.is_owner or user.is_partner
+    period = C.open_period()
+    entered = C.entered_sales(period)
+    jy, jm = C.month_of(day)
+    # a manager: own branch + (server-side only, period open) the other branches for the bar of the target
+    all_locs = C.contest_locations() if (period is not None and locs) else list(locs)
+    months = []
+    if boss:
+        first_m = (period.first_jy, period.first_jm) if period else C.shift_month(jy, jm, -3)
+        if C.month_key(*first_m) < C.month_key(*C.shift_month(jy, jm, -CH.MONTHS_BACK)):
+            first_m = C.shift_month(jy, jm, -CH.MONTHS_BACK)
+        months = C.months_between(first_m, (jy, jm))
+    # per branch: the contest month(s) + base months without the owner's number; the user's own branches also the
+    # charts (last month, 8 weeks) and — a manager — the 8 weeks before the month for the weekday pattern. The other
+    # branches of a manager are read only for this month's growth (never shown).
+    cm = [(jy, jm)] if boss else sorted({C.month_of(today + timedelta(days=k)) for k in (-1, 0, 1)}, key=lambda m: C.month_key(*m))
+    own = {l.pk for l in locs}
+    chart_first = min([C.month_bounds(*C.shift_month(jy, jm, -1))[0], day - timedelta(days=C.PATTERN_DAYS)]
+                      + ([C.month_bounds(*months[0])[0]] if months else []))
+    first = {}
+    for loc in all_locs:
+        f = C.needed_start(period, loc, entered, cm, pattern=(not boss and loc.pk in own)) if period else chart_first
+        first[loc.pk] = min(f, chart_first) if loc.pk in own else f
+    last = day if boss else max(today, day)        # boss: as of the shown day (the page's cash window)
+    return {"period": period, "entered": entered, "all_locs": all_locs, "months": months, "first": first,
+            "last": last, "jy": jy, "jm": jm}
+
+
+def _part2(user, locs, day, today, windows, rng) -> dict:
+    """Contest (owner / partners: the live percentages) or the manager's own targets — never both; the charts; the
+    central-expenses window (owner / partners). A manager's context never holds another branch's figure or any
+    percentage: the other branches are read on the server only to work out this branch's target amount."""
+    from apps.branch.services import daily_expenses_many
+    from . import charts as CH, contest as C
+
+    boss = user.is_owner or user.is_partner
+    period, entered, all_locs, months = rng["period"], rng["entered"], rng["all_locs"], rng["months"]
+    jy, jm, first, last = rng["jy"], rng["jm"], rng["first"], rng["last"]
+    dailies = C.load_dailies(period, all_locs, first, last, windows)
+
+    out = {"contest": None, "target": None, "announced": None, "chart_sets": [], "central_costs": []}
+    ann = C.latest_announcement(jy, jm)
+    if ann is not None:
+        rows = C.announced_rows(ann)
+        if not boss:                 # a manager gets only what is shown: name, percentage, winner (no rial averages)
+            rows = [{"name": r["name"], "growth": r["growth"], "pct_fa": r["pct_fa"], "winner": r["winner"]}
+                    for r in rows]
+        out["announced"] = {"ann": ann, "label": C.month_label(ann.jy, ann.jm), "rows": rows,
+                            "winners": [r["name"] for r in rows if r["winner"]],
+                            "podium": CH.podium([(r["name"], r["growth"], r["winner"]) for r in rows])}
+
+    if period is not None and boss:
+        live = C.is_contest_month(period, jy, jm)
+        st = C.ranked(C.standings_for(period, all_locs, jy, jm, day, dailies, entered, open_day=today)) if live else []
+        pending = [m for m in C.finished_months(period, today) if C.announcement(period, *m) is None]
+        out["contest"] = {"period": period, "live": live, "label": C.month_label(jy, jm), "rows": st,
+                          "provisional": jalali.to_jalali(day)[2] <= C.PROVISIONAL_UNTIL,
+                          "start_label": C.month_label(period.start_jy, period.start_jm),
+                          "pending": [C.month_label(*m) for m in pending], "upto": day,
+                          "podium": CH.podium([(x.location.name, x.percent, False) for x in st])}
+    elif period is not None and locs:
+        loc = locs[0]
+        t0 = C.first_target_night(dailies[loc.pk], today)
+        plan = C.plan_for(loc, period, all_locs, dailies, entered, t0)
+        last_night = t0 - timedelta(days=1)
+        target, sales, met = C.night_result(loc, period, all_locs, dailies, entered, last_night)
+        out["target"] = {"plan": plan, "nights": plan.nights[:C.SHOW_NIGHTS], "prize": period.prize,
+                         "last": {"day": last_night, "target": target, "sales": sales, "met": met},
+                         "streak": C.streak(loc, period, all_locs, dailies, entered, last_night) if met else 0}
+
+    expenses = daily_expenses_many(locs, C.month_bounds(*months[0])[0], day) if boss else {}
+    for loc in locs:                                # charts: only the user's own branches
+        d = dailies.get(loc.pk) or {}
+        cs = [CH.daily_chart(d, day), CH.weekday_chart(d, day)]
+        if boss:
+            exp = expenses.get(loc.pk, {})
+            cs.append(CH.money_chart(CH.month_rows(d, exp, months, day)))
+        out["chart_sets"].append(ChartSet(loc, cs))
+    if boss:
+        out["central_costs"] = central_costs(day, locs)
+    return out
+
+
+@dataclass
+class CentralCosts:
+    location: Location
+    total: int                       # month so far (1st … shown day)
+    days: list                       # [(date, rial)] newest first, only days with a cost
+    learning: bool                   # True = less than one full month seen («در حال یادگیری الگو»)
+    usual: int | None = None         # usual total up to the same day of the month
+    warn: bool = False               # more than 20% above the usual level
+
+    @property
+    def above_percent(self):
+        if not self.usual:
+            return None
+        return round((self.total / self.usual - 1) * 100)
+
+
+CC_WARN = 1.2                        # owner: warning when more than 20% above the usual level
+CC_MONTHS = 3                        # the usual level = average of up to the last 3 full months
+
+
+def central_costs(day, locs) -> list:
+    """T-085 (owner): «هزینه‌های مرکزی از <شعبه>» — the exits titled «خروج مرکزی» (SourceExit C, the same records as
+    central_expense_exits) of each branch that has that title. Usual level = the average, over up to 3 full months
+    (months whose 1st is not before the branch's first cash report), of the total up to the same day of the month.
+    Display only."""
+    from django.db.models import Min, Sum
+    from apps.branch.models import CashClosing
+    from apps.finance.models import SourceExit
+    from apps.finance.services import exit_titles
+    from . import contest as C
+
+    jy, jm, jd = jalali.to_jalali(day)
+    m_start = C.month_bounds(jy, jm)[0]
+    first = C.month_bounds(*C.shift_month(jy, jm, -CC_MONTHS))[0]
+    out = []
+    for loc in locs:
+        titles = [c for c, _ in exit_titles(loc) if c in SourceExit.CENTRAL_EXPENSE_TITLES]
+        if not titles:
+            continue
+        per_day = dict(SourceExit.objects.filter(is_void=False, location=loc, title__in=titles, exit_date__gte=first,
+                                                 exit_date__lte=day).order_by().values("exit_date")
+                       .annotate(s=Sum("amount")).values_list("exit_date", "s"))
+        began = CashClosing.objects.filter(location=loc, is_void=False).aggregate(d=Min("business_date"))["d"]
+        full = []
+        for k in range(1, CC_MONTHS + 1):
+            py, pm = C.shift_month(jy, jm, -k)
+            s, e = C.month_bounds(py, pm)
+            if began is not None and began <= s:
+                upto = s + timedelta(days=min(jd, C.month_days(py, pm)) - 1)
+                full.append(sum(v for d, v in per_day.items() if s <= d <= upto))
+        total = sum(v for d, v in per_day.items() if d >= m_start)
+        days = sorted(((d, v) for d, v in per_day.items() if d >= m_start), reverse=True)
+        cc = CentralCosts(loc, total, days, learning=not full)
+        if full:
+            cc.usual = round(sum(full) / len(full))
+            cc.warn = total > cc.usual * CC_WARN
+        out.append(cc)
+    return out
 
 
 def _owner_extras(day, locs, windows, ledgers) -> dict:
@@ -105,7 +267,7 @@ def _owner_extras(day, locs, windows, ledgers) -> dict:
     from apps.branch.review import pending_count
     from apps.central.services import pending_changes, pending_invoices
     from apps.finance.guess import branch_hints
-    from apps.finance.services import central_expense_exits, pending_exit_count
+    from apps.finance.services import pending_exit_count
     from apps.personnel.services import pending_bonuses
     from apps.sitefeed.services import unseen_count
 
@@ -124,5 +286,4 @@ def _owner_extras(day, locs, windows, ledgers) -> dict:
         "waiting": waiting,
         "expenses": [(loc, branch.day_summary(loc, day)) for loc in locs],
         "guess_hints": [h for loc in locs for h in branch_hints(loc, day, ledgers.get(loc.pk), windows[loc.pk])],
-        "ce_boxes": central_expense_exits(day, locs),
     }

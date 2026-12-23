@@ -1,0 +1,15 @@
+{% load fa %}{# T-085 (owner, D-100): the formal result AFTER the owner's «اعلام نتیجه» — the same for everyone, figures as #}
+{# stored at the announcement (contest.announce). Shown during the month after it. #}
+{% with a=announced %}
+<section class="hsec" aria-labelledby="h-announced">
+  <article class="win win--stage win--formal">
+    <span class="win__tab">نتیجه‌ی رسمی</span>
+    <h2 id="h-announced" class="stage__title">{% if a.winners|length == 1 %}شعبه {{ a.winners.0 }} برنده‌ی {{ a.label }} شد{% else %}برندگان {{ a.label }}: {% for w in a.winners %}شعبه {{ w }}{% if not forloop.last %} و {% endif %}{% endfor %}{% endif %}</h2>
+    <p class="stage__sub">نتیجه‌ی نهایی مسابقه‌ی رشد فروش، اعلام‌شده در {{ a.ann.created_at|jdate }}</p>
+    {% include "home/_podium.html" with podium=a.podium aria="نتیجه‌ی نهایی مسابقه" %}
+    <ul class="stage__rows">
+      {% for r in a.rows %}<li><span>{{ forloop.counter|fa }}. شعبه {{ r.name }}</span><b>{{ r.pct_fa }}</b></li>{% endfor %}
+    </ul>
+  </article>
+</section>
+{% endwith %}

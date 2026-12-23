@@ -1,0 +1,20 @@
+{% load fa %}{# T-085 (owner, D-100): «هزینه‌های مرکزی از <شعبه>» — OWNER AND PARTNERS ONLY; the «خروج مرکزی» exits of the #}
+{# branch from the 1st of the month. Warning look when more than 20% above the usual level of the same day of the month. #}
+{% for cc in central_costs %}
+<article class="win win--list{% if cc.warn %} win--alarm{% endif %}" aria-labelledby="h-cc-{{ cc.location.code }}">
+  <span class="win__tab">از اول ماه تا {{ day|jshort:"noweek" }}</span>
+  <a class="win__open" href="#cc-{{ cc.location.code }}" data-sheet="cc-{{ cc.location.code }}"><span class="visually-hidden">هزینه‌های مرکزی روزبه‌روز</span></a>
+  <div class="win__head">
+    <div>
+      <h2 id="h-cc-{{ cc.location.code }}">هزینه‌های مرکزی از {{ cc.location.name }}</h2>
+      <p class="big">{{ cc.total|rial }} <small>ریال</small></p>
+    </div>
+    {% include "home/_art.html" with art="crates" %}
+  </div>
+  {% if cc.learning %}<p class="tile__meta"><span class="pill pill--quiet">در حال یادگیری الگو</span></p>
+  {% else %}
+  <p class="tile__meta">{% if cc.warn %}<span class="pill pill--bad">{% if cc.above_percent is not None %}{{ cc.above_percent|fa }}٪ {% endif %}بیشتر از معمول</span>{% else %}<span class="pill pill--good">در حد معمول</span>{% endif %}
+    <span class="note">معمول تا همین روز ماه: {{ cc.usual|rial }} ریال</span></p>
+  {% endif %}
+</article>
+{% endfor %}

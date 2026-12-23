@@ -404,3 +404,8 @@ openings. Refused in production and for any DB outside `data/dev/`. Take a backu
 | Home «فروش» of a day (= `day_summary.sales`, from a cash window) (T-084) | `branch.cash.DayTotal.sales` (`day_total`, `past_days`) |
 | Home counterparty lists, largest debt first (T-084) | `parties.services.branch_supplier_debts` / `central_supplier_debts` + `largest_debt_first` |
 | Home exits window by the T-074 rules (partner: own approved exits, letter from the user form) (T-084) | `finance.services.home_exits` (`APPROVED_FOR_HOME`); letter form rule `accounts.forms._ExitAccessMixin` |
+| Contest growth: base average, live (complete days, missing), final (month ÷ days) (T-085, D-100) | `home.contest.base_month` / `base_average`, `live_standing`, `final_standing`, `growth`, `winners`; data `daily_sales` |
+| Manager sales target (bar, weekday pattern, usual ≤ target ≤ 1.1 × usual, «هدف امشب») + last night / streak (T-085) | `home.contest.plan_targets` / `plan_for` / `night_result` / `streak` |
+| Contest owner actions (month totals, new period, «اعلام نتیجه», void) — AuditLog (T-085) | `home.contest.set_month_sales` / `start_period` / `announce` / `void_announcement`; page `home.views_contest` |
+| Home part 2: who gets contest vs target, charts, central costs (T-085) | `home.services._part2` / `_part2_range` / `central_costs`; charts `home.charts` |
+| Branch daily expenses over a range (= day_summary.expenses) (T-085) | `branch.services.daily_expenses` / `daily_expenses_many` |

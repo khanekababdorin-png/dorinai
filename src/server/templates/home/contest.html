@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% load fa home_tags %}
+{% block title %}مسابقه{% endblock %}
+{% block content %}
+{# T-085 (owner, D-100): owner only. Earlier months' total sales per branch (rial; the owner's number wins over the #}
+{# app's data for that month; every change superseded + «سوابق عملیات»), a new period (history kept), «اعلام نتیجه». #}
+<div class="page-head"><h1>مسابقه‌ی رشد فروش</h1></div>
+<p class="muted">برنده‌ی هر ماه: بیشترین رشد میانگین فروش روزانه نسبت به میانگین فروش روزانه‌ی ماه‌های قبلِ همان دوره‌ی خودش (فروش کل ÷ روزهای ماه). «فروش» = کل صندوق بعد از مرجوعی. همه‌ی مبلغ‌ها به <strong>ریال</strong>. این صفحه هیچ مانده، کارت، صندوق یا بدهی‌ای را تغییر نمی‌دهد.</p>
+
+{% if period %}
+<section class="card">
+  <h2>دوره‌ی فعلی</h2>
+  <p>ماه‌های پایه از <b>{{ period_first }}</b>؛ اولین ماه مسابقه: <b>{{ period_start }}</b>؛ جایزه‌ی ماه: {{ period.prize|toman_words }}. شروع در {{ period.created_at|jdate }}.</p>
+</section>
+
+<form method="post" action="{% url 'home:contest_sales' %}" class="form card" novalidate>
+  {% csrf_token %}
+  <h2>فروش کل ماه‌های قبل (ریال)</h2>
+  <p class="muted">عدد شما برای آن ماه به‌جای داده‌ی برنامه حساب می‌شود. خانه‌ی خالی = داده‌ی برنامه (فقط روزهای با گزارش کامل). تغییر هر عدد ثبت می‌شود و عدد قبلی در سابقه می‌ماند.</p>
+  {% if grid %}
+  <div class="table-scroll"><table class="table">
+    <thead><tr><th scope="col">ماه</th>{% for loc in locations %}<th scope="col">شعبه {{ loc.name }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for row in grid %}<tr><th scope="row">{{ row.label }}<br><small class="muted">{{ row.days|fa }} روز</small></th>
+      {% for c in row.cells %}<td class="field">
+        <input type="text" class="amount" dir="ltr" inputmode="numeric" autocomplete="off" name="s-{{ c.loc.pk }}-{{ row.key }}" aria-label="فروش {{ row.label }} شعبه {{ c.loc.name }}" value="{% if c.value is not None %}{{ c.value|amount_text }}{% endif %}">
+        <small class="muted">برنامه: {% if c.app.source == "app" %}{{ c.app.total|rial }} از {{ c.app.counted|fa }} روز کامل{% else %}داده ثبت نشده{% endif %}</small>
+      </td>{% endfor %}</tr>{% endfor %}</tbody>
+  </table></div>
+  <div class="form__actions"><button type="submit" class="btn">ذخیره</button></div>
+  {% else %}<p class="missing">این دوره هنوز ماه قبلی ندارد.</p>{% endif %}
+</form>
+
+<section class="card">
+  <h2>نتیجه‌ی ماه‌های تمام‌شده</h2>
+  {% for r in results %}
+  <h3>{{ r.label }}</h3>
+  <table class="table"><thead><tr><th scope="col">رتبه</th><th scope="col">شعبه</th><th scope="col">رشد</th><th scope="col">روز بدون گزارش کامل</th></tr></thead>
+    <tbody>{% for s in r.rows %}<tr><td>{{ forloop.counter|fa }}</td><td>{{ s.location.name }}</td><td>{{ s.percent_fa|default:"—" }}</td><td>{{ s.missing|fa }}</td></tr>{% endfor %}</tbody></table>
+  {% if r.ann %}
+    <p>اعلام‌شده در {{ r.ann.created_at|jdatetime }}.</p>
+    <form method="post" action="{% url 'home:contest_announce_void' r.ann.pk %}" class="form form--inline">{% csrf_token %}
+      <label>دلیل لغو اعلام <input type="text" name="reason" maxlength="300" required></label>
+      <button type="submit" class="btn btn--ghost btn--sm">لغو اعلام</button></form>
+  {% elif r.ready %}
+    <form method="post" action="{% url 'home:contest_announce' %}" class="form">{% csrf_token %}
+      <input type="hidden" name="month" value="{{ r.key }}">
+      <label class="check"><input type="checkbox" name="confirm" value="yes" required> مطمئنم؛ نتیجه‌ی {{ r.label }} برای همه (شرکا و مدیرها) نمایش داده شود.</label>
+      <div class="form__actions"><button type="submit" class="btn">اعلام نتیجه</button></div></form>
+  {% else %}
+    <p class="missing">هنوز همه‌ی گزارش‌های صندوق این ماه کامل نیست یا فروش ماه‌های قبل وارد نشده؛ دکمه‌ی اعلام نتیجه بعد از کامل شدن فعال می‌شود.</p>
+  {% endif %}
+  {% empty %}<p class="muted">هنوز ماهی از این دوره تمام نشده است.</p>
+  {% endfor %}
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>{% if period %}شروع دوره‌ی جدید{% else %}شروع مسابقه{% endif %}</h2>
+  {% if period %}<p class="muted">دوره‌ی فعلی بسته می‌شود و با همه‌ی عددها و نتیجه‌ها در سابقه می‌ماند. در دوره‌ی جدید «گذشته‌ی» هر شعبه از اولین ماه پایه‌ی جدید حساب می‌شود.</p>{% endif %}
+  <form method="post" action="{% url 'home:contest_period' %}" class="form">{% csrf_token %}
+    <label>اولین ماه پایه (گذشته)
+      <select name="first">{% for k, l in month_choices %}<option value="{{ k }}"{% if k == default_first %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+    <label>اولین ماه مسابقه
+      <select name="start">{% for k, l in month_choices %}<option value="{{ k }}"{% if k == default_start %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+    <label class="check"><input type="checkbox" name="confirm" value="yes" required> مطمئنم؛ {% if period %}دوره‌ی فعلی بسته و {% endif %}دوره‌ی جدید شروع شود.</label>
+    <div class="form__actions"><button type="submit" class="btn">{% if period %}شروع دوره‌ی جدید{% else %}شروع مسابقه{% endif %}</button></div>
+  </form>
+</section>
+
+<section class="card">
+  <h2>سابقه</h2>
+  <ul class="debt-list">{% for p in periods %}<li><span>دوره از {{ p.created_at|jdate }}{% if p.ended_at %} تا {{ p.ended_at|jdate }}{% else %} (فعلی){% endif %}</span></li>{% endfor %}</ul>
+  <div class="table-scroll"><table class="table"><thead><tr><th scope="col">زمان</th><th scope="col">کاربر</th><th scope="col">کار</th><th scope="col">قبل</th><th scope="col">بعد</th></tr></thead>
+    <tbody>{% for a in log %}<tr><td>{{ a.created_at|jdatetime }}</td><td>{{ a.actor_username }}</td><td>{{ a.summary }}</td>
+      <td>{% if a.before.amount is not None %}{{ a.before.amount|rial }}{% endif %}</td><td>{% if a.after.amount is not None %}{{ a.after.amount|rial }}{% endif %}</td></tr>
+    {% empty %}<tr><td colspan="5" class="muted">هنوز تغییری ثبت نشده.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+{% endblock %}

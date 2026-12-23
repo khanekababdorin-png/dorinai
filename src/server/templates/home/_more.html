@@ -1,7 +1,7 @@
 {% load fa %}{# T-084 (owner, answer «یک بخش بسته سایر»): items of the former dashboard that have no window yet — closed, #}
-{# one tap opens it; nothing is lost. Part 2 (T-085) gives them their own place. #}
+{# one tap opens it; nothing is lost. T-085: the central expenses moved to their own window. #}
 <details class="more-fold" id="more">
-  <summary>سایر <small>هزینه‌ی روزانه، کسر و اضافه‌ی تجمعی ماه، حدس هوشمند، هزینه‌های مرکزی، سایت</small></summary>
+  <summary>سایر <small>هزینه‌ی روزانه، کسر و اضافه‌ی تجمعی ماه، حدس هوشمند، سایت</small></summary>
   <div class="more-fold__body">
     <section class="card" aria-labelledby="m-exp">
       <h2 id="m-exp">هزینه‌های {{ day|jdate:"weekday" }}</h2>
@@ -22,15 +22,6 @@
       <ul class="guess-list">{% for h in guess_hints %}
         <li class="guess-hint"><span class="guess-hint__title">شعبه {{ h.location.name }} — {% if h.source %}<a href="{% url 'finance:card' h.location.code h.source.pk %}?date={{ h.day|jinput }}#card">کارت «<bdi>{{ h.source.card_label }}</bdi>»</a>{% else %}<a href="{% url 'branch:cash' h.location.code %}?date={{ h.day|jinput }}#cash">گزارش صندوق</a>{% endif %}</span>{{ h.text }}</li>
       {% endfor %}</ul>
-    </section>
-    {% endif %}
-    {% if ce_boxes %}{# T-010a: central expenses paid from a branch's sources — never summed with partners' exits #}
-    <section class="card" aria-label="هزینه‌های مرکزی">
-      <h2>هزینه‌های مرکزی از منابع شعبه <small>از اول ماه تا {{ day|jdate }}</small></h2>
-      <div class="branch-cards">{% for box in ce_boxes %}
-        <article class="bcard"><h3 class="bcard__title">{{ box.title }}</h3>
-          <div class="bcard__value">{% if box.total %}{{ box.total|rial }} <small>ریال</small>{% else %}<span class="missing">هزینه‌ای ثبت نشده</span>{% endif %}</div>
-        </article>{% endfor %}</div>
     </section>
     {% endif %}
     {# T-081 (owner, D-098): the site section is loaded AFTER the page opened (app.js), so the website never slows it #}

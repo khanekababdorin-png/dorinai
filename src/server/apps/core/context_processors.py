@@ -172,7 +172,8 @@ def owner_groups(section=None, cache=None):
     # T-028 (owner): «گزارش صندوق» → pick branch → the branch's cash report page (the same page as the manager's).
     cash = [(f"شعبه {loc.name}", reverse("branch:cash", args=[loc.code]), ("branch:cash",)) for loc in live]
     raw = [
-        ("داشبورد", [("داشبورد", reverse("owner:dashboard"), ("owner:dashboard",))]),
+        ("داشبورد", [("داشبورد", reverse("owner:dashboard"), ("owner:dashboard",)),
+                     ("مسابقه", reverse("home:contest"), ("home:contest",))]),          # T-085 (D-100)
         # T-052 (owner): no «انتخاب شعبه» item — the three branch entries are enough (owner:cash stays reachable)
         ("گزارش صندوق", cash or [("انتخاب شعبه", reverse("owner:cash"), ("owner:cash",))]),
         ("شعب و مرکزی", [*branches, ("داشبورد مرکزی", reverse("office:home"), ("office:",)),

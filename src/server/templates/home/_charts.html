@@ -1,0 +1,35 @@
+{% load fa %}{# T-085 (owner, D-100): charts at the bottom — real data only (complete cash reports; daily expenses). #}
+{# Owner / partners: one branch at a time (switch); a manager: own branch only, amounts only (no percentage). #}
+<section class="hsec" aria-labelledby="h-charts">
+  <h2 id="h-charts" class="hsec__title">نمودار فروش{% if not boss %} شعبه‌ی شما{% endif %}</h2>
+  {% if chart_sets|length > 1 %}
+  <div class="switch switch--dark" role="group" aria-label="نمودار کدام شعبه" data-switch="charts" hidden>
+    {% for cs in chart_sets %}<button type="button" class="switch__btn" data-switch-to="ch-{{ cs.location.code }}" aria-pressed="{% if forloop.first %}true{% else %}false{% endif %}">{{ cs.location.name }}</button>{% endfor %}
+  </div>
+  {% endif %}
+  {% for cs in chart_sets %}
+  <div class="panel" id="ch-{{ cs.location.code }}" data-panel="charts">
+    {% if chart_sets|length > 1 %}<h3 class="panel__title panel__title--dark">شعبه {{ cs.location.name }}</h3>{% endif %}
+    <div class="hgrid hgrid--charts">
+    {% for ch in cs.charts %}
+      <article class="win win--chart" aria-labelledby="chh-{{ cs.location.code }}-{{ ch.key }}">
+        <h3 class="chart__title" id="chh-{{ cs.location.code }}-{{ ch.key }}">{{ ch.title }}</h3>
+        {% if not ch.enough %}<p class="note">{{ ch.empty_text }}</p>
+        {% else %}
+        <p class="note">{{ ch.note }}</p>
+        {% if ch.series|length > 1 %}<p class="chart__key">{% for label, css in ch.series %}<span><i class="key key--{{ css }}"></i>{{ label }}</span>{% endfor %}</p>{% endif %}
+        <svg class="chart" viewBox="0 0 {{ ch.w }} {{ ch.h }}" role="img" aria-label="{{ ch.title }}" focusable="false">
+          {% for y, label in ch.ticks %}<line class="chart__grid" x1="44" x2="{{ ch.w }}" y1="{{ y }}" y2="{{ y }}"/><text class="chart__tick" x="38" y="{{ y }}" dy="5" text-anchor="end">{{ label }}</text>{% endfor %}
+          {% for css, x, y, w, h, title in ch.bars %}<rect class="chart__bar chart__bar--{{ css }}" x="{{ x }}" y="{{ y }}" width="{{ w }}" height="{{ h }}" rx="3"><title>{{ title }}</title></rect>{% endfor %}
+          {% for css, pts in ch.lines %}<polyline class="chart__line chart__line--{{ css }}" points="{{ pts }}"/>{% endfor %}
+          {% for css, x, y, title in ch.dots %}<circle class="chart__dot chart__dot--{{ css }}" cx="{{ x }}" cy="{{ y }}" r="4"><title>{{ title }}</title></circle>{% endfor %}
+          {% for x, label in ch.xlabels %}<text class="chart__x" x="{{ x }}" y="{{ ch.h|add:-8 }}" text-anchor="middle">{{ label }}</text>{% endfor %}
+        </svg>
+        <a class="more act" href="#tbl-{{ cs.location.code }}-{{ ch.key }}" data-sheet="tbl-{{ cs.location.code }}-{{ ch.key }}">جدول عددها</a>
+        {% endif %}
+      </article>
+    {% endfor %}
+    </div>
+  </div>
+  {% endfor %}
+</section>

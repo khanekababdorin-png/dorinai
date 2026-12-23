@@ -393,6 +393,52 @@ def day_summary(location, day: date) -> DaySummary:
     return s
 
 
+def daily_expenses(location, first, last) -> dict:
+    """T-085 (charts), READ ONLY: {date: expenses} of one branch — see daily_expenses_many."""
+    return daily_expenses_many([location], first, last).get(location.pk, {})
+
+
+def daily_expenses_many(locations, first, last) -> dict:
+    """T-085 (charts), READ ONLY: {location_id: {date: expenses}} for first..last with EXACTLY day_summary's rule
+    (D-032 / D-033 / T-024 / D-058): Expense rows − plain central payments − central-staff payments + own-supplier
+    «اشخاص» rows + own-supplier PAYMENT entries; only days that have any of these (a day without = absent, never
+    zero). Four grouped queries for all branches and the whole range instead of four per branch per day."""
+    from collections import defaultdict
+    from apps.central.models import CentralPayment
+    from apps.parties.models import CounterpartyEntry
+    ids = [l.pk for l in locations]
+
+    def grouped(qs, loc_field, date_field, **extra):
+        return {(r[loc_field], r[date_field]): r for r in
+                qs.order_by().values(loc_field, date_field).annotate(s=Sum("amount"), **extra)}
+
+    rows = grouped(Expense.objects.filter(location_id__in=ids, expense_date__gte=first, expense_date__lte=last,
+                                          is_void=False), "location_id", "expense_date",
+                   staff=Sum("amount", filter=Q(employee__location__kind="kitchen")))
+    plain = grouped(CentralPayment.objects.filter(location_id__in=ids, is_void=False, barat__isnull=True,
+                                                  expense__is_void=False, expense__expense_date__gte=first,
+                                                  expense__expense_date__lte=last),
+                    "location_id", "expense__expense_date")
+    pos = grouped(CashClosingPersonLine.objects.filter(counted_q(), closing__location_id__in=ids,
+                                                       closing__business_date__gte=first,
+                                                       closing__business_date__lte=last, superseded_at__isnull=True,
+                                                       account__isnull=False, account__location__isnull=False),
+                  "closing__location_id", "closing__business_date")
+    bank = grouped(CounterpartyEntry.objects.filter(account__location_id__in=ids, entry_date__gte=first,
+                                                    entry_date__lte=last, is_void=False,
+                                                    kind=CounterpartyEntry.Kind.PAYMENT),
+                   "account__location_id", "entry_date")
+    out = defaultdict(lambda: defaultdict(int))
+    for (loc, d), r in rows.items():
+        p = plain.get((loc, d))
+        out[loc][d] += (r["s"] or 0) - ((p or {}).get("s") or 0) - (r["staff"] or 0)
+    for src in (pos, bank):
+        for (loc, d), r in src.items():
+            if r["s"]:                                  # like day_summary: a zero sum alone is not an expense day
+                out[loc][d] += r["s"]
+    return {loc: dict(v) for loc, v in out.items()}
+
+
 def supplier_payments_total(location, day) -> tuple[int, int]:
     """T-014a (D-033): the day's supplier payments that are not Expense rows, counted ONCE as branch expenses:
     (1) current «اشخاص» rows of the day's closings on the branch's OWN supplier accounts (T-024: central rows are

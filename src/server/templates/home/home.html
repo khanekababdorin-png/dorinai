@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load fa branch_tags assets %}
+{% load fa branch_tags assets home_tags %}
 {% block title %}داشبورد{% endblock %}
 {% block body_class %}home2{% endblock %}
 {% block extra_head %}<link rel="stylesheet" href="{% asset 'css/home.css' %}">{% endblock %}
@@ -42,6 +42,11 @@
   </div>
 </section>
 
+{# ---- T-085: right after the sales — owner / partners: the live contest; a manager: own target only ---- #}
+{% if contest %}{% include "home/_contest.html" %}{% elif target %}{% include "home/_target.html" %}{% elif user.is_owner %}
+<p class="hsec act"><a class="btn-h" href="{% url 'home:contest' %}">مسابقه‌ی فروش هنوز شروع نشده است — شروع دوره</a></p>{% endif %}
+{% if announced %}{% include "home/_announced.html" %}{% endif %}
+
 {# ---- b) each branch's account with Central, as of the shown day ---- #}
 <section class="hsec" aria-labelledby="h-acc">
   <h2 id="h-acc" class="hsec__title">حساب با مرکزی</h2>
@@ -74,7 +79,11 @@
   {% if exits %}{% include "home/_exits.html" %}{% endif %}
   {# ---- e) card shortages over the allowed limit: owner + partners only, hidden when none ---- #}
   {% if card_alerts %}{% include "home/_alarm.html" %}{% endif %}
+  {# ---- T-085: central expenses paid from a branch: owner + partners only ---- #}
+  {% if central_costs %}{% include "home/_costs.html" %}{% endif %}
 </div>
+
+{% if chart_sets %}{% include "home/_charts.html" %}{% endif %}
 
 {% if user.is_owner %}{% include "home/_more.html" %}{% endif %}
 
@@ -98,5 +107,8 @@
   {% if exits %}{% include "home/_exits_sheet.html" %}{% endif %}
   {% if card_alerts %}{% include "home/_alarm_sheet.html" %}{% endif %}
   {% if user.is_owner %}{% include "home/_waiting_sheets.html" %}{% endif %}
+  {% include "home/_contest_sheets.html" %}
+  {% if central_costs %}{% include "home/_costs_sheet.html" %}{% endif %}
+  {% if chart_sets %}{% include "home/_chart_sheets.html" %}{% endif %}
 </div>
 {% endblock %}

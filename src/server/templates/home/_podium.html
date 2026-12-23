@@ -1,0 +1,13 @@
+{# T-085: the static contest podium (charts.podium). Decoration around real words: the figures are in the text. #}
+<svg class="podium" viewBox="0 0 360 200" role="img" aria-label="{{ aria }}" focusable="false">
+  <ellipse class="podium__floor" cx="180" cy="188" rx="176" ry="12"/>
+  {% for b in podium %}
+  <g class="podium__col podium__col--{{ b.css }}">
+    {% if b.h %}<rect class="podium__block" x="{{ b.x }}" y="{{ b.y }}" width="92" height="{{ b.h }}" rx="3"/>
+    <polygon class="podium__top" points="{{ b.x }},{{ b.y }} {{ b.x|add:14 }},{{ b.y|add:-9 }} {{ b.x|add:106 }},{{ b.y|add:-9 }} {{ b.x|add:92 }},{{ b.y }}"/>{% endif %}
+    <rect class="podium__plinth" x="{{ b.x }}" y="{{ b.plinth }}" width="92" height="34"/>
+    <text class="podium__name" x="{{ b.cx }}" y="{{ b.plinth|add:23 }}" text-anchor="middle">{{ b.name }}</text>
+    <text class="podium__pct{% if b.win %} podium__pct--win{% endif %}" x="{{ b.cx }}" y="{{ b.top|add:-6 }}" text-anchor="middle">{{ b.label }}</text>
+  </g>
+  {% endfor %}
+</svg>

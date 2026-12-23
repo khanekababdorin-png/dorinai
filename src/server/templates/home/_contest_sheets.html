@@ -1,0 +1,36 @@
+{% load fa home_tags %}{# T-085: details behind the contest window (owner / partners) and the target window (manager). #}
+{% if contest and contest.live %}
+<section class="sheet" id="contest-sheet" aria-labelledby="contest-sheet-t">
+  <header class="sheet__head"><h2 id="contest-sheet-t">مسابقه‌ی رشد فروش {{ contest.label }}</h2><a class="sheet__close" href="#h-contest" data-close>بستن</a></header>
+  <div class="sheet__body">
+    <p class="note">میانگین فروش روزانه‌ی این ماه هر شعبه (فقط روزهای با گزارش صندوق کامل) با میانگین فروش روزانه‌ی ماه‌های قبل همان دوره مقایسه می‌شود (فروش کل ÷ روزهای ماه). تا روز ۱۰ نتیجه موقت است؛ نتیجه‌ی نهایی با فروش کل ماه ÷ روزهای ماه حساب و بعد از «اعلام نتیجه»ی مالک اعلام می‌شود. «فروش» = کل صندوق بعد از مرجوعی. همه‌ی عددها به ریال.</p>
+    <div class="scroll"><table class="htable">
+      <thead><tr><th scope="col">شعبه</th><th scope="col" class="num-col">میانگین روزانه‌ی این ماه</th><th scope="col" class="num-col">میانگین روزانه‌ی گذشته</th><th scope="col">رشد</th><th scope="col">روز بدون گزارش کامل</th></tr></thead>
+      <tbody>{% for s in contest.rows %}<tr><td>{{ s.location.name }}</td>
+        <td class="num-col">{% if s.avg_rial is not None %}{{ s.avg_rial|rial }}{% else %}<span class="missing">داده ثبت نشده</span>{% endif %}</td>
+        <td class="num-col">{% if s.base_rial is not None %}{{ s.base_rial|rial }}{% else %}<span class="missing">ناقص</span>{% endif %}</td>
+        <td>{{ s.percent_fa|default:"—" }}</td><td>{{ s.missing|fa }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+    <h3>ماه‌های گذشته‌ی هر شعبه</h3>
+    {% for s in contest.rows %}
+    <p class="note"><b>شعبه {{ s.location.name }}:</b>
+      {% for m in s.base_months %}{{ m.label }} {% if m.source == "owner" %}{{ m.total|rial }} (عدد مالک){% elif m.source == "app" %}{{ m.total|rial }} از {{ m.counted|fa }} روز کامل{% if m.missing %}، {{ m.missing|fa }} روز بدون گزارش{% endif %}{% else %}<span class="missing">داده ثبت نشده</span>{% endif %}{% if not forloop.last %}؛ {% endif %}{% empty %}ماه قبلی در دوره نیست.{% endfor %}</p>
+    {% endfor %}
+    {% if user.is_owner %}<p><a class="btn-h" href="{% url 'home:contest' %}">صفحه‌ی مسابقه (فروش ماه‌های قبل، دوره، اعلام نتیجه)</a></p>{% endif %}
+  </div>
+</section>
+{% endif %}
+{% if target %}
+<section class="sheet" id="target-sheet" aria-labelledby="target-sheet-t">
+  <header class="sheet__head"><h2 id="target-sheet-t">هدف فروش شما</h2><a class="sheet__close" href="#h-target" data-close>بستن</a></header>
+  <div class="sheet__body">
+    <p class="note">هدف هر شب از فروش خود شما و وضعیت مسابقه حساب می‌شود و بعد از هر گزارش صندوق تازه می‌شود. هدف هر شب بر اساس الگوی فروش روزهای هفته‌ی خود شما پخش شده{% if target.plan.even %} (هنوز گزارش کافی برای الگو نیست؛ مساوی پخش شده){% endif %} و هیچ‌وقت بیشتر از یک‌دهم بالاتر از فروش معمول همان روز هفته نیست؛ وقتی این سقف اعمال شود، «هدف امشب» نوشته می‌شود. همه‌ی عددها به ریال.</p>
+    {% if target.plan.nights %}
+    <div class="scroll"><table class="htable">
+      <thead><tr><th scope="col">شب</th><th scope="col" class="num-col">هدف</th><th scope="col" class="num-col">فروش معمول این روز هفته</th></tr></thead>
+      <tbody>{% for x in target.plan.nights|slice:":7" %}<tr><td>{{ x.day|jshort }}</td><td class="num-col">{{ x.amount|rial }}</td><td class="num-col">{{ x.usual|rial }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+    {% endif %}
+  </div>
+</section>
+{% endif %}

@@ -1,0 +1,24 @@
+{% load fa home_tags %}{# T-085 (owner, D-100): the live contest — OWNER AND PARTNERS ONLY (a manager's context never has it). #}
+{% with c=contest %}
+<section class="hsec" aria-labelledby="h-contest">
+  <article class="win win--stage">
+    <span class="win__tab">{% if c.live %}تا {{ c.upto|jshort:"noweek" }}{% else %}مسابقه{% endif %}</span>
+    <a class="win__open" href="#contest-sheet" data-sheet="contest-sheet"><span class="visually-hidden">جزئیات مسابقه</span></a>
+    <h2 id="h-contest" class="stage__title">مسابقه‌ی رشد فروش {{ c.label }}</h2>
+    {% if not c.live %}
+      <p class="stage__sub">دوره‌ی فعلی از {{ c.start_label }} شروع می‌شود.</p>
+    {% elif not c.rows or not c.rows.0.counted %}
+      <p class="stage__sub">هنوز گزارش صندوق کاملی در این ماه ثبت نشده است.</p>
+    {% else %}
+      <p class="stage__sub">{% if c.provisional %}<span class="pill pill--warn">موقت</span> {% endif %}رشد میانگین فروش روزانه نسبت به گذشته‌ی خود هر شعبه، جایزه‌ی ماه {{ c.period.prize|toman_words }}</p>
+      {% include "home/_podium.html" with podium=c.podium aria="رشد فروش شعب" %}
+      <ul class="stage__rows">
+        {% for s in c.rows %}<li><span>{{ forloop.counter|fa }}. شعبه {{ s.location.name }}</span>
+          <b>{% if s.percent is None %}<span class="stage__muted">{% if s.base is None %}فروش ماه‌های قبل وارد نشده{% else %}بدون گزارش کامل{% endif %}</span>{% else %}{{ s.percent_fa }}{% endif %}</b>
+          {% if s.missing %}<small>{{ s.missing|fa }} روز بدون گزارش کامل (حساب نشده)</small>{% endif %}</li>{% endfor %}
+      </ul>
+    {% endif %}
+    {% if user.is_owner and c.pending %}<p class="stage__sub act"><a class="btn-h" href="{% url 'home:contest' %}">نتیجه‌ی {{ c.pending|join:"، " }} منتظر اعلام شماست</a></p>{% endif %}
+  </article>
+</section>
+{% endwith %}

@@ -119,7 +119,7 @@ class FatemiCentralExitTests(ExitFixture):
         self.add(self.fatemi, "A", 5)
         self.add(self.shahin, "A", 10)
         self.login(self.owner)
-        r = self.client.get("/owner/")
+        r = self.client.get("/owner/old-dashboard/")      # T-084: the former page
         box = {b.location.code: b for b in r.context["pe_boxes"]}["fatemi"]
         self.assertNotIn("C", box.by_title)
         self.assertEqual(box.total, 5)                                   # Fatemi partners only

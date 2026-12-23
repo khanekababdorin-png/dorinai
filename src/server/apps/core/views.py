@@ -16,14 +16,14 @@ def home(request):
     if u.is_owner:
         return redirect("owner:dashboard")
     if u.is_branch_manager and u.location and u.location.branch_ops_enabled:
-        return redirect("branch:cash", location_code=u.location.code)       # T-028: «گزارش صندوق»
+        return redirect("home:dashboard")       # T-084 (owner): the new home (was T-028: «گزارش صندوق», now one tap away)
     if u.is_central_manager:                                    # T-012
         return redirect("office:home")
     if u.is_accountant:                                         # T-077 (D-097): view only
         return redirect("accountant:home")
-    if u.is_partner:                                            # T-059 (D-071): the first branch; switcher on top
+    if u.is_partner:                                            # T-084: the new home (T-059 switcher stays on top)
         first = Location.objects.filter(kind=Location.Kind.BRANCH, is_active=True, branch_ops_enabled=True).first()
-        return redirect("branch:cash", location_code=first.code) if first else redirect("office:home")
+        return redirect("home:dashboard") if first else redirect("office:home")
     return render(request, "core/not_ready.html")
 
 

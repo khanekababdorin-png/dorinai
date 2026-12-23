@@ -1,0 +1,46 @@
+{% load fa %}{# T-084 (owner, answer «یک بخش بسته سایر»): items of the former dashboard that have no window yet — closed, #}
+{# one tap opens it; nothing is lost. Part 2 (T-085) gives them their own place. #}
+<details class="more-fold" id="more">
+  <summary>سایر <small>هزینه‌ی روزانه، کسر و اضافه‌ی تجمعی ماه، حدس هوشمند، هزینه‌های مرکزی، سایت</small></summary>
+  <div class="more-fold__body">
+    <section class="card" aria-labelledby="m-exp">
+      <h2 id="m-exp">هزینه‌های {{ day|jdate:"weekday" }}</h2>
+      <ul class="debt-list">{% for loc, s in expenses %}<li><span class="debt-list__name">شعبه {{ loc.name }}</span>
+        <span>{% if s.expenses is not None %}<span class="debt-list__value">{{ s.expenses|rial }}</span> <small>ریال، {{ s.expense_count|fa }} مورد</small>{% else %}<span class="missing">داده ثبت نشده</span>{% endif %}</span></li>{% endfor %}</ul>
+    </section>
+    {% if mtd_rows %}{# T-060 (owner, D-072): month-to-date strip, one row per branch (read only) #}
+    <div class="card"><section class="mtd mtd--owner" aria-label="کسر و اضافه‌ی تجمعی از اول ماه">
+      <div class="mtd__head">کسر / اضافه‌ی تجمعی از اول ماه تا {{ day|jdate }} <small class="muted">(ریال)</small>، <a href="{% url 'owner:allowances' %}">سقف کسری روزانه</a></div>
+      <div class="mtd__scroll"><table class="mtd__table"><tbody>
+        {% for loc, cells in mtd_rows %}<tr><th scope="row" class="mtd__branch">شعبه {{ loc.name }}</th>{% for c in cells %}{% include "finance/_mtd_cell.html" with label=True %}{% endfor %}</tr>{% endfor %}
+      </tbody></table></div>
+    </section></div>
+    {% endif %}
+    {% if guess_hints %}{# T-066 (owner, D-083): smart guess for a difference above the owner's threshold — hint only #}
+    <section class="card" aria-label="حدس هوشمند">
+      <h2>حدس هوشمند برای اختلاف‌های بزرگ ({{ guess_hints|length|fa }})</h2>
+      <ul class="guess-list">{% for h in guess_hints %}
+        <li class="guess-hint"><span class="guess-hint__title">شعبه {{ h.location.name }} — {% if h.source %}<a href="{% url 'finance:card' h.location.code h.source.pk %}?date={{ h.day|jinput }}#card">کارت «<bdi>{{ h.source.card_label }}</bdi>»</a>{% else %}<a href="{% url 'branch:cash' h.location.code %}?date={{ h.day|jinput }}#cash">گزارش صندوق</a>{% endif %}</span>{{ h.text }}</li>
+      {% endfor %}</ul>
+    </section>
+    {% endif %}
+    {% if ce_boxes %}{# T-010a: central expenses paid from a branch's sources — never summed with partners' exits #}
+    <section class="card" aria-label="هزینه‌های مرکزی">
+      <h2>هزینه‌های مرکزی از منابع شعبه <small>از اول ماه تا {{ day|jdate }}</small></h2>
+      <div class="branch-cards">{% for box in ce_boxes %}
+        <article class="bcard"><h3 class="bcard__title">{{ box.title }}</h3>
+          <div class="bcard__value">{% if box.total %}{{ box.total|rial }} <small>ریال</small>{% else %}<span class="missing">هزینه‌ای ثبت نشده</span>{% endif %}</div>
+        </article>{% endfor %}</div>
+    </section>
+    {% endif %}
+    {# T-081 (owner, D-098): the site section is loaded AFTER the page opened (app.js), so the website never slows it #}
+    <section class="card" id="site" aria-label="سایت">
+      <div class="card__head"><h2>سایت، نظرات و آمار</h2><a class="btn btn--ghost btn--sm" href="{% url 'sitefeed:page' %}">صفحه‌ی کامل</a></div>
+      <div data-load-panel="{% url 'sitefeed:panel' %}"><p class="muted">در حال بارگذاری…</p></div>
+    </section>
+    <p class="more-fold__links"><a class="btn btn--ghost btn--sm" href="{% url 'office:home' %}">داشبورد مرکزی</a>
+      <a class="btn btn--ghost btn--sm" href="{% url 'owner:central' %}">حساب شعب با مرکزی</a>
+      <a class="btn btn--ghost btn--sm" href="{% url 'owner:party_balances' %}">مانده‌ی همه‌ی حساب‌ها</a>
+      <a class="btn btn--ghost btn--sm" href="{% url 'owner:dashboard_old' %}">داشبورد قبلی</a></p>
+  </div>
+</details>

@@ -129,10 +129,10 @@ class FlowTests(TestCase):
     # 1. login -------------------------------------------------------------
     def test_01_login_redirects_by_role(self):
         r = self.client.post(reverse("accounts:login"), {"username": "t_owner", "password": PW}, follow=True)
-        self.assertContains(r, "داشبورد مالک")
+        self.assertContains(r, "منتظر شما")                                 # T-084: the new home
         self.client.logout()
         r = self.client.post(reverse("accounts:login"), {"username": "t_shahin", "password": PW}, follow=True)
-        self.assertEqual(r.request["PATH_INFO"], "/branch/shahin/cash/")     # T-028: lands on «گزارش صندوق»
+        self.assertEqual(r.request["PATH_INFO"], "/home/")     # T-084: lands on the new home (was T-028 «گزارش صندوق»)
         self.assertContains(r, "شعبه شاهین")
 
     def test_01b_wrong_password_and_lockout(self):
@@ -345,7 +345,7 @@ class FlowTests(TestCase):
     # 6 + 7. owner dashboard ----------------------------------------------
     def test_06_owner_sees_shahin_data_and_missing_labels(self):
         self.login(self.owner)
-        page = self.client.get("/owner/").content.decode()
+        page = self.client.get("/owner/old-dashboard/").content.decode()     # T-084: the former page
         # T-060 (D-072): the month-to-date strip has its own «داده ثبت نشده» cells; counted here without it
         cards = re.sub(r'<section class="mtd mtd--owner".*?</section>', "", page, flags=re.S)
         self.assertEqual(cards.count("داده ثبت نشده"), 8)   # 3 branches × 2 + 2 totals, nothing entered
@@ -361,7 +361,7 @@ class FlowTests(TestCase):
         self.client.post("/branch/shahin/closings/new/?shift=1", closing_post(self.today_s, 1))
 
         self.login(self.owner)
-        page = self.client.get("/owner/").content.decode()
+        page = self.client.get("/owner/old-dashboard/").content.decode()     # T-084: the former page (expenses, totals)
         self.assertIn(format_amount(1_200_000), page)       # T-024: central «اشخاص» rows are not expenses (D-039)
         self.assertIn(format_amount(37000000), page)         # Shahin sales (shift 1): 37M + 0.5M − 0.5M returns
         self.assertIn("فقط شیفت اول ثبت شده است", page)

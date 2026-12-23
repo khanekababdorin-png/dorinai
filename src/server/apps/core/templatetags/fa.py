@@ -26,6 +26,15 @@ def rial(value):
 
 
 @register.filter
+def abs_rial(value):
+    """T-084: like `rial` without the sign — for an amount that already stands next to its word (کسر / اضافه,
+    بدهکار / طلبکار). Display only."""
+    if value is None or value == "":
+        return rial(value)
+    return rial(abs(value))
+
+
+@register.filter
 def signed_rial(value):
     """T-060 (D-072): like `rial` with an explicit «+» for a surplus (a shortage already shows «−»)."""
     if value is None or value == "":
@@ -50,6 +59,15 @@ def jdate(value, arg=""):
         value = timezone.localtime(value).date() if timezone.is_aware(value) else value.date()
     # T-056 (owner): a shown date is never broken over two lines (tables, boxes) — non-breaking spaces
     return jalali.format_date(value, with_weekday=(arg == "weekday")).replace(" ", NBSP)
+
+
+@register.filter
+def jshort(value, arg=""):
+    """T-084: «چهارشنبه ۳ دی» — the home windows' date tab (no year, like the header). «noweek» drops the weekday."""
+    if not value:
+        return ""
+    s = jalali.format_date(value, with_weekday=(arg != "noweek")).rsplit(" ", 1)[0]
+    return s.replace(" ", NBSP)
 
 
 @register.filter

@@ -9,7 +9,7 @@ from django.conf import settings
 from django.contrib.staticfiles import finders
 from django.templatetags.static import static
 
-BUSTED = ("css/app.css", "js/app.js")
+BUSTED = ("css/app.css", "js/app.js", "css/home.css", "js/home.js")      # T-084: the home page's own files
 
 
 @lru_cache(maxsize=None)

@@ -19,7 +19,8 @@ def nav(request):
             items = [(g["label"], g["items"][0][1], g["prefixes"]) for g in groups]
         elif u.is_branch_manager and u.location and u.location.branch_ops_enabled:
             # T-028 (owner 1405/09/24): the manager's menu = the 6 branch items (same list as the owner's tab bar).
-            items = branch_tab_items(u.location)
+            # T-084 (owner): «داشبورد» (the new home) first.
+            items = [("داشبورد", reverse("home:dashboard"), ("home:",)), *branch_tab_items(u.location)]
         elif u.is_accountant:
             # T-077 (D-097): the accountant's view-only menu (branch pages get the 4 section tabs below)
             items = accountant_items()
@@ -30,7 +31,10 @@ def nav(request):
         elif u.is_partner:
             # T-059 (D-071): the menu of the place chosen in the switcher — a branch's 6 items, or the central menu
             loc0 = getattr(request, "location", None)
-            if loc0 is not None and loc0.kind == Location.Kind.BRANCH:
+            rm0 = getattr(request, "resolver_match", None)
+            if rm0 is not None and rm0.namespace == "home":
+                items = []          # T-084: the home page has only the switcher (its first item = «داشبورد»)
+            elif loc0 is not None and loc0.kind == Location.Kind.BRANCH:
                 items = branch_tab_items(loc0)
             else:
                 from apps.central.office_views import office_tab_items
@@ -106,8 +110,9 @@ def partner_switch(u, loc, path):
         return out
     if not (u.is_authenticated and u.is_partner):
         return []
-    out = [{"label": l.name, "url": reverse("branch:cash", args=[l.code]), "active": on_branch and loc.pk == l.pk}
-           for l in Location.objects.filter(kind=Location.Kind.BRANCH, is_active=True, branch_ops_enabled=True)]
+    out = [{"label": "داشبورد", "url": reverse("home:dashboard"), "active": path.startswith("/home/")}]   # T-084
+    out += [{"label": l.name, "url": reverse("branch:cash", args=[l.code]), "active": on_branch and loc.pk == l.pk}
+            for l in Location.objects.filter(kind=Location.Kind.BRANCH, is_active=True, branch_ops_enabled=True)]
     out.append({"label": "مرکزی", "url": reverse("office:home"), "active": not on_branch and (
         path.startswith("/central-office/") or (loc is not None and loc.kind == Location.Kind.KITCHEN))})
     return out

@@ -1,0 +1,14 @@
+{% load fa %}{# T-084 (owner): ONE compact line «منتظر شما» — everything that waits for an owner action stays one tap away. #}
+{# The actions themselves are the existing ones (same forms / pages, same server checks). #}
+<nav class="waitline" aria-label="منتظر شما">
+  <strong class="waitline__t">منتظر شما</strong>
+  <ul class="waitline__list">
+    {% if waiting.bonuses %}<li><a class="chip" href="#pending-bonuses" data-sheet="pending-bonuses">پاداش <b>{{ waiting.bonuses|length|fa }}</b></a></li>{% endif %}
+    {% if waiting.invoices or waiting.changes %}<li><a class="chip" href="#pending-invoices" data-sheet="pending-invoices">فاکتور مرکزی <b>{{ waiting.invoice_count|fa }}</b></a></li>{% endif %}
+    {% if waiting.exits %}<li><a class="chip" href="{% url 'owner:exit_reviews' %}">خروج <b>{{ waiting.exits|fa }}</b></a></li>{% endif %}
+    {% if waiting.reviews %}<li><a class="chip" href="{% url 'owner:expense_reviews' %}">خرج <b>{{ waiting.reviews|fa }}</b></a></li>{% endif %}
+    <li id="site-notice"{% if not waiting.site %} hidden{% endif %}><a class="chip" href="{% url 'sitefeed:comments' %}">نظر جدید سایت <b data-site-new>{% if waiting.site %}{{ waiting.site|fa }}{% endif %}</b></a></li>
+    {% if waiting.shortages %}<li><a class="chip chip--alert" href="#cash-shortages" data-sheet="cash-shortages">کسری صندوق <b>{{ waiting.shortages|length|fa }}</b></a></li>{% endif %}
+  </ul>
+  <span class="waitline__none">چیزی منتظر شما نیست.</span>
+</nav>

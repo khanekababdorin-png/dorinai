@@ -209,7 +209,7 @@ class OwnerMenuTests(Base):
 
     def test_dashboard_four_cards(self):
         self.login(self.owner)
-        html = self.client.get("/owner/").content.decode()
+        html = self.client.get("/owner/old-dashboard/").content.decode()     # T-084: the former page (until T-085)
         for loc in self.locs.values():
             self.assertIn(f'<h2 class="bcard__title">شعبه {loc.name}</h2>', html)
             self.assertIn(f'href="/branch/{loc.code}/central/">حساب با مرکزی</a>', html)

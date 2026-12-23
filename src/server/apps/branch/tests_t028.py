@@ -57,11 +57,11 @@ class T028CashReportTests(TestCase):
     def test_menu_six_items_every_branch_and_landing(self):
         for b in self.branches:
             self.login(self.mgr[b.code])
-            self.assertRedirects(self.client.get("/"), self.url("cash", b))
+            self.assertRedirects(self.client.get("/"), "/home/")        # T-084: the new home (cash report one tap away)
             r = self.client.get(self.url("cash", b))
             self.assertEqual(r.status_code, 200)
-            self.assertEqual([n["label"] for n in r.context["nav_items"]], MENU)
-            self.assertTrue(r.context["nav_items"][0]["active"])
+            self.assertEqual([n["label"] for n in r.context["nav_items"]], ["داشبورد", *MENU])   # T-084: + «داشبورد»
+            self.assertTrue(r.context["nav_items"][1]["active"])
             other = next(x for x in self.branches if x != b)
             self.assertEqual(self.client.get(self.url("cash", other)).status_code, 404)
             self.assertIn(self.client.post(self.url("cash_save", other), self.cash_post(other, 1)).status_code,

@@ -1,0 +1,21 @@
+{% load fa %}{# T-084 c) counterparty balances, largest debt first — name + amount only (red = DORIN owes, green = owed). #}
+{# Owner / partner: Central and each branch, chosen by the small switch (all lists are theirs to see); manager: own branch. #}
+<article class="win win--list" aria-labelledby="h-parties">
+  <span class="win__tab">مانده تا {{ today|jshort }}</span>
+  <div class="win__head"><h2 id="h-parties">بدهی به طرف‌حساب‌ها</h2>{% include "home/_art.html" with art="crates" %}</div>
+  {% if party_lists|length > 1 %}
+  <div class="switch" role="group" aria-label="طرف‌حساب‌های کدام بخش" data-switch="parties" hidden>
+    {% for pl in party_lists %}<button type="button" class="switch__btn" data-switch-to="pl-{{ pl.key }}" aria-pressed="{% if forloop.first %}true{% else %}false{% endif %}">{{ pl.label }}</button>{% endfor %}
+  </div>
+  {% endif %}
+  {% for pl in party_lists %}
+  <div class="panel" id="pl-{{ pl.key }}" data-panel="parties">
+    {% if party_lists|length > 1 %}<h3 class="panel__title">{% if pl.key == "central" %}مرکزی{% else %}شعبه {{ pl.label }}{% endif %}</h3>{% endif %}
+    <ul class="rows">
+      {% for a in pl.rows|slice:":5" %}{% include "home/_party_row.html" %}
+      {% empty %}<li><span class="row"><span class="missing">طرف‌حسابی ثبت نشده</span></span></li>{% endfor %}
+    </ul>
+    {% if pl.rows|length > 5 or not pl.statement %}<a class="more" href="#parties-{{ pl.key }}" data-sheet="parties-{{ pl.key }}">همه‌ی طرف‌حساب‌های {% if pl.key == "central" %}مرکزی{% else %}{{ pl.label }}{% endif %} ({{ pl.rows|length|fa }})</a>{% endif %}
+  </div>
+  {% endfor %}
+</article>

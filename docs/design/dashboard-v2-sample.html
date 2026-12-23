@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<!-- Approved design sample for T-084/T-085 (owner, 1405/10/02). ALL NUMBERS ARE INVENTED. Reference only, not part of the app. -->
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>داشبورد جدید درین</title>
+<meta name="claude:search" content="Clickable Persian, right-to-left design sample of a restaurant group's management dashboard with invented numbers. Shows branch sales as raised 3D tiles, a sales-growth contest on a 3D podium, balances, exits, warnings and charts; tapping a window opens its details, and a switch shows the owner, partner and branch manager views. Dark ruby and gold.">
+<meta name="theme-color" content="#24030d">
+<style>
+@font-face{font-family:Vazirmatn;src:url("../../src/server/static/fonts/Vazirmatn-wght.woff2") format("woff2");font-weight:100 900;font-display:swap}
+:root{
+  color-scheme:light;
+  --night:#24030d;--wine:#4e0a1f;--crimson:#6a0e2a;--ruby:#9c1c42;--hi:#b52650;
+  --g:#d8b16f;--g-hi:#f6dfa4;--g-deep:#a87432;--g-dark:#6d4517;
+  --ivory:#fffaf0;--ivory-2:#f6ead2;--ink:#2a1017;--ink-2:#6b4a50;--line:#e4d2b0;
+  --good:#1d6b45;--good-bg:#dff0e4;--bad:#a31621;--bad-bg:#fbe0dc;
+  --f:Vazirmatn,Tahoma,"Segoe UI",sans-serif
+}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;overflow-x:clip}
+body{background:url("../../src/website/assets/img/bg-boteh@2x.webp") 0 0/220px,linear-gradient(#4e0a1f,#24030d 900px);background-color:var(--night);color:var(--ivory);font:16px/1.6 var(--f);-webkit-text-size-adjust:100%}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;padding:0;-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:3px solid var(--g-hi);outline-offset:3px}
+.n{direction:ltr;unicode-bidi:isolate;display:inline-block;white-space:nowrap}
+h1,h2,h3,p,ul{margin:0;padding:0}ul{list-style:none}
+
+/* sample strip: not part of the app */
+.demo{background:var(--ivory);color:var(--ink);padding:8px 16px 10px;font-size:14px}
+.demo p{display:flex;justify-content:space-between;gap:8px;max-width:1160px;margin:0 auto 6px}
+.demo b{color:var(--bad)}
+.seg{display:grid;grid-template-columns:repeat(5,1fr);max-width:1160px;margin:auto;background:#eadbbd;border-radius:12px;padding:3px}
+.seg button{min-height:40px;border-radius:10px;font-weight:600}
+.seg [aria-pressed=true]{background:var(--crimson);color:#fff;box-shadow:0 2px 5px #0004}
+
+header{display:flex;align-items:center;justify-content:space-between;gap:10px;max-width:1192px;margin:auto;padding:10px 16px 0}
+header img{height:clamp(40px,11vw,64px);filter:drop-shadow(0 3px 4px #000a)}
+header div{flex:1;font-weight:700;line-height:1.4}header div:last-child{text-align:end;color:var(--g-hi);font-weight:500;font-size:15px}
+main{max-width:1192px;margin:auto;padding:4px 16px 56px;display:grid;gap:30px}
+section>h2{font-size:21px;font-weight:800;line-height:1.3;color:var(--g-hi);margin:0 2px}
+.grid{display:grid;gap:0 18px}
+
+/* the raised window: face + thickness + soft date tab */
+.win{--face:var(--ivory);--edge:#c99a4e;--edge2:#7d5120;position:relative;margin:34px 0 10px;border-radius:22px;padding:14px 18px;color:var(--ink);
+  background:linear-gradient(165deg,var(--face),var(--face2,var(--ivory-2)));
+  box-shadow:inset 0 2px 0 #fff,inset 0 -2px 3px #a8743233,0 2px 0 var(--edge),0 5px 0 var(--edge),0 9px 0 var(--edge2),0 24px 26px -8px #000b;
+  transition:transform .14s,box-shadow .14s;transform-origin:50% 100%}
+.win:has(>.open:active){transform:translateY(7px);box-shadow:inset 0 2px 0 #fff,0 1px 0 var(--edge),0 2px 0 var(--edge2),0 8px 12px -4px #000b}
+.tab{position:absolute;bottom:calc(100% - 1px);inset-inline-start:30px;height:27px;padding:3px 14px 0;border-radius:15px 15px 0 0;background:var(--face);font-size:14px;font-weight:700;line-height:24px;white-space:nowrap;color:var(--tabink,var(--crimson));box-shadow:inset 0 2px 0 #fff9}
+.tab::before,.tab::after{content:"";position:absolute;bottom:0;width:15px;height:15px}
+.tab::before{right:-14.5px;background:radial-gradient(circle at 100% 0,#0000 14px,var(--face) 14.6px)}
+.tab::after{left:-14.5px;background:radial-gradient(circle at 0 0,#0000 14px,var(--face) 14.6px)}
+.open{position:absolute;inset:-26px 0 0;border-radius:22px;z-index:1}
+.win .act{position:relative;z-index:2}
+@supports(animation-timeline:view()){@media(prefers-reduced-motion:no-preference){.win{animation:lean linear both;animation-timeline:view();animation-range:entry 0% cover 28%}
+@keyframes lean{from{transform:perspective(900px) rotateX(-16deg) translateY(18px)}to{transform:none}}.win:has(>.open:active){animation:none}}}
+
+.sale{display:grid;grid-template-columns:1fr 112px;align-items:center;gap:6px;padding-block:8px;min-height:98px}
+.sale svg{width:128px;margin:-34px -4px -6px -10px;justify-self:end;filter:drop-shadow(0 8px 6px #3b061755);overflow:visible}
+.sale h3{font-size:17px;font-weight:700;color:var(--ink-2);line-height:1.4}
+.big{white-space:nowrap;font-size:clamp(20px,6vw,30px);font-weight:800;line-height:1.3;letter-spacing:-.01em}
+.big small,.u{font-size:14px;font-weight:500;color:var(--ink-2);letter-spacing:0}
+.pill{display:inline-flex;gap:6px;align-items:center;border-radius:99px;padding:1px 12px;font-size:15px;font-weight:700;white-space:nowrap}
+.up{background:var(--good-bg);color:var(--good)}.down{background:var(--bad-bg);color:var(--bad)}.zero{background:#eee0c2;color:var(--ink-2)}
+.neg{color:var(--bad)}.pos{color:var(--good)}
+
+/* contest stage */
+.stagewin{--face:#7c1233;--face2:#2c0411;--edge:#d8b16f;--edge2:#7d5120;--tabink:#fbe6b4;color:var(--ivory);padding:16px 0 14px;text-align:center;overflow:visible;
+  background:radial-gradient(60% 46% at 50% 62%,#c22f5a99,#0000),linear-gradient(#7c1233,#2c0411);box-shadow:inset 0 2px 0 #ffd99a66,0 2px 0 var(--edge),0 5px 0 var(--edge),0 9px 0 var(--edge2),0 24px 26px -8px #000b}
+.stagewin .tab{box-shadow:inset 0 2px 0 #ffd99a66}
+.stagewin h2{font-size:clamp(22px,6vw,32px);font-weight:900;color:var(--g-hi);line-height:1.3;padding:0 14px}
+.stagewin>p{padding:0 16px;font-size:15px}
+.scene{height:338px;perspective:1000px;perspective-origin:50% 20%;position:relative;overflow:clip;overflow-clip-margin:20px;touch-action:pan-y}
+.stage{position:absolute;left:50%;bottom:52px;width:0;height:0;transform-style:preserve-3d;transform:rotateX(-13deg) rotateY(var(--ry,-20deg))}
+@media(prefers-reduced-motion:no-preference){.stage{animation:sway 9s ease-in-out infinite alternate}.off .stage,.off .coin{animation-play-state:paused}
+@keyframes sway{from{transform:rotateX(-13deg) rotateY(-24deg)}to{transform:rotateX(-13deg) rotateY(18deg)}}}
+.floor{position:absolute;width:380px;height:190px;left:-190px;top:-95px;border-radius:50%;transform:rotateX(90deg);background:radial-gradient(#f6dfa4cc,#a8743299 45%,#a8743200 70%)}
+.box{position:absolute;bottom:var(--b);left:calc(var(--x)*1px - 42px);width:84px;height:var(--h);transform-style:preserve-3d;transition:height .8s cubic-bezier(.2,.8,.2,1),bottom .8s}
+.box i{position:absolute;display:block}
+.box .f{inset:0;transform:translateZ(36px);background:linear-gradient(100deg,var(--c1),var(--c2) 40%,var(--c3));display:grid;place-items:center;font-style:normal;font-weight:800;font-size:19px;color:var(--ci)}
+.box .r,.box .l{width:72px;top:0;bottom:0;left:6px;background:linear-gradient(var(--c3),var(--c4))}
+.box .r{transform:rotateY(90deg) translateZ(42px)}.box .l{transform:rotateY(-90deg) translateZ(42px);background:linear-gradient(var(--c2),var(--c4))}
+.box .t{height:72px;left:0;right:0;top:-36px;transform:rotateX(90deg);background:linear-gradient(var(--c1),var(--c2))}
+.gold{--c1:#fff0bf;--c2:#e9bd5c;--c3:#b9822c;--c4:#74490f;--ci:#4b2a05}
+.silver{--c1:#ffffff;--c2:#ddd3cf;--c3:#a8999a;--c4:#64555a;--ci:#3b2a30}
+.bronze{--c1:#f7c7a0;--c2:#cf8550;--c3:#9a5327;--c4:#5a2a10;--ci:#3a1603}
+.places.two2{grid-template-columns:1fr 1fr}
+.bull{height:236px}.bull .stage{bottom:112px}
+.disc{position:absolute;width:var(--w);height:var(--w);left:calc(var(--w)/-2);top:calc(var(--w)/-2);border-radius:50%;transform:translateZ(var(--z));background:radial-gradient(circle at 35% 28%,#fff8,#0000 55%),linear-gradient(140deg,var(--k),var(--k2))}.rim{background:var(--k2)}
+.goalnum{color:var(--g-hi);font-size:clamp(28px,9vw,44px);margin-bottom:8px}.goalnum small{color:#f3dcc0}
+.next{margin:0 14px 12px;padding:2px 14px;border-radius:16px;background:var(--ivory);color:var(--ink);box-shadow:0 4px 0 var(--g-deep)}
+.streak{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:7px;padding:8px 14px;font-weight:700}.streak span{margin-inline-start:6px}
+.streak i{width:22px;height:22px;border-radius:50%;background:#24030d;box-shadow:inset 0 2px 3px #000,inset 0 0 0 1px #d8b16f55}.streak .on{background:radial-gradient(circle at 35% 28%,#fff6d2,#e9bd5c 50%,#b9822c);box-shadow:0 2px 0 #7d5120}
+@media(min-width:860px){.next{max-width:620px;margin-inline:auto}.when .places{max-width:420px}.scene.bull{height:330px}.bull .stage{bottom:160px}}
+.when{padding:0 14px}.when span{font-size:14px;color:#f3dcc0}.when .places{margin:4px auto 0}
+.plinth{--c1:#a52450;--c2:#7f1537;--c3:#5c0c25;--c4:#330512;--ci:#fdebc0}
+.lab{position:absolute;left:calc(var(--x)*1px - 60px);width:120px;bottom:var(--b);text-align:center;font-weight:900;font-size:27px;line-height:1.2;transition:bottom .8s;text-shadow:0 2px 0 #24030d,0 4px 10px #000}
+.lab.me{color:var(--g-hi)}
+.coin{position:absolute;left:calc(var(--x)*1px - 31px);bottom:var(--b);width:62px;height:62px;transform-style:preserve-3d;transition:bottom .8s}
+@media(prefers-reduced-motion:no-preference){.coin{animation:spin 6s linear infinite}@keyframes spin{to{transform:rotateY(360deg)}}}
+.coin i{position:absolute;inset:0;border-radius:50%;background:#a87432;font-style:normal}
+.coin .a,.coin .z{display:grid;place-items:center;background:radial-gradient(circle at 35% 30%,#fff6d2,#eec566 45%,#b9822c);border:3px double #8a5a1b;font-weight:900;font-size:19px;color:#5c3408}
+.btn{min-height:44px;padding:6px 18px;border-radius:13px;font-weight:700;color:#3a1d04;background:linear-gradient(#fbe7b2,#dcb263 60%,#c08f40);box-shadow:inset 0 1px 0 #fff9,0 3px 0 #7d5120,0 8px 12px -4px #0007;transition:transform .1s,box-shadow .1s}
+.btn:active{transform:translateY(3px);box-shadow:inset 0 1px 0 #fff9,0 0 0 #7d5120}
+.btn.alt{background:linear-gradient(#a52450,#6a0e2a);color:#fff;box-shadow:inset 0 1px 0 #fff4,0 3px 0 #330512,0 8px 12px -4px #0006}
+.btn.quiet{background:#0003;color:var(--g-hi);box-shadow:inset 0 0 0 1px #f6dfa466}
+.chase{display:inline-block;margin:0 14px 14px;padding:8px 16px;border-radius:14px;background:#24030dcc;font-size:16px;font-weight:600}
+.flake{position:absolute;top:-12px;width:9px;height:13px;background:var(--g-hi);opacity:0}
+@media(prefers-reduced-motion:no-preference){.flake{animation:fall 2.6s ease-in var(--d) 1 both}@keyframes fall{0%{opacity:1;transform:none}85%{opacity:1}100%{opacity:0;transform:translateY(350px) rotate3d(1,1,0,900deg)}}}
+
+.head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.head svg{width:104px;margin:-32px 0 -12px -6px;flex:none;filter:drop-shadow(0 8px 6px #3b061755);overflow:visible}
+.head h2{font-size:20px;font-weight:800;color:var(--crimson);line-height:1.35}
+.places{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;background:#eadbbd;border-radius:13px;padding:3px;margin:12px 0 4px}
+.places.three{grid-template-columns:repeat(3,1fr)}
+.places button{min-height:44px;border-radius:10px;font-weight:600;font-size:15px}
+.places [aria-pressed=true]{background:linear-gradient(#a52450,#6a0e2a);color:#fff;box-shadow:0 2px 0 #330512}
+.rows li>button,.rows .row{width:100%;display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:50px;padding:7px 2px;border-bottom:1px solid var(--line);text-align:start}
+.rows li:last-child>*{border-bottom:0}
+.rows b{font-size:18px;font-weight:800}
+.rows small{display:block;color:var(--ink-2);font-size:14px;font-weight:400}
+.more{color:var(--crimson);font-weight:700;min-height:44px;display:block;width:100%;text-align:center}
+.pend{border-radius:16px;background:#fff;box-shadow:inset 0 2px 5px #6d451733;padding:4px 14px;margin:10px 0}
+.pend .btn{min-height:44px;padding-inline:14px}
+.med{display:inline-grid;place-items:center;width:38px;height:38px;border-radius:50%;margin-inline-end:10px;font-weight:900;color:#4b2a05;background:radial-gradient(circle at 35% 28%,#fff6d2,#e9bd5c 50%,#b9822c);box-shadow:0 2px 0 #7d5120,0 5px 6px -2px #0006;vertical-align:middle}
+.sum{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:4px 12px;padding-top:10px;font-weight:600}
+
+.alarm{--face:#c4202c;--face2:#7e0a16;--edge:#ffcf4a;--edge2:#8a5a00;--tabink:#fff;color:#fff;box-shadow:inset 0 2px 0 #ff9d8f,0 2px 0 var(--edge),0 5px 0 var(--edge),0 9px 0 var(--edge2),0 24px 26px -8px #000b}
+.alarm .tab{box-shadow:inset 0 2px 0 #ff9d8f}
+.alarm .head h2{color:#fff;font-size:22px}
+.alarm .rows .row{border-color:#ffffff33}.alarm .rows small,.alarm .u{color:#ffe3dc}
+.tape{height:12px;margin:10px -18px 4px;background:repeating-linear-gradient(-45deg,#ffcf4a 0 14px,#2a1017 14px 28px)}
+@media(prefers-reduced-motion:no-preference){.beat{animation:beat 1.6s ease-in-out infinite;transform-box:fill-box;transform-origin:50% 100%}@keyframes beat{50%{transform:scale(1.12)}}
+.puff{animation:puff 4s ease-out infinite var(--d);transform-box:fill-box;transform-origin:50% 50%}@keyframes puff{0%{opacity:0;transform:none}25%{opacity:.5}100%{opacity:0;transform:translate(8px,-22px) scale(2.2)}}}
+.puff{opacity:0}
+.meter{height:12px;border-radius:9px;background:#ead9b6;box-shadow:inset 0 2px 3px #6d451755;position:relative;margin:26px 0 8px}
+.meter i{position:absolute;inset:0 0 0 auto;border-radius:9px;background:linear-gradient(#c43560,#7f1537)}
+.meter u{position:absolute;top:-5px;bottom:-5px;width:3px;background:var(--ink);border-radius:2px;text-decoration:none}
+.meter span{position:absolute;bottom:19px;font-size:13px;white-space:nowrap;transform:translateX(50%);color:var(--ink-2)}
+
+.chart h3{font-size:18px;font-weight:800;color:var(--crimson);line-height:1.4}
+.chart p{font-size:14px;color:var(--ink-2)}
+.chart svg{display:block;width:100%;height:210px;margin-top:8px;overflow:visible}
+.chart text{font:13px var(--f);fill:var(--ink-2)}.chart text.v{font-weight:700;fill:var(--ink)}
+.key{display:flex;gap:16px;font-size:14px}.key i{display:inline-block;width:18px;height:5px;border-radius:3px;margin-inline-end:6px;vertical-align:middle}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:#fff;border-radius:10px;padding:5px 11px;font-size:14px;z-index:4;white-space:nowrap}
+.onDark{background:#24030d99;color:var(--ivory);margin-top:10px;max-width:520px}
+
+/* details */
+dialog{border:0;padding:0;margin:auto auto 0;width:min(620px,100%);max-width:100%;height:min(88dvh,820px);max-height:none;border-radius:26px 26px 0 0;background:var(--ivory);color:var(--ink);box-shadow:inset 0 3px 0 #fff,0 -4px 0 var(--g),0 -20px 50px #000b}
+dialog[open]{display:flex;flex-direction:column}
+dialog::backdrop{background:#16020acc}
+@media(prefers-reduced-motion:no-preference){dialog[open]{animation:rise .38s cubic-bezier(.2,.8,.2,1);transform-origin:50% 100%}@keyframes rise{from{transform:perspective(900px) translateY(60%) rotateX(-28deg)}}}
+.dh{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line);background:linear-gradient(#7c1233,#4e0a1f);color:var(--g-hi);border-radius:26px 26px 0 0}
+.dh h2{flex:1;font-size:19px;line-height:1.35}
+.dh button{min-width:44px;height:44px;border-radius:12px;background:#0004;font-weight:700;padding:0 12px}
+.db{overflow-y:auto;overscroll-behavior:contain;padding:14px 18px 30px;flex:1}
+.db h3{font-size:17px;font-weight:800;color:var(--crimson);margin:18px 0 4px}.db h3:first-child{margin-top:0}
+.db p{margin:4px 0 10px}
+.note{font-size:15px;color:var(--ink-2)}
+table{width:100%;border-collapse:collapse;font-size:15px}th,td{padding:9px 3px;border-bottom:1px solid var(--line);text-align:start;font-weight:500}thead th{color:var(--ink-2);font-size:14px}tr.tot>*{font-weight:800}
+.scroll{overflow-x:auto}
+label{display:block;font-weight:600;margin:10px 0}
+input,select{width:100%;min-height:46px;border:1px solid #cdb283;border-radius:12px;padding:6px 12px;background:#fff;font-size:16px;margin-top:3px}
+input{direction:ltr;text-align:right}
+.trio{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+@media(max-width:480px){.trio{grid-template-columns:1fr;gap:0}.trio label{margin:5px 0;display:grid;grid-template-columns:52px 1fr;align-items:center}.demo p span:last-child{display:none}dialog table{font-size:13px}.db{padding-inline:12px}}
+@media(min-width:860px){
+  .grid{grid-template-columns:repeat(3,1fr)}.two{grid-template-columns:repeat(2,1fr);align-items:stretch}
+  .grid.one{grid-template-columns:minmax(0,560px)}
+  .sale{min-height:150px}.sale svg{width:150px;margin-inline-end:-18px}.sale{grid-template-columns:1fr 118px}.big{font-size:26px}
+  .scene{height:480px}.stage{scale:1.4;bottom:66px}
+  dialog{margin:auto;border-radius:26px;height:min(80dvh,760px)}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="demo">
+  <p><b>نمونه، عددها فرضی</b><span>داشبورد چه کسی را می‌خواهید ببینید؟</span></p>
+  <div class="seg" id="roles" role="group" aria-label="داشبورد چه کسی"></div>
+</div>
+<header><div id="who"></div><img src="../../src/server/static/img/logo-nastaliq.webp" alt="خانه کباب درین" width="546" height="215" style="width:auto"><div>چهارشنبه<br>۹ دی</div></header>
+<main id="app"></main>
+<dialog id="dlg" aria-labelledby="dt"><div class="dh"><button id="back">برگشت</button><h2 id="dt"></h2><button id="close">بستن</button></div><div class="db" id="body" tabindex="-1"></div></dialog>
+<script>
+{
+/* ---------- helpers ---------- */
+const $=s=>document.querySelector(s), fa=n=>Math.round(n).toLocaleString('fa-IR'), faN=n=>String(n).replace(/\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[d]);
+const N=n=>`<span class="n">${fa(Math.abs(n))}</span>`, RI=n=>`${N(n)} <span class="u">ریال</span>`;
+const pct=p=>`<span class="n">${p<0?'−':'+'}${Math.abs(p).toLocaleString('fa-IR',{minimumFractionDigits:1,maximumFractionDigits:1})}٪</span>`;
+const bn=n=>(n/1e9).toLocaleString('fa-IR',{maximumFractionDigits:1,minimumFractionDigits:1});
+const WD=['شنبه','یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه'];
+const wd=d=>(d+2)%7, wdA=d=>(d)%7;           // 1 Dey 1405 = Tuesday, 1 Azar = Sunday
+const day=d=>`${WD[wd(d)]} ${faN(d)} دی`;
+const diffPill=x=>x===0?'<span class="pill zero">بدون اختلاف</span>':x>0?`<span class="pill up">اضافه ${N(x)}</span>`:`<span class="pill down">کسر ${N(x)}</span>`;
+let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+
+/* ---------- invented numbers ---------- */
+const TODAY=8, W=[.93,.9,.88,.92,.98,1.2,1.3];
+const BR={
+ fatemi:{name:'فاطمی',c:'#9c1c42',fl:2,m:[96.4e9,99.1e9,101.7e9],g:8.6,ge:11.4,ex:.71,debt:-1864500000},
+ shahin:{name:'شاهین',c:'#1f6f78',fl:1,m:[71.2e9,70.3e9,73.8e9],g:4.3,ge:6.1,ex:.74,debt:-2418000000},
+ shahrara:{name:'شهرآرا',c:'#b8860b',fl:1,m:[55.6e9,57.9e9,58.4e9],g:11.2,ge:9.7,ex:.7,debt:142300000}};
+const K=Object.keys(BR), r4=x=>Math.round(x/1e4)*1e4;
+for(const k of K){const b=BR[k],base=b.m.reduce((a,c)=>a+c)/90;
+ const raw=Array.from({length:30},(_,i)=>W[wd(i+1)]*(.95+rnd()*.1)), s=(a,z)=>raw.slice(a,z).reduce((p,c)=>p+c,0);
+ const f1=base*(1+b.g/100)*8/s(0,8), rest=(base*(1+b.ge/100)*30-base*(1+b.g/100)*8)/s(8,30);
+ b.dey=raw.map((x,i)=>r4(x*(i<8?f1:rest)));
+ const ra=Array.from({length:30},(_,i)=>W[wdA(i+1)]*(.95+rnd()*.1)), sa=ra.reduce((p,c)=>p+c);
+ b.azar=ra.map(x=>r4(x*b.m[2]/sa));
+ b.diff=b.dey.map((_,i)=>[0,1250000,-840000,2100000,-1600000,0,430000,-2350000][(i*3+k.length)%8]);}
+BR.fatemi.diff[7]=1250000;BR.shahin.diff[7]=-2350000;BR.shahrara.diff[7]=430000;
+const PT={central:[['گوشت قرمز',6840e6],['برنج',3215e6],['مرغ',1970e6],['روغن و خواربار',864e6],['ظروف یک‌بارمصرف',312e6]],
+ fatemi:[['نوشابه و دوغ',418e6],['سبزی و صیفی',236.5e6],['نان',94e6],['زغال',-18e6]],
+ shahin:[['سبزی و صیفی',305e6],['نوشابه و دوغ',271e6],['زغال',122e6],['نان',61.4e6]],
+ shahrara:[['نوشابه و دوغ',198e6],['زغال',143e6],['سبزی و صیفی',87.2e6],['نان',0]]};
+const PN={central:'مرکزی',fatemi:'فاطمی',shahin:'شاهین',shahrara:'شهرآرا'};
+const EX={A:[[2,120e6,'کارت GF'],[6,90e6,'کارت BH']],F:[[1,75e6,'کارت GF'],[5,110e6,'کارت PM شاهین']],M:[[3,100e6,'کارت BS'],[7,60e6,'کارت GF']],O:[[4,45e6,'کارت EO']],H:[[2,30e6,'منبع نقدی'],[6,25e6,'کارت GF']]};
+let PEND=[{p:'A',d:8,a:80e6,s:'کارت GF'},{p:'F',d:8,a:65e6,s:'کارت PM شاهین'},{p:'H',d:8,a:20e6,s:'کارت GF'}];
+const CARDS=[['کارت GF','فاطمی',19400000],['کارت PM','شاهین',14100000]], ALLOW=12000000;
+const CE=[[1,38.5e6,[['خرید روزانه',38.5e6]]],[2,41e6,[['خرید روزانه',29e6],['پیک',12e6]]],[3,36.2e6,[['خرید روزانه',36.2e6]]],[4,132e6,[['تعمیر سردخانه',96e6,1],['خرید روزانه',36e6]]],[5,44e6,[['خرید روزانه',44e6]]],[6,39.6e6,[['خرید روزانه',27.6e6],['پیک',12e6]]],[7,40.3e6,[['خرید روزانه',40.3e6]]],[8,42.9e6,[['خرید روزانه',42.9e6]]]];
+const CEsum=CE.reduce((a,c)=>a+c[1],0), CEusual=325e6;
+
+/* ---------- roles ---------- */
+const ROLES={owner:'مالک',partner:'شریک',fatemi:'فاطمی',shahin:'شاهین',shahrara:'شهرآرا'};
+const S={role:'owner',t:0,place:'central',cb:'fatemi',...(window.claude?.hot?.data||{})};
+if(S.base)K.forEach(k=>BR[k].m=S.base[k]);
+if(S.pend)PEND=S.pend; if(S.ex)Object.assign(EX,S.ex);
+window.claude?.hot?.snapshot?.(()=>({...S,pend:PEND,ex:EX,base:Object.fromEntries(K.map(k=>[k,BR[k].m]))}));
+const boss=()=>S.role==='owner'||S.role==='partner', mine=()=>boss()?K:[S.role];
+const dn=()=>S.t?30:TODAY;
+// Personal sales target: what this branch needs for the rest of the month, from its own base, spread over the days by its own weekday pattern.
+// A target more than 10% above the branch's usual day is replaced by a big but reachable one (no "to be first" promise then).
+const STREAK={fatemi:3,shahin:1,shahrara:4};
+const target=me=>{const n=TODAY,b=BR[me].m.reduce((a,c)=>a+c)/90,sum=BR[me].dey.slice(0,n).reduce((a,c)=>a+c),lead=Math.max(...K.map(k=>growth(k,n))),w=avgWd(me);
+ let R=0;for(let d=n+1;d<=30;d++)R+=w[wd(d)];
+ let f=(b*30*(1+lead/100)-sum)/R;const cap=f>1.1;f=Math.max(1.01,Math.min(f,1.1));const m=x=>Math.ceil(x/1e6)*1e6;
+ return{first:growth(me,n)>=lead,cap,days:Array.from({length:30-n},(_,i)=>{const d=n+1+i,u=w[wd(d)];return{d,t:m(u*f),x:m(u*(f-1))}})}};
+const growth=(k,n=dn())=>{const b=BR[k].m.reduce((a,c)=>a+c)/90;return b?(BR[k].dey.slice(0,n).reduce((a,c)=>a+c)/n/b-1)*100:0};
+
+/* ---------- isometric drawings (light from the right) ---------- */
+const sh=(h,f)=>{const v=parseInt(h.slice(1),16);return'rgb('+[v>>16,v>>8&255,v&255].map(c=>Math.round(f<1?c*f:c+(255-c)*(f-1))).join()+')'};
+const P=(x,y,z)=>[(x-y)*.866*6,(x+y)*3-z*6].map(v=>v.toFixed(1)).join();
+const poly=(p,f,a='')=>`<polygon points="${p.map(q=>P(...q)).join(' ')}" fill="${f}" ${a}/>`;
+const box=(x,y,z,w,d,h,c)=>poly([[x,y,z+h],[x+w,y,z+h],[x+w,y+d,z+h],[x,y+d,z+h]],sh(c,1.35))+poly([[x,y+d,z],[x+w,y+d,z],[x+w,y+d,z+h],[x,y+d,z+h]],sh(c,.72))+poly([[x+w,y,z],[x+w,y+d,z],[x+w,y+d,z+h],[x+w,y,z+h]],c);
+const L=(x,z,w,h,y,f)=>poly([[x,y,z],[x+w,y,z],[x+w,y,z+h],[x,y,z+h]],f), R=(y,z,w,h,x,f)=>poly([[x,y,z],[x,y+w,z],[x,y+w,z+h],[x,y,z+h]],f);
+const svg=(s,vb='-62 -66 124 130')=>`<svg viewBox="${vb}" aria-hidden="true">${s}</svg>`;
+const shop=(c,fl)=>{let h=5.4*fl+1,s=box(0,0,-1,11,11,1,'#c9a873')+box(1,1,0,8,8,h,'#f0dcb8');
+ for(let f=0;f<fl;f++){const z=f*5.4;s+=f?L(2,z+1.4,2.2,2.8,9,'#ffd36b')+L(5.6,z+1.4,2.2,2.8,9,'#ffd36b')+R(2,z+1.4,2.2,2.8,9,'#ffe39a')+R(5.6,z+1.4,2.2,2.8,9,'#ffe39a'):L(1.8,0,2.3,3.6,9,'#4a2410')+L(5,.9,3.2,2.6,9,'#ffd36b')+R(2,.9,6,2.6,9,'#ffe9ad')}
+ for(let i=0;i<8;i++){const col=i%2?'#fff6e2':c;s+=poly([[1+i,9,4.9],[2+i,9,4.9],[2+i,11,3.7],[1+i,11,3.7]],sh(col,.86))+poly([[9,1+i,4.9],[9,2+i,4.9],[11,2+i,3.7],[11,1+i,3.7]],col)}
+ s+=poly([[9,9,4.9],[11,9,3.7],[11,11,3.7],[9,11,3.7]],sh(c,.95));
+ s+=box(.6,.6,h,8.8,8.8,.7,c)+box(2.4,2.4,h+.7,1.6,1.6,2.6,'#8a5a3a');
+ const [px,py]=P(3.2,3.2,h+3.8).split(',');for(let i=0;i<3;i++)s+=`<circle class="puff" style="--d:${-i*1.3}s" cx="${px}" cy="${py}" r="3.4" fill="#fff"/>`;return s};
+const wheel=(x,z,y)=>{const[a,b]=P(x,y,z).split(',');return`<ellipse cx="${a}" cy="${b}" rx="6" ry="7.4" fill="#2a1017"/><ellipse cx="${a}" cy="${b}" rx="2.6" ry="3.4" fill="#d8b16f"/>`};
+const truck=c=>box(-1,1,1.4,9,6,6.4,c)+L(.2,3.4,6.6,1.6,7,'#f6dfa4')+box(8.2,1,1.2,3.6,6,4.6,'#fff1d2')+R(1.8,3.4,4.4,1.8,11.8,'#5b8fa0')+L(9.2,3.2,2,2,7,'#5b8fa0')+wheel(1.4,1.2,7.2)+wheel(9.6,1.2,7.2);
+const crates=box(0,0,0,6,6,4.4,'#b9783c')+box(6.6,1,0,5,5,3.6,'#c98d4c')+box(1,6.6,0,5,5,3.6,'#a8672e')+L(1.2,1,3.6,.7,11.6,'#e9bd7c')+R(1.6,1,3.6,.7,11.6,'#f0cd92')+box(.8,.8,4.4,4.6,4.6,3.6,'#9c1c42')+L(1.6,5.4,3,.8,5.4,'#f6dfa4')+R(1.6,5.4,3,.8,5.4,'#f6dfa4');
+const stack=(x,y,n)=>{let[a,b]=P(x,y,0).split(',').map(Number),s='';for(let i=0;i<n;i++){const v=b-i*4.6;s+=`<path d="M${a-13} ${v-4.6}v4.6a13 7 0 0 0 26 0v-4.6z" fill="${i%2?'#a87432':'#bb8638'}"/><ellipse cx="${a}" cy="${v-4.6}" rx="13" ry="7" fill="#f0cb74" stroke="#fbe7b2"/>`}return s};
+const coins=stack(1,1,9)+stack(6,1.4,5)+stack(1.4,6,7)+stack(6.6,6.6,3);
+const warn=box(-1,1,0,12,8,.9,'#e9bd5c')+poly([[1,1,.95],[3,1,.95],[3,9,.95],[1,9,.95]],'#2a1017')+`<g class="beat"><path d="M0-50 29 2Q31 7 25 7H-25Q-31 7-29 2Z" fill="#8a5a00" transform="translate(3 4)"/><path d="M0-50 29 2Q31 7 25 7H-25Q-31 7-29 2Z" fill="#ffcf4a" stroke="#fff3c4" stroke-width="2"/><path d="M-4-30H4L2.6-11H-2.6Z" fill="#7e0a16"/><circle cy="-3.500" r="3.800" fill="#7e0a16"/></g>`;
+const kitchen=shop('#6a0e2a',1)+stack(12,4,4);
+
+/* ---------- windows ---------- */
+const win=(tab,open,inner,cls='',label='')=>`<article class="win ${cls}"><span class="tab">${tab}</span>${open?`<button class="open" data-go="${open}" aria-label="${label}، دیدن جزئیات"></button>`:''}${inner}</article>`;
+const sales=()=>`<section><h2>فروش دیشب</h2><div class="grid ${boss()?'':'one'}">${mine().map(k=>win(day(TODAY),'sales:'+k,`<div><h3>شعبه ${BR[k].name}</h3><div class="big">${N(BR[k].dey[TODAY-1])} <small>ریال</small></div>${diffPill(BR[k].diff[TODAY-1])}</div>${svg(shop(BR[k].c,BR[k].fl))}`,'sale','فروش '+BR[k].name)).join('')}</div></section>`;
+const contest=()=>{if(!boss()&&!S.t)return goal();const r=K.map(k=>[k,growth(k)]).sort((a,b)=>b[1]-a[1]),mx=Math.max(r[0][1],.1),X=[0,102,-102],M=['gold','silver','bronze'];
+ const face='<i class="t"></i><i class="l"></i><i class="r"></i>';
+ let s='<div class="floor"></div>';
+ r.forEach(([k,g],i)=>{const h=Math.max(0,g)/mx*118,x=X[i];
+  s+=`<div class="box plinth" style="--x:${x};--b:0px;--h:46px">${face}<i class="f">${BR[k].name}</i></div>`;
+  if(h>2)s+=`<div class="box ${M[i]}" style="--x:${x};--b:46px;--h:${h}px">${face}<i class="f">${h>34?faN(i+1):''}</i></div>`;
+  s+=`<div class="lab ${k===S.role?'me':''}" style="--x:${x};--b:${h+72}px">${pct(g)}</div>`;
+  if(!i)s+=`<div class="coin" style="--x:${x};--b:${h+112}px">${[-3,-2,-1,0,1,2,3].map(z=>`<i style="transform:translateZ(${z}px)"></i>`).join('')}<i class="a" style="transform:translateZ(3.500px)">۱۰۰</i><i class="z" style="transform:rotateY(180deg) translateZ(3.500px)">۱۰۰</i></div>`});
+ let msg='';const me=S.role;
+ if(!S.t)msg='مدیرها این درصدها را نمی‌بینند، فقط هدف فروش خودشان را می‌بینند';
+ else if(!boss())msg=r[0][0]===me?'جایزهٔ این ماه مال شماست!':`شعبهٔ ${BR[r[0][0]].name} برندهٔ این ماه شد. ماه بعد نوبت شماست!`;
+ if(msg)msg=`<p class="chase">${msg}</p>`;
+ const fl=S.t?Array.from({length:22},(_,i)=>`<i class="flake" style="left:${(i*37)%100}%;--d:${(i%7)*.18}s"></i>`).join(''):'';
+ return `<section>${win(S.t?'کل ماه دی':'۱ تا ۸ دی','contest',`<h2>${S.t?`${BR[r[0][0]].name} برندهٔ دی شد`:'مسابقهٔ رشد فروش دی'}</h2><p>${S.t?'نتیجهٔ نهایی':'نتیجهٔ موقت'}، جایزهٔ ۱۰۰ میلیون تومانی</p><div class="scene" role="img" aria-label="${r.map(([k,g],i)=>`${BR[k].name} ${g.toFixed(1)}٪`).join('، ')}"><div class="stage">${s}</div>${fl}</div>${msg}${when()}`,'stagewin','مسابقهٔ رشد فروش')}</section>`};
+const when=()=>`<div class="when act"><span>نمونه را در این روز ببینید:</span><div class="places two2 onDark">${['امروز','پایان ماه'].map((x,i)=>`<button data-t="${i}" aria-pressed="${i===S.t}">${x}</button>`).join('')}</div></div>`;
+const goal=()=>{const t=target(S.role),[a,...z]=t.days.slice(0,4),n=STREAK[S.role];
+ const title=t.first?'برای اول ماندن، امشب بفروشید':t.cap?'هدف امشب':'برای اول شدن، امشب بفروشید';
+ return `<section>${win(day(a.d),'goal',`<h2>${title}</h2><div class="scene bull" aria-hidden="true"><div class="stage">${[190,150,110,70,32].map((w,i)=>[0,1,2].map(j=>`<i class="disc ${j<2?'rim':''}" style="--w:${w}px;--z:${i*15+j*4}px;--k:${i%2?'#fff6e0':'#b52650'};--k2:${i%2?'#d9c08f':'#6a0e2a'}${i===4?';--k:#ffe08a;--k2:#c08f40':''}"></i>`).join('')).join('')}</div></div>
+ <div class="big goalnum">${N(a.t)} <small>ریال</small></div><p class="chase">${N(a.x)} ریال بیشتر از ${WD[wd(a.d)]}‌های معمول شما</p>
+ <ul class="rows next">${z.map(x=>`<li><div class="row"><span>${day(x.d)}<small>${N(x.x)} بیشتر</small></span><b>${N(x.t)}</b></div></li>`).join('')}</ul>
+ <div class="streak">${Array.from({length:5},(_,i)=>`<i class="${i<n?'on':''}"></i>`).join('')}<span>${n>1?`${faN(n)} شب پشت هم به هدف رسیدید`:'دیشب به هدف رسیدید'}</span></div>
+ <p>جایزهٔ اول: ۱۰۰ میلیون تومان، نتیجه اول ماه</p>${when()}`,'stagewin','هدف فروش شما')}</section>`};
+const accs=()=>`<section><h2>حساب با مرکزی</h2><div class="grid ${boss()?'':'one'}">${mine().map(k=>{const d=BR[k].debt;return win(day(TODAY),'acc:'+k,`<div><h3>شعبه ${BR[k].name}</h3><div class="big ${d<0?'neg':'pos'}">${N(d)} <small>ریال</small></div><span class="pill ${d<0?'down':'up'}">${d<0?'بدهکار به مرکزی':'طلبکار از مرکزی'}</span></div>${svg(truck(BR[k].c),'-52 -44 124 116')}`,'sale','حساب '+BR[k].name+' با مرکزی')}).join('')}</div></section>`;
+const prow=(pl,[n,a],i)=>`<li><button class="act" data-go="party:${pl}:${i}"><span>${n}</span><b class="${a>0?'neg':a<0?'pos':''}">${N(a)}</b></button></li>`;
+const parties=()=>{const pl=boss()?S.place:S.role,l=PT[pl];
+ return win('تا '+day(TODAY),'',`<div class="head"><h2>بدهی به طرف‌حساب‌ها</h2>${svg(crates,'-72 -56 144 136')}</div>
+ ${boss()?`<div class="places act">${Object.keys(PN).map(p=>`<button data-place="${p}" aria-pressed="${p===pl}">${PN[p]}</button>`).join('')}</div>`:''}
+ <ul class="rows">${l.slice(0,4).map((p,i)=>prow(pl,p,i)).join('')}</ul><button class="more act" data-go="plist:${pl}">همهٔ طرف‌حساب‌های ${PN[pl]}</button>`)};
+const tot=p=>EX[p].reduce((a,c)=>a+c[1],0), MY={partner:'F',fatemi:'H',shahin:'O'};
+const exits=()=>{const o=S.role==='owner',me=MY[S.role];if(!o&&!me)return'';
+ const ps=o?Object.keys(EX):[me],pd=PEND.filter(x=>ps.includes(x.p)),sum=ps.reduce((a,p)=>a+tot(p),0);
+ const others=tot('A')+tot('F')+tot('M');
+ return win('از اول دی','exits',`<div class="head"><div><h2>${o?'خروج‌ها':'خروج شما'}</h2><div class="big">${N(sum)} <small>ریال</small></div></div>${svg(coins,'-62 -52 124 112')}</div>
+ ${pd.length?`<ul class="rows pend act">${pd.map(x=>`<li><div class="row"><span><span class="med">${x.p}</span><b>${N(x.a)}</b></span><button class="btn alt" data-ok="${PEND.indexOf(x)}">تأیید</button></div></li>`).join('')}</ul>`:'<p class="note">خروجی در انتظار تأیید نیست.</p>'}
+ ${o||S.role==='partner'?'':`<button class="btn act" data-go="newexit">ثبت خروج</button>`}
+ <div class="sum"><span>${o||S.role==='partner'?'مجموع A و F و M':'خروج درین'}</span><b>${RI(others)}</b></div>`,'','خروج‌ها')};
+const alarm=()=>win('از ۱ تا ۸ دی','cards',`<div class="head"><h2>کسری ${faN(CARDS.length)} کارت از حد مجاز گذشت</h2>${svg(warn,'-64 -58 128 116')}</div><div class="tape"></div><ul class="rows">${CARDS.map(c=>`<li><div class="row"><span>${c[0]}<small>${c[1]}</small></span><b>${N(c[2])} <span class="u">ریال</span></b></div></li>`).join('')}</ul>`,'alarm','کسری کارت‌ها');
+const cexp=()=>{const m=CEsum*1.12;return win('تا '+day(TODAY),'cexp',`<div class="head"><div><h2>هزینهٔ مرکزی از فاطمی</h2><div class="big">${N(CEsum)} <small>ریال</small></div></div>${svg(kitchen,'-66 -52 146 118')}</div>
+ <div class="meter"><i style="width:${CEsum/m*100}%"></i><u style="right:${CEusual/m*100}%"></u><span style="right:${CEusual/m*100}%">الگوی معمول</span></div><span class="pill down">${fa((CEsum/CEusual-1)*100)}٪ بیشتر از الگو</span>`,'','هزینهٔ مرکزی از فاطمی')};
+
+/* ---------- charts ---------- */
+const avgWd=k=>{const s=Array(7).fill(0),c=Array(7).fill(0);BR[k].azar.forEach((v,i)=>{s[wdA(i+1)]+=v;c[wdA(i+1)]++});BR[k].dey.slice(0,TODAY).forEach((v,i)=>{s[wd(i+1)]+=v;c[wd(i+1)]++});return s.map((v,i)=>v/c[i])};
+const charts=()=>{const k=boss()?S.cb:S.role,b=BR[k],n=TODAY,a=b.dey.slice(0,n).reduce((x,y)=>x+y),z=b.azar.slice(0,n).reduce((x,y)=>x+y),w=avgWd(k),g=(a/z-1)*100;
+ return `<section><h2>نمودار عملکرد ${boss()?'':'شعبهٔ شما'}</h2>${boss()?`<div class="places three onDark">${K.map(p=>`<button data-cb="${p}" aria-pressed="${p===k}">${BR[p].name}</button>`).join('')}</div>`:''}
+ <div class="grid ${boss()?'':'two'}">
+ ${win('۱ تا ۸ دی','',`<h3>${!boss()?'فروش هر روز شما':`${Math.abs(g).toLocaleString('fa-IR',{maximumFractionDigits:1})}٪ ${g>=0?'جلوتر':'عقب‌تر'} از همین روزهای آذر`}</h3><p>فروش روزانه، میلیارد ریال</p><div class="key"><span><i style="background:#9c1c42"></i>دی</span><span><i style="background:#b9a489"></i>آذر</span></div><svg id="c1" role="img" aria-label="فروش روزانهٔ دی کنار آذر"></svg><button class="more act" data-go="t1:${k}">جدول عددها</button>`,'chart')}
+ ${boss()?win('مهر تا ۸ دی','',`<h3>از هر ۱۰۰ ریال فروش دی، ${fa(b.ex*100+1)} ریال خرج شد</h3><p>فروش و خرج هر ماه، میلیارد ریال</p><div class="key"><span><i style="background:#9c1c42"></i>فروش</span><span><i style="background:#b8860b"></i>خرج</span></div><svg id="c2" role="img" aria-label="فروش در برابر خرج هر ماه"></svg><button class="more act" data-go="t2:${k}">جدول عددها</button>`,'chart'):''}
+ ${win('آذر و دی','',`<h3>${WD[w.indexOf(Math.max(...w))]} پرفروش‌ترین و ${WD[w.indexOf(Math.min(...w))]} کم‌فروش‌ترین روز است</h3><p>میانگین فروش هر روز هفته، میلیارد ریال</p><svg id="c3" role="img" aria-label="فروش بر اساس روز هفته" style="height:236px"></svg><button class="more act" data-go="t3:${k}">جدول عددها</button>`,'chart')}
+ </div></section>`};
+const exOf=(k,i)=>[.72,.73,.72][i]+(BR[k].ex-.72);
+const T=(x,y,t,c='',a='middle')=>`<text x="${x}" y="${y}" text-anchor="${a}" class="${c}" direction="ltr">${t}</text>`;
+const bar=(x,y,w,h,c)=>`<path d="M${x+w} ${y}l5-4v${h}l-5 4z" fill="${sh(c,.62)}"/><path d="M${x} ${y}l5-4h${w}l-5 4z" fill="${sh(c,1.4)}"/><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}"/>`;
+const draw=()=>{const k=boss()?S.cb:S.role,b=BR[k];
+ const e=$('#c1');if(e){const w=e.clientWidth,h=210,B=h-24,top=12,all=[...b.azar,...b.dey.slice(0,TODAY)],hi=Math.ceil(Math.max(...all)/1e9),X=d=>w-8-(d-1)/29*(w-46),Y=v=>B-v/(hi*1e9)*(B-top);
+  let s='';for(let i=0;i<=hi;i++)s+=`<path d="M34 ${Y(i*1e9)}H${w}" stroke="#e4d2b0"/>`+T(24,Y(i*1e9)+4,faN(i));
+  const ln=(a)=>'M'+a.map((v,i)=>`${X(i+1).toFixed(1)} ${Y(v).toFixed(1)}`).join('L'),D=b.dey.slice(0,TODAY);
+  s+=`<path d="${ln(b.azar)}" fill="none" stroke="#b9a489" stroke-width="2" stroke-linejoin="round"/><path d="${ln(D)}L${X(TODAY)} ${B}L${X(1)} ${B}Z" fill="#9c1c42" opacity=".12"/><path d="${ln(D)}" fill="none" stroke="#9c1c42" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${X(TODAY)}" cy="${Y(D[TODAY-1])}" r="6" fill="#9c1c42" stroke="#fbf4e6" stroke-width="2"/>`;
+  [1,8,15,22,30].forEach(d=>s+=T(X(d),h-4,faN(d)));s+=`<path id="cx" stroke="#2a1017" stroke-width="1"/>`;e.innerHTML=s;
+  const mv=ev=>{const r=e.getBoundingClientRect(),d=Math.max(1,Math.min(30,Math.round((w-8-(ev.clientX-r.left))/(w-46)*29)+1));$('#cx').setAttribute('d',`M${X(d)} ${top}V${B}`);
+   let t=$('.tip')||e.parentNode.appendChild(Object.assign(document.createElement('div'),{className:'tip'}));t.innerHTML=`روز ${faN(d)}${d<=TODAY?`، دی ${bn(b.dey[d-1])}`:''}، آذر ${bn(b.azar[d-1])}`;const wx=e.offsetLeft+X(d);t.style.cssText=`top:${e.offsetTop-16}px;left:${Math.max(6,Math.min(e.parentNode.clientWidth-t.offsetWidth-6,wx-t.offsetWidth/2))}px`};
+  e.onpointermove=e.onpointerdown=mv;e.onpointerleave=()=>{$('.tip')?.remove();$('#cx')?.removeAttribute('d')}}
+ const f=$('#c2');if(f){const w=f.clientWidth,h=210,B=h-26,sl=w/4,bw=Math.min(24,sl/3),d8=b.dey.slice(0,TODAY).reduce((x,y)=>x+y);const m=[...b.m.map((v,i)=>[v,v*exOf(k,i)]),[d8,d8*(b.ex+.01)]],mx=Math.max(...m.flat());
+  f.innerHTML=`<path d="M0 ${B}H${w}" stroke="#cdb283"/>`+m.map(([a,z],i)=>{const c=w-sl*(i+.5),H=v=>v/mx*(B-30);return bar(c+3,B-H(a),bw,H(a),'#9c1c42')+bar(c-bw-6,B-H(z),bw,H(z),'#b8860b')+T(c+3+bw/2+4,B-H(a)-9,fa(a/1e9),'v')+T(c-bw/2-4,B-H(z)-9,fa(z/1e9),'v')+T(c,h-6,['مهر','آبان','آذر','دی تا ۸'][i])}).join('')}
+ const q=$('#c3');if(q){const w=q.clientWidth,h=236,B=h-26,sl=w/7,bw=Math.min(24,sl*.55),v=avgWd(k),mx=Math.max(...v);
+  q.innerHTML=`<path d="M0 ${B}H${w}" stroke="#cdb283"/>`+v.map((a,i)=>{const c=w-sl*(i+.5),H=a/mx*(B-30);return bar(c-bw/2,B-H,bw,H,a===mx?'#9c1c42':'#c9ae84')+T(c+3,B-H-9,bn(a),'v')+T(c,h-6,['شنبه','یک','دو','سه','چهار','پنج','جمعه'][i])}).join('')}};
+
+/* ---------- details ---------- */
+const trow=(l,c)=>`<tr${c?' class="tot"':''}>${l.map((x,i)=>i?`<td>${x}</td>`:`<th scope="row">${x}</th>`).join('')}</tr>`;
+const table=(h,r)=>`<div class="scroll"><table><thead><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${r.join('')}</tbody></table></div>`;
+const days=f=>`<ul class="rows">${Array.from({length:TODAY},(_,i)=>TODAY-i).map(f).join('')}</ul>`;
+const V={
+ sales:k=>['فروش '+BR[k].name,`<p class="note">روی هر روز بزنید تا جزئیات صندوق باز شود. گزارش هر شب تا ساعت ۱۵ فردا روی داشبورد می‌ماند.</p>`+days(d=>`<li><button data-go="cash:${k}:${d}"><span>${day(d)}</span><b>${N(BR[k].dey[d-1])}</b></button></li>`)],
+ cash:(k,d)=>{d=+d;const s=BR[k].dey[d-1],df=BR[k].diff[d-1],sp=v=>{const l=r4(v*.42);return[l,v-l,v]},ret=r4(s*.004),g=s-ret,pos=r4(g*.78),dep=r4(g*.14),c=g-pos-dep;
+  const rw=(n,v,t)=>trow([n,...sp(v).map(N)],t);
+  return[`صندوق ${BR[k].name}، ${day(d)}`,`<p>${diffPill(df)}</p>`+table(['','ناهار','شام','جمع'],[rw('پوز',pos),rw('واریز',dep),rw('نقدی',c),rw('جمع کل',g,1),rw('مرجوعی',ret),rw('صندوق بعد از مرجوعی',s,1),rw('فروش فیش',s-df)])+'<p class="note">همهٔ عددها به ریال.</p>']},
+ goal:()=>{const t=target(S.role);return['هدف فروش شما',`<p>این هدف از فروش خود شما و وضعیت مسابقه حساب می‌شود و هر شب، بعد از ثبت صندوق، تازه می‌شود. نتیجهٔ مسابقه اول ماه برای همه اعلام می‌شود.</p>`+table(['روز','هدف فروش','بیشتر از معمول'],t.days.slice(0,7).map(x=>trow([day(x.d),N(x.t),N(x.x)])))+'<p class="note">همهٔ عددها به ریال.</p>']},
+ contest:()=>{const r=K.map(k=>[k,growth(k)]).sort((a,b)=>b[1]-a[1]),n=dn();
+  let h=`<h3>رتبه‌ها</h3><ul class="rows">${r.map(([k,g],i)=>`<li><div class="row"><span><span class="med">${faN(i+1)}</span>${BR[k].name}</span><b>${pct(g)}</b></div></li>`).join('')}</ul>${boss()&&!S.t?'<h3>هدفی که هر مدیر برای امشب می‌بیند</h3>'+table(['شعبه','هدف امشب','بیشتر از معمول'],K.map(k=>{const x=target(k).days[0];return trow([BR[k].name,N(x.t),N(x.x)])})):''}<h3>چطور حساب می‌شود؟</h3><p>میانگین فروش روزانهٔ دی هر شعبه با میانگین روزانهٔ مهر، آبان و آذر خودش مقایسه می‌شود. تا روز ۱۰ نتیجه موقت است و برنده با فروش کل ماه معلوم می‌شود.</p>`;
+  h+=table(['شعبه','میانگین قبل','میانگین دی'],mine().map(k=>trow([BR[k].name,N(BR[k].m.reduce((a,c)=>a+c)/90),N(BR[k].dey.slice(0,n).reduce((a,c)=>a+c)/n)])));
+  if(S.role==='owner')h+=`<h3>فروش کل ماه‌های قبل</h3><p class="note">فقط شما این بخش را می‌بینید. عددی را عوض کنید تا درصدها همان لحظه عوض شوند.</p>${K.map(k=>`<b>${BR[k].name}</b><div class="trio">${['مهر','آبان','آذر'].map((m,i)=>`<label for="b-${k}-${i}">${m}<input id="b-${k}-${i}" inputmode="numeric" data-base="${k}:${i}" value="${fa(BR[k].m[i])}"></label>`).join('')}</div>`).join('')}<p style="margin-top:14px"><button class="btn alt" id="reset">شروع دورهٔ جدید مسابقه</button></p><p id="rmsg" class="note" role="status"></p>`;
+  return['مسابقهٔ رشد فروش',h]},
+ acc:k=>{const d=BR[k].debt,inv=r4(BR[k].m[2]/30*.38);
+  return[`${BR[k].name} و مرکزی`,`<h3>مانده حساب کل</h3><p class="big ${d<0?'neg':'pos'}">${N(d)} <small>ریال، ${d<0?'بدهکار':'طلبکار'}</small></p><h3>فاکتورهای دریافتی</h3>${table(['تاریخ','مبلغ'],[8,7,6].map((x,i)=>trow([day(x),N(r4(inv*(1-i*.07)))])))}<h3>پرداخت‌ها به مرکزی</h3>${table(['تاریخ','مبلغ'],[7,4].map((x,i)=>trow([day(x),N(r4(inv*(1.6-i*.3)))])))}<h3>قرض کالا</h3><p>${k==='shahrara'?'قرض بازی نیست.':'۱۰ کیلو برنج از شهرآرا، تسویه نشده'}</p>`]},
+ plist:p=>['طرف‌حساب‌های '+PN[p],`<p class="note">بیشترین بدهی بالاتر است.</p><ul class="rows">${PT[p].map((x,i)=>prow(p,x,i)).join('')}</ul>`],
+ party:(p,i)=>{const[n,a]=PT[p][i],v=Math.max(Math.abs(a),50e6),rows=[[3,'فاکتور',v*.5],[5,'پرداخت',-v*.3],[7,'فاکتور',v*.4]],open=a-rows.reduce((s,r)=>s+r[2],0);let b=open;
+  return[`${n}، ${PN[p]}`,`<p class="big ${a>0?'neg':'pos'}">${N(a)} <small>ریال، ${a>0?'بدهکاریم':a<0?'طلبکاریم':'تسویه'}</small></p><h3>صورت‌حساب</h3>`+table(['تاریخ','شرح','مبلغ','مانده'],[trow(['۱ دی','ماندهٔ قبلی','',N(b)]),...rows.map(r=>{b+=r[2];return trow([faN(r[0])+' دی',r[1],N(r[2]),N(b)])})])]},
+ exits:()=>{const ps=S.role==='owner'?Object.keys(EX):[MY[S.role]];return['صورت‌حساب خروج‌ها',ps.map(p=>`<h3><span class="med">${p}</span>${RI(tot(p))}</h3>`+table(['تاریخ','منبع','مبلغ'],EX[p].map(x=>trow([day(x[0]),x[2],N(x[1])])))).join('')]},
+ newexit:()=>['ثبت خروج',`<label for="xa">مبلغ (ریال)<input id="xa" inputmode="numeric" placeholder="۲۰٬۰۰۰٬۰۰۰"></label><label for="xs">از کدام منبع؟<select id="xs"><option>${S.role==='shahin'?'کارت EO':'کارت GF'}</option><option>منبع نقدی</option></select></label><button class="btn" id="xsave">ثبت</button><p id="xmsg" class="neg" role="status"></p>`],
+ cards:()=>['کسری کارت‌ها',CARDS.map(c=>`<h3>${c[0]}، ${c[1]}</h3>`+table(['','ریال'],[trow(['کسری از اول ماه',N(c[2])]),trow(['حد مجاز تا امروز',N(ALLOW)]),trow(['بیشتر از مجاز',`<span class="neg">${N(c[2]-ALLOW)}</span>`],1)])).join('')],
+ cexp:()=>['هزینهٔ مرکزی از فاطمی',`<p>برنامه از هزینه‌های یک ماه الگو می‌گیرد و هر هزینهٔ خارج از الگو را علامت می‌زند.</p>`+CE.slice().reverse().map(c=>`<h3>${day(c[0])}، ${N(c[1])}</h3>`+table(['شرح','مبلغ'],c[2].map(x=>trow([x[0]+(x[2]?' <span class="pill down">خارج از الگو</span>':''),N(x[1])])))).join('')],
+ t1:k=>['فروش روزانهٔ '+BR[k].name,table(['روز','دی','آذر'],BR[k].azar.map((a,i)=>trow([faN(i+1),i<TODAY?N(BR[k].dey[i]):'',N(a)])))],
+ t2:k=>{const d=BR[k].dey.slice(0,TODAY).reduce((a,c)=>a+c);return['فروش و خرج '+BR[k].name,table(['ماه','فروش','خرج'],[...BR[k].m.map((v,i)=>[['مهر','آبان','آذر'][i],v,v*exOf(k,i)]),['دی تا ۸',d,d*(BR[k].ex+.01)]].map(x=>trow([x[0],N(x[1]),N(r4(x[2]))])))]},
+ t3:k=>['میانگین روزهای هفته، '+BR[k].name,table(['روز','میانگین فروش'],avgWd(k).map((v,i)=>trow([WD[i],N(r4(v))])))]
+};
+let st=[];const dlg=$('#dlg');
+const show=()=>{const[f,...a]=st.at(-1).split(':'),[t,h]=V[f](...a);$('#dt').textContent=t;$('#body').innerHTML=h;$('#body').scrollTop=0;$('#back').style.visibility=st.length>1?'':'hidden';if(!dlg.open)dlg.showModal();$('#body').focus()};
+const shut=()=>dlg.close();
+dlg.addEventListener('close',()=>{st=[];render()});
+dlg.addEventListener('click',e=>{if(e.target===dlg)shut()});$('#close').onclick=shut;$('#back').onclick=()=>{st.pop();show()};
+
+/* ---------- render ---------- */
+const render=()=>{
+ $('#roles').innerHTML=Object.entries(ROLES).map(([k,v])=>`<button data-role="${k}" aria-pressed="${k===S.role}">${v}</button>`).join('');
+ $('#who').innerHTML=boss()?ROLES[S.role]:'مدیر '+ROLES[S.role];
+ const ex=exits();
+ $('#app').innerHTML=sales()+contest()+accs()+`<section class="grid two">${parties()}${ex}${boss()?alarm()+cexp():''}</section>`+charts();
+ draw();io.disconnect();document.querySelectorAll('.scene').forEach(x=>io.observe(x))};
+const io=new IntersectionObserver(l=>l.forEach(x=>x.target.classList.toggle('off',!x.isIntersecting)));
+const num=v=>+v.replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g,'');
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.role){S.role=d.role;render()}
+ else if(d.place){S.place=d.place;render()}
+ else if(d.cb){S.cb=d.cb;render()}
+ else if(d.go){st.push(d.go);show()}
+ else if(d.ok){const x=PEND.splice(+d.ok,1)[0];EX[x.p].push([x.d,x.a,x.s]);render()}
+ else if(d.t){S.t=+d.t;render()}
+ else if(b.id==='reset')$('#rmsg').textContent='در برنامهٔ اصلی یک بار تأیید می‌گیرد و بعد مقایسه از صفر شروع می‌شود. در این نمونه چیزی پاک نشد.';
+ else if(b.id==='xsave'){const v=num($('#xa').value);if(!v)$('#xmsg').textContent='مبلغ را بنویسید.';else{PEND.push({p:MY[S.role],d:TODAY,a:v,s:$('#xs').value});shut()}}});
+document.addEventListener('change',e=>{const d=e.target.dataset.base;if(!d)return;const[k,i]=d.split(':'),v=num(e.target.value);if(!v){e.target.value=fa(BR[k].m[i]);return}BR[k].m=BR[k].m.map((x,j)=>j==i?v:x);const y=$('#body').scrollTop;show();$('#body').scrollTop=y});
+render();
+let lw=innerWidth;addEventListener('resize',()=>{if(innerWidth!==lw){lw=innerWidth;draw()}});
+document.fonts?.ready.then(draw);
+}
+</script>
+</body>
+</html>

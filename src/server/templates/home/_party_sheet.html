@@ -1,0 +1,9 @@
+{% load fa %}{# T-084: the whole list of one place, largest debt first #}
+<section class="sheet" id="parties-{{ pl.key }}" aria-labelledby="parties-{{ pl.key }}-t">
+  <header class="sheet__head"><h2 id="parties-{{ pl.key }}-t">طرف‌حساب‌های {% if pl.key == "central" %}مرکزی{% else %}شعبه {{ pl.label }}{% endif %}</h2><a class="sheet__close" href="#h-parties" data-close>بستن</a></header>
+  <div class="sheet__body">
+    <p class="note">بیشترین بدهی بالاتر است. قرمز: ما بدهکاریم؛ سبز: طرف‌حساب به ما بدهکار است. همه‌ی عددها به ریال.{% if pl.statement %} روی هر نام بزنید تا صورت‌حساب باز شود.{% endif %}</p>
+    <ul class="rows">{% for a in pl.rows %}{% include "home/_party_row.html" %}{% empty %}<li><span class="row"><span class="missing">طرف‌حسابی ثبت نشده</span></span></li>{% endfor %}</ul>
+    {% if not pl.statement and pl.key == "central" %}<p><a class="btn-h" href="{% url 'office:purchases' %}">صفحه‌ی خرید مرکزی</a></p>{% endif %}
+  </div>
+</section>

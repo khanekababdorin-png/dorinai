@@ -147,7 +147,7 @@ class ExpenseReviewTests(TestCase):
         self.assertIn("در انتظار بررسی مالک", page)
         self.assertIn("فعلاً مورد تأیید هست", page)
         self.assertIn("بررسی خرج‌ها (۱)", page)                                # menu badge
-        self.assertIn("خرج در انتظار بررسی شماست", self.client.get("/owner/").content.decode())
+        self.assertIn('href="/owner/expense-reviews/">خرج <b>۱</b>', self.client.get("/owner/").content.decode())   # T-084: «منتظر شما»
         self.decide(e.review, S.APPROVED)
         row = f'href="/owner/expense-reviews/{e.pk}/"'
         self.assertNotIn(row, self.client.get("/owner/expense-reviews/").content.decode())        # pending list

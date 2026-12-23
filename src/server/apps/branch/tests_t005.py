@@ -141,7 +141,7 @@ class ExitReviewTests(Base):
         self.assertEqual(own.review.status, ExitReview.Status.PENDING)
         self.assertEqual(fs.pending_exit_count(), 2)
         self.login(self.owner)
-        self.assertContains(self.client.get("/owner/"), "خروج شرکا در انتظار تأیید شماست")
+        self.assertContains(self.client.get("/owner/"), "بررسی همه‌ی خروج‌های منتظر (۲)")     # T-084: home exits window
         page = self.client.get("/owner/exit-reviews/")
         self.assertContains(page, "در انتظار تأیید مالک")
         self.assertContains(page, "بررسی خروج‌ها (۲)")       # menu shows the count

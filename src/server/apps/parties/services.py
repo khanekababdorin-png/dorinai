@@ -1304,3 +1304,25 @@ def central_supplier_debts(as_of: date | None = None) -> SupplierDebts:
         if (acc.is_active and acc.counterparty.is_active) or a.balance:
             rows.append(a)
     return SupplierDebts(rows)
+
+
+def branch_supplier_debts(location, *, with_inactive_balances=False) -> SupplierDebts:
+    """T-084 (owner): one branch's balance with each of its OWN counterparties, from THE ONE `account` calculation
+    (today's balance, the same figure as the branch's «طرف‌حساب‌ها» page). Active accounts; with
+    `with_inactive_balances` (owner) also inactive ones that still have a non-zero balance — the same rule as
+    central_supplier_debts. Read only."""
+    rows = []
+    for acc in branch_accounts(location).order_by("counterparty__name"):
+        active = acc.is_active and acc.counterparty.is_active
+        if not active and not with_inactive_balances:
+            continue
+        a = account(acc)
+        if active or a.balance:
+            rows.append(a)
+    return SupplierDebts(rows)
+
+
+def largest_debt_first(rows):
+    """T-084 (owner): the home list order — what DORIN owes, largest first; then the ones that owe DORIN; accounts
+    without an opening («افتتاحیه ثبت نشده», never zero) last. Order only, no figure changes."""
+    return sorted(rows, key=lambda a: (a.balance is None, -(a.balance or 0), a.counterparty.name))

@@ -38,7 +38,7 @@ class BranchTabsTests(TestCase):
             nav = self.bar(self.client.get(f"/branch/{code}/").content.decode(), "nav")
             pos = [nav.index(t) for t in titles(loc)]
             self.assertEqual(pos, sorted(pos), code)                   # right-to-left order = document order
-            self.assertEqual(nav.count("<a "), 6, code)                # T-011: + «پرسنل» (6th tab)
+            self.assertEqual(nav.count("<a "), 7, code)                # T-011: + «پرسنل»; T-084: + «داشبورد» first
             for other in BRANCHES:                                     # no link to another branch
                 if other != code:
                     self.assertNotIn(f"/branch/{other}/", nav, code)

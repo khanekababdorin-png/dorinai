@@ -152,7 +152,7 @@ class KeepDayTests(Base):
         card = self.client.get(f"/branch/shahin/cards/?date={DI}", follow=True).content.decode()
         self.assertIn(f"/branch/shahin/cash/?date={DI}", self.links(card))
         dash = self.client.get(f"/owner/?date={DI}").content.decode()       # owner dashboard button
-        self.assertIn(f'/branch/shahin/cash/?date={DI}"', dash)
+        self.assertIn(f'/branch/shahin/cash/?date={DI}#cash"', dash)     # T-084: home sales history
         partner = User.objects.create_user("t_partner72k", password=PW, role=Role.PARTNER)
         self.login(partner)
         links = self.links(self.client.get(f"/branch/fatemi/cash/?date={DI}").content.decode())

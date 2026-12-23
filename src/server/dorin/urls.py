@@ -4,6 +4,7 @@ from apps.owner import views as owner_views
 
 urlpatterns = [
     path("", include("apps.core.urls")),
+    path("home/", include("apps.home.urls")),                        # T-084: partner + branch managers' home
     path("accounts/", include("apps.accounts.urls")),
     path("branch/", include("apps.branch.urls")),
     path("branch/", include("apps.central.urls")),

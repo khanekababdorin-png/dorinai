@@ -19,6 +19,7 @@ def _branch_choices():
 
 # T-074 (owner, D-093): a branch manager's exit access, chosen by the owner (rule: finance.services.exit_scope)
 _PARTNER_LETTERS = [(c, c) for c in ("A", "F", "M", "O", "H")]     # finance.SourceExit.Title without «خروج مرکزی»
+PARTNER_OWN_LETTERS = ("A", "F", "M")       # T-084 (owner): the partners' shared letters (= finance APPROVED home rule)
 
 
 class _ExitAccessMixin:
@@ -28,12 +29,21 @@ class _ExitAccessMixin:
             widget=forms.RadioSelect,
             help_text="مالک و شریک همیشه همه‌ی خروج‌ها را جدا جدا می‌بینند.")
         self.fields["exit_letter"] = forms.ChoiceField(
-            label="خروج خودش (برای «فقط خروج خودش»)", choices=[("", "— انتخاب —"), *_PARTNER_LETTERS], required=False,
-            help_text="مثلاً فاطمی: H — شاهین: O. فقط خروجی که در همان شعبه تعریف شده است.")
+            label="خروج خودش (برای «فقط خروج خودش»، یا حرف شریک)", choices=[("", "— انتخاب —"), *_PARTNER_LETTERS],
+            required=False,
+            help_text="مثلاً فاطمی: H — شاهین: O. فقط خروجی که در همان شعبه تعریف شده است. "
+                      "شریک: حرف خود او (A، F یا M) فقط برای «خروج شما» در داشبورد؛ دسترسی‌اش عوض نمی‌شود.")
 
     def _clean_exit_fields(self):
         d = self.cleaned_data
         d["exit_access"] = d.get("exit_access") or ExitAccess.NONE      # empty = «هیچ» (the safe default)
+        if d.get("role") == Role.PARTNER:
+            # T-084 (owner): a partner's OWN letter (A / F / M) — display only, for «خروج شما» on the home page.
+            # A partner still sees every exit (exit_scope ignores both fields for a partner); access unchanged.
+            d["exit_access"] = ExitAccess.NONE
+            if d.get("exit_letter") and d["exit_letter"] not in PARTNER_OWN_LETTERS:
+                self.add_error("exit_letter", "برای شریک فقط یکی از A، F یا M.")
+            return
         if d.get("role") != Role.BRANCH_MANAGER:
             d["exit_access"], d["exit_letter"] = ExitAccess.NONE, ""
             return

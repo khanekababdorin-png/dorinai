@@ -11,6 +11,7 @@
   <link rel="apple-touch-icon" href="{% static 'icons/icon-192.png' %}">
   <link rel="preload" href="{% static 'fonts/Vazirmatn-wght.woff2' %}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{% asset 'css/app.css' %}">
+  {% block extra_head %}{% endblock %}
 </head>
 <body class="{% block body_class %}{% endblock %}"{% if request.method == "POST" %} data-no-ptr{% endif %}{% if request.location %} data-suggest-branch="/branch/{{ request.location.code }}/suggest/"{% endif %}{% if user.is_owner %} data-suggest-owner="/owner/suggest/"{% endif %}>
   {% if user.is_authenticated %}
@@ -70,5 +71,6 @@
   </main>
   {% if app_version %}<footer class="app-footer"><small>{{ app_version }}</small></footer>{% endif %}{# T-039 (D-049) #}
   <script src="{% asset 'js/app.js' %}" defer></script>
+  {% block extra_js %}{% endblock %}
 </body>
 </html>

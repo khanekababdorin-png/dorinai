@@ -1,0 +1,34 @@
+"""T-084 (owner): the new home page. Display and navigation only — no form posts here; every button goes to an
+existing page / action that keeps its own server-side checks."""
+from django.contrib.auth.decorators import login_required
+from django.http import Http404
+from django.shortcuts import render
+
+from apps.core import jalali
+from . import services
+
+
+def render_home(request):
+    """Shared by `dashboard` (partner, branch managers) and owner:dashboard (owner, owner_required)."""
+    day = None
+    raw = request.GET.get("date")
+    if raw:                                   # an explicit day (e.g. from a link) wins over the 15:00 rule
+        try:
+            day = jalali.parse(raw)
+        except ValueError:
+            day = None
+    ctx = services.build(request.user, day=day)
+    return render(request, "home/home.html", ctx)
+
+
+@login_required
+def dashboard(request):
+    """Partner and branch managers. The owner has owner:dashboard (same page); everyone else: 404 (the central
+    manager and the accountant keep their own pages)."""
+    u = request.user
+    if u.is_owner:
+        from django.shortcuts import redirect
+        return redirect("owner:dashboard")
+    if not services.sees_home(u):
+        raise Http404
+    return render_home(request)

@@ -1218,3 +1218,14 @@ html { overscroll-behavior-y: contain; }   /* our own pull-to-refresh replaces t
 .acct-links { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .acct-links .btn { width: 100%; justify-content: center; }
 .writeoff-cell { text-align: start; }
+
+/* ---- T-084 (owner): cash report (every branch, manager and owner, phone and desktop) — the labels stay right-aligned
+   and EVERY «+» sits in one fixed column at the left edge of the label cell, exactly under each other; a long label
+   (e.g. «پوز طرف‌حساب مرکزی») wraps inside its own space and never under the «+». Rows that type a name in the label
+   cell (new «وجه مانده» / «پرداختی وجه مانده» lines) keep their full width. Display only. ---- */
+.daygrid:not(.charcoal) tbody tr:not(.dg--new) > th { position: relative; text-align: right; padding-inline-end: 44px; }
+.daygrid:not(.charcoal) tbody tr:not(.dg--new) > th .dg-plus { position: absolute; inset-inline-end: 6px; top: 4px; margin: 0; }
+@media (max-width: 640px) {
+  .daygrid:not(.charcoal) tbody tr:not(.dg--new) > th { padding-inline-end: 50px; }
+  .daygrid:not(.charcoal) tbody tr:not(.dg--new) > th .dg-plus { inset-inline-end: 4px; }
+}

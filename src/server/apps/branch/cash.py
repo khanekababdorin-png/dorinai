@@ -582,6 +582,7 @@ class DayTotal:
     has_report: bool = False
     complete: bool = False             # False = only one shift entered: the figure is not the whole day
     slips: int = 0                     # T-054: «کل فیش» (Sepidz receipt) of the same columns; 0 = not entered
+    sales: int | None = None           # T-084: «فروش» = «کل صندوق بعد از مرجوعی» (the same figure as day_summary.sales)
 
 
 class CashWindow:
@@ -674,7 +675,7 @@ def day_total(loc, day, window: CashWindow | None = None) -> DayTotal:
     figs = [f[1] for f in full]
     t.slips = sum(a.get(f.code) or 0 for c, (a, _) in zip(parts, full)            # T-054
                   for f in fields_for(c) if f.role == R.TOTAL_SLIPS)
-    for key, attr in (("total_register", "register"), ("over_short", "over_short")):
+    for key, attr in (("total_register", "register"), ("over_short", "over_short"), ("sales", "sales")):
         vals = [f.get(key) for f in figs]
         setattr(t, attr, None if any(v is None for v in vals) else sum(vals))
     return t

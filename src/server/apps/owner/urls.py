@@ -10,6 +10,7 @@ from . import restart_views, views
 app_name = "owner"
 urlpatterns = [
     path("", views.dashboard, name="dashboard"),
+    path("old-dashboard/", views.dashboard_old, name="dashboard_old"),     # T-084: the former page, until T-085
     path("audit/", views.audit_log, name="audit_log"),
     path("cash/", views.cash_pick, name="cash"),                                       # T-028
     path("shortage/<int:pk>/seen/", views.shortage_seen, name="shortage_seen"),          # T-054 (D-065)

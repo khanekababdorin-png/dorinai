@@ -16,7 +16,7 @@
       <tr{% if not u.is_active %} class="is-muted"{% endif %}>
         <td data-label="نام کاربری"><bdi dir="ltr">{{ u.username }}</bdi></td>
         <td data-label="نام">{{ u.display_name|default:"—" }}</td>
-        <td data-label="نقش">{{ u.get_role_display }}{% if u.role == "branch_manager" %}<br><small class="muted">خروج‌ها: {% if u.exit_access == "own" %}فقط {{ u.exit_letter }}{% elif u.exit_access == "full" %}همه{% else %}هیچ{% endif %}</small>{% endif %}</td>{# T-074 #}
+        <td data-label="نقش">{{ u.get_role_display }}{% if u.role == "branch_manager" %}<br><small class="muted">خروج‌ها: {% if u.exit_access == "own" %}فقط {{ u.exit_letter }}{% elif u.exit_access == "full" %}همه{% else %}هیچ{% endif %}</small>{% elif u.role == "partner" and u.exit_letter %}<br><small class="muted">حرف خروج: {{ u.exit_letter }}</small>{% endif %}</td>{# T-074; T-084 partner letter #}
         <td data-label="شعبه">{{ u.location.name|default:"—" }}</td>
         <td data-label="وضعیت">{% if u.is_active %}<span class="pill pill--good">فعال</span>{% else %}<span class="pill pill--bad">غیرفعال</span>{% endif %}</td>
         <td data-label="آنلاین">{% if u.is_online %}<span class="pill pill--good">● آنلاین</span>{% elif u.last_seen %}<span class="muted">{{ u.last_seen|jdatetime }}</span>{% else %}—{% endif %}</td>

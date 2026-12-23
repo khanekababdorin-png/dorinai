@@ -79,6 +79,7 @@ INSTALLED_APPS = [
     "apps.loans",          # T-076 (D-096): «قرض کالا» — goods and quantity only, never money
     "apps.accountant",     # T-077 (D-097): the accountant's view-only pages (no models)
     "apps.sitefeed",       # T-081 (D-098): website comments + statistics for the owner (read only, no money)
+    "apps.home",           # T-084: the new home page of owner / partner / branch managers (display only, no models)
 ]
 # Note: django.contrib.admin is intentionally NOT installed. All management is done
 # through owner-only pages that write audit records.

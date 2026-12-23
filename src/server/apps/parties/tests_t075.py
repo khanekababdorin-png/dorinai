@@ -273,7 +273,7 @@ class CentralPurchaseTests(Base):
         self.assertNotIn("<form", cm_block)                                    # view only: no change buttons
         self.assertNotIn("href=", cm_block)
         self.login(self.owner)
-        owner_page = self.client.get("/owner/").content.decode()
+        owner_page = self.client.get("/owner/old-dashboard/").content.decode()   # T-084: same list, former page
         start = owner_page.index('id="supplier-debts"')
         owner_list = owner_page[owner_page.index('<ul class="debt-list">', start):owner_page.index("</ul>", start) + 5]
         cm_list = cm_block[cm_block.index('<ul class="debt-list">'):cm_block.index("</ul>") + 5]

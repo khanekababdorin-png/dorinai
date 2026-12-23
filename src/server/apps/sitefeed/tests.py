@@ -213,9 +213,9 @@ class CommentDisplayTests(Base):
         c = SiteComment.objects.get(remote_id=2)
         self.assertEqual(len(c.message), services.CUT["message"])            # size limited
         dash = self.client.get(reverse("owner:dashboard")).content.decode()
-        note = dash.split('id="site-notice"', 1)[1].split("</p>", 1)[0]
+        note = dash.split('id="site-notice"', 1)[1].split("</li>", 1)[0]     # T-084: «منتظر شما» chip
         self.assertNotIn("hidden", note.split(">", 1)[0])
-        self.assertIn(f">{jalali.to_fa_digits('2')}</span>", note)
+        self.assertIn(f">{jalali.to_fa_digits('2')}</b>", note)
         self.assertIn(reverse("sitefeed:comments"), note)                    # one tap opens the comments
         page = self.client.get(reverse("sitefeed:comments")).content.decode()
         self.assertNotIn("<script>alert", page)

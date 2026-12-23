@@ -107,7 +107,7 @@ class MultiBranchTests(Base):
         from apps.branch.services import day_summary
         shahin_sales = day_summary(self.shahin, self.today).sales
         self.login(self.owner)
-        r = self.client.get("/owner/")
+        r = self.client.get("/owner/old-dashboard/")      # T-084: the former page (totals, boxes)
         page = r.content.decode()
         for name in ("شعبه شاهین", "شعبه شهرآرا", "شعبه فاطمی"):
             self.assertIn(name, page)
@@ -280,7 +280,7 @@ class PartnerExitTests(Base):
         prev = self.month_start - datetime.timedelta(days=1)
         self.add(self.shahin, "A", 999, day=prev)                                        # previous Jalali month
         self.login(self.owner)
-        r = self.client.get("/owner/")
+        r = self.client.get("/owner/old-dashboard/")      # T-084: the former page (totals, boxes)
         boxes = {b.location.code: b for b in r.context["pe_boxes"]}
         self.assertEqual((boxes["shahrara"].total, boxes["shahin"].total, boxes["fatemi"].total), (210, 150, 305))
         self.assertEqual(boxes["shahrara"].titles, ["A", "F", "M"])
@@ -291,7 +291,7 @@ class PartnerExitTests(Base):
         self.assertEqual(r.context["pe_start"], self.month_start)
         self.assertContains(r, "خروج شرکا")
         # another day: the period follows the chosen day's Jalali month
-        r = self.client.get("/owner/", {"date": jalali.format_input(prev)})
+        r = self.client.get("/owner/old-dashboard/", {"date": jalali.format_input(prev)})
         self.assertEqual({b.location.code: b.total for b in r.context["pe_boxes"]}["shahin"], 999)
         # operating expenses on the dashboard are untouched by exits
         self.assertIsNone(r.context["total_expenses"]["value"])

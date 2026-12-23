@@ -19,6 +19,14 @@ from apps.sitefeed.services import unseen_count as site_unseen_count
 
 @owner_required
 def dashboard(request):
+    """T-084 (owner): the new home page (apps.home) — windows, «منتظر شما», closed «سایر». The old page below stays
+    reachable at owner:dashboard_old until part 2 (T-085) has been checked by the owner."""
+    from apps.home.views import render_home
+    return render_home(request)
+
+
+@owner_required
+def dashboard_old(request):
     today = timezone.localdate()
     day = today
     raw = request.GET.get("date")
@@ -274,6 +282,10 @@ def exit_review_decide(request, pk):
         messages.error(request, str(e))
     else:
         messages.success(request, f"تصمیم ثبت شد: {rv.get_status_display()}")
+    from apps.core.nexturl import safe_next
+    nxt = safe_next(request)                    # T-084: «تأیید» on the home page returns to the home page
+    if nxt:
+        return redirect(nxt)
     q = request.POST.get("back", "")
     return redirect(reverse("owner:exit_reviews") + (q if q.startswith("?") else ""))
 

@@ -46,7 +46,7 @@ class T025Tests(TestCase):
         for i, loc in enumerate(self.branches):
             self.invoice(loc, 2_000_000 * (i + 1))
         self.login(self.owner)
-        r = self.client.get(reverse("owner:dashboard"))
+        r = self.client.get(reverse("owner:dashboard_old"))      # T-084: the former page
         self.assertContains(r, 'id="branch-debts"')
         self.assertContains(r, 'id="supplier-debts"')
         debts = r.context["branch_debts"]
@@ -66,7 +66,7 @@ class T025Tests(TestCase):
         acc = PartyAccount.objects.create(counterparty=cp, location=None)
         CounterpartyOpening.objects.filter(account=acc).delete()
         self.login(self.owner)
-        r = self.client.get(reverse("owner:dashboard"))
+        r = self.client.get(reverse("owner:dashboard_old"))      # T-084: the former page
         self.assertTrue(r.context["branch_debts"].missing)
         sup = r.context["supplier_debts"]
         self.assertIn(acc, [a.acc for a in sup.missing])

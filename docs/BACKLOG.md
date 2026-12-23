@@ -80,6 +80,7 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [x] 1405/10/02 (2026-12-23) T-075 owner answers (D-095): central manager sees central supplier debts (view only, built); no write-off cap; central-side edit rule and «opening first» approved.
 - [ ] **owner** — T-075: phone + desktop check: «طرف‌حساب‌ها» two boxes with balances, opening labels with names, deactivation refused with open balance + «حذف اختلاف و غیرفعال‌کردن», central dashboard «خرید مرکزی» (warning, edit, void), cards supplier list on iPhone.
 - [ ] **owner** — T-081: add `DORIN_SITE_FEED_URL=` and `DORIN_SITE_FEED_KEY=` (empty) to `.env.example` (Claude Code may not open `.env*`); on the server put the real values in `.env` (key = the same as the host key file), then `manage.py site_feed_check`; phone + desktop check of the dashboard site section and «نظرات مشتریان».
+- [ ] **owner** — T-084: phone + desktop check of the new home (owner, partner, each branch manager): sales / «حساب با مرکزی» windows and the 15:00 switch, counterparty switch and order, exits window per user, card warning, «منتظر شما», «سایر»; cash report «+» column (all branches); in the user form pick each partner's own letter (A / F / M) for «خروج شما».
 - [ ] **owner** — T-077: create the «حسابدار» user in the user form; phone + desktop check as accountant (picker, cash report, cards with «مجموع خروج‌ها», expenses, counterparties, «بدهی مرکزی», «فاکتورهای مرکزی»); check the 3 built choices in docs/tasks/T-077 §6 (own password change allowed, «خروج مرکزی» inside the total, branch switcher).
 - [x] 1405/10/02 (2026-12-23) T-077 (D-097) — owner approved both T-076 defaults — confirm 2 defaults — (1) loan / return date: any past day or today, never a future day; (2) «برگشت کالا به مرکزی», balance details, owner buttons and «سوابق حساب» inside «پرداخت‌ها به مرکزی».
 - [ ] **owner** — T-076: phone + desktop check: «حساب با مرکزی» 4 titles (sign / colour of «مانده حساب کل»), «قرض کالا» record → approve → partial return → settled, central dashboard tab «قرض کالا», owner «شعب و مرکزی» → «قرض کالا».
@@ -88,6 +89,7 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 
 ## 4. Approved or queued work (not started)
 
+- [ ] **decided** — T-085 (home page part 2, owner 1405/10/02): sales contest, sales targets, charts, central-expenses window; then remove `/owner/old-dashboard/` and empty «سایر» where an item got its own window (D-099).
 - [ ] **decided / PM** — UI redesign v2, one task per menu item, T-030…T-034 (D-042, D-043); PM to renumber (T-030 is now the backup task). Includes the owner «محدودیت» switch (T-034).
 - [ ] **decided** — B1: advance leaving < 5 days' pay becomes a hard block after the pilot (D-051(c)).
 - [ ] **decided** — mandatory expense category comes back after the pilot (D-042 / PILOT B12).
@@ -118,6 +120,7 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [ ] **proposed** — PROJECT_MASTER long-term items (STATUS §19 [PROPOSED]): owner dashboard with profit/liquidity, inventory, Sepidz import, POS, HR, CRM, offline mode, Python 3.15 dependency check.
 
 ## 6. Done (ticked)
+- [x] 1405/10/02 (2026-12-23) T-084 — new home page part 1 (owner, partner, branch managers): sales / Central account / counterparties / exits / card-warning windows, 15:00 rule, «منتظر شما», closed «سایر», partner letter in the user form; cash report «+» column (D-099).
 
 - [x] 1405/09/25 (2026-12-16) T-035 — «- Copy.html» duplicates: none existed; 9 empty root scaffold folders removed.
 - [x] 1405/09/26 (2026-12-17) T-043 — owner ✎ on central payments keeps the double-use cap (T-042 follow-up).

@@ -399,3 +399,8 @@ openings. Refused in production and for any DB outside `data/dev/`. Take a backu
 | Accountant: exits only as ONE total «مجموع خروج‌ها» (T-077) | `finance.services.hidden_exits_total` / `exits_total_label` / `shows_exits_total` |
 | Write-off direction in words, shown apart from payments / invoices (T-077) | `parties.services.writeoff_direction`, `Account.writeoffs_label`, `Ledger.writeoffs` |
 | Goods loan remaining quantity / settled (quantity only, never money) | `loans.services.remaining` / `returnable` / `is_settled`; page boxes `loans.services.boxes`; badge `waiting_count` |
+| Home page: which day is shown (until 15:00 Tehran = yesterday, from 15:00 = today) (T-084, D-099) | `home.services.report_day` |
+| Home page: who sees which branch / window (owner, partner = 3 branches; manager = own; others none) (T-084) | `home.services.home_locations` / `sees_home` / `build`; card warnings `User.sees_shortage_alerts` |
+| Home «فروش» of a day (= `day_summary.sales`, from a cash window) (T-084) | `branch.cash.DayTotal.sales` (`day_total`, `past_days`) |
+| Home counterparty lists, largest debt first (T-084) | `parties.services.branch_supplier_debts` / `central_supplier_debts` + `largest_debt_first` |
+| Home exits window by the T-074 rules (partner: own approved exits, letter from the user form) (T-084) | `finance.services.home_exits` (`APPROVED_FOR_HOME`); letter form rule `accounts.forms._ExitAccessMixin` |

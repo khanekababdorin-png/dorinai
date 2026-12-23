@@ -108,4 +108,4 @@ class StripNoAllowedTotalTests(MtdBase):
         strip = page.split('<section class="mtd mtd--owner"', 1)[1].split("</section>", 1)[0]
         self.assertEqual(strip.count("mtd__cell--bad"), len(BRANCHES))
         self.assertNotIn("مجاز", strip)
-        self.assertIn("کسری تجمعی کارت‌ها", page)                             # owner alert unchanged (shows its allowance)
+        self.assertIn('id="h-alarm"', page)          # owner alert (T-084: the home window «کسری … کارت از حد مجاز گذشت»)

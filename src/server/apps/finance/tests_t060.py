@@ -91,7 +91,7 @@ class CardMonthToDateTests(MtdBase):
         self.assertFalse(CashShortageAlert.objects.filter(source__isnull=False).exists())   # daily card alert gone
         self.login(self.owner)
         page = self.client.get(f"/owner/?date={jalali.format_input(M3)}").content.decode()
-        self.assertIn("کسری تجمعی کارت‌ها", page)
+        self.assertIn('id="h-alarm"', page)                  # T-084: the home card-warning window
         self.assertEqual(page.count("mtd__cell--bad"), len(BRANCHES))
 
     def test_within_allowance_green_and_surplus_never_alerts(self):

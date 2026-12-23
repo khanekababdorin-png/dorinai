@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% load fa branch_tags assets %}
+{% block title %}داشبورد{% endblock %}
+{% block body_class %}home2{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% asset 'css/home.css' %}">{% endblock %}
+{% block extra_js %}<script src="{% asset 'js/home.js' %}" defer></script>{% endblock %}
+{% block content %}
+{# T-084 (owner; design docs/design/dashboard-v2-sample.html, calmer). DISPLAY ONLY: every figure comes from the #}
+{# existing service functions (apps/home/services.py); a branch the user may not see is never read. A tap opens #}
+{# the details (a sheet on this page, or the existing page). Works without scripts: the sheets then sit below.   #}
+<h1 class="visually-hidden">داشبورد</h1>
+
+{% if user.is_owner %}{% include "home/_waiting.html" %}{% endif %}
+
+{# ---- a) branch sales of the shown day (15:00 rule) ---- #}
+<section class="hsec" aria-labelledby="h-sales">
+  <h2 id="h-sales" class="hsec__title">{% if is_today %}فروش امروز{% elif day == yesterday %}فروش دیشب{% else %}فروش {{ day|jshort }}{% endif %}</h2>
+  <div class="hgrid{% if not boss %} hgrid--one{% endif %}">
+  {% for s in sales %}{% with t=s.total loc=s.location %}
+    <article class="win win--tile" id="sale-{{ loc.code }}">
+      <span class="win__tab">{{ day|jshort }}</span>
+      <a class="win__open" href="#sales-{{ loc.code }}" data-sheet="sales-{{ loc.code }}"><span class="visually-hidden">فروش شعبه {{ loc.name }}، روزهای قبل</span></a>
+      <div class="tile">
+        <div class="tile__text">
+          <h3 class="tile__name">شعبه {{ loc.name }}</h3>
+          {% if not t.has_report %}<p class="big big--missing">داده ثبت نشده</p>
+          {% else %}
+          <p class="big">{% if t.sales is not None %}{{ t.sales|rial }} <small>ریال</small>{% else %}<span class="missing">ناقص</span>{% endif %}</p>
+          <p class="tile__meta">
+            {% if t.over_short is None %}<span class="pill pill--quiet">کسر و اضافه: فیش ثبت نشده</span>
+            {% elif t.over_short < 0 %}<span class="pill pill--bad">کسر {{ t.over_short|abs_rial }}</span>
+            {% elif t.over_short > 0 %}<span class="pill pill--good">اضافه {{ t.over_short|abs_rial }}</span>
+            {% else %}<span class="pill pill--quiet">بدون کسر و اضافه</span>{% endif %}
+            {% if not t.complete %}<span class="pill pill--warn">ناقص</span>{% endif %}
+          </p>
+          {% endif %}
+        </div>
+        {% include "home/_art.html" with art="shop" %}
+      </div>
+    </article>
+  {% endwith %}{% endfor %}
+  </div>
+</section>
+
+{# ---- b) each branch's account with Central, as of the shown day ---- #}
+<section class="hsec" aria-labelledby="h-acc">
+  <h2 id="h-acc" class="hsec__title">حساب با مرکزی</h2>
+  <div class="hgrid{% if not boss %} hgrid--one{% endif %}">
+  {% for loc, b in accounts %}
+    <article class="win win--tile">
+      <span class="win__tab">تا {{ day|jshort }}</span>
+      <a class="win__open" href="{% url 'central:home' loc.code %}"><span class="visually-hidden">حساب شعبه {{ loc.name }} با مرکزی</span></a>
+      <div class="tile">
+        <div class="tile__text">
+          <h3 class="tile__name">شعبه {{ loc.name }}</h3>
+          {% if not b.opening_obj and b.balance == 0 %}<p class="big big--missing">افتتاحیه ثبت نشده</p>
+          {% else %}
+          <p class="big tone--{{ b.tone }}">{{ b.amount_abs|rial }} <small>ریال</small></p>
+          <p class="tile__meta"><span class="pill {% if b.status == 'branch_owes' %}pill--bad{% elif b.status == 'central_owes' %}pill--good{% else %}pill--quiet{% endif %}">{% if b.status == 'branch_owes' %}بدهکار به مرکزی{% elif b.status == 'central_owes' %}طلبکار از مرکزی{% else %}تسویه{% endif %}</span>
+            {% if not b.opening_obj %}<span class="pill pill--warn">افتتاحیه ثبت نشده (صفر فرض شده)</span>{% endif %}</p>
+          {% endif %}
+        </div>
+        {% include "home/_art.html" with art="truck" %}
+      </div>
+    </article>
+  {% endfor %}
+  </div>
+</section>
+
+<div class="hgrid hgrid--two">
+  {# ---- c) counterparty balances, largest debt first ---- #}
+  {% include "home/_parties.html" %}
+  {# ---- d) exits, strictly by the T-074 rules (no window when the user sees none) ---- #}
+  {% if exits %}{% include "home/_exits.html" %}{% endif %}
+  {# ---- e) card shortages over the allowed limit: owner + partners only, hidden when none ---- #}
+  {% if card_alerts %}{% include "home/_alarm.html" %}{% endif %}
+</div>
+
+{% if user.is_owner %}{% include "home/_more.html" %}{% endif %}
+
+{# ---- the details behind each tap (sheets; scripts turn them into windows over the page) ---- #}
+<div class="sheets" data-sheets>
+  {% for s in sales %}
+  <section class="sheet" id="sales-{{ s.location.code }}" aria-labelledby="sales-{{ s.location.code }}-t">
+    <header class="sheet__head"><h2 id="sales-{{ s.location.code }}-t">فروش شعبه {{ s.location.name }}</h2><a class="sheet__close" href="#sale-{{ s.location.code }}" data-close>بستن</a></header>
+    <div class="sheet__body">
+      <p class="note">روی هر روز بزنید تا گزارش صندوق همان روز باز شود. همه‌ی عددها به ریال.</p>
+      <ul class="rows">
+        {% for d in s.history %}<li><a class="row" href="{% url 'branch:cash' s.location.code %}?date={{ d.day|jinput }}#cash">
+          <span>{{ d.day|jdate:"weekday" }}</span>
+          <b>{% if not d.has_report %}<span class="missing">داده ثبت نشده</span>{% elif d.sales is None %}<span class="missing">ناقص</span>{% else %}{{ d.sales|rial }}{% if not d.complete %} <small class="pill pill--warn">ناقص</small>{% endif %}{% endif %}</b></a></li>
+        {% endfor %}
+      </ul>
+    </div>
+  </section>
+  {% endfor %}
+  {% for pl in party_lists %}{% include "home/_party_sheet.html" %}{% endfor %}
+  {% if exits %}{% include "home/_exits_sheet.html" %}{% endif %}
+  {% if card_alerts %}{% include "home/_alarm_sheet.html" %}{% endif %}
+  {% if user.is_owner %}{% include "home/_waiting_sheets.html" %}{% endif %}
+</div>
+{% endblock %}

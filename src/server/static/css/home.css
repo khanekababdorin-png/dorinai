@@ -1,0 +1,233 @@
+/* Hallmark (owner-allowed for this page only, T-084): custom direction = the owner-approved sample docs/design/dashboard-v2-sample.html, made calmer */
+/* Critique: classic, heavy, dignified; one large real figure per window; depth from layered edges, motion only once on load and on press. */
+/* Waivers: the isometric drawings (templates/home/_art.html) carry their own literal fills — artwork, not interface colour. */
+
+/* ---- tokens (home page only) ---- */
+.home2 {
+  --h-night: #24030d; --h-wine: #4e0a1f; --h-crimson: #6a0e2a; --h-ruby: #9c1c42; --h-ruby-hi: #a52450;
+  --h-gold: #d8b16f; --h-gold-hi: #f6dfa4; --h-gold-soft: #f3dcc0; --h-gold-deep: #a87432; --h-gold-dark: #6d4517;
+  --h-ivory: #fffaf0; --h-ivory-2: #f6ead2; --h-paper: #fffdf8; --h-ink: #2a1017; --h-ink-2: #6b4a50; --h-line: #e4d2b0;
+  --h-good: #1d6b45; --h-good-bg: #dff0e4; --h-bad: #a31621; --h-bad-bg: #fbe0dc; --h-warn: #7a4a00; --h-warn-bg: #fbecc8;
+  --h-quiet-bg: #eee0c2;
+  --h-edge: #c99a4e; --h-edge-2: #7d5120; --h-hilite: #ffffff; --h-hilite-soft: rgba(255, 255, 255, .6);
+  --h-drop: rgba(11, 1, 5, .62); --h-veil-top: rgba(78, 10, 31, .9); --h-veil-bottom: rgba(36, 3, 13, .94);
+  --h-glass: rgba(255, 250, 240, .07); --h-glass-line: rgba(216, 177, 111, .38); --h-backdrop: rgba(22, 2, 10, .8);
+  --h-alarm: #8e1420; --h-alarm-2: #5a0911; --h-alarm-line: rgba(255, 255, 255, .22); --h-alarm-soft: #ffe3dc;
+  --h-font: Vazirmatn, Tahoma, "Segoe UI", sans-serif;
+}
+
+/* ---- page ---- */
+html:has(body.home2) { background: var(--h-night); overflow-x: clip; }
+body.home2 {
+  overflow-x: clip;
+  background: linear-gradient(var(--h-veil-top), var(--h-veil-bottom) 900px),
+              url("../img/bg-boteh@2x.webp") 0 0 / 220px repeat, var(--h-night);
+  background-attachment: scroll;
+}
+@media (min-width: 860px) { body.home2 { background-size: auto, 360px, auto; } }
+.home2 .page { max-width: 1160px; padding-bottom: 64px; }
+.home2 .app-footer { color: var(--h-gold-soft); }
+.home2 :focus-visible { outline: 3px solid var(--h-gold-hi); outline-offset: 3px; }
+.visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.home2 .missing { color: var(--h-ink-2); font-weight: 600; }
+
+/* ---- sections ---- */
+.hsec { margin-top: 6px; }
+.hsec__title { margin: 14px 4px 0; font-size: 1.32rem; font-weight: 800; line-height: 1.35; color: var(--h-gold-hi);
+  overflow-wrap: break-word; min-width: 0; }
+.hgrid { display: grid; gap: 0 18px; grid-template-columns: minmax(0, 1fr); }
+.hgrid--two { margin-top: 8px; align-items: start; }
+@media (min-width: 860px) {
+  .hgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .hgrid--one { grid-template-columns: minmax(0, 560px); }
+  .hgrid--two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* ---- the raised window: a face, a gold thickness under it, a soft date tab on top ---- */
+.win {
+  --face: var(--h-ivory); --face-2: var(--h-ivory-2); --edge: var(--h-edge); --edge-2: var(--h-edge-2); --tab-ink: var(--h-crimson);
+  position: relative; margin: 34px 0 12px; border-radius: 20px; padding: 14px 18px 16px; color: var(--h-ink);
+  background: linear-gradient(165deg, var(--face), var(--face-2));
+  box-shadow: inset 0 2px 0 var(--h-hilite), 0 2px 0 var(--edge), 0 5px 0 var(--edge), 0 9px 0 var(--edge-2),
+              0 24px 26px -8px var(--h-drop);
+  transition: transform .14s ease-out, box-shadow .14s ease-out; transform-origin: 50% 100%;
+}
+.win__tab {
+  position: absolute; bottom: calc(100% - 1px); inset-inline-start: 28px; height: 27px; padding: 3px 14px 0;
+  border-radius: 15px 15px 0 0; background: var(--face); color: var(--tab-ink);
+  font-size: .86rem; font-weight: 700; line-height: 24px; white-space: nowrap; box-shadow: inset 0 2px 0 var(--h-hilite-soft);
+}
+.win__tab::before, .win__tab::after { content: ""; position: absolute; bottom: 0; width: 15px; height: 15px; }
+.win__tab::before { right: -14.5px; background: radial-gradient(circle at 100% 0, transparent 14px, var(--face) 14.6px); }
+.win__tab::after { left: -14.5px; background: radial-gradient(circle at 0 0, transparent 14px, var(--face) 14.6px); }
+/* the whole window (tab included) is the tap target; inner controls sit above it */
+.win__open { position: absolute; inset: -27px 0 0; border-radius: 20px; z-index: 1; }
+.win .act, .win .switch, .win .rows a, .win .more, .win form, .win .panel a { position: relative; z-index: 2; }
+.win:has(> .win__open:active) {
+  transform: translateY(6px);
+  box-shadow: inset 0 2px 0 var(--h-hilite), 0 1px 0 var(--edge), 0 3px 0 var(--edge-2), 0 10px 14px -6px var(--h-drop);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .win { animation: h-rise .55s cubic-bezier(.2, .8, .2, 1) backwards; }
+  .hgrid > :nth-child(2) { animation-delay: .07s; }
+  .hgrid > :nth-child(3) { animation-delay: .14s; }
+  @keyframes h-rise { from { opacity: 0; transform: translateY(12px); } }
+}
+@media (prefers-reduced-motion: reduce) { .win, .home2 .btn-h { transition: none; } }
+
+/* ---- tiles: branch sales, accounts with Central ---- */
+.tile { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 8px; min-height: 92px; }
+.tile__name { margin: 0; font-size: 1.02rem; font-weight: 700; line-height: 1.4; color: var(--h-ink-2); }
+.tile__meta { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 0; }
+.big { margin: 0; white-space: nowrap; font-size: clamp(1.45rem, 6.4vw, 2rem); font-weight: 850; line-height: 1.3;
+  letter-spacing: -.01em; color: var(--h-ink); font-feature-settings: "tnum" 1; }
+.big small, .big .u { font-size: .8rem; font-weight: 500; color: var(--h-ink-2); letter-spacing: 0; }
+.big--missing { font-size: 1.15rem; font-weight: 700; color: var(--h-ink-2); white-space: normal; }
+.tone--neg { color: var(--h-bad); }
+.tone--pos { color: var(--h-good); }
+.art { display: block; overflow: visible; filter: drop-shadow(0 8px 6px rgba(59, 6, 23, .33)); }
+.tile .art { width: 104px; margin: -30px -6px -8px -8px; justify-self: end; }
+@media (min-width: 860px) {
+  .tile { min-height: 132px; }
+  .tile .art { width: 132px; margin-inline-end: -14px; }
+  .big { font-size: 1.7rem; }
+}
+
+/* pills: always a word with the colour (کسر / اضافه, بدهکار / طلبکار) */
+.home2 .pill { display: inline-flex; align-items: center; gap: 5px; border-radius: 99px; padding: 1px 11px; font-size: .86rem;
+  font-weight: 700; white-space: nowrap; border: 0; }
+.home2 .pill .num { font-weight: 800; }
+.home2 .pill--bad { background: var(--h-bad-bg); color: var(--h-bad); }
+.home2 .pill--good { background: var(--h-good-bg); color: var(--h-good); }
+.home2 .pill--warn { background: var(--h-warn-bg); color: var(--h-warn); }
+.home2 .pill--quiet { background: var(--h-quiet-bg); color: var(--h-ink-2); font-weight: 600; }
+
+/* ---- list windows: counterparties, exits ---- */
+.win__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.win__head h2 { margin: 0; font-size: 1.2rem; font-weight: 800; line-height: 1.35; color: var(--h-crimson); }
+.win__head .art { width: 96px; flex: none; margin: -30px 0 -12px -6px; }
+.switch { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; margin: 12px 0 4px;
+  padding: 3px; border-radius: 13px; background: var(--h-quiet-bg); }
+.switch__btn { min-height: 44px; border: 0; border-radius: 10px; background: none; color: var(--h-ink); font: inherit;
+  font-size: .92rem; font-weight: 600; cursor: pointer; padding: 0 4px; }
+.switch__btn[aria-pressed="true"] { background: linear-gradient(var(--h-ruby-hi), var(--h-crimson)); color: var(--h-ivory);
+  box-shadow: 0 2px 0 var(--h-night); }
+.panel__title { margin: 12px 0 0; font-size: .95rem; color: var(--h-ink-2); }
+.js-home .panel__title { display: none; }
+.rows { list-style: none; margin: 0; padding: 0; }
+.rows .row { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 48px; padding: 6px 2px;
+  border-bottom: 1px solid var(--h-line); color: inherit; text-decoration: none; }
+.rows li:last-child > .row { border-bottom: 0; }
+.rows a.row:hover { background: rgba(216, 177, 111, .12); }
+.rows b { font-size: 1.05rem; font-weight: 800; white-space: nowrap; }
+.rows small { display: block; color: var(--h-ink-2); font-size: .84rem; font-weight: 400; }
+.rows b small { display: inline; }
+.more { display: flex; align-items: center; justify-content: center; min-height: 44px; color: var(--h-crimson); font-weight: 700;
+  text-decoration: none; }
+.chips { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; padding: 0; }
+.chips li { border-radius: 10px; padding: 2px 10px; background: var(--h-quiet-bg); font-size: .9rem; }
+.chips li span { font-weight: 800; color: var(--h-crimson); }
+.sum { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; margin: 10px 0 0;
+  padding-top: 8px; border-top: 1px dashed var(--h-line); font-weight: 600; }
+.note { margin: 4px 0; font-size: .9rem; color: var(--h-ink-2); }
+.pend { margin: 10px 0 4px; padding: 2px 12px; border-radius: 14px; background: var(--h-paper);
+  box-shadow: inset 0 2px 5px rgba(109, 69, 23, .2); }
+.med { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; margin-inline-end: 8px;
+  font-weight: 900; color: var(--h-gold-dark); vertical-align: middle;
+  background: radial-gradient(circle at 35% 28%, var(--h-ivory), var(--h-gold) 55%, var(--h-gold-deep));
+  box-shadow: 0 2px 0 var(--h-edge-2); }
+.home2 form.inline { display: inline; margin: 0; }
+
+/* raised gold button (and ruby for an approval) */
+.btn-h { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 6px 18px;
+  border: 0; border-radius: 13px; font: inherit; font-weight: 700; text-decoration: none; cursor: pointer;
+  color: var(--h-gold-dark); background: linear-gradient(var(--h-gold-hi), var(--h-gold) 60%, var(--h-gold-deep));
+  box-shadow: inset 0 1px 0 var(--h-hilite-soft), 0 3px 0 var(--h-edge-2), 0 8px 12px -4px var(--h-drop);
+  transition: transform .1s ease-out, box-shadow .1s ease-out; }
+.btn-h:active { transform: translateY(3px); box-shadow: inset 0 1px 0 var(--h-hilite-soft), 0 0 0 var(--h-edge-2); }
+.btn-h--ruby { color: var(--h-ivory); background: linear-gradient(var(--h-ruby-hi), var(--h-crimson));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), 0 3px 0 var(--h-night), 0 8px 12px -4px var(--h-drop); }
+
+/* ---- the serious one: card shortages over the limit ---- */
+.win--alarm { --face: var(--h-alarm); --face-2: var(--h-alarm-2); --edge: var(--h-gold); --edge-2: var(--h-gold-dark);
+  --tab-ink: var(--h-ivory); color: var(--h-ivory); }
+.win--alarm .win__tab { box-shadow: inset 0 2px 0 rgba(255, 180, 160, .35); }
+.win--alarm .win__head h2 { color: var(--h-ivory); }
+.win--alarm .rule { height: 0; margin: 10px 0 2px; border-top: 3px double var(--h-gold); opacity: .8; }
+.win--alarm .rows .row { border-color: var(--h-alarm-line); }
+.win--alarm .rows small, .win--alarm .big small { color: var(--h-alarm-soft); }
+.win--alarm .rows b { color: var(--h-ivory); }
+
+/* ---- «منتظر شما» (owner) ---- */
+.waitline { display: flex; align-items: center; gap: 10px; margin: 4px 0 0; padding: 7px 12px; border-radius: 14px;
+  background: var(--h-glass); border: 1px solid var(--h-glass-line); color: var(--h-gold-hi); overflow-x: auto;
+  scrollbar-width: thin; }
+.waitline__t { flex: none; font-weight: 800; }
+.waitline__list { display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.waitline__list li[hidden] { display: none; }
+.waitline__none { font-size: .9rem; color: var(--h-gold-soft); }
+.waitline:has(.waitline__list li:not([hidden])) .waitline__none { display: none; }
+.chip { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 2px 12px; border-radius: 99px;
+  white-space: nowrap; text-decoration: none; font-weight: 600; color: var(--h-ink);
+  background: linear-gradient(var(--h-gold-hi), var(--h-gold)); box-shadow: 0 2px 0 var(--h-edge-2); }
+.chip b { font-weight: 900; color: var(--h-crimson); }
+.chip--alert { color: var(--h-ivory); background: linear-gradient(var(--h-ruby-hi), var(--h-alarm)); box-shadow: 0 2px 0 var(--h-night); }
+.chip--alert b { color: var(--h-gold-hi); }
+
+/* ---- «سایر» (owner): closed, the former dashboard items in the app's usual light cards ---- */
+.more-fold { margin-top: 28px; border-radius: 16px; background: var(--h-glass); border: 1px solid var(--h-glass-line); }
+.more-fold > summary { cursor: pointer; padding: 12px 16px; min-height: 48px; color: var(--h-gold-hi); font-weight: 800;
+  font-size: 1.05rem; }
+.more-fold > summary small { color: var(--h-gold-soft); font-weight: 400; margin-inline-start: 6px; }
+.more-fold__body { padding: 0 12px 12px; }
+.more-fold__links { display: flex; flex-wrap: wrap; gap: 8px; }
+.more-fold__links .btn { background: var(--h-ivory); }
+
+/* ---- details: sheets (without scripts they sit at the bottom as cards; with scripts they open over the page) ---- */
+.sheets { margin-top: 28px; }
+.sheet { margin: 16px 0; border-radius: 18px; background: var(--h-ivory); color: var(--h-ink); overflow: hidden; }
+.sheet__head { display: flex; align-items: center; gap: 10px; padding: 10px 14px 10px 10px; color: var(--h-gold-hi);
+  background: linear-gradient(var(--h-crimson), var(--h-wine)); }
+.sheet__head h2 { flex: 1; margin: 0; font-size: 1.1rem; line-height: 1.4; color: inherit; }
+.sheet__close { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 12px;
+  background: rgba(0, 0, 0, .25); color: var(--h-gold-hi); font-weight: 700; text-decoration: none; }
+.sheet__body { padding: 12px 16px 26px; }
+.sheet__body h3 { margin: 16px 0 4px; font-size: 1rem; color: var(--h-crimson); }
+.sheet .scroll { overflow-x: auto; }
+.htable { width: 100%; border-collapse: collapse; font-size: .92rem; }
+.htable th, .htable td { padding: 8px 4px; border-bottom: 1px solid var(--h-line); text-align: start; font-weight: 500; }
+.htable thead th { color: var(--h-ink-2); font-size: .85rem; }
+.htable .num-col { text-align: left; white-space: nowrap; }
+
+dialog.hdlg { border: 0; padding: 0; margin: auto auto 0; width: min(640px, 100%); max-width: 100%; max-height: 88dvh;
+  border-radius: 24px 24px 0 0; background: var(--h-ivory); color: var(--h-ink); font-family: var(--h-font);
+  box-shadow: inset 0 3px 0 var(--h-hilite), 0 -4px 0 var(--h-gold), 0 -20px 50px var(--h-drop); }
+dialog.hdlg[open] { display: flex; flex-direction: column; }
+dialog.hdlg::backdrop { background: var(--h-backdrop); }
+dialog.hdlg .sheet { margin: 0; border-radius: 0; display: flex; flex-direction: column; min-height: 0; flex: 1; }
+dialog.hdlg .sheet__head { border-radius: 24px 24px 0 0; }
+dialog.hdlg .sheet__body { overflow-y: auto; overscroll-behavior: contain; flex: 1; }
+html.hdlg-open { overflow: hidden; }
+@media (min-width: 860px) {
+  dialog.hdlg { margin: auto; border-radius: 24px; max-height: min(82dvh, 760px); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  dialog.hdlg[open] { animation: h-sheet .32s cubic-bezier(.2, .8, .2, 1); }
+  @keyframes h-sheet { from { transform: translateY(24px); opacity: .4; } }
+}
+
+/* ---- phones 360–390px: the three sales windows fit on the first screen ---- */
+@media (max-width: 600px) {
+  body.home2 { background-size: auto, 180px, auto; }
+  .home2 .page { padding-inline: 12px; }
+  .win { margin-top: 31px; padding: 10px 14px 12px; border-radius: 18px; }
+  .win__tab { inset-inline-start: 20px; height: 25px; line-height: 22px; font-size: .8rem; }
+  .tile { min-height: 76px; }
+  .tile .art { width: 84px; margin: -26px -6px -6px -6px; }
+  .tile__name { font-size: .95rem; }
+  .big { font-size: 1.45rem; }
+  .hsec__title { font-size: 1.15rem; margin-top: 8px; }
+  .win__head .art { width: 80px; }
+  .htable { font-size: .84rem; }
+  .sheet__body { padding-inline: 12px; }
+}

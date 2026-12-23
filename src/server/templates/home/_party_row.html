@@ -1,0 +1,6 @@
+{% load fa %}{# one counterparty: name + amount; tap = its statement (owner: every account; others: their branch accounts) #}
+<li>{% if pl.statement %}<a class="row" href="{% if a.acc.is_central %}{% url 'owner:party_account' a.acc.pk %}{% else %}{% url 'parties:supplier' a.acc.location.code a.acc.pk %}{% endif %}">{% else %}<span class="row">{% endif %}
+  <span><bdi>{{ a.counterparty.name }}</bdi>{% if not a.acc.is_active or not a.counterparty.is_active %} <small class="muted">(غیرفعال)</small>{% endif %}</span>
+  {% if a.balance is None %}<span class="missing">افتتاحیه ثبت نشده</span>
+  {% else %}<b class="{% if a.balance > 0 %}tone--neg{% elif a.balance < 0 %}tone--pos{% endif %}">{{ a.balance|abs_rial }}<span class="visually-hidden"> ریال، {% if a.balance > 0 %}بدهکاریم{% elif a.balance < 0 %}طلبکاریم{% else %}تسویه{% endif %}</span></b>{% endif %}
+{% if pl.statement %}</a>{% else %}</span>{% endif %}</li>

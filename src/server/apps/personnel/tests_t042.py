@@ -227,7 +227,7 @@ class DashboardAndVersionTests(T042Base):
         self.assertIn(f"در انتظار تأیید شعبه {loc.name}", page)
         self.login(self.owner)
         page = self.client.get("/owner/").content.decode()
-        self.assertIn("فاکتورهای مرکزی در انتظار تأیید", page)
+        self.assertIn("فاکتورهای مرکزی منتظر", page)      # T-084: «منتظر شما» detail
         self.assertIn(f"شعبه {loc.name}", page)
 
     def test_version_label(self):

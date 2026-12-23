@@ -1,0 +1,16 @@
+{% load fa %}{# T-084: each card above its allowance — the same cells as the month strip (finance.services.card_mtd_alerts) #}
+<section class="sheet" id="alarm-sheet" aria-labelledby="alarm-sheet-t">
+  <header class="sheet__head"><h2 id="alarm-sheet-t">کسری کارت‌ها از اول ماه</h2><a class="sheet__close" href="#h-alarm" data-close>بستن</a></header>
+  <div class="sheet__body">
+    <p class="note">تا {{ day|jdate }}. حد مجاز = سقف روزانه‌ی همان کارت × روز ماه. همه‌ی عددها به ریال.</p>
+    {% for loc, c in card_alerts %}
+    <h3><bdi>{{ c.label }}</bdi>، شعبه {{ loc.name }}</h3>
+    <table class="htable"><tbody>
+      <tr><th scope="row">کسری از اول ماه</th><td class="num-col tone--neg">{{ c.shortage|rial }}</td></tr>
+      <tr><th scope="row">حد مجاز تا این روز</th><td class="num-col">{{ c.allowed|rial }}</td></tr>
+      {% if c.missing %}<tr><th scope="row">روزهای ثبت‌نشده</th><td class="num-col">{{ c.missing|fa }}</td></tr>{% endif %}
+    </tbody></table>
+    <p><a class="btn-h" href="{% url 'finance:card' loc.code c.source.pk %}?date={{ day|jinput }}#card">صفحه‌ی کارت</a></p>
+    {% endfor %}
+  </div>
+</section>

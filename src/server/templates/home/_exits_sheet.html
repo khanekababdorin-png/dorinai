@@ -1,0 +1,16 @@
+{% load fa %}{# T-084: the exits statement — only the exits this user may see (home_exits.rows), with source and date #}
+<section class="sheet" id="exits-sheet" aria-labelledby="exits-sheet-t">
+  <header class="sheet__head"><h2 id="exits-sheet-t">صورت‌حساب خروج‌ها</h2><a class="sheet__close" href="#h-exits" data-close>بستن</a></header>
+  <div class="sheet__body">
+    <p class="note">از {{ exits.start|jdate }} تا {{ exits.day|jdate }}، خروج‌های باطل‌شده و «خروج مرکزی» حساب نمی‌شوند. همه‌ی عددها به ریال.</p>
+    {% if exits.others_label %}<p class="sum"><span>{{ exits.others_label }}</span><b>{{ exits.others_total|rial }}</b></p>{% endif %}
+    <div class="scroll"><table class="htable">
+      <thead><tr><th scope="col">تاریخ</th>{% if boss %}<th scope="col">شعبه</th>{% endif %}<th scope="col">منبع</th><th scope="col">خروج</th><th scope="col" class="num-col">مبلغ</th>{% if user.is_owner %}<th scope="col">وضعیت</th>{% endif %}</tr></thead>
+      <tbody>{% for x in exits.rows %}<tr>
+        <td>{{ x.exit_date|jshort:"noweek" }}</td>{% if boss %}<td>{{ x.location.name }}</td>{% endif %}
+        <td><bdi>{{ x.source.name }}</bdi></td><td>{{ x.title }}</td><td class="num-col">{{ x.amount|rial }}</td>
+        {% if user.is_owner %}<td>{% if x.review %}{{ x.review.get_status_display }}{% else %}<span class="muted">بدون بررسی</span>{% endif %}</td>{% endif %}
+      </tr>{% empty %}<tr><td colspan="6" class="muted">در این ماه خروجی ثبت نشده است.</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </div>
+</section>

@@ -87,6 +87,8 @@ Full suite once at the end: **782 run, 782 passed, 0 failed** (`manage.py test -
   «رد مالک — در جمع خروج‌ها حساب نمی‌شود»). (3) «دیدم» writes no audit row (a personal view choice, not business data).
 - Phone (390px) + desktop look of the new window by the owner.
 - The old rejected exits: owner decides later (a later task can add «حساب شود / باطل شود»).
+- (Answered 1405/10/03 (2026-12-24), D-103, in T-083 step 2: WARN (1) — the rejected «خروج مرکزی» stays counted for
+  now; WARN (2) — the manager's label stays; «late only» items now rank last in «خرج‌های نیاز به بررسی».)
 
 ## 10. Next step
 Owner: update the server (runs migration `branch/0030`), look at the home on phone + desktop; then version 1.6.

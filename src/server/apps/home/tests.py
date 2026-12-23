@@ -87,6 +87,13 @@ class HomeBase(Base):
 
 class ReportDayRuleTests(TestCase):
     def test_before_and_after_15_and_after_midnight(self):
+        # T-083: the real rule (the test runner uses hour 0 for all other tests)
+        from apps.core.test_runner import real_report_hour
+        with real_report_hour():
+            self.assertEqual(services.REPORT_HOUR, 15)                    # the app's own value
+            self._rule()
+
+    def _rule(self):
         d = datetime.date(2026, 12, 23)
         self.assertEqual(services.report_day(at(d, 14, 59)), d - datetime.timedelta(days=1))
         self.assertEqual(services.report_day(at(d, 15, 0)), d)
@@ -182,6 +189,11 @@ class SalesWindowTests(HomeBase):
         self.assertIn(reverse("branch:cash", args=["shahin"]) + "?date=" + jalali.format_input(D) + "#cash", html)
 
     def test_15_00_rule_on_the_page(self):
+        from apps.core.test_runner import real_report_hour       # T-083: the real rule for this test
+        with real_report_hour():
+            self._rule_on_page()
+
+    def _rule_on_page(self):
         self.save_cash("fatemi", "3,000,000", day=D - datetime.timedelta(days=1))   # yesterday's report only
         yesterday_amount = str(rial(day_total(self.locs["fatemi"], D - datetime.timedelta(days=1)).sales))
         with mock.patch("django.utils.timezone.now", return_value=at(D, 14, 0)):

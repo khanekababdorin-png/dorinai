@@ -293,6 +293,6 @@ def clock(request):
 
 
 def app_version(request):
-    """T-039 (D-049): «نسخه ۱.۰ آزمایشی» for the small footer of every page."""
+    """T-039 (D-049): the version label («نسخه ۱.۶» since T-083) for the header badge and footer of every page."""
     from apps.core.version import app_version_label
     return {"app_version": app_version_label()}

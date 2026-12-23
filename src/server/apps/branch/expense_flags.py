@@ -17,6 +17,7 @@ Rules (each gives a strength; an expense's strength = its strongest rule + a lit
   3. duplicate same branch, dates at most 1 day apart, same amount, similar description — unless that is routine there
   4. no_desc   a large amount whose description says nothing (empty, a number, «خرید», «متفرقه», …)
   5. late      recorded or changed long after its date (not by the owner)
+Order: strongest first, EXCEPT an item whose only reason is «late» — always after the others (T-083, owner 1405/10/03).
 """
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
@@ -58,6 +59,7 @@ class Flag:
     reason: str               # one sentence, simple Persian
     rule: str
     expense: object = None    # filled for the shown items only (description, card, who recorded)
+    late_only: bool = False   # T-083: the only reason is rule 5 «late» → ranked last
 
 
 def week_of(day: date) -> tuple[date, date]:
@@ -175,8 +177,10 @@ def score_expenses(week: list, history: list) -> list[Flag]:
             hits.sort(key=lambda h: -h[0])
             best = hits[0]
             flags.append(Flag(r["id"], loc, r["expense_date"], amount, best[0] + 0.3 * (len(hits) - 1),
-                              best[2], best[1]))
-    flags.sort(key=lambda f: (-f.score, -f.amount, f.expense_id))
+                              best[2], best[1], late_only=[h[1] for h in hits] == ["late"]))
+    # T-083 (owner, 1405/10/03): an item that is ONLY «recorded late» ranks below every other item (unusual amounts and
+    # duplicates first), so it is the first one left out by the weekly cap.
+    flags.sort(key=lambda f: (f.late_only, -f.score, -f.amount, f.expense_id))
     return flags[:MAX_PER_WEEK]
 
 

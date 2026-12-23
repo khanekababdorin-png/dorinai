@@ -648,3 +648,9 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   same kind; likely duplicate; large without description; recorded or changed long after its date; quiet with too
   little history; never salary / staff payments / «پرداخت به مرکزی» / partner exits. (4) Bonus approval (D-092),
   central invoice two-side approval (D-084) and goods-loan approval (D-096) stay as they are.
+
+* [DECIDED] (owner 1405/10/03 (2026-12-24), D-103, T-083 step 2) **Version 1.6 and the T-087 answers.** (1) An old
+  REJECTED «خروج مرکزی» stays counted for now; (2) the manager's label for an old rejected exit stays; (3) in
+  «خرج‌های نیاز به بررسی» an item whose only reason is «recorded late» always ranks below the other items (unusual
+  amounts and duplicates first), so the weekly cap of 5 leaves it out first; (4) the version label is «نسخه ۱.۶»
+  without «آزمایشی» — label only: every pilot rule in docs/PILOT_RELAXATIONS.md stays.

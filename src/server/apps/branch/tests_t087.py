@@ -88,6 +88,23 @@ class RuleTests(TestCase):
         self.assertEqual(F.score_expenses([row(1, DAY, 9_000_000)], history()), [])        # nothing unusual → empty
 
 
+    def test_late_only_ranks_last(self):
+        """T-083 (owner, 1405/10/03): an item that is ONLY «recorded late» comes after unusual amounts / duplicates,
+        even when its own score is higher, and it is the first left out by the weekly cap."""
+        hist = history(n=40, amount=5_000_000)
+        late = row(1, DAY - datetime.timedelta(days=60), 5_000_000, late=60, desc="زغال دیرثبت")   # score 2.0
+        weak = row(2, DAY, 21_000_000, cat="", desc="خرید")                                        # no_desc ≈ 1.92
+        flags = F.score_expenses([late, weak], hist)
+        self.assertEqual([(f.expense_id, f.rule) for f in flags], [(2, "no_desc"), (1, "late")])
+        self.assertGreater(flags[1].score, flags[0].score)
+        lates = [row(10 + i, DAY - datetime.timedelta(days=40 + i), 5_000_000 + i, late=40 + i, desc=f"مورد {i}")
+                 for i in range(F.MAX_PER_WEEK)]
+        flags = F.score_expenses(lates + [weak], hist)
+        self.assertEqual(len(flags), F.MAX_PER_WEEK)
+        self.assertEqual(flags[0].expense_id, 2)
+        self.assertTrue(all(f.late_only for f in flags[1:]))
+
+
 class PageTests(TestCase):
     def setUp(self):
         self.owner, self.mgr, self.other, self.shahin, self.fatemi = make_users()

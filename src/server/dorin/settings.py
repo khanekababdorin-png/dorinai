@@ -269,3 +269,6 @@ LOGGING = {
 # back); T-024 tests switch it on with override_settings.
 _TESTING = len(sys.argv) > 1 and sys.argv[1] == "test"
 PILOT_SOFT_RULES = os.environ.get("DORIN_PILOT_SOFT_RULES", "0" if _TESTING else "1") == "1"
+
+# T-083: tests do not depend on the hour (home 15:00 rule); only `manage.py test` uses this.
+TEST_RUNNER = "apps.core.test_runner.DorinTestRunner"

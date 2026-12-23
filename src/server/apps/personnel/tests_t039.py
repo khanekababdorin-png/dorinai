@@ -132,9 +132,12 @@ class StaffPaymentTests(Base):
 
 class VersionTests(Base):
     def test_version_file_and_footer(self):
-        v, pilot = read_version()          # (T-067, 1405/09/29: version 1.5)
-        self.assertEqual((v, pilot), ("1.5", True))
-        self.assertEqual(version_label(v, pilot), "نسخه ۱.۵ آزمایشی")
+        v, pilot = read_version()          # (T-083, 1405/10/03: version 1.6, «آزمایشی» removed by the owner)
+        self.assertEqual((v, pilot), ("1.6", False))
+        self.assertEqual(version_label(v, pilot), "نسخه ۱.۶")
+        self.assertEqual(version_label("1.5", True), "نسخه ۱.۵ آزمایشی")
         self.assertEqual(version_label("1.1", False), "نسخه ۱.۱")
         self.login(self.mgr["fatemi"])
-        self.assertContains(self.client.get("/branch/fatemi/personnel/"), "نسخه ۱.۵ آزمایشی")
+        page = self.client.get("/branch/fatemi/personnel/")
+        self.assertContains(page, "نسخه ۱.۶")
+        self.assertNotContains(page, "آزمایشی")

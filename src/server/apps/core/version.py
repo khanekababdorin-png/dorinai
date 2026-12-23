@@ -1,5 +1,6 @@
 """T-039 (owner, D-049): the app version from src/server/VERSION (deployed with the code). Bumped only when the owner
-deploys to the server; «آزمایشی» is shown while pilot=true (removed only with the owner's approval)."""
+deploys to the server; «آزمایشی» is shown while pilot=true (removed only with the owner's approval;
+T-083, 1405/10/03: removed from 1.6 — pilot=false; the pilot rules themselves are unchanged)."""
 from functools import lru_cache
 from pathlib import Path
 

@@ -144,7 +144,8 @@ class ExitReviewTests(Base):
         self.assertEqual(after[0], before[0] - 1_200_000)                              # card balance: same as always
         self.assertEqual((after[1]["A"], after[1]["F"]), (1_000_000, 200_000))         # counted as soon as recorded
         self.login(self.owner)
-        home = self.client.get("/owner/").content.decode()
+        # T-083: ask for today explicitly — before 15:00 the home shows yesterday (T-084), so the test failed at night
+        home = self.client.get("/owner/", {"date": jalali.format_input(self.today)}).content.decode()
         self.assertNotIn("منتظر تأیید", home)
         self.assertIn(self.mgr.label, home)                                            # who recorded it (statement)
         for url in ("/owner/exit-reviews/", f"/owner/exit-reviews/{ex.pk}/decide/"):

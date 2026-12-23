@@ -284,7 +284,8 @@ class PartnerExitTests(Base):
         from apps.finance.services import partner_exits
         live = [self.shahrara, self.fatemi, self.shahin]
         pe_start, pe_boxes, pe_total = partner_exits(timezone.localdate(), live)
-        r = self.client.get("/owner/")
+        # T-083: today explicitly — before 15:00 the home shows yesterday (T-084), so the test failed at night
+        r = self.client.get("/owner/", {"date": jalali.format_input(timezone.localdate())})
         self.assertEqual(r.context["exits"].total, sum(b.total for b in pe_boxes))
         self.assertEqual(sum(v for _, v in r.context["exits"].by_title), sum(b.total for b in pe_boxes))   # per title
         boxes = {b.location.code: b for b in pe_boxes}

@@ -188,7 +188,7 @@ manager only today / yesterday (Asia/Tehran), blocking (T-042 pilot: any past da
 settlements by chosen salary month. Advances/settlements are ordinary expenses linked by description. Recording one from the cards
 page «پرسنل» or the person's page (T-039, D-049) → `personnel.services.record_staff_payment` (person who left: only
 «تسویه حقوق» in the final month; overpay → `overpay_warning`, never blocks). App version (D-049) → `apps.core.version`
-(`src/server/VERSION`), footer via context processor `app_version`.
+(`src/server/VERSION`), footer via context processor `app_version`. `pilot=false` from 1.6 (D-103): only the label loses «آزمایشی»; nothing reads this flag for rules.
 **Central staff + missing personnel data** (T-049, D-058) → who a branch may pay: `personnel.services.payee_employees` /
 `can_pay` (own staff + central-kitchen staff when `Location.pays_central_staff`, data: Fatemi); central pages =
 the same personnel views with `branch_access(allow_kitchen=True)` (central manager + owner, `User.can_view_location`);
@@ -399,13 +399,13 @@ openings. Refused in production and for any DB outside `data/dev/`. Take a backu
 | Accountant: exits only as ONE total «مجموع خروج‌ها» (T-077) | `finance.services.hidden_exits_total` / `exits_total_label` / `shows_exits_total` |
 | Write-off direction in words, shown apart from payments / invoices (T-077) | `parties.services.writeoff_direction`, `Account.writeoffs_label`, `Ledger.writeoffs` |
 | Goods loan remaining quantity / settled (quantity only, never money) | `loans.services.remaining` / `returnable` / `is_settled`; page boxes `loans.services.boxes`; badge `waiting_count` |
-| Home page: which day is shown (until 15:00 Tehran = yesterday, from 15:00 = today) (T-084, D-099) | `home.services.report_day` |
+| Home page: which day is shown (until 15:00 Tehran = yesterday, from 15:00 = today) (T-084, D-099) | `home.services.report_day` (tests: hour 0 for all tests via `core.test_runner` — settings `TEST_RUNNER`, T-083; the rule's own tests use `real_report_hour()`) |
 | Home page: who sees which branch / window (owner, partner = 3 branches; manager = own; others none) (T-084) | `home.services.home_locations` / `sees_home` / `build`; card warnings `User.sees_shortage_alerts` |
 | Home «فروش» of a day (= `day_summary.sales`, from a cash window) (T-084) | `branch.cash.DayTotal.sales` (`day_total`, `past_days`) |
 | Home counterparty lists, largest debt first (T-084) | `parties.services.branch_supplier_debts` / `central_supplier_debts` + `largest_debt_first` |
 | Home exits window by the T-074 rules (partner: own exits, letter from the user form) (T-084; T-087: no approval) | `finance.services.home_exits`; letter form rule `accounts.forms._ExitAccessMixin` |
 | Which exits count in every exit total: live, all statuses except an old owner REJECTED (T-087, D-102) | `finance.services.counted_exits`; the rejected list `rejected_exits` |
-| «خرج‌های نیاز به بررسی»: ≤ 5 a week, the 5 rules, owner + partners only, «دیدم» per user (T-087, D-102) | `branch.expense_flags.week_flags` (rules `score_expenses`, constants at the top); «دیدم» `home.views.flag_seen` |
+| «خرج‌های نیاز به بررسی»: ≤ 5 a week, the 5 rules, owner + partners only, «دیدم» per user (T-087, D-102) | `branch.expense_flags.week_flags` (rules `score_expenses`, constants at the top; an item whose only reason is «late» is sorted last — `Flag.late_only`, T-083 / D-103); «دیدم» `home.views.flag_seen` |
 | Contest growth: base average, live (complete days, missing), final (month ÷ days) (T-085, D-100) | `home.contest.base_month` / `base_average`, `live_standing`, `final_standing`, `growth`, `winners`; data `daily_sales` |
 | Manager sales target (bar, weekday pattern, usual ≤ target ≤ 1.1 × usual, «هدف امشب») + last night / streak (T-085) | `home.contest.plan_targets` / `plan_for` / `night_result` / `streak` |
 | Contest owner actions (month totals, new period, «اعلام نتیجه», void) — AuditLog (T-085) | `home.contest.set_month_sales` / `start_period` / `announce` / `void_announcement`; page `home.views_contest` |

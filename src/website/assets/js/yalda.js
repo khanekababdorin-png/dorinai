@@ -6,11 +6,16 @@
      هر دستگاه فقط یکی را دانلود می‌کند، و فقط تا پایان یلدا.
    - آزمایش تبریک دوباره: آدرس صفحه + #yalda
    - حذف کامل: این فایل، چهار تصویر yalda-* و خط <script src="assets/js/yalda.js"> در صفحه‌ها.
-   - انیمیشن‌ها فقط transform/opacity؛ با «کاهش حرکت» در سیستم، همه خاموش می‌شوند. */
+   - انیمیشن‌ها فقط transform/opacity؛ با «کاهش حرکت» در سیستم، همه خاموش می‌شوند.
+   - خاموش (T-082، مالک، 1405/10/02 (2026-12-23)): خط <script> از همهٔ صفحه‌ها برداشته شد و ON = false.
+     برای یلدای سال بعد: ON = true، تاریخ END را عوض کنید، و این خط را پیش از home.js / پس از app.js
+     به هر ۱۲ صفحه برگردانید (با نسخهٔ تازه، مثلاً ?v=1406):
+     <script src="assets/js/yalda.js?v=1406" defer></script> */
 (function () {
   'use strict';
+  var ON = false;   // T-082: switched off; a browser that still has an old page cached gets nothing from here
   var END = Date.UTC(2026, 11, 23, 20, 30, 0);   // 2026-12-24 00:00 Asia/Tehran (UTC+3:30)
-  if (Date.now() >= END) return;
+  if (!ON || Date.now() >= END) return;
   var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var doc = document.documentElement;
 

@@ -31,5 +31,9 @@ def asset_url(path):
 
 @lru_cache(maxsize=1)
 def assets_version():
-    """One short hash over all cache-busted files (used in the service worker cache name)."""
-    return hashlib.sha256("".join(file_hash(p) for p in BUSTED).encode()).hexdigest()[:10]
+    """One short hash over all cache-busted files AND the app version (used in the service worker cache name).
+    T-088 (owner): with the version in it, every release (1.6 → 1.6.1 → …) installs a new worker that deletes every
+    older device cache, even when no CSS / JS file changed."""
+    from apps.core.version import read_version
+    version = "|".join(str(x) for x in read_version())
+    return hashlib.sha256(("".join(file_hash(p) for p in BUSTED) + version).encode()).hexdigest()[:10]

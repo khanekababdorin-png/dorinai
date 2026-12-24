@@ -1,7 +1,9 @@
 {% load fa %}{# T-081 (owner, D-098): the owner's site section — real data only, no outside chart library #}
 <div class="site-panel" data-new-count="{{ new_count }}">
+{# T-088 (owner): this section ALWAYS shows the «نظرات مشتریان» button or ONE clear sentence saying what is wrong #}
 {% if not configured %}
-  <p class="site-panel__status muted">هنوز وصل نشده.</p>
+  <p class="site-panel__status msg msg--warning" data-site-state="not-configured">برنامه‌ی در حال اجرا به سایت وصل نیست: دو تنظیم <bdi dir="ltr">DORIN_SITE_FEED_URL</bdi> و <bdi dir="ltr">DORIN_SITE_FEED_KEY</bdi> را نمی‌بیند. اگر آن دو در فایل ‎.env‎ سرور نوشته شده‌اند، برنامه یک بار دوباره راه‌اندازی شود (روی سرور: <bdi dir="ltr">systemctl restart dorin</bdi>).</p>
+  {% if stored %}<div class="site-panel__comments"><a class="btn btn--primary btn--sm" href="{% url 'sitefeed:comments' %}">نظرات مشتریان <small>(آخرین نسخه‌ی دریافت‌شده)</small>{% if new_count %} <span class="count-badge">{{ new_count|fa }} جدید</span>{% endif %}</a></div>{% endif %}
 {% else %}
   {% if st.last_error %}
     {% if st.last_success_at %}<p class="site-panel__status msg msg--warning">سایت الان در دسترس نیست؛ آخرین داده‌ی دریافت‌شده از {{ st.last_success_at|jdatetime }} نمایش داده می‌شود.</p>
@@ -17,6 +19,7 @@
       </li>{% endfor %}</ul>{% endif %}
   </div>
 
+  {% if chart_failed %}<p class="muted">نمودار بازدید الان ساخته نشد؛ نظرها از دکمه‌ی بالا دیده می‌شوند.</p>{% endif %}
   {% if chart %}
   <nav class="subtabs site-periods" aria-label="بازه">{% for key, p in periods.items %}<a href="{% url 'sitefeed:page' %}?period={{ key }}" data-panel-link="{% url 'sitefeed:panel' %}?period={{ key }}"{% if key == period %} class="is-active" aria-current="page"{% endif %}>{{ p.1 }}</a>{% endfor %}</nav>
   {% if chart.empty %}<p class="missing">هنوز بازدیدی ثبت نشده است.</p>{% else %}

@@ -21,6 +21,7 @@
     <div><dt>جمع فاکتورها</dt><dd>{{ led.account.invoices|rial }}</dd></div>
     <div><dt>جمع پرداخت‌ها (در مانده)</dt><dd>{{ led.account.payments|rial }}</dd></div>
     {% if led.account.writeoffs %}<div><dt>حذف اختلاف (مالک)</dt><dd>{{ led.account.writeoffs_abs|rial }} — {{ led.account.writeoffs_label }}</dd></div>{% endif %}
+    {% if led.account.returns %}<div><dt>جمع مرجوعی بار (کم‌شدن بدهی)</dt><dd>{{ led.account.returns|rial }}</dd></div>{% endif %}
     <div><dt>مانده فعلی</dt><dd>{% if led.account.balance is not None %}<strong>{{ led.account.balance_abs|rial }}</strong> — {{ led.account.balance_label }}{% else %}<span class="missing">ناقص — افتتاحیه ثبت نشده</span>{% endif %}</dd></div>
   </dl>
 </section>
@@ -48,6 +49,8 @@
       <td data-label="شرح"><bdi>{{ r.description|default:"—" }}</bdi>{% if r.edit_url or r.void_url %}<div class="btn-row">{% if r.edit_url %}<a href="{{ r.edit_url }}">اصلاح</a>{% endif %} {% if r.void_url %}<a class="link--danger" href="{{ r.void_url }}">ابطال</a>{% endif %}</div>{% endif %}</td>
       {% if r.is_writeoff %}{# T-077 (D-097): a write-off is neither a payment nor an invoice — shown apart, in words #}
       <td data-label="حذف اختلاف" class="num-col writeoff-cell" colspan="2"><span class="pill pill--muted">حذف اختلاف (مالک)</span> {{ r.amount|rial }} — {{ r.writeoff_label }} <small class="muted">(جدا از جمع پرداخت‌ها و فاکتورها)</small></td>
+      {% elif r.is_return %}{# T-088: «مرجوعی بار» lowers the debt; never a payment — its own line #}
+      <td data-label="مرجوعی" class="num-col writeoff-cell" colspan="2"><span class="pill pill--good">مرجوعی</span> {{ r.amount|rial }} — کم‌شدن بدهی <small class="muted">(پرداخت نیست)</small></td>
       {% else %}
       <td data-label="پرداخت" class="num-col">{% if r.signed < 0 %}{{ r.amount|rial }}{% endif %}</td>
       <td data-label="فاکتور" class="num-col">{% if r.signed > 0 %}{{ r.amount|rial }}{% endif %}</td>
@@ -62,6 +65,7 @@
     {% if acc.is_central %}{% for loc, total in led.by_branch %}<div><dt>— از شعبه {{ loc.name }}</dt><dd>{{ total|rial }}</dd></div>{% endfor %}{% endif %}
     <div><dt>جمع فاکتورهای نمایش‌داده‌شده</dt><dd>{{ led.invoices|rial }}</dd></div>
     {% if led.writeoffs %}<div><dt>حذف اختلاف (مالک)، جدا از پرداخت‌ها و فاکتورها</dt><dd>{{ led.writeoffs_abs|rial }} — {{ led.writeoffs_label }}</dd></div>{% endif %}
+    {% if led.returns %}<div><dt>جمع مرجوعی‌های نمایش‌داده‌شده (کم‌شدن بدهی، پرداخت نیست)</dt><dd>{{ led.returns|rial }}</dd></div>{% endif %}
     {% if led.show_running %}<div><dt>مانده پایان بازه</dt><dd>{{ led.balance_end|rial }} — {{ end_label }}</dd></div>{% elif led.location %}<div><dt>مانده</dt><dd class="muted">با فیلتر شعبه، مانده‌ی جاری نمایش داده نمی‌شود چون حساب مرکزی بین سه شعبه مشترک است.</dd></div>{% endif %}
   </dl>
 </section>

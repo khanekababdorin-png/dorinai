@@ -178,6 +178,38 @@ class WebsiteTests(TestCase):
         with zipfile.ZipFile(out.with_suffix(".zip")) as z:
             self.assertFalse([n for n in z.namelist() if "CLAUDE.md" in n or n.startswith((".shots", "upload-ready"))])
 
+    def test_preview_has_back_to_app_button_never_exported(self):
+        """T-088 (owner): every preview page carries an always visible «بازگشت به برنامه» (also in the installed
+        app); it lives only in the preview script — never in the public website or the exported / zipped files."""
+        import zipfile
+        page = self.client.get("/owner/website/preview/").content.decode()
+        self.assertIn('<script src="__preview__.js"></script>', page)
+        js = self.client.get("/owner/website/preview/__preview__.js").content.decode("utf-8")
+        self.assertIn("بازگشت به برنامه", js)
+        self.assertIn('"/owner/website/"', js)
+        self.assertIn("position:fixed", js)
+        js_sub = self.client.get("/owner/website/preview/blog/__preview__.js")             # a page in a sub-folder
+        self.assertEqual(js_sub.status_code, 200)
+        for link_page in ("/owner/website/", "/owner/website/menu/", "/owner/website/history/"):
+            html = self.client.get(link_page).content.decode()
+            self.assertNotIn('target="_blank" rel="noopener">پیش', html)                     # stays in the app window
+        slot = services.text_slots("index")[0]
+        self.client.post("/owner/website/texts/", {f"t-{slot.key}": "متن آزمون بازگشت"})
+        self.publish()
+        out = services.release_dir(SiteRelease.objects.get())
+        for p in out.rglob("*"):
+            if p.is_file() and p.suffix in (".html", ".js"):
+                text = p.read_text(encoding="utf-8", errors="ignore")
+                self.assertNotIn("بازگشت به برنامه", text, p)
+                self.assertNotIn("__preview__", text, p)
+                self.assertNotIn("data-dorin-back", text, p)
+        with zipfile.ZipFile(out.with_suffix(".zip")) as z:
+            for n in z.namelist():
+                if n.endswith((".html", ".js")):
+                    data = z.read(n).decode("utf-8", errors="ignore")
+                    self.assertNotIn("data-dorin-back", data, n)
+                    self.assertNotIn("__preview__", data, n)
+
     def test_host_only_folder_never_exported_or_served(self):
         """T-081 (owner, D-098): src/website/host-only/ (site-feed.php + its contract) is never exported, zipped or
         served by the preview; and host PHP lives ONLY in that folder (project rule)."""

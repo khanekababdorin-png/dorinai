@@ -26,7 +26,7 @@ ACCESS (checked here AND in the views):
 """
 import uuid
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from django.db import IntegrityError, transaction
 from django.db.models import Max, Q, Sum
@@ -120,6 +120,7 @@ class Account:
     invoices: int            # Σ invoices counted in the balance
     payments_all: int        # Σ every payment, also those before the opening's start date
     writeoffs: int = 0       # T-075: Σ signed owner write-offs counted in the balance (+ raises what DORIN owes)
+    returns: int = 0         # T-088: Σ «مرجوعی بار» counted in the balance (lowers the debt; NOT a payment)
 
     @property
     def counterparty(self):
@@ -130,7 +131,7 @@ class Account:
         """None when no opening is recorded (never shown as zero)."""
         if self.opening is None:
             return None
-        return self.opening.signed_amount + self.invoices - self.payments + self.writeoffs
+        return self.opening.signed_amount + self.invoices - self.payments + self.writeoffs - self.returns
 
     @property
     def balance_label(self):
@@ -171,17 +172,20 @@ def account(acc, as_of: date | None = None) -> Account:
     barats = _expense_barats(acc)
     w_down = _entries(acc).filter(kind=CounterpartyEntry.Kind.WRITEOFF_DOWN)     # T-075 owner write-offs
     w_up = _entries(acc).filter(kind=CounterpartyEntry.Kind.WRITEOFF_UP)
+    rets = _entries(acc).filter(kind=CounterpartyEntry.Kind.SUPPLIER_RETURN)      # T-088 «مرجوعی بار»
     if as_of:
         lines, pays = lines.filter(closing__business_date__lte=as_of), pays.filter(entry_date__lte=as_of)
         invs, barats = invs.filter(entry_date__lte=as_of), barats.filter(barat_date__lte=as_of)
         w_down, w_up = w_down.filter(entry_date__lte=as_of), w_up.filter(entry_date__lte=as_of)
+        rets = rets.filter(entry_date__lte=as_of)
     payments_all = sum_amount(lines) + sum_amount(pays) + sum_amount(barats)
     if op:
         lines, pays = lines.filter(closing__business_date__gte=op.start_date), pays.filter(entry_date__gte=op.start_date)
         invs, barats = invs.filter(entry_date__gte=op.start_date), barats.filter(barat_date__gte=op.start_date)
         w_down, w_up = w_down.filter(entry_date__gte=op.start_date), w_up.filter(entry_date__gte=op.start_date)
+        rets = rets.filter(entry_date__gte=op.start_date)
     return Account(acc, op, sum_amount(lines) + sum_amount(pays) + sum_amount(barats), sum_amount(invs), payments_all,
-                   sum_amount(w_up) - sum_amount(w_down))
+                   sum_amount(w_up) - sum_amount(w_down), sum_amount(rets))
 
 
 @dataclass
@@ -237,8 +241,13 @@ class Row:
         return writeoff_direction(self.signed)
 
     @property
+    def is_return(self):
+        """T-088: «مرجوعی بار» — lowers the debt but is never a payment (own line, own total)."""
+        return self.kind == CounterpartyEntry.Kind.SUPPLIER_RETURN
+
+    @property
     def is_payment(self):
-        return self.signed < 0 and not self.is_writeoff
+        return self.signed < 0 and not self.is_writeoff and not self.is_return
 
     @property
     def is_invoice(self):
@@ -270,6 +279,11 @@ class Ledger:
         return sum(r.signed for r in self.rows if r.is_writeoff and not r.is_void)
 
     @property
+    def returns(self):
+        """T-088: Σ «مرجوعی بار» of the listed rows (display only; the balance already counts them once)."""
+        return sum(r.amount for r in self.rows if r.is_return and not r.is_void)
+
+    @property
     def writeoffs_abs(self):
         return abs(self.writeoffs)
 
@@ -292,6 +306,19 @@ class Ledger:
         return sorted(totals.items(), key=lambda kv: kv[0].pk)
 
 
+def return_details(e) -> str:
+    """T-088: the information-only parts of a «مرجوعی بار» (weight, the delivery it belongs to); "" otherwise."""
+    if e.kind != CounterpartyEntry.Kind.SUPPLIER_RETURN:
+        return ""
+    parts = []
+    if e.weight_kg is not None:
+        parts.append(f"{e.weight_kg.normalize():f} کیلوگرم")
+    if e.return_of_id:
+        parts.append(f"مربوط به بار {jalali.format_date(e.return_of.entry_date)} ({format_amount(e.return_of.amount)} ریال"
+                     + ("، آن فاکتور باطل‌شده" if e.return_of.is_void else "") + ")")
+    return " — ".join(parts)
+
+
 def _all_rows(acc, op):
     shifts = dict(CashClosing.Shift.choices)
     barat_by_line = {}
@@ -304,9 +331,11 @@ def _all_rows(acc, op):
         rows.append(Row(day=c.business_date, recorded_at=l.created_at, location=c.location, kind="pos",
                         kind_label="پرداخت از پوز X", description=desc, amount=l.amount, signed=-l.amount,
                         by=l.created_by.username, obj=c, barats=barat_by_line.get((c.pk, l.person_id), [])))
-    for e in CounterpartyEntry.objects.filter(account=acc).select_related("location", "created_by", "payment_source"):
+    for e in CounterpartyEntry.objects.filter(account=acc).select_related("location", "created_by", "payment_source",
+                                                                          "return_of"):
         desc = " — ".join(x for x in (e.description, e.external_ref and f"سند {e.external_ref}",
-                                     e.payment_source and f"از منبع {e.payment_source.name}") if x)
+                                     e.payment_source and f"از منبع {e.payment_source.name}",
+                                     return_details(e)) if x)
         rows.append(Row(day=e.entry_date, recorded_at=e.created_at, location=e.location, kind=e.kind,
                         kind_label=e.get_kind_display() + (" (باطل)" if e.is_void else ""),
                         description=desc + (f" — دلیل ابطال: {e.void_reason}" if e.is_void else ""),
@@ -586,6 +615,7 @@ def deletion_preview(cp):
             "invoices": [e for e in entries if e.kind == CounterpartyEntry.Kind.INVOICE],
             "payments": [e for e in entries if e.kind == CounterpartyEntry.Kind.PAYMENT],
             "writeoffs": [e for e in entries if e.is_writeoff],                   # T-075
+            "returns": [e for e in entries if e.is_return],                       # T-088 «مرجوعی بار»
             "barats": barats, "persons": persons,
             "payment_count": sum(1 for e in entries if e.kind == CounterpartyEntry.Kind.PAYMENT) + len(barats),
             "central_payments": _CP.objects.filter(barat__in=barats).count()}
@@ -766,16 +796,20 @@ def can_write_central_purchase(user, entry=None) -> bool:
         return False
     if entry is None:
         return True
-    return (entry.kind == CounterpartyEntry.Kind.INVOICE and not entry.is_void and entry.created_by_id is not None
+    return (entry.kind in CENTRAL_WRITE_KINDS and not entry.is_void and entry.created_by_id is not None
             and not entry.created_by.is_owner
             and central_services.can_edit_invoice_day(user, None, entry.entry_date))
+
+
+# T-088 (owner): «مرجوعی بار» follows exactly the same record / edit / void rules as the central purchase invoice.
+CENTRAL_WRITE_KINDS = (CounterpartyEntry.Kind.INVOICE, CounterpartyEntry.Kind.SUPPLIER_RETURN)
 
 
 def _check_central_write(user, kind, entry, *days):
     if user.is_owner:
         return
-    if kind != CounterpartyEntry.Kind.INVOICE or not can_write_central_purchase(user, entry):
-        raise BusinessError("در حساب مرکزی، مدیر مرکزی فقط فاکتور خرید خودش را ثبت یا اصلاح می‌کند.")
+    if kind not in CENTRAL_WRITE_KINDS or not can_write_central_purchase(user, entry):
+        raise BusinessError("در حساب مرکزی، مدیر مرکزی فقط فاکتور خرید یا مرجوعی بار خودش را ثبت یا اصلاح می‌کند.")
     for d in days:
         if d is not None:
             check_future_day(user, d)                       # T-040: future = owner only
@@ -815,24 +849,59 @@ def central_purchase_accounts():
 
 
 def central_purchases(limit=50):
-    """Recent purchase invoices on central accounts (both voided and live, newest first) for the central dashboard."""
-    return (CounterpartyEntry.objects.filter(account__location__isnull=True, kind=CounterpartyEntry.Kind.INVOICE)
-            .select_related("account__counterparty", "created_by").order_by("-entry_date", "-id")[:limit])
+    """Recent purchase invoices and «مرجوعی بار» (T-088) on central accounts (both voided and live, newest first) for
+    the central dashboard."""
+    return (CounterpartyEntry.objects.filter(account__location__isnull=True, kind__in=CENTRAL_WRITE_KINDS)
+            .select_related("account__counterparty", "created_by", "return_of").order_by("-entry_date", "-id")[:limit])
+
+
+def return_deliveries(days=60):
+    """T-088: live purchase invoices of central accounts of the last `days` days — the optional «مربوط به کدام بار»
+    choice of a return (a queryset, not sliced, so the form can validate the choice)."""
+    return (CounterpartyEntry.objects.filter(account__location__isnull=True, kind=CounterpartyEntry.Kind.INVOICE,
+                                             is_void=False, entry_date__gte=timezone.localdate() - timedelta(days=days))
+            .select_related("account__counterparty").order_by("-entry_date", "-id"))
+
+
+def _check_return(acc, entry_date, weight_kg, return_of, kept_link=False):
+    """T-088: a «مرجوعی بار» belongs to a CENTRAL supplier account; the optional delivery must be a live purchase
+    invoice of the SAME account, not after the return; the optional weight is above zero."""
+    if not acc.is_central:
+        raise BusinessError("مرجوعی بار فقط برای تأمین‌کننده‌ی مرکزی ثبت می‌شود.")
+    if weight_kg is not None and weight_kg <= 0:
+        raise BusinessError("وزن باید بیشتر از صفر باشد (یا خالی بماند).")
+    if return_of is not None:
+        # an unchanged link may point to a delivery voided later (information only; shown «باطل‌شده»)
+        if (return_of.account_id != acc.pk or return_of.kind != CounterpartyEntry.Kind.INVOICE
+                or (return_of.is_void and not kept_link)):
+            raise BusinessError("بار انتخاب‌شده فاکتور خرید همین تأمین‌کننده نیست.")
+        if return_of.entry_date > entry_date:
+            raise BusinessError("تاریخ مرجوعی نمی‌تواند قبل از تاریخ همان بار باشد.")
 
 
 @transaction.atomic
 def save_entry(request, *, acc, entry=None, kind, entry_date, amount, description="", external_ref="",
-               payment_source=None, client_token=None):
+               payment_source=None, client_token=None, weight_kg=None, return_of=None):
     """Create or correct an invoice / manual payment of ONE account. A correction keeps the before/after values in the
     audit log; the date limits apply to both the old and the new date. A payment needs a main source of the branch.
     T-075: a central PURCHASE invoice may also be recorded by the central manager (can_write_central_purchase); it
-    raises central's debt to that supplier once (the one `account` calculation); edit / void correct it."""
-    if kind not in (CounterpartyEntry.Kind.INVOICE, CounterpartyEntry.Kind.PAYMENT):   # write-offs: write_off() only
+    raises central's debt to that supplier once (the one `account` calculation); edit / void correct it.
+    T-088: «مرجوعی بار» (SUPPLIER_RETURN, central accounts only) — same writers and rules as the purchase invoice;
+    lowers central's debt to that supplier once; no payment source, never a payment (touches no card or cash)."""
+    if kind not in (CounterpartyEntry.Kind.INVOICE, CounterpartyEntry.Kind.PAYMENT,
+                    CounterpartyEntry.Kind.SUPPLIER_RETURN):                          # write-offs: write_off() only
         raise BusinessError("نوع رویداد نامعتبر است.")
     if entry is not None and entry.is_writeoff:
         raise BusinessError("حذف اختلاف اصلاح نمی‌شود؛ در صورت نیاز آن را باطل کنید.")
+    if entry is not None and entry.kind != kind and CounterpartyEntry.Kind.SUPPLIER_RETURN in (entry.kind, kind):
+        raise BusinessError("نوع این رویداد عوض نمی‌شود؛ آن را باطل کنید و دوباره ثبت کنید.")
     if not amount or amount <= 0:
         raise BusinessError("مبلغ باید بیشتر از صفر باشد.")
+    if kind == CounterpartyEntry.Kind.SUPPLIER_RETURN:
+        _check_return(acc, entry_date, weight_kg, return_of,
+                      kept_link=entry is not None and return_of is not None and entry.return_of_id == return_of.pk)
+    else:
+        weight_kg, return_of = None, None
     if not acc.is_active or not acc.counterparty.is_active:
         soft("این حساب غیرفعال است.")
     if acc.is_central:
@@ -853,7 +922,8 @@ def save_entry(request, *, acc, entry=None, kind, entry_date, amount, descriptio
     else:
         payment_source = None
     data = {"kind": kind, "entry_date": entry_date, "amount": amount, "description": description.strip()[:300],
-            "external_ref": external_ref.strip()[:60], "payment_source": payment_source}
+            "external_ref": external_ref.strip()[:60], "payment_source": payment_source,
+            "weight_kg": weight_kg, "return_of": return_of}
     if entry is None:
         entry = CounterpartyEntry(counterparty=acc.counterparty, account=acc, location=acc.location,
                                   created_by=request.user, client_token=client_token or None)

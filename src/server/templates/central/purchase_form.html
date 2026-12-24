@@ -7,7 +7,7 @@
   {% csrf_token %}
   {% for e in form.non_field_errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
   {% include "parties/_similar_warning.html" with cancel_url=back_url %}
-  <p class="hint">تأمین‌کننده عوض نمی‌شود؛ برای تأمین‌کننده‌ی دیگر این فاکتور را باطل و دوباره ثبت کنید. مقدار قبلی در سوابق می‌ماند.</p>
+  <p class="hint">تأمین‌کننده عوض نمی‌شود؛ برای تأمین‌کننده‌ی دیگر {% if is_return %}این مرجوعی{% else %}این فاکتور{% endif %} را باطل و دوباره ثبت کنید. مقدار قبلی در سوابق می‌ماند.{% if is_return %} مرجوعی بار پرداخت نیست و به کارت یا صندوق کاری ندارد.{% endif %}</p>
   {% for field in form.hidden_fields %}{{ field }}{% endfor %}
   {% for field in form.visible_fields %}{% include "accounts/_field.html" %}{% endfor %}
   {% if not similar_msg %}<div class="form__actions form__actions--bar"><button type="submit" class="btn btn--primary">ذخیره</button>

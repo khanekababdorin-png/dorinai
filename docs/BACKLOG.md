@@ -21,8 +21,11 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [ ] **owner** — branch-manager accounts for Shahrara and Fatemi (STATUS §17.1).
 - [ ] **owner** — upload `src/website` to the host (T-022); live website forms need a functional check (STATUS §19).
 - [ ] **owner** — the live T-029 bug «owner could not open the branch-central page» was not reproduced: send the link, screenshot or `journalctl -u dorin` line (T-029 §9). (1405/09/29, T-067: probably the same cause — the owner's «شعب و مرکزی» branch links opened the cash report; fixed. Check after the next `dorin-update`.)
+- [ ] **owner** — T-088: after `dorin-update` to `v1.6.1`, if «سایر» → «سایت، نظرات و آمار» says «به سایت وصل نیست», run `systemctl restart dorin` once (the service reads `.env` only when it starts).
 
 ## 2. Owner checks (phone 390px / desktop)
+
+- [ ] **owner** — T-088: on the real phone (iPhone / Android, also the installed app) and desktop: tap every home window (sales, contest, exits, central costs, charts, «همه‌ی …»), the counterparty list scroll, website preview «بازگشت به برنامه», «خرید مرکزی» → «مرجوعی بار». Only headless Chrome was used.
 
 - [ ] **owner** — real phone + desktop check of: cash report and picker (T-036, T-037), personnel detail (T-038), staff payments (T-039), future dates / receivable payments (T-040), phone layout after `dorin-update` (T-041), salary cycle (T-042). Only headless Chrome was used.
 - [ ] **owner** — exact ruby brand colours (T-022).
@@ -131,6 +134,7 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [ ] **proposed** — PROJECT_MASTER long-term items (STATUS §19 [PROPOSED]): owner dashboard with profit/liquidity, inventory, Sepidz import, POS, HR, CRM, offline mode, Python 3.15 dependency check.
 
 ## 6. Done (ticked)
+- [x] 1405/10/03 (2026-12-24) T-088 — fixes after v1.6 (D-104): home windows open on every phone (no dark empty tap), worker renewed per release, preview «بازگشت به برنامه», site section button or one sentence, counterparty list scrolls in its window, daily «month beside last month» chart removed, «مرجوعی بار» (central → supplier); version 1.6.1.
 - [x] 1405/10/02 (2026-12-23) T-084 — new home page part 1 (owner, partner, branch managers): sales / Central account / counterparties / exits / card-warning windows, 15:00 rule, «منتظر شما», closed «سایر», partner letter in the user form; cash report «+» column (D-099).
 
 - [x] 1405/09/25 (2026-12-16) T-035 — «- Copy.html» duplicates: none existed; 9 empty root scaffold folders removed.

@@ -1,5 +1,5 @@
 # DORIN AI app version (T-039, owner D-049). Changed ONLY when the owner deploys to the server (not per task).
 # pilot=true shows «آزمایشی» after the version. (T-083, owner 1405/10/03: false from 1.6 — label only; the pilot
 # rules in docs/PILOT_RELAXATIONS.md are NOT changed by this flag.)
-version=1.6
+version=1.6.1
 pilot=false

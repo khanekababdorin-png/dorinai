@@ -245,11 +245,30 @@ PREVIEW_FLAG = (b"/* DORIN preview */ window.__DORIN_PREVIEW__ = true;\n"
                 b" d.setAttribute('style', 'position:fixed;left:12px;bottom:90px;z-index:99;background:#5A1523;color:#F7F0E1;"
                 b"padding:6px 14px;border-radius:999px;font:600 14px Vazirmatn,Tahoma,sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.3)');"
                 b" document.body.appendChild(d); });\n")
+# T-088 (owner): an always visible «بازگشت به برنامه» button on every preview page (also in the app installed on the
+# phone's home screen, where there is no browser back button). It exists ONLY in this preview script, which only the
+# owner's preview route serves and injects — never in the public website or in the exported files.
+PREVIEW_BACK = ("document.addEventListener('DOMContentLoaded', function () {{ var a = document.createElement('a');"
+                " a.href = {url}; a.textContent = '→ بازگشت به برنامه';"
+                " a.setAttribute('data-dorin-back', '1'); a.setAttribute('role', 'button');"
+                " a.setAttribute('style', 'position:fixed;top:calc(10px + env(safe-area-inset-top, 0px));right:12px;z-index:2147483647;"
+                "display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:999px;background:#F7F0E1;"
+                "color:#5A1523;border:2px solid #5A1523;font:700 15px Vazirmatn,Tahoma,sans-serif;text-decoration:none;"
+                "box-shadow:0 6px 18px rgba(0,0,0,.35)');"
+                " a.addEventListener('click', function (e) {{ if (window.opener && !window.opener.closed) {{"
+                " e.preventDefault(); try {{ window.opener.focus(); }} catch (x) {{}} window.close();"
+                " setTimeout(function () {{ location.href = a.href; }}, 300); }} }});"
+                " document.body.appendChild(a); }});\n")
+
+
+def preview_script(back_url):
+    import json
+    return PREVIEW_FLAG + PREVIEW_BACK.format(url=json.dumps(back_url)).encode("utf-8")
 
 
 def _serve(content, path):
-    if path == "__preview__.js":
-        resp = HttpResponse(PREVIEW_FLAG, content_type="application/javascript; charset=utf-8")
+    if path == "__preview__.js" or path.endswith("/__preview__.js"):     # T-088: also from a page in a sub-folder
+        resp = HttpResponse(preview_script(reverse("website:home")), content_type="application/javascript; charset=utf-8")
     else:
         got = services.render_path(content, path)
         if got is None:

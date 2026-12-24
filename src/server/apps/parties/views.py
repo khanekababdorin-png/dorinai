@@ -100,6 +100,9 @@ def _ledger_page(request, acc, urls):
         r.edit_url = urls.entry_edit(r.obj) if r.editable and not r.is_writeoff else ""
         # T-075: a write-off is never edited; only the owner may void it
         r.void_url = urls.entry_void(r.obj) if r.editable and (request.user.is_owner or not r.is_writeoff) else ""
+        if r.editable and r.is_return:      # T-088: «مرجوعی بار» has its own form (weight, delivery) on «خرید مرکزی»
+            r.edit_url = reverse("office:purchase_edit", args=[r.obj.pk])
+            r.void_url = reverse("office:purchase_void", args=[r.obj.pk])
     return render(request, "parties/ledger.html", {
         "acc": acc, "cp": acc.counterparty, "led": led, "form": form, "urls": urls, "can_write": can_write,
         "can_manage": request.user.is_owner,          # opening / activate / deactivate: owner only (T-005)
@@ -128,6 +131,8 @@ def _opening_page(request, acc, urls):
 
 
 def _entry_page(request, acc, urls, entry=None):
+    if entry is not None and entry.is_return:      # T-088: edited only with its own form
+        return redirect("office:purchase_edit", entry.pk)
     kind = request.GET.get("kind")
     initial = ({"kind": entry.kind, "entry_date": entry.entry_date, "amount": entry.amount,
                 "description": entry.description, "external_ref": entry.external_ref,

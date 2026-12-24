@@ -3,7 +3,9 @@
 <section class="hsec" aria-labelledby="h-contest">
   <article class="win win--stage">
     <span class="win__tab">{% if c.live %}تا {{ c.upto|jshort:"noweek" }}{% else %}مسابقه{% endif %}</span>
-    <a class="win__open" href="#contest-sheet" data-sheet="contest-sheet"><span class="visually-hidden">جزئیات مسابقه</span></a>
+    {# T-088: before the period starts there are no details (no sheet) — the owner's tap opens the contest page instead of a dead tap #}
+    {% if c.live %}<a class="win__open" href="#contest-sheet" data-sheet="contest-sheet"><span class="visually-hidden">جزئیات مسابقه</span></a>
+    {% elif user.is_owner %}<a class="win__open" href="{% url 'home:contest' %}"><span class="visually-hidden">صفحه‌ی مسابقه</span></a>{% endif %}
     <h2 id="h-contest" class="stage__title">مسابقه‌ی رشد فروش {{ c.label }}</h2>
     {% if not c.live %}
       <p class="stage__sub">دوره‌ی فعلی از {{ c.start_label }} شروع می‌شود.</p>

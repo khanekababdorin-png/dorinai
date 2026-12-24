@@ -1,5 +1,7 @@
 """T-081 (owner, D-098): OWNER ONLY (owner_required: managers / partners 403, central manager 404; the accountant is
 closed by AccountantGuard). The dashboard loads `panel` AFTER it opens, so a slow or missing website never slows it."""
+import logging
+
 from django.shortcuts import render
 from django.views.decorators.cache import never_cache
 
@@ -8,6 +10,7 @@ from . import services
 from .models import SiteComment
 
 LIST_LIMIT = 200
+logger = logging.getLogger(__name__)
 
 
 def _period(request):
@@ -19,9 +22,14 @@ def _context(request):
     services.refresh()                                    # at most once every 10 minutes; never raises
     st = services.state()
     period = _period(request)
+    try:
+        chart, chart_failed = services.chart(st.stats, period), False
+    except Exception:                                     # T-088: a bad statistics copy never hides the comments button
+        logger.exception("site feed chart failed")
+        chart, chart_failed = None, True
     return {"configured": services.configured(), "st": st, "period": period, "periods": services.PERIODS,
-            "chart": services.chart(st.stats, period), "new_count": services.unseen_count(),
-            "latest": list(SiteComment.objects.all()[:5])}
+            "chart": chart, "chart_failed": chart_failed, "new_count": services.unseen_count(),
+            "stored": SiteComment.objects.count(), "latest": list(SiteComment.objects.all()[:5])}
 
 
 @owner_required

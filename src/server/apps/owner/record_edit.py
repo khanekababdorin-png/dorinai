@@ -217,6 +217,11 @@ def save_edit(request, obj, form):
         from apps.finance.services import check_exit_write
         check_exit_write(request.user, old.title)
         check_exit_write(request.user, new.title)
+    if model._meta.label_lower == "parties.counterpartyentry":
+        # T-088 (finance-reviewer WARN): «مرجوعی بار» is never made from / turned into another kind here (a payment
+        # would keep its source); it is changed only with its own form on «خرید مرکزی» (central accounts only)
+        if (old.kind == "supplier_return") != (new.kind == "supplier_return") or (new.kind == "supplier_return"):
+            raise BusinessError("«مرجوعی بار» فقط در «خرید مرکزی» با فرم خودش اصلاح می‌شود و نوع رویداد عوض نمی‌شود.")
     if model._meta.label_lower == "branch.expense":
         from apps.central.services import check_expense_change
         # KEPT blocking (T-024, finance-reviewer): an expense used for a central payment / barat

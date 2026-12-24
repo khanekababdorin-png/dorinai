@@ -204,6 +204,14 @@ Required fields → `clean_employee_data` (name + national ID; اتباع name o
 **Supplier payment side** (T-057, D-067) → `parties.services.pay_supplier(target=«central»|«branch», required)` with
 `account_for_target` (strict; `resolve_account` keeps its fallback only for cash-report «پوز X» rows); person list per
 side `supplier_sides` (`data-acc`; T-075: `app.js` `filterPayParty` rebuilds the list on every side change).
+**«مرجوعی بار»** (T-088, D-104: goods central returns to its SUPPLIER) → `CounterpartyEntry` kind `supplier_return`
+(SIGN −1, central accounts only, optional `weight_kg` / `return_of`) via `parties.services.save_entry` (`_check_return`,
+same writers / window / void as the purchase invoice: `CENTRAL_WRITE_KINDS`); counted once in `account()` as
+`returns` (never a payment: `Row.is_return`, `Ledger.returns`); form `parties.forms.SupplierReturnForm` on
+`central.office_views.purchases` / `purchase_edit` / `purchase_void`. Not `central.CentralReturn` (branch → central).
+**Home windows** (T-088) → every `data-sheet` / `.win__open` target must have its `.sheet` on the page
+(`apps/home/tests_t088.WindowsOpenTests`); `home.js` `drawn` / `inline` fallback; never `flex: 1` inside the dialog.
+**Service worker cache** (T-041 / T-071 / T-088) → name from `core.assets.assets_version` (asset hashes + app version).
 **Counterparty wording** (T-075, D-094) → `PartyAccount.direction_label` / `direction_choices` («فاطمی به X بدهکار
 است» …, labels only), `parties.services.balance_label(value, acc)`. **No deactivation with an open balance** →
 `parties.services.open_balance_problem` / `_check_can_deactivate` (in `set_active`, `set_account_active`, owner

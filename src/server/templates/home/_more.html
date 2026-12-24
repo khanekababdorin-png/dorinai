@@ -27,7 +27,8 @@
     {# T-081 (owner, D-098): the site section is loaded AFTER the page opened (app.js), so the website never slows it #}
     <section class="card" id="site" aria-label="سایت">
       <div class="card__head"><h2>سایت، نظرات و آمار</h2><a class="btn btn--ghost btn--sm" href="{% url 'sitefeed:page' %}">صفحه‌ی کامل</a></div>
-      <div data-load-panel="{% url 'sitefeed:panel' %}"><p class="muted">در حال بارگذاری…</p></div>
+      <div data-load-panel="{% url 'sitefeed:panel' %}" data-comments="{% url 'sitefeed:comments' %}"><p class="muted">در حال بارگذاری…</p>
+        <noscript><a class="btn btn--primary btn--sm" href="{% url 'sitefeed:comments' %}">نظرات مشتریان</a></noscript></div>
     </section>
     <p class="more-fold__links"><a class="btn btn--ghost btn--sm" href="{% url 'office:home' %}">داشبورد مرکزی</a>
       <a class="btn btn--ghost btn--sm" href="{% url 'owner:central' %}">حساب شعب با مرکزی</a>

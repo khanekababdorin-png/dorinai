@@ -11,11 +11,13 @@
   {% for pl in party_lists %}
   <div class="panel" id="pl-{{ pl.key }}" data-panel="parties">
     {% if party_lists|length > 1 %}<h3 class="panel__title">{% if pl.key == "central" %}مرکزی{% else %}شعبه {{ pl.label }}{% endif %}</h3>{% endif %}
-    <ul class="rows">
-      {% for a in pl.rows|slice:":5" %}{% include "home/_party_row.html" %}
+    {# T-088 (owner): EVERY counterparty, largest debt first, scrolling inside this window (touch, wheel, keyboard) #}
+    <ul class="rows rows--scroll" tabindex="0" aria-label="طرف‌حساب‌های {% if pl.key == "central" %}مرکزی{% else %}شعبه {{ pl.label }}{% endif %}، بیشترین بدهی اول">
+      {% for a in pl.rows %}{% include "home/_party_row.html" %}
       {% empty %}<li><span class="row"><span class="missing">طرف‌حسابی ثبت نشده</span></span></li>{% endfor %}
     </ul>
-    {% if pl.rows|length > 5 or not pl.statement %}<a class="more" href="#parties-{{ pl.key }}" data-sheet="parties-{{ pl.key }}">همه‌ی طرف‌حساب‌های {% if pl.key == "central" %}مرکزی{% else %}{{ pl.label }}{% endif %} ({{ pl.rows|length|fa }})</a>{% endif %}
+    {% if pl.rows|length > 6 %}<p class="note rows-hint">{{ pl.rows|length|fa }} طرف‌حساب — برای دیدن بقیه داخل همین پنجره بکشید.</p>{% endif %}
+    {% if not pl.statement %}<a class="more" href="#parties-{{ pl.key }}" data-sheet="parties-{{ pl.key }}">توضیح و صفحه‌ی خرید مرکزی</a>{% endif %}
   </div>
   {% endfor %}
 </article>

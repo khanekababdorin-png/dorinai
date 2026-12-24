@@ -106,12 +106,16 @@ class AccessTests(Base):
     def test_not_configured_message_and_no_fetch(self):
         self.login(self.owner)
         op = FakeOpener()
+        # T-088: one clear sentence (what is missing + the restart step), never the key
+        NOT_CONNECTED = "برنامه‌ی در حال اجرا به سایت وصل نیست"
         with override_settings(SITE_FEED_URL="", SITE_FEED_KEY=""):
-            self.assertIn("هنوز وصل نشده", self.panel(op))
+            self.assertIn(NOT_CONNECTED, self.panel(op))
+            self.assertIn("systemctl restart dorin", self.panel(op))
         with override_settings(SITE_FEED_URL="http://feed.example.invalid/site-feed.php", SITE_FEED_KEY=KEY):
-            self.assertIn("هنوز وصل نشده", self.panel(op))                 # never over plain HTTP
+            self.assertIn(NOT_CONNECTED, self.panel(op))                  # never over plain HTTP
+            self.assertNotIn(KEY, self.panel(op))
         with override_settings(SITE_FEED_URL=URL, SITE_FEED_KEY=""):
-            self.assertIn("هنوز وصل نشده", self.panel(op))
+            self.assertIn(NOT_CONNECTED, self.panel(op))
         self.assertEqual(op.calls, [])
 
 

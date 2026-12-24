@@ -27,3 +27,6 @@ class Command(BaseCommand):
         stats = services.clean_stats(data.get("stats"))
         self.stdout.write(f"OK: comments total {services._int(comments.get('total'))}, "
                           f"first event {stats.get('first_event') or 'none'}, days with events (7) {len(stats.get('days', []))}")
+        # T-088: this command reads .env itself; the running service read it when it started
+        self.stdout.write("NOTE: if the dashboard still says the app is not connected, restart the service once: "
+                          "systemctl restart dorin")

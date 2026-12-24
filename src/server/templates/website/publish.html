@@ -8,7 +8,7 @@
   {% if stale %}<div class="msg msg--error">{{ stale|length|fa }} مورد باید پیش از انتشار اصلاح شود.</div>{% endif %}
   {% if changes %}<p>این تغییرات منتشر می‌شوند:</p><ul class="change-list">{% for c in changes %}<li><bdi>{{ c }}</bdi></li>{% endfor %}</ul>
   {% else %}<p class="muted">تغییری برای انتشار نیست.</p>{% endif %}
-  <p><a href="{% url 'website:preview' %}" target="_blank" rel="noopener">ابتدا پیش‌نمایش را ببینید ↗</a></p>
+  <p><a href="{% url 'website:preview' %}">ابتدا پیش‌نمایش را ببینید</a></p>
   <div class="field"><label for="note">توضیح این نسخه (اختیاری)</label><input id="note" type="text" name="note" maxlength="300"></div>
   <div class="field"><label class="check"><input type="checkbox" name="confirm" value="yes"> تغییرات بالا را دیده‌ام و انتشار آن‌ها را تأیید می‌کنم.</label></div>
   <div class="form__actions"><button type="submit" class="btn btn--primary"{% if not changes %} disabled{% endif %}>انتشار در سایت</button>

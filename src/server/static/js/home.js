@@ -45,15 +45,48 @@
     });
   });
 
+  // T-088 (owner bug «tap = only a darker screen»): if a window cannot be drawn on this phone (no height, or the
+  // browser refuses), never leave a dark empty screen — the details are put back into the page and shown there.
+  function inline(id) {
+    var d = dialogs[id];
+    if (!d) return;
+    var sheet = d.firstElementChild;
+    try { if (d.open) d.close(); } catch (err) { /* already closed */ }
+    document.documentElement.classList.remove("hdlg-open");
+    d.parentNode.insertBefore(sheet, d);
+    d.parentNode.removeChild(d);
+    delete dialogs[id];
+    sheet.classList.add("is-inline");
+    if (location.hash !== "#" + id) {
+      try { history.replaceState(history.state && history.state.homeSheet ? null : history.state, "", "#" + id); } catch (err) { /* old browser */ }
+    }
+    sheet.scrollIntoView();
+  }
+
+  function drawn(d) {
+    var r = d.getBoundingClientRect(), s = d.firstElementChild.getBoundingClientRect();
+    var vh = window.innerHeight || document.documentElement.clientHeight;
+    return r.height > 60 && s.height > 60 && r.bottom > 60 && r.top < vh - 40;
+  }
+
   function open(id, push) {
     var d = dialogs[id];
     if (!d || d.open) return false;
     Object.keys(dialogs).forEach(function (k) { if (dialogs[k].open) dialogs[k].close(); });
+    try {
+      d.showModal();
+    } catch (err) {
+      inline(id);
+      return true;
+    }
     if (push) history.pushState({ homeSheet: id }, "", "#" + id);
-    d.showModal();
     document.documentElement.classList.add("hdlg-open");
     var body = d.querySelector(".sheet__body");
     if (body) { body.scrollTop = 0; }
+    if (!drawn(d)) {
+      if (push && history.state && history.state.homeSheet === id) history.replaceState(null, "", location.href);
+      inline(id);
+    }
     return true;
   }
 
@@ -62,6 +95,12 @@
     if (a && dialogs[a.getAttribute("data-sheet")]) {
       e.preventDefault();
       open(a.getAttribute("data-sheet"), true);
+      return;
+    }
+    if (a && !document.getElementById(a.getAttribute("data-sheet"))) {
+      // a window whose details are not on the page: a real page link (data-href) or nothing — never a dead tap
+      var href = a.getAttribute("data-href");
+      if (href) { e.preventDefault(); location.href = href; }
       return;
     }
     var c = e.target.closest && e.target.closest("[data-close]");

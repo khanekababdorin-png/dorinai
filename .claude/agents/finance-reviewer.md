@@ -166,6 +166,18 @@ Check the diff for:
      (c) D-095: the central manager's view of central supplier debts must come from `central_supplier_debts` (the
      owner dashboard's function, shared template `parties/_supplier_debts.html`), view only; a second calculation, a
      change button in it, or a branch manager reaching it = BLOCKER.
+   - **T-088 (owner, D-104) — a return to a SUPPLIER «مرجوعی بار» reduces the debt, is NOT a payment, and is counted
+     ONCE**: it is a `CounterpartyEntry` of kind `supplier_return` on a CENTRAL supplier account only (`_check_return`;
+     a branch account = BLOCKER), written through `parties.services.save_entry` with the same writers, edit window,
+     audit (`counterparty_entry.create` / `.update` / `.void`) and void-never-delete rules as the central purchase
+     invoice (`CENTRAL_WRITE_KINDS`, `can_write_central_purchase`). `account()` subtracts Σ returns ONCE
+     (`Account.returns`); it never has a `payment_source`, never enters `payments` / `payments_all`, a ledger
+     `is_payment` row, a card / cash / source balance or any `kind="payment"` sum (it shows as its own line «مرجوعی»,
+     `Ledger.returns`). `weight_kg` and `return_of` are information only and never enter a calculation; `return_of`
+     must be a live invoice of the SAME account, not dated after the return. Counting a return twice (e.g. also as a
+     payment, or also as the branch → central «برگشت کالا به مرکزی» `CentralReturn`), a return that moves a source
+     balance, or a second record for one return (one form = one record, `client_token`) = BLOCKER. Never mix it with
+     `central` `CentralReturn` (branch → central goods back), which stays a separate record and rule.
    - **T-076 (owner, D-096) — goods loans «قرض کالا» are QUANTITY ONLY and must NEVER touch money**: the app
      `apps/loans` (`GoodsLoan`, `GoodsLoanReturn`, `GoodsLoanChange`) has no amount / price field and nothing in
      branch, finance, parties, personnel, owner or `central/services.py` may import or read it. A goods loan or its

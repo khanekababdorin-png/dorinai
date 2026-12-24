@@ -18,6 +18,6 @@
   <section class="card"><div class="field"><label for="common">اقلام مشترک همه‌ی پک‌ها (هر قلم در یک سطر)</label><textarea id="common" name="common" rows="6">{{ packs.common|join:"
 " }}</textarea></div></section>
   <div class="form__actions form__actions--bar"><button type="submit" class="btn btn--primary">ذخیره در پیش‌نویس</button>
-    <a class="btn btn--ghost" href="{% url 'website:preview_path' 'vip.html' %}" target="_blank" rel="noopener">پیش‌نمایش ↗</a></div>
+    <a class="btn btn--ghost" href="{% url 'website:preview_path' 'vip.html' %}">پیش‌نمایش</a></div>
 </form>
 {% endblock %}

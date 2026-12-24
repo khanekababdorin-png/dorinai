@@ -1128,7 +1128,8 @@
   function ptrBlocked(t) {
     if (!t || !t.closest) return true;
     // T-067: + .nav — a swipe on a menu bar (to reach «حساب با مرکزی» on a phone) must never reload the page
-    if (t.closest("input, textarea, select, button, [contenteditable], .viewer, .mtd__scroll, .table-wrap, .jdp, .suggest, .nav")) return true;
+    // T-088: + a list that scrolls inside its window and an open home window (pulling there scrolls, never reloads)
+    if (t.closest("input, textarea, select, button, [contenteditable], .viewer, .mtd__scroll, .table-wrap, .jdp, .suggest, .nav, .rows--scroll, dialog")) return true;
     var f = t.closest("form");
     return !!(f && !f.closest(".topbar"));
   }
@@ -1383,7 +1384,12 @@
           note.hidden = n === 0;
         }
       })
-      .catch(function () { box.innerHTML = '<p class="muted">بخش سایت الان باز نشد.</p>'; });
+      // T-088 (owner): one clear sentence + the comments page link (never an empty section)
+      .catch(function (status) {
+        box.innerHTML = '<p class="msg msg--warning">بخش سایت باز نشد' + (typeof status === "number" ? " (خطای " + status + ")" : " (اینترنت قطع است)") +
+          '؛ صفحه را دوباره باز کنید.</p>' + (box.getAttribute("data-comments")
+            ? '<p><a class="btn btn--primary btn--sm" href="' + box.getAttribute("data-comments") + '">نظرات مشتریان</a></p>' : "");
+      });
   }
   document.querySelectorAll("[data-load-panel]").forEach(function (box) {
     loadPanel(box, box.getAttribute("data-load-panel"));
@@ -1396,6 +1402,10 @@
   });
 
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
-    navigator.serviceWorker.register("/sw.js").catch(function () {});
+    // T-088: ask for a new worker on every page open (an installed app may stay open for days); a new release then
+    // replaces the old worker and its cache at once (skipWaiting + clients.claim in sw.js)
+    navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" })
+      .then(function (reg) { if (reg && reg.update) reg.update().catch(function () {}); })
+      .catch(function () {});
   }
 })();

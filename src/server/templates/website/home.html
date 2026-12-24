@@ -12,7 +12,7 @@
   {% if changes %}<ul class="change-list">{% for c in changes %}<li><bdi>{{ c }}</bdi></li>{% endfor %}</ul>{% endif %}
   {% if stale %}<div class="msg msg--error">{{ stale|length|fa }} متن یا تصویر به بخشی از صفحه اشاره می‌کند که در منبع سایت تغییر کرده است؛ آن‌ها منتشر نمی‌شوند تا اصلاح شوند.</div>{% endif %}
   <div class="btn-row">
-    <a class="btn btn--ghost" href="{% url 'website:preview' %}" target="_blank" rel="noopener">پیش‌نمایش سایت با پیش‌نویس ↗</a>
+    <a class="btn btn--ghost" href="{% url 'website:preview' %}">پیش‌نمایش سایت با پیش‌نویس</a>
     {% if changes %}<a class="btn btn--primary" href="{% url 'website:publish' %}">انتشار در سایت…</a>
     <form method="post" action="{% url 'website:discard' %}" class="inline">{% csrf_token %}<button type="submit" class="btn btn--ghost link--danger" data-confirm="همه‌ی تغییرات منتشرنشده کنار گذاشته شود؟ سایت منتشرشده دست نمی‌خورد.">لغو پیش‌نویس</button></form>{% endif %}
   </div>
@@ -21,7 +21,7 @@
 <section class="card">
   <h2>نسخه‌ی منتشرشده</h2>
   {% if release %}<p>نسخه‌ی {{ release.number|fa }} — {{ release.created_by.label }} — {{ release.created_at|jdatetime }}{% if release.note %} — <bdi>{{ release.note }}</bdi>{% endif %}</p>
-  <div class="btn-row"><a class="btn btn--ghost btn--sm" href="{% url 'website:release_preview' release.number %}" target="_blank" rel="noopener">مشاهده‌ی این نسخه ↗</a>
+  <div class="btn-row"><a class="btn btn--ghost btn--sm" href="{% url 'website:release_preview' release.number %}">مشاهده‌ی این نسخه</a>
     <a class="btn btn--ghost btn--sm" href="{% url 'website:release_download' release.number %}">دریافت بسته‌ی سایت (zip)</a></div>
   {% else %}<p class="muted">هنوز نسخه‌ای از داشبورد منتشر نشده است؛ سایت فعلی همان نسخه‌ی اولیه است.</p>{% endif %}
   <p class="hint">«انتشار» یک نسخه‌ی کامل و آماده‌ی سایت می‌سازد. بارگذاری آن روی هاست سایت (khanekababdorin.ir) در این مرحله انجام نمی‌شود و جداگانه تصمیم‌گیری خواهد شد.</p>

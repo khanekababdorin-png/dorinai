@@ -29,6 +29,7 @@
       <div><dt>افتتاحیه</dt><dd>{% if a.opening %}{{ a.opening.signed_amount|rial }}{% else %}<span class="missing">ثبت نشده</span>{% endif %}</dd></div>
       <div><dt>فاکتورها</dt><dd>{{ a.invoices|rial }}</dd></div>
       <div><dt>پرداخت‌ها (در مانده)</dt><dd>{{ a.payments|rial }}</dd></div>
+      {% if a.returns %}<div><dt>مرجوعی بار</dt><dd>{{ a.returns|rial }}</dd></div>{% endif %}
     </dl>
     <div class="btn-row">
       <a class="btn btn--ghost btn--sm" href="{% url 'owner:party_account' a.acc.pk %}">گردش حساب</a>

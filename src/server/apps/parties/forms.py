@@ -73,6 +73,46 @@ class CentralPurchaseForm(forms.Form):
         self.fields["account"].label_from_instance = lambda a: a.counterparty.name
 
 
+class SupplierReturnForm(forms.Form):
+    """T-088 (owner): «مرجوعی بار» — goods central hands back to a CENTRAL supplier. Supplier, return date and amount
+    are required; the delivery it belongs to, the description and the weight are optional (information only)."""
+    account = forms.ModelChoiceField(label="تأمین‌کننده‌ی مرکزی", queryset=None, empty_label="انتخاب کنید")
+    entry_date = JalaliDateField(label="تاریخ مرجوعی")
+    return_of = forms.ModelChoiceField(label="مربوط به کدام بار (اختیاری)", queryset=None, required=False,
+                                       empty_label="— مشخص نیست —")
+    description = forms.CharField(label="شرح", max_length=300, required=False,
+                                  widget=forms.TextInput(attrs={"autocomplete": "off", "placeholder": "مثلاً ضایعات مرغ"}))
+    weight_kg = forms.DecimalField(label="وزن (کیلوگرم، اختیاری)", required=False, min_value=0, max_digits=9,
+                                   decimal_places=2,
+                                   widget=forms.TextInput(attrs={"inputmode": "decimal", "dir": "ltr", "autocomplete": "off"}))
+    amount = AmountField(label="مبلغ (ریال)", allow_zero=False)
+    client_token = forms.CharField(widget=forms.HiddenInput, max_length=64, required=False)
+
+    def __init__(self, *args, accounts=None, deliveries=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["account"].queryset = accounts
+        self.fields["account"].label_from_instance = lambda a: a.counterparty.name
+        self.fields["return_of"].queryset = deliveries
+        from apps.core import jalali
+        from apps.core.money import format_amount
+        self.fields["return_of"].label_from_instance = (
+            lambda e: f"{e.account.counterparty.name} — {jalali.format_date(e.entry_date)} — {format_amount(e.amount)} ریال"
+                      + (" (باطل‌شده)" if e.is_void else ""))
+
+    def clean_weight_kg(self):
+        w = self.cleaned_data.get("weight_kg")
+        if w is not None and w <= 0:
+            raise forms.ValidationError("وزن باید بیشتر از صفر باشد (یا خالی بماند).")
+        return w
+
+    def clean(self):
+        d = super().clean()
+        acc, rof = d.get("account"), d.get("return_of")
+        if acc and rof and rof.account_id != acc.pk:
+            self.add_error("return_of", "این بار مال تأمین‌کننده‌ی انتخاب‌شده نیست.")
+        return d
+
+
 class BranchAccountForm(forms.Form):
     """OWNER ONLY (T-005): open a counterparty account from a branch page. Required choice «طرف حساب مرکزی» /
     «طرف حساب خود شعبه» (= the existing central / branch account kind); pick an existing name or type a new one."""

@@ -654,3 +654,15 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   «خرج‌های نیاز به بررسی» an item whose only reason is «recorded late» always ranks below the other items (unusual
   amounts and duplicates first), so the weekly cap of 5 leaves it out first; (4) the version label is «نسخه ۱.۶»
   without «آزمایشی» — label only: every pilot rule in docs/PILOT_RELAXATIONS.md stays.
+
+* [DECIDED] (owner 1405/10/03 (2026-12-24), D-104, T-088) **«مرجوعی بار» — goods central hands back to its SUPPLIER.**
+  Example: 200 kg arrives today, 5 kg is waste; tomorrow, when the supplier brings the next load, the return is recorded
+  and handed back. The central manager (and the owner) records it on «خرید مرکزی» beside the new supplier invoice:
+  supplier (central suppliers only), date of return, which earlier delivery it belongs to (optional), description,
+  weight in kg (optional), amount. **It reduces central's debt to that supplier, is counted once, is NOT a payment and
+  touches no card, cash box or source.** It is its own line «مرجوعی» in the supplier's account. Same edit, void and log
+  rules as the central supplier purchase invoice (edit window, owner-recorded ones only by the owner, void with reason,
+  never deleted). It is not «برگشت کالا به مرکزی» (a branch returning goods to central), which stays a separate record.
+  Also in T-088 (display only): the daily «this month beside last month» chart is removed from every dashboard; the
+  counterparty debt window lists every counterparty, largest debt first, scrolling inside the window; the website
+  preview has an always visible «بازگشت به برنامه» (never in the public site or exported files); version 1.6.1.

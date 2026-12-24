@@ -148,14 +148,22 @@ class CounterpartyEntry(VoidableModel):
         # no source, never an expense). DOWN lowers what DORIN owes, UP lowers what the counterparty owes DORIN.
         WRITEOFF_DOWN = "writeoff_down", "حذف اختلاف جزئی (کم‌شدن بدهی ما)"
         WRITEOFF_UP = "writeoff_up", "حذف اختلاف جزئی (کم‌شدن طلب ما)"
+        # T-088 (owner): goods CENTRAL hands back to its SUPPLIER (waste / bad goods). CENTRAL accounts only. Lowers
+        # central's debt to that supplier once; it is NOT a payment (no source, no card, no cash). Not the branch →
+        # central «برگشت کالا به مرکزی» (apps.central CentralReturn), which is a different record.
+        SUPPLIER_RETURN = "supplier_return", "مرجوعی بار"
 
     # Effect on the balance (+ = increases what DORIN owes the counterparty). Every new kind must be listed here.
-    SIGN = {Kind.INVOICE: +1, Kind.PAYMENT: -1, Kind.WRITEOFF_DOWN: -1, Kind.WRITEOFF_UP: +1}
+    SIGN = {Kind.INVOICE: +1, Kind.PAYMENT: -1, Kind.WRITEOFF_DOWN: -1, Kind.WRITEOFF_UP: +1, Kind.SUPPLIER_RETURN: -1}
     WRITEOFFS = (Kind.WRITEOFF_DOWN, Kind.WRITEOFF_UP)
 
     @property
     def is_writeoff(self):
         return self.kind in self.WRITEOFFS
+
+    @property
+    def is_return(self):
+        return self.kind == self.Kind.SUPPLIER_RETURN
 
     counterparty = models.ForeignKey(Counterparty, on_delete=models.PROTECT, related_name="entries")
     account = models.ForeignKey(PartyAccount, on_delete=models.PROTECT, related_name="entries")
@@ -173,6 +181,11 @@ class CounterpartyEntry(VoidableModel):
     client_token = models.CharField(max_length=64, null=True, blank=True, unique=True, editable=False)
     updated_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     updated_at = models.DateTimeField(null=True, blank=True)
+    # T-088 «مرجوعی بار» only (both optional, information only — never in a calculation): the weight handed back and
+    # the earlier purchase invoice (delivery) of the SAME account it belongs to.
+    weight_kg = models.DecimalField("وزن (کیلوگرم)", max_digits=9, decimal_places=2, null=True, blank=True)
+    return_of = models.ForeignKey("self", null=True, blank=True, on_delete=models.SET_NULL, related_name="returns",
+                                  verbose_name="مربوط به بار")
 
     class Meta:
         ordering = ["-entry_date", "-id"]
@@ -185,7 +198,8 @@ class CounterpartyEntry(VoidableModel):
     def snapshot(self):
         return {"account": self.account_id, "counterparty": self.counterparty.name, "kind": self.kind, "location": self.location_id,
                 "date": self.entry_date.isoformat(), "amount": self.amount, "description": self.description,
-                "external_ref": self.external_ref, "payment_source": self.payment_source_id, "is_void": self.is_void, "void_reason": self.void_reason}
+                "external_ref": self.external_ref, "payment_source": self.payment_source_id, "is_void": self.is_void, "void_reason": self.void_reason,
+                "weight_kg": str(self.weight_kg) if self.weight_kg is not None else None, "return_of": self.return_of_id}
 
 
 class Barat(VoidableModel):

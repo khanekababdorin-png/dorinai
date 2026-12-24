@@ -115,6 +115,17 @@ body.home2 {
 .panel__title { margin: 12px 0 0; font-size: .95rem; color: var(--h-ink-2); }
 .js-home .panel__title { display: none; }
 .rows { list-style: none; margin: 0; padding: 0; }
+/* T-088 (owner): the counterparty list scrolls inside its own window (all rows; touch, mouse wheel, keyboard) */
+.rows--scroll { position: relative; z-index: 2; max-height: 330px; overflow-y: auto; overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch; touch-action: pan-y; scrollbar-width: thin; scrollbar-color: var(--h-gold-deep) transparent;
+  margin-inline: -4px; padding-inline: 4px; border-radius: 10px;
+  background: linear-gradient(var(--h-ivory), var(--h-ivory)) top / 100% 12px no-repeat local,
+              linear-gradient(var(--h-ivory-2), var(--h-ivory-2)) bottom / 100% 12px no-repeat local,
+              radial-gradient(farthest-side at 50% 0, rgba(109, 69, 23, .25), transparent) top / 100% 8px no-repeat scroll,
+              radial-gradient(farthest-side at 50% 100%, rgba(109, 69, 23, .25), transparent) bottom / 100% 8px no-repeat scroll; }
+.rows--scroll:focus-visible { outline: 3px solid var(--h-gold-deep); outline-offset: 2px; }
+.rows-hint { margin: 6px 2px 0; font-size: .84rem; }
+@media (min-width: 860px) { .rows--scroll { max-height: 400px; } }
 .rows .row { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 48px; padding: 6px 2px;
   border-bottom: 1px solid var(--h-line); color: inherit; text-decoration: none; }
 .rows li:last-child > .row { border-bottom: 0; }
@@ -199,18 +210,29 @@ body.home2 {
 .htable thead th { color: var(--h-ink-2); font-size: .85rem; }
 .htable .num-col { text-align: left; white-space: nowrap; }
 
-dialog.hdlg { border: 0; padding: 0; margin: auto auto 0; width: min(640px, 100%); max-width: 100%; max-height: 88dvh;
+/* T-088 (owner bug «tap = only a darker screen»): the window's inner parts must keep their content height in EVERY
+   browser. «flex: 1» (= a 0 % base) inside a box without a fixed height collapses to 0 px in Safari (iPhone / iPad,
+   also the installed app) and in older engines: the dark backdrop showed, the window itself had no height. Now the
+   base is the content (flex: 0 1 auto) and only the body shrinks and scrolls; vh first for browsers without dvh; the
+   backdrop colour is written out (older engines do not pass page variables into ::backdrop). home.js also checks
+   the open window really has a height and otherwise shows the details in the page. */
+dialog.hdlg { border: 0; padding: 0; margin: auto auto 0; width: min(640px, 100%); max-width: 100%;
+  max-height: 88vh; max-height: 88dvh; overflow: hidden;
   border-radius: 24px 24px 0 0; background: var(--h-ivory); color: var(--h-ink); font-family: var(--h-font);
   box-shadow: inset 0 3px 0 var(--h-hilite), 0 -4px 0 var(--h-gold), 0 -20px 50px var(--h-drop); }
 dialog.hdlg[open] { display: flex; flex-direction: column; }
-dialog.hdlg::backdrop { background: var(--h-backdrop); }
-dialog.hdlg .sheet { margin: 0; border-radius: 0; display: flex; flex-direction: column; min-height: 0; flex: 1; }
-dialog.hdlg .sheet__head { border-radius: 24px 24px 0 0; }
-dialog.hdlg .sheet__body { overflow-y: auto; overscroll-behavior: contain; flex: 1; }
+dialog.hdlg::backdrop { background: rgba(22, 2, 10, .8); }
+dialog.hdlg .sheet { margin: 0; border-radius: 0; display: flex; flex-direction: column; min-height: 0; flex: 0 1 auto;
+  max-height: inherit; overflow: hidden; }
+dialog.hdlg .sheet__head { border-radius: 24px 24px 0 0; flex: none; }
+dialog.hdlg .sheet__body { overflow-y: auto; overscroll-behavior: contain; flex: 0 1 auto; min-height: 0;
+  -webkit-overflow-scrolling: touch; }
 html.hdlg-open { overflow: hidden; }
 @media (min-width: 860px) {
-  dialog.hdlg { margin: auto; border-radius: 24px; max-height: min(82dvh, 760px); }
+  dialog.hdlg { margin: auto; border-radius: 24px; max-height: 82vh; max-height: min(82dvh, 760px); }
 }
+/* home.js fallback: the details shown in the page (a window could not be drawn) */
+.sheet.is-inline { scroll-margin-top: 12px; box-shadow: 0 0 0 3px var(--h-gold); }
 @media (prefers-reduced-motion: no-preference) {
   dialog.hdlg[open] { animation: h-sheet .32s cubic-bezier(.2, .8, .2, 1); }
   @keyframes h-sheet { from { transform: translateY(24px); opacity: .4; } }

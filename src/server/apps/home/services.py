@@ -194,7 +194,7 @@ def _part2(user, locs, day, today, windows, rng) -> dict:
     expenses = daily_expenses_many(locs, C.month_bounds(*months[0])[0], day) if boss else {}
     for loc in locs:                                # charts: only the user's own branches
         d = dailies.get(loc.pk) or {}
-        cs = [CH.daily_chart(d, day), CH.weekday_chart(d, day)]
+        cs = [CH.weekday_chart(d, day)]             # T-088 (owner): the daily «month beside last month» chart removed
         if boss:
             exp = expenses.get(loc.pk, {})
             cs.append(CH.money_chart(CH.month_rows(d, exp, months, day)))

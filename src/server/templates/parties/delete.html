@@ -33,7 +33,9 @@
       <td data-label="مبلغ" class="num-col">{{ b.amount|rial }}</td></tr>{% endfor %}
     {% for e in pv.writeoffs %}<tr{% if e.is_void %} class="is-void"{% endif %}><td data-label="تاریخ">{{ e.entry_date|jdate }}</td><td data-label="حساب">{{ e.account.scope_label }}</td>
       <td data-label="از کجا">{{ e.get_kind_display }}{% if e.description %} — <bdi>{{ e.description }}</bdi>{% endif %}</td><td data-label="مبلغ" class="num-col">{{ e.amount|rial }}</td></tr>{% endfor %}
-    {% if not pv.payments and not pv.barats and not pv.writeoffs %}<tr><td colspan="4" class="empty-row">پرداختی نیست.</td></tr>{% endif %}
+    {% for e in pv.returns %}<tr{% if e.is_void %} class="is-void"{% endif %}><td data-label="تاریخ">{{ e.entry_date|jdate }}</td><td data-label="حساب">{{ e.account.scope_label }}</td>
+      <td data-label="از کجا">{{ e.get_kind_display }}{% if e.description %} — <bdi>{{ e.description }}</bdi>{% endif %}{% if e.is_void %} <span class="pill pill--bad">باطل‌شده</span>{% endif %}</td><td data-label="مبلغ" class="num-col">{{ e.amount|rial }}</td></tr>{% endfor %}
+    {% if not pv.payments and not pv.barats and not pv.writeoffs and not pv.returns %}<tr><td colspan="4" class="empty-row">پرداختی نیست.</td></tr>{% endif %}
     </tbody>
   </table></div>
   {% if pv.barats %}<p class="muted">این تسویه‌ها پرداخت بدهی شعبه به مرکزی هم بوده‌اند؛ با حذف، بدهی آن شعبه به مرکزی به اندازه‌ی تسویه‌های باطل‌نشده بالا می‌رود.</p>{% endif %}

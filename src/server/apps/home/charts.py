@@ -69,43 +69,7 @@ def _fmt(v):
     return format_amount(v) if v is not None else "داده ثبت نشده"
 
 
-def daily_chart(daily, today_day):
-    """Daily sales of this month beside the same days of last month (two lines, gaps where a report is missing)."""
-    jy, jm = C.month_of(today_day)
-    py, pm = C.shift_month(jy, jm, -1)
-    s1, e1 = C.month_bounds(jy, jm)
-    s0, e0 = C.month_bounds(py, pm)
-    n = max((e1 - s1).days, (e0 - s0).days) + 1
-    cur = [daily.get(s1 + timedelta(days=i)) if s1 + timedelta(days=i) <= today_day else None for i in range(n)]
-    prev = [daily.get(s0 + timedelta(days=i)) if s0 + timedelta(days=i) <= e0 else None for i in range(n)]
-    ch = Chart("daily", f"فروش هر روز {jalali.MONTHS[jm - 1]} کنار {jalali.MONTHS[pm - 1]}",
-               note="فروش روزانه (کل صندوق بعد از مرجوعی)، میلیون ریال",
-               series=[(jalali.MONTHS[jm - 1], "s1"), (jalali.MONTHS[pm - 1], "s2")])
-    vals = [v for v in cur + prev if v is not None]
-    if len([v for v in cur if v is not None]) < 2 and len([v for v in prev if v is not None]) < 2:
-        ch.enough = False
-        return ch
-    top = _nice(float(max(vals)))
-    _axis(ch, top)
-    xs, _ = _x_slots(n)
-    for css, arr, month in (("s2", prev, pm), ("s1", cur, jm)):
-        run = []
-        for i, v in enumerate(arr):
-            if v is None:
-                if len(run) > 1:
-                    ch.lines.append((css, " ".join(run)))
-                run = []
-                continue
-            run.append(f"{xs[i]},{_y(v, top)}")
-            ch.dots.append((css, xs[i], _y(v, top),
-                            f"{jalali.to_fa_digits(i + 1)} {jalali.MONTHS[month - 1]}: {_fmt(v)} ریال"))
-        if len(run) > 1:
-            ch.lines.append((css, " ".join(run)))
-    ch.xlabels = [(xs[i], jalali.to_fa_digits(i + 1)) for i in range(0, n, 5)]
-    ch.table_head = ["روز", jalali.MONTHS[jm - 1], jalali.MONTHS[pm - 1]]
-    ch.table = [[jalali.to_fa_digits(i + 1), _fmt(cur[i]) if s1 + timedelta(days=i) <= min(today_day, e1) else "—",
-                 _fmt(prev[i]) if s0 + timedelta(days=i) <= e0 else "—"] for i in range(n)]
-    return ch
+# T-088 (owner): the daily chart «this month beside last month» was removed from every dashboard.
 
 
 def weekday_chart(daily, today_day):

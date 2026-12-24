@@ -9,7 +9,7 @@
   <ul class="file-list">{% for r in releases %}<li class="file-item">
     <span class="file-item__name">نسخه‌ی {{ r.number|fa }}</span>
     <span class="file-item__meta muted">{{ r.created_by.label }} — {{ r.created_at|jdatetime }}{% if r.note %} — <bdi>{{ r.note }}</bdi>{% endif %}</span>
-    <span class="file-item__actions"><a href="{% url 'website:release_preview' r.number %}" target="_blank" rel="noopener">مشاهده ↗</a><a href="{% url 'website:release_download' r.number %}">دریافت zip</a></span>
+    <span class="file-item__actions"><a href="{% url 'website:release_preview' r.number %}">مشاهده</a><a href="{% url 'website:release_download' r.number %}">دریافت zip</a></span>
   </li>{% empty %}<li class="muted">هنوز نسخه‌ای منتشر نشده است.</li>{% endfor %}</ul>
 </section>
 <section class="card"><h2>سوابق تغییرات</h2>

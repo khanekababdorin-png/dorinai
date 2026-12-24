@@ -23,6 +23,7 @@
       <div><dt>فاکتورها</dt><dd>{{ a.invoices|rial }}</dd></div>
       <div><dt>پرداخت‌ها</dt><dd>{{ a.payments_all|rial }}</dd></div>
       {% if a.writeoffs %}<div><dt>حذف اختلاف (مالک)</dt><dd>{{ a.writeoffs_abs|rial }} — {{ a.writeoffs_label }}</dd></div>{% endif %}
+      {% if a.returns %}<div><dt>مرجوعی بار</dt><dd>{{ a.returns|rial }}</dd></div>{% endif %}
     </dl>
     <div class="btn-row">
       <a class="btn btn--ghost btn--sm" href="{% url 'owner:party_entry_new' a.acc.pk %}?kind=invoice">+ فاکتور</a>

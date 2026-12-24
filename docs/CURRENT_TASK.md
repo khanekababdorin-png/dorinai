@@ -63,6 +63,7 @@ Pointer only. Details live in the task file.
 | T-049 | Central staff paid by Fatemi (one record, lowers Fatemi's debt to central), personnel with missing data (pilot A10), cash-report counterparty picker (D-058) | review — owner phone + desktop check |
 | T-058 | Job role as free text with dated history; overtime only on cashier dates (D-070) | review — owner phone + desktop preview |
 | T-057 | Cards «پرداخت به تأمین‌کننده» (مرکزی / شعبه first), پاداش / جریمه, job role + cashier overtime (D-067..D-069; roles changed by T-058) | review — owner phone + desktop preview, §5 questions |
+| T-088 | Fixes after v1.6: home windows, preview «بازگشت به برنامه», site comments button, counterparty scroll, daily chart removed, «مرجوعی بار» (D-104); version 1.6.1 | review — owner `dorin-update` to `v1.6.1` + real phone check |
 | T-073 | Personnel: «علت ترک کار», «وضعیت تأهل» / «بیمه», owner approval of manager / partner bonuses (D-092) | review — owner phone + desktop check |
 | T-056 | Owner UI fixes: date chip, one cash row per inflow, dark past-day boxes, compact person panel | review — owner phone + desktop preview |
 | (queued) | Cleanup item 3 of the T-015 report: expense create/void logic into branch services (R2) | queued — deferred by the owner, not approved |

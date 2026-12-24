@@ -107,5 +107,11 @@ card / cash balances → already in `test_example_200kg_then_5kg_back_lowers_deb
 Browser: headless Chrome only (Chrome extension not connected), see §7 item 1.
 
 ## 9. Open issues / owner
+- finance-reviewer (item 6, PASS, no BLOCKER) WARNs and what was done: (1) owner's generic ✎ on a counterparty entry
+  could switch a payment into a return → fixed, refused in `owner.record_edit.save_edit`; (2) a delivery voided later
+  blocked editing its return → fixed (unchanged link allowed, shown «باطل‌شده»); (3) tests for one save per form and
+  unchanged card / source balances → already covered in `parties/tests_t088.py` (resubmit + `computed_balance` of every
+  source), plus `test_voided_delivery_keeps_edit_possible_and_owner_pencil_refused`; (4) D-104 in BUSINESS_RULES →
+  written. /task-close 1405/10/03: no code change after the full run (801 passed).
 - Real iPhone / Android check of the windows after `dorin-update` (headless Chrome only here).
 - Server: `systemctl restart dorin` once if the site section still says «به سایت وصل نیست» (see item 3).

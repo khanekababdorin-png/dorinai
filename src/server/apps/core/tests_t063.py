@@ -100,9 +100,7 @@ class StripNoAllowedTotalTests(MtdBase):
             # T-066 (D-085): the manager gets no warning and no red / green colour any more
             self.assertFalse(any("هشدار کسری کارت" in m for m in msgs), msgs)
             page = self.client.get(f"/branch/{code}/cards/{src.pk}/?date={jalali.format_input(M3)}").content.decode()
-            strip = page.split('<section class="mtd"', 1)[1].split("</section>", 1)[0]
-            self.assertNotIn("mtd__cell--bad", strip)
-            self.assertNotIn("مجاز", strip)
+            self.assertNotIn('<section class="mtd"', page)      # T-089 (owner): no month strip on the card page
         self.login(self.owner)
         page = self.client.get(f"/owner/?date={jalali.format_input(M3)}").content.decode()
         strip = page.split('<section class="mtd mtd--owner"', 1)[1].split("</section>", 1)[0]

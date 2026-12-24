@@ -170,8 +170,9 @@ class EmptyDayTests(ChainBase):
             for d in self.days("1405/09/22", "1405/09/27"):
                 self.assertEqual(led.computed(d), OPENING - 1_000_000, (code, d))
                 self.assertEqual(led.day_moves(d), (0, 0, 0, 0))
-            past = cards.past_days(src, J("1405/09/24"))
-            self.assertEqual([r["day"] for r in past], self.days("1405/09/20", "1405/09/23")[::-1])  # stops at start
+            # T-089 (owner): «همه‌ی روزها» — from today down, the open day included, stops at the start
+            past = cards.past_days(src, J("1405/09/24"), today=J("1405/09/26"))
+            self.assertEqual([r["day"] for r in past], self.days("1405/09/20", "1405/09/26")[::-1])
             self.assertEqual(led.computed(J("1405/09/19")), 0)                  # before the opening
 
     def test_source_without_opening(self):

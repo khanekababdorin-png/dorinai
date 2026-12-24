@@ -69,16 +69,15 @@ class CardRowTests(MtdBase):
 
 class LayoutTests(MtdBase):
     def test_strip_below_entry_box_cash_and_card(self):
+        # T-089 (owner): the month strip is no longer on the cash or card page (owner / partner home only)
         for code in BRANCHES:
             src = self.card(code)
             self.login(self.mgr[code])
             cash = self.client.get(f"/branch/{code}/cash/").content.decode()
-            self.assertLess(cash.index('id="cash"'), cash.index('<section class="mtd"'))
-            self.assertLess(cash.index("</form>", cash.index('id="cash"')), cash.index('<section class="mtd"'))
+            self.assertNotIn('<section class="mtd"', cash)
             card = self.client.get(f"/branch/{code}/cards/{src.pk}/").content.decode()
             self.assertLess(card.index('class="subtabs"'), card.index('id="card"'))       # selector on top
-            self.assertLess(card.index('id="card"'), card.index('<section class="mtd"'))  # strip below the box
-            self.assertLess(card.index('id="summary"'), card.index('<section class="mtd"'))
+            self.assertNotIn('<section class="mtd"', card)
 
     def test_supplier_hint_below_its_form(self):
         for code in BRANCHES:

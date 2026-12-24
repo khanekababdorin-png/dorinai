@@ -5,7 +5,7 @@
 {# T-029 (owner): like docs/forms/card-gf.jpg / card-bh-ah.jpg. Entry forms at the TOP of the box, every saved entry #}
 {# stays listed in the box with ✎, the computed summary BELOW (like the paper), past days under the box.            #}
 {# T-052 (owner): compact — no separate big date block; the date sits next to the card title (box head) #}
-<div class="page-head"><h1>کارت‌ها — شعبه {{ request.location.name }}</h1></div>
+{# T-089 (owner): no page title line and no month strip on this page — the card tabs and the box come first #}
 {# T-064 (owner, D-080): the card selector on top, the chosen card's box right under it, the month strip below the box #}
 <nav class="subtabs" aria-label="کارت">{% for c in cards %}<a href="{% url 'finance:card' request.location.code c.pk %}?date={{ day|jinput }}"{% if c.pk == source.pk %} class="is-active" aria-current="page"{% endif %}>{{ c.card_label }}{% if not c.is_active %} <small>(غیرفعال)</small>{% endif %}</a>{% endfor %}</nav>
 {% if request.can_write and not can_edit_day %}<div class="msg msg--warning">این تاریخ خارج از بازه‌ی ویرایش شماست؛ فقط مشاهده.</div>{% endif %}
@@ -116,23 +116,25 @@
   </div>
 
   <div class="box__part box__part--sum" id="summary">
-    <table class="sum-table">
-      <tbody>
-        <tr class="sum-table__key"><th scope="row">موجودی حقیقی <small class="muted">(محاسبه‌ی سیستم)</small></th><td class="num-col">{{ fig.computed|rial }}</td></tr>
-        <tr class="sum-table__key"><th scope="row">موجودی واقعی</th>
-          <td class="num-col">{% if fig.real is None %}<span class="missing">ثبت نشده</span>{% else %}{{ fig.real|rial }}{% endif %}
-            {% if real_obj %}{% owner_pencil real_obj %}{% endif %}
-            {% if can_edit_day %}{# T-052: when already entered, the correction form opens with ✎ (one line) #}
-            <details class="real-more"{% if fig.real is None or open_form == "real" %} open{% endif %}><summary{% if fig.real is None %} hidden{% endif %} title="اصلاح موجودی واقعی" aria-label="اصلاح موجودی واقعی">✎</summary>
-            <form method="post" action="{% url 'finance:card_save' request.location.code source.pk %}" class="real-form" novalidate data-no-date-banner>
-              {% csrf_token %}<input type="hidden" name="action" value="real"><input type="hidden" name="date" value="{{ day|jinput }}">
-              <input type="text" name="amount" class="amount" dir="ltr" inputmode="numeric" autocomplete="off" placeholder="موجودی واقعی" aria-label="موجودی واقعی {{ source.card_label }}" value="{% if open_form == 'real' %}{{ post.amount }}{% endif %}">
-              <button type="submit" class="btn btn--ghost btn--sm">{% if fig.real is None %}ثبت{% else %}اصلاح{% endif %}</button>
-            </form></details>{% endif %}</td></tr>
-        <tr class="sum-table__diff"><th scope="row">کسر / اضافه</th>
-          <td class="num-col">{% if fig.diff is None %}<span class="missing">ناقص (موجودی واقعی ثبت نشده)</span>{% elif fig.diff > 0 %}<span class="pill pill--good">اضافه {{ fig.diff|rial }}</span>{% elif fig.diff < 0 %}<span class="pill pill--bad">کسر {{ fig.diff|rial }}</span>{% else %}<span class="pill pill--good">برابر</span>{% endif %}</td></tr>
-      </tbody>
-    </table>
+    {# T-089 (owner): two slim lines of the same size — computed balance, real balance (amount on the same line); the #}
+    {# day's surplus / shortage right under the real balance in green / red; the correction form opens with ✎ #}
+    <div class="sumline">
+      <span class="sumline__label">موجودی حقیقی <small>(محاسبه‌ی سیستم)</small></span>
+      <span class="sumline__amt num">{{ fig.computed|rial }}</span>
+    </div>
+    <div class="sumline sumline--real">
+      <span class="sumline__label">موجودی واقعی</span>
+      <span class="sumline__amt num">{% if fig.real is None %}<span class="missing">ثبت نشده</span>{% else %}{{ fig.real|rial }}{% endif %}{% if real_obj %} {% owner_pencil real_obj %}{% endif %}</span>
+    </div>
+    <div class="sumline__diff">{% if fig.diff is None %}<span class="missing">کسر / اضافه: ناقص</span>{% elif fig.diff > 0 %}<span class="is-good">اضافه {{ fig.diff|rial }}</span>{% elif fig.diff < 0 %}<span class="is-bad">کسر {{ fig.diff|rial }}</span>{% else %}<span class="is-good">برابر</span>{% endif %}</div>
+    {% if fig.start_after is not None %}<p class="sumline__note">شروع از این موجودی: پایان این روز {{ fig.start_after|rial }} ریال</p>{% endif %}
+    {% if can_edit_day %}
+    <details class="real-more"{% if fig.real is None or open_form == "real" %} open{% endif %}><summary{% if fig.real is None %} hidden{% endif %} title="اصلاح موجودی واقعی" aria-label="اصلاح موجودی واقعی">✎ اصلاح موجودی واقعی</summary>
+    <form method="post" action="{% url 'finance:card_save' request.location.code source.pk %}" class="real-form" novalidate data-no-date-banner>
+      {% csrf_token %}<input type="hidden" name="action" value="real"><input type="hidden" name="date" value="{{ day|jinput }}">
+      <input type="text" name="amount" class="amount" dir="ltr" inputmode="numeric" autocomplete="off" placeholder="موجودی واقعی" aria-label="موجودی واقعی {{ source.card_label }}" value="{% if open_form == 'real' %}{{ post.amount }}{% endif %}">
+      <button type="submit" class="btn btn--primary btn--sm">{% if fig.real is None %}ثبت{% else %}اصلاح{% endif %}</button>
+    </form></details>{% endif %}
     {# T-086 (owner): the three working rows of the paper open with a tap; the balance, real balance and کسر / اضافه stay #}
     <details class="fold">
       <summary>جزئیات — مجموع خرج‌کرد {{ fig.outflow|rial }}</summary>
@@ -144,20 +146,18 @@
     </details>
   </div>
 </section>
-{% include "finance/_mtd_strip.html" %}
-
-{# T-052 (owner): each past day = one slim, bold box — date + real balance (or «ناقص») + small کسر / اضافه #}
-<section class="card box box--days" aria-label="روزهای گذشته">
-  <h2 class="box__title">روزهای گذشته</h2>
+{# T-089 (owner): «همه‌ی روزها» — days before AND after the open day up to today, newest first, the open day marked #}
+<section class="card box box--days" aria-label="همه‌ی روزها">
+  <h2 class="box__title">همه‌ی روزها</h2>
   <ul class="daybox-list">
   {% for d in past %}
-    <li><a class="daybox" href="?date={{ d.day|jinput }}#card">
+    <li><a class="daybox{% if d.day == day %} is-current{% endif %}" href="?date={{ d.day|jinput }}#card"{% if d.day == day %} aria-current="date"{% endif %}>
       <span class="daybox__date">{{ d.day|jdate:"weekday" }}</span>
       {% if d.real is None %}<span class="daybox__main daybox__main--missing" title="موجودی واقعی ثبت نشده">ناقص</span>
       {% else %}<span class="daybox__main">{{ d.real|rial }}</span>
         {% if d.diff is not None %}<small class="daybox__sub {% if d.diff < 0 %}is-bad{% else %}is-good{% endif %}">{% if d.diff > 0 %}اضافه {{ d.diff|rial }}{% elif d.diff < 0 %}کسر {{ d.diff|rial }}{% else %}برابر{% endif %}</small>{% endif %}
       {% endif %}</a></li>
-  {% empty %}<li class="muted">روز قبلی برای نمایش نیست.</li>{% endfor %}
+  {% empty %}<li class="muted">روزی برای نمایش نیست.</li>{% endfor %}
   </ul>
 </section>
 {% endblock %}

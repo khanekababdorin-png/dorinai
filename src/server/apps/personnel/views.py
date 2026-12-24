@@ -297,6 +297,20 @@ def employee_detail(request, pk):
 
     payments = services.all_payments(e)                  # T-050 (owner): all payments, newest first
     _split_partners(payments)
+    # T-089 (owner): every month's off / leave / absence and how its salary was calculated, newest first (from the
+    # hire month, at most 36 months) — so everything needed is on the page when the person leaves. Display only.
+    months = []
+    if e.hire_date:
+        m, first = cur, services.month_of(e.hire_date)
+        while m >= first and len(months) < 36:
+            r = services.month_salary(e, *m)
+            if not r.out_of_period:
+                months.append({"sal": r, "describe": services.describe(r),
+                               "absence": [d for d in r.days if d.kind == AttendanceDay.Kind.ABSENCE],
+                               "off_leave": [d for d in r.days if d.kind != AttendanceDay.Kind.ABSENCE]})
+            m = services.shift_month(*m, -1)
+    today = timezone.localdate()
+    end = final.period.end_date if final is not None else (e.deactivated_on if not e.is_active else today)
     return render(request, "personnel/detail.html", {
         "e": e, "sal": sal, "status": status, "status_label": services.Status.LABELS[status], "payments": payments, "pay": pay, "last": last if last is not None and not last.out_of_period else None,
         "split_rows": _split_partners(sal.expenses), "periods": periods, "final": final,
@@ -310,7 +324,10 @@ def employee_detail(request, pk):
         "off_leave_days": [d for d in (getattr(sal, "days", None) or []) if d.kind != AttendanceDay.Kind.ABSENCE],
         "absence_days": [d for d in (getattr(sal, "days", None) or []) if d.kind == AttendanceDay.Kind.ABSENCE],
         "docs": documents.documents_of(e, include_void=request.user.is_owner),       # T-067 (D-087)
-        "history": AuditLog.objects.filter(object_type="Employee", object_id=str(e.pk)).select_related("actor")})
+        "history": AuditLog.objects.filter(object_type="Employee", object_id=str(e.pk)).select_related("actor"),
+        "balance": services.employee_balance(e, salaries={(x["sal"].jy, x["sal"].jm): x["sal"] for x in months}),
+        "months": months,                                                               # T-089
+        "span_end": end, "span_is_today": end == today, "span_days": (end - e.hire_date).days + 1 if e.hire_date and end else None})
 
 
 def _cashier_now(e):

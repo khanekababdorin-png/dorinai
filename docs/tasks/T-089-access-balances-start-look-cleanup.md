@@ -70,3 +70,31 @@ the balance at the START of the day (an end-of-day real balance typed there coun
 «سوابق قبلی» page stays) and `owner:start_balance` (preview → confirm → undo). Tests `apps/owner/tests_t089.py`.
 `check_balances` also compares the chain balance (`expected`) of the fast and direct reading; dev DB: 1922 figures,
 0 different.
+
+### Part C — Pending invoices (D-105)
+`central.services.unconfirmed_invoices` / `bulk_clear` / `bulk_clear_batches` / `undo_bulk_clear`; owner page
+`owner:invoice_clear` (menu «بیشتر» → «پاک کردن فاکتورهای تأییدنشده», and a «پاک کردن گروهی» button in the owner home's
+«فاکتورهای مرکزی منتظر» sheet): branch + from / to dates → list with count and sum → tick all («همه») or some → one
+confirm screen (count + sum) → «پاک شود». Each invoice is voided with the reason «پاک‌سازی گروهی فاکتورهای تأییدنشده
+(مالک) [batch]» and its own `central_invoice.void` log, plus one `central_invoice.bulk_clear` log; «برگشت» per batch
+(once) restores exactly those invoices (`central_invoice.unvoid`). Confirmed invoices are refused; no debt changes.
+Tests `apps/central/tests_t089.py`.
+
+**finance-reviewer (B + C): VERDICT PASS, no BLOCKER.** WARNs fixed: employee start always the 1st of a month
+(`personnel.services.set_opening`); the old «شروع از صفر» page refuses employees (404); undo with a bad batch id = a
+message, never 500 (+ non-owner undo test); the person who left sees the final-settlement figure in the top box (one
+figure); preview says the card start counts from the next day; D-072 / D-080 marked superseded for the strip removal.
+Docstring of `employee_balance` matched to the code.
+
+### Part D — Branch pages
+7. Cash report: title line, month strip and «سابقه‌ی ویرایش این روز» removed (log kept: `cash.edit_log`, audit log).
+8. Cash and cards: «همه‌ی روزها» — from today (or the open day, if later) down to 14+ days before the open day, newest
+   first, open day marked (`is-current`, `aria-current`); `finance.cards.past_days(..., today=)`, cash view `past`.
+9. Cards: title and month strip removed; computed and real balance as two equal slim lines (`.sumline`), the day's
+   surplus / shortage right under the real balance in green / red, correction form behind «✎ اصلاح موجودی واقعی»;
+   details window kept; a «شروع از این موجودی» note on the start day.
+10. Charcoal: only «هر حلب = ۳٫۵ کیلو».
+12. Employee window: top box «مانده حقوق» (`personnel.services.employee_balance`; a person who left: final settlement)
+    + one line «از [شروع] تا امروز — N روز»; ONE section «پرداخت‌ها و حقوق ماه‌ها» (every payment newest first + every
+    month: off / leave / absence dates and the calculation sentence `services.describe`); work-period list no longer
+    shown (data kept); job role, documents and full details behind one «مشخصات و مدارک».

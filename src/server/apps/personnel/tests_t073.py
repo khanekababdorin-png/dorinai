@@ -74,7 +74,7 @@ class LeaveReasonTests(T073Base):
         ps.reactivate_employee(req(mgr), employee=e, start_date=self.today)
         p1.refresh_from_db()
         self.assertEqual(p1.end_reason, "مهاجرت")                       # kept on the old period
-        self.assertContains(self.client.get(f"/branch/shahrara/personnel/{e.pk}/"), "علت ترک کار: <bdi>مهاجرت</bdi>")
+        # T-089 (owner): the work-period list is no longer shown on the person's page (the data stays, as above)
 
     def test_left_without_reason_shows_nothing_wrong(self):
         e = self.emp("fatemi", first="بی‌علت", national_id=nid("812345678"))

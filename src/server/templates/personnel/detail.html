@@ -46,6 +46,19 @@
 </section>
 {% endif %}
 
+{# T-089 (owner): remaining salary big on top, and one line «hire date until today» #}
+<section class="card emp-top">
+  <div class="emp-top__bal"><span class="emp-top__label">مانده حقوق</span>
+    {% if final %}{# finance-reviewer WARN: a person who left — the ONE figure of the final settlement #}
+    <strong class="emp-top__amt num">{% if final.remaining is None %}<span class="missing">ناقص</span>{% else %}{{ final.remaining|rial }}{% endif %}</strong>
+    <span class="emp-top__hint">تسویه‌ی نهایی (ترک کار)</span></div>
+    {% else %}
+    <strong class="emp-top__amt num">{% if balance.amount is None %}<span class="missing">ناقص</span>{% else %}{{ balance.amount|rial }}{% endif %}</strong>
+    <span class="emp-top__hint">{% if balance.amount is None %}حقوق یک ماه حساب نشد{% elif balance.amount > 0 %}طلب او تا پایان ماه قبل{% elif balance.amount < 0 %}بیش از حقوق پرداخت شده{% else %}تسویه{% endif %}</span></div>
+    {% endif %}
+  {% if e.hire_date %}<p class="emp-top__span">از {{ e.hire_label }} تا {% if final %}{{ final.period.end_label }}{% elif span_is_today or not span_end %}امروز{% else %}{{ span_end|jdate }}{% endif %}{% if span_days %} — {{ span_days|fa }} روز{% endif %}</p>{% endif %}
+</section>
+
 {# T-056 (owner): compact person panel — ONE single-line row per item; date / source / note open on tapping the row. #}
 {# No long explanations. The figures are the same ones as before (services.month_salary / final_settlement). #}
 {% if last %}{# T-042 (owner, D-051): last month's remaining — settled in this month by the 10th #}
@@ -145,33 +158,57 @@
   {% endif %}
 </section>
 
-{# T-050 (owner): EVERY payment of this person, newest first — while working and after leaving #}
-<details class="card fold" id="all-payments">
-  <summary><h2>همه‌ی پرداخت‌ها (جدیدترین اول) — {{ payments|length|fa }}</h2></summary>
+{# T-089 (owner): ONE section — every payment ever made (newest first) and, for each month, the off / leave / absence #}
+{# days and how that month's salary was calculated (services.month_salary / describe) #}
+<section class="card" id="all-payments">
+  <h2>پرداخت‌ها و حقوق ماه‌ها</h2>
+  <h3 class="sub-h">همه‌ی پرداخت‌ها ({{ payments|length|fa }})</h3>
   <div class="table-wrap"><table class="table table--cards">
     <thead><tr><th>تاریخ</th><th>نوع</th><th>شرح</th><th>منبع</th><th class="num-col">مبلغ</th></tr></thead>
     <tbody>
     {% for x in payments %}<tr{% if x.is_void %} class="is-void"{% endif %}>
       <td data-label="تاریخ">{{ x.expense_date|jdate }}</td>
-      <td data-label="نوع">{{ x.staff_kind_label }}{% if x.salary_jyear %} <span class="muted">(ماه حقوق {{ x.salary_jyear|fa }}/{{ x.salary_jmonth|fa }})</span>{% endif %}{% if x.is_void %} <span class="pill pill--bad">باطل‌شده</span>{% endif %}</td>
-      <td data-label="شرح"><bdi>{{ x.description }}</bdi>{% for y in x.split_partners %}<div class="muted">بخشی از یک پرداخت؛ بخش دیگر: {{ y.staff_kind_label }} {{ y.amount|rial }}</div>{% endfor %}</td>
-      <td data-label="منبع">{{ x.payment_source.name }}{% if x.location_id != e.location_id %} <span class="muted">(شعبه {{ x.location.name }})</span>{% endif %}</td>
+      <td data-label="نوع">{{ x.staff_kind_label }}{% if x.salary_jyear %} (ماه حقوق {{ x.salary_jyear|fa }}/{{ x.salary_jmonth|fa }}){% endif %}{% if x.is_void %} <span class="pill pill--bad">باطل‌شده</span>{% endif %}</td>
+      <td data-label="شرح"><bdi>{{ x.description }}</bdi>{% for y in x.split_partners %}<div>بخشی از یک پرداخت؛ بخش دیگر: {{ y.staff_kind_label }} {{ y.amount|rial }}</div>{% endfor %}</td>
+      <td data-label="منبع">{{ x.payment_source.name }}{% if x.location_id != e.location_id %} (شعبه {{ x.location.name }}){% endif %}</td>
       <td data-label="مبلغ" class="num-col">{{ x.amount|rial }}{% owner_pencil x %}</td>
-    </tr>{% empty %}<tr><td colspan="5" class="empty-row muted">هنوز پرداختی (مساعده یا تسویه) ثبت نشده است.</td></tr>{% endfor %}
+    </tr>{% empty %}<tr><td colspan="5" class="empty-row">هنوز پرداختی ثبت نشده است.</td></tr>{% endfor %}
     </tbody>
   </table></div>
-</details>
+  <h3 class="sub-h">ماه به ماه</h3>
+  <ul class="month-list">
+  {% for m in months %}<li><details class="pline">
+    <summary><span class="pline__t">{{ m.sal.label }}{% if m.sal.inside_opening %} <span class="pill pill--muted">داخل شروع مالک</span>{% elif m.sal.settled %} <span class="pill pill--good">تسویه‌شده</span>{% endif %}</span>
+      <b class="pline__v">{% if m.sal.remaining is None %}<span class="missing">ناقص</span>{% else %}مانده {{ m.sal.remaining|rial }}{% endif %}</b></summary>
+    <div class="pline__body">
+      <p>آف {{ m.sal.off_used|days }} · مرخصی {{ m.sal.leave_used|days }} · غیبت {{ m.sal.absence_days|days }} روز</p>
+      {% if m.off_leave or m.absence %}<ul class="pline__list">{% for d in m.off_leave %}<li>{{ d.day|jdate }} — {{ d.get_kind_display }}{% if d.half_shown %} (نیم‌روز){% endif %}</li>{% endfor %}{% for d in m.absence %}<li>{{ d.day|jdate }} — غیبت{% if d.half_shown %} (نیم‌روز){% endif %}</li>{% endfor %}</ul>{% endif %}
+      <p class="calc"><bdi>{{ m.describe }}</bdi></p>
+      <dl class="kv kv--tight">
+        {% if m.sal.payable is not None %}<div><dt>قابل پرداخت</dt><dd>{{ m.sal.payable|rial }}</dd></div>{% endif %}
+        <div><dt>مساعده</dt><dd>{{ m.sal.advances|rial }}</dd></div>
+        <div><dt>تسویه حقوق</dt><dd>{{ m.sal.settlements|rial }}</dd></div>
+      </dl>
+      <a href="?month={{ m.sal.jy }}/{{ m.sal.jm|stringformat:"02d" }}">باز کردن {{ m.sal.label }}</a>
+    </div></details></li>
+  {% empty %}<li>تاریخ شروع به کار ثبت نشده است.</li>{% endfor %}
+  </ul>
+</section>
 
+{# T-089 (owner): job role, documents and full details behind ONE button; the work-period list is no longer shown #}
+{# (EmploymentPeriod rows stay stored; the hire date line is on top) #}
+<details class="card fold" id="profile">
+  <summary><h2>مشخصات و مدارک</h2></summary>
 {# T-058 (owner, D-070): dated role history — one compact row each, newest first #}
-<details class="card fold" id="roles">
-  <summary><h2>نقش شغلی{% if role_now %}: <bdi>{{ role_now.title }}</bdi>{% endif %}</h2></summary>
+<section class="emp-part" id="roles">
+  <h3 class="sub-h">نقش شغلی{% if role_now %}: <bdi>{{ role_now.title }}</bdi>{% endif %}</h3>
   <ul class="file-list">{% for r in roles %}<li class="file-item"><span class="file-item__name"><bdi>{{ r.title }}</bdi></span>
     <span class="file-item__meta muted">از {{ r.from_date|jdate }}{% if forloop.first and r == role_now %} <span class="pill pill--good">فعلی</span>{% endif %}</span></li>{% empty %}<li class="muted">نقش شغلی ثبت نشده است.</li>{% endfor %}</ul>
   {% if request.can_write and e.is_active %}<a href="{% url 'personnel:edit' request.location.code e.pk %}">تغییر نقش (در ویرایش مشخصات)</a>{% endif %}
-</details>
+</section>
 
-<details class="card fold" id="docs">{# T-067 (owner, D-087): documents — only the owner and this place's manager reach this page #}
-  <summary><h2>مدارک — {{ docs|length|fa }}</h2></summary>
+<section class="emp-part" id="docs">{# T-067 (owner, D-087): documents — only the owner and this place's manager reach this page #}
+  <h3 class="sub-h">مدارک ({{ docs|length|fa }})</h3>
   <ul class="file-list">{% for d in docs %}<li class="file-item{% if d.is_void %} is-void{% endif %}">
     <span class="file-item__name">{{ d.get_kind_display }}{% if d.is_void %} <span class="pill pill--bad">باطل‌شده</span>{% endif %}</span>
     <span class="file-item__meta muted">{{ d.created_at|jdate }} · <bdi>{{ d.file_name }}</bdi>{% if d.is_void %} — <bdi>{{ d.void_reason }}</bdi>{% endif %}</span>
@@ -182,16 +219,11 @@
           <input type="text" name="reason" required maxlength="300" placeholder="دلیل ابطال"> <button type="submit" class="btn btn--ghost btn--sm">ابطال</button></form></details>{% endif %}</span>
   </li>{% empty %}<li class="muted">مدرکی بارگذاری نشده است.</li>{% endfor %}</ul>
   {% if request.can_write %}<a href="{% url 'personnel:edit' request.location.code e.pk %}#docs-form">+ افزودن مدرک (در ویرایش مشخصات)</a>{% endif %}
-</details>
+</section>
 
-<details class="card fold">
-  <summary><h2>دوره‌های کار</h2></summary>
-  <ul class="file-list">{% for p in periods %}<li class="file-item"><span class="file-item__name">از {{ p.start_label }} تا {% if p.end_date %}{{ p.end_label }}{% else %}اکنون{% endif %}</span>
-    <span class="file-item__meta muted">{% if p.end_kind %}{{ p.get_end_kind_display }}{% if p.end_reason %} — {% if p.end_kind == "resign" %}علت ترک کار{% else %}دلیل{% endif %}: <bdi>{{ p.end_reason }}</bdi>{% endif %}{% else %}<span class="pill pill--good">دوره‌ی فعلی</span>{% endif %}</span></li>{% empty %}<li class="muted">—</li>{% endfor %}</ul>
-</details>
 
-<details class="card fold">
-  <summary><h2>مشخصات کامل</h2></summary>
+<section class="emp-part">
+  <h3 class="sub-h">مشخصات کامل</h3>
   <dl class="kv">
     <div><dt>تابعیت</dt><dd>{{ e.get_nationality_display }}{% if e.missing_info %} <span class="pill pill--warn">اطلاعات ناقص</span>{% endif %}</dd></div>
     {% if e.is_foreign %}
@@ -211,6 +243,7 @@
     <div><dt>نقش شغلی</dt><dd>{% if role_now %}<bdi>{{ role_now.title }}</bdi>{% else %}وارد نشده{% endif %}</dd></div>
   </dl>
   {% if e.missing_info %}<p class="muted">وارد نشده: {{ e.missing_info|join:"، " }}</p>{% endif %}
+</section>
 </details>
 {% if request.can_write %}{# T-086 (owner): rare actions moved from the top to here, under «بیشتر» #}
 <details class="card fold" id="more-actions">

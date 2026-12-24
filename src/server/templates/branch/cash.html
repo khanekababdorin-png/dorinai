@@ -5,8 +5,8 @@
 {# T-028 (owner, ui-redesign-v2.md §2.1): ONE box like docs/forms/cash.jpg; every row has its own edit button (also after #}
 {# «ثبت نهایی», which is display only); edit log; past days below. Cash-report UI lives only on this page.            #}
 {# T-052 (owner): compact — no separate big date block; the date sits next to the section title #}
-<div class="page-head"><h1>گزارش صندوق — شعبه {{ request.location.name }}</h1></div>
-{# T-064 (owner, D-080): the month strip moved from here to below the entry box #}
+{# T-089 (owner): no title line, no month strip, no «سابقه‌ی ویرایش این روز» on this page (the log is kept: #}
+{# owner «سوابق عملیات»). The card-shortage warning on the owner / partner home stays. #}
 {% if not can_edit_day and request.can_write %}<div class="msg msg--warning">این تاریخ خارج از بازه‌ی ویرایش شماست؛ فقط مشاهده.</div>{% endif %}
 
 <section class="card sheet box" id="cash">
@@ -133,7 +133,7 @@
         <th scope="row">مصرف ذغال <small class="muted">(کیلو)</small>
           {% if can_edit_day and grid.editable_cols %}{# T-072 (owner): typed in kg or «حلب» (1 حلب = 3.5 kg); saved and shown in kg #}
           <label class="charcoal__unit"><select name="cc_unit" aria-label="واحد ورود مصرف ذغال">{% for u in charcoal.units %}<option value="{{ u.value }}"{% if u.selected %} selected{% endif %}>{{ u.label }}</option>{% endfor %}</select></label>
-          <small class="muted charcoal__hint">۱ حلب = ۳٫۵ کیلو · با تغییر واحد، خانه‌ها خالی می‌شوند</small>{% endif %}
+          <small class="charcoal__hint">هر حلب = ۳٫۵ کیلو</small>{% endif %}
           {% if charcoal.error %}<div class="field__error">{{ charcoal.error }}</div>{% endif %}</th>
         {% for c in charcoal.cells %}<td class="c{{ c.col }}">{% if can_edit_day and grid.editable_cols %}<input type="text" name="{{ c.name }}" value="{{ c.raw }}" class="charcoal__in" dir="ltr" inputmode="decimal" autocomplete="off" data-cc="{{ c.col }}" aria-label="مصرف ذغال — {% if c.col == 1 %}ناهار{% elif c.col == 2 %}شام{% else %}جمع کل{% endif %} (کیلو)">{% elif c.saved is not None %}{{ c.raw }}{% else %}<span class="muted">—</span>{% endif %}</td>{% endfor %}
       </tr></tbody>
@@ -162,25 +162,13 @@
   </form>
   {% endif %}
 </section>
-{% include "finance/_mtd_strip.html" %}
-
-<details class="card cash-log">
-  <summary>سابقه‌ی ویرایش این روز ({{ log|length|fa }})</summary>
-  <ul class="history">
-  {% for h in log %}
-    <li><span class="history__when">{{ h.created_at|jdatetime }}</span> — <strong>{{ h.action|action_label }}</strong>{% if h.col_label %} ({{ h.col_label }}){% endif %} توسط {{ h.actor.label|default:h.actor_username }}
-      {% if h.changes %}<ul class="cash-log__changes">{% for label, old, new in h.changes %}<li><bdi>{{ label }}</bdi>: {% if old is None %}<span class="muted">—</span>{% else %}{{ old|rial }}{% endif %} ← {% if new is None %}<span class="muted">—</span>{% else %}<strong>{{ new|rial }}</strong>{% endif %}</li>{% endfor %}</ul>
-      {% elif h.summary %}<div class="muted"><bdi>{{ h.summary }}</bdi></div>{% endif %}</li>
-  {% empty %}<li class="muted">برای این روز سابقه‌ای نیست.</li>{% endfor %}
-  </ul>
-</details>
-
 {# T-052 (owner): each past day = one slim, bold box — date + «کل صندوق» (larger) + کسر red / اضافه green #}
-<section class="card box box--days" aria-label="روزهای گذشته">
-  <h2 class="box__title">روزهای گذشته</h2>
+{# T-089 (owner): «همه‌ی روزها» — days before AND after the open day up to today, newest first, the open day marked #}
+<section class="card box box--days" aria-label="همه‌ی روزها">
+  <h2 class="box__title">همه‌ی روزها</h2>
   <ul class="daybox-list">
   {% for d in days %}
-    <li><a class="daybox{% if d.day == day %} is-current{% endif %}" href="?date={{ d.day|jinput }}{% if not upto_is_today %}&amp;upto={{ upto|jinput }}{% endif %}#cash">
+    <li><a class="daybox{% if d.day == day %} is-current{% endif %}" href="?date={{ d.day|jinput }}{% if not upto_is_today %}&amp;upto={{ upto|jinput }}{% endif %}#cash"{% if d.day == day %} aria-current="date"{% endif %}>
       <span class="daybox__date">{{ d.day|jdate:"weekday" }}</span>
       {% if not d.has_report %}<span class="daybox__main daybox__main--missing">داده ثبت نشده</span>
       {% else %}<span class="daybox__main">{% if d.register is not None %}{{ d.register|rial }}{% else %}<span class="missing">ناقص</span>{% endif %}{% if not d.complete %} <small class="pill pill--warn">ناقص</small>{% endif %}</span>

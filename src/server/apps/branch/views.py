@@ -92,7 +92,6 @@ def _show_col(request, grid):
 
 
 def _render_cash(request, day, post=None, errors=None):
-    from apps.finance.services import month_to_date                 # local import: finance imports branch
     from . import cash
     loc = request.location
     today = _today()
@@ -100,10 +99,12 @@ def _render_cash(request, day, post=None, errors=None):
         upto = jalali.parse(request.GET["upto"]) if request.GET.get("upto") else today
     except ValueError:
         upto = today
-    upto = min(upto, today)
+    upto = min(upto, max(today, day))
+    # T-089 (owner): «همه‌ی روزها» runs up to today (also after the open day) and at least 14 days before it
+    past = max(45, (upto - day).days + 15) if upto >= day else 45
     rc, rp = cash.day_entries(loc, day)
     mark, changed_after = cash.final_mark(loc, day)
-    window = cash.page_window(loc, day, upto)        # T-071: the past-days list, month strip and guess read once
+    window = cash.page_window(loc, day, upto, past=past)   # T-071: the past-days list and guess read once
     grid = cash.cash_grid(loc, day, post=post, errors=errors)
     editing = set()
     if post is not None:            # after an error: the rows that were open stay open
@@ -115,11 +116,9 @@ def _render_cash(request, day, post=None, errors=None):
         "day": day, "prev_day": day - timedelta(days=1), "next_day": day + timedelta(days=1),
         "is_today": day >= today, "grid": grid, "editing": editing, "show_col": _show_col(request, grid),
         "rc_entries": rc, "rp_entries": rp, "final": mark, "changed_after_final": changed_after,
-        "log": cash.edit_log(loc, day),
-        "days": cash.past_days(loc, upto, window=window), "upto": upto, "upto_is_today": upto == today,
-        "older": upto - timedelta(days=45),
+        "days": cash.past_days(loc, upto, n=past, window=window), "upto": upto, "upto_is_today": upto == today,
+        "older": upto - timedelta(days=past),
         "can_edit_day": request.can_write and services.can_edit_day(request.user, loc, day),
-        "mtd": month_to_date(loc, day, window=window),                # T-060 (D-072): read-only strip
         "guess": _cash_guess(loc, day, window),                       # T-066 (D-083): hint only, above the threshold
         "moves": _cash_moves(grid),                                   # T-066 (D-086): day tools
         "cleared": services.cleared_closings(loc, day) if not grid.closings else [],

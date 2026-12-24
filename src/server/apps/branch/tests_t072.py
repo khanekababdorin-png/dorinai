@@ -73,7 +73,7 @@ class CharcoalUnitTests(Base):
             self.assertIn('name="cc_1" value="۷"', page)                                    # shown in kg
             self.assertIn('name="cc_3" value="۱۰٫۵"', page)
             self.assertIn('<option value="halab">حلب</option>', page)
-            self.assertIn("با تغییر واحد، خانه‌ها خالی می‌شوند", page)
+            self.assertIn("هر حلب = ۳٫۵ کیلو", page)                  # T-089 (owner): only this sentence stays
             log = AuditLog.objects.filter(action="charcoal.save", location=self.locs[code]).first()
             self.assertIn("حلب", log.summary)
 

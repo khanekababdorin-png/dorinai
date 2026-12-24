@@ -118,7 +118,7 @@ def _exit_review_label(rv):
     return "", ""
 
 
-def past_days(source, day, n=PAST_DAYS, ledger=None):
+def past_days(source, day, n=PAST_DAYS, ledger=None, today=None):
     """The days before `day` (newest first). T-052 (owner): the REAL balance of each day (None = not entered →
     «ناقص», never a computed figure shown as if real) and its کسر / اضافه (= CardDay.diff, only with a real balance).
     `amount` / `is_real` kept for older callers (real, else the system's computed balance).
@@ -127,8 +127,10 @@ def past_days(source, day, n=PAST_DAYS, ledger=None):
     ledger = ledger or services.SourceLedger(source)
     op = ledger.opening_obj
     rows = []
-    for i in range(1, n + 1):
-        d = day - timedelta(days=i)
+    # T-089 (owner): «همه‌ی روزها» — from today (or the open day, if later) down to `n` days before the open day
+    top = max(today or timezone.localdate(), day)
+    for i in range((top - day).days + n + 1):
+        d = top - timedelta(days=i)
         if op and d < op.start_date:
             break
         cd = services.card_day(source, d, ledger)

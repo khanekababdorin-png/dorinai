@@ -90,7 +90,7 @@ class CardMonthToDateTests(MtdBase):
             msgs = self.real(code, src, M3, OPENING - 2_000_000, user=self.partner)
             self.assertTrue(any("هشدار کسری کارت" in m and "تجمعی" in m for m in msgs), msgs)
             page = self.client.get(f"/branch/{code}/cards/{src.pk}/?date={jalali.format_input(M3)}").content.decode()
-            self.assertIn("mtd__cell--bad", page)
+            self.assertNotIn("mtd__cell", page)       # T-089 (owner): no month strip on the card page any more
         self.assertFalse(CashShortageAlert.objects.filter(source__isnull=False).exists())   # daily card alert gone
         self.login(self.owner)
         page = self.client.get(f"/owner/?date={jalali.format_input(M3)}").content.decode()
@@ -102,7 +102,8 @@ class CardMonthToDateTests(MtdBase):
         msgs = self.real("fatemi", src, M3, OPENING - 4_500_000, user=self.partner)   # exactly 1,500,000 × 3: allowed
         self.assertFalse(any("هشدار کسری کارت" in m for m in msgs), msgs)
         page = self.client.get(f"/branch/fatemi/cards/{src.pk}/?date={jalali.format_input(M3)}").content.decode()
-        self.assertIn("mtd__cell--good", page)
+        self.assertNotIn("mtd__cell", page)              # T-089 (owner): strip only on the owner / partner home
+        self.assertFalse(services.card_month_to_date(src, M3).over)          # within the allowance: green, no alert
         msgs = self.real("fatemi", src, M3, OPENING + 50_000_000, user=self.partner)   # surplus
         self.assertFalse(any("هشدار کسری کارت" in m for m in msgs), msgs)
         self.assertFalse(services.card_month_to_date(src, M3).over)
@@ -135,8 +136,7 @@ class CashMonthToDateTests(MtdBase):
             c = bs.cash_month_to_date(self.locs[code], M3)
             self.assertEqual((c.total, c.counted, c.missing), (-300_000, 2, 1), code)
             page = self.client.get(f"/branch/{code}/cash/?date={jalali.format_input(M3)}").content.decode()
-            self.assertIn("کسر / اضافه‌ی تجمعی از اول ماه", page)
-            self.assertIn("۱ روز ثبت نشده", page)
+            self.assertNotIn("کسر / اضافه‌ی تجمعی از اول ماه", page)   # T-089 (owner): strip removed from this page
 
     def test_cash_daily_alert_uses_the_branch_allowance(self):
         bs.set_allowance(req(self.owner), self.locs["shahin"], None, 100_000)
@@ -156,7 +156,7 @@ class CashMonthToDateTests(MtdBase):
         for code in BRANCHES:
             r = self.client.get(f"/branch/{code}/cash/?date={jalali.format_input(M3)}")
             self.assertEqual(r.status_code, 200)
-            self.assertContains(r, "mtd__table")
+            self.assertNotContains(r, "mtd__table")      # T-089 (owner): only on the owner / partner home now
         self.login(self.owner)
         page = self.client.get(f"/owner/?date={jalali.format_input(M3)}").content.decode()
         for loc in self.locs.values():

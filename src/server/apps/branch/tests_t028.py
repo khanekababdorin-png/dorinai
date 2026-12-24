@@ -201,11 +201,12 @@ class T028CashReportTests(TestCase):
         self.assertEqual(services.closing_figures(c)[0][f.code], 4_000_000)
         r = self.client.get(self.url("cash", b))
         self.assertTrue(r.context["changed_after_final"])
-        # edit log: who / when / what
-        upd = next(h for h in r.context["log"] if h.action == "closing.update")
+        # edit log: who / when / what — T-089 (owner): kept (cash.edit_log / audit log), no longer shown on this page
+        from apps.branch import cash as cash_mod
+        upd = next(h for h in cash_mod.edit_log(b, timezone.localdate()) if h.action == "closing.update")
         self.assertEqual(upd.actor, self.mgr[b.code])
         self.assertIn((f.label, 2_000_000, 4_000_000), upd.changes)
-        self.assertContains(r, "سابقه‌ی ویرایش این روز")
+        self.assertNotContains(r, "سابقه‌ی ویرایش این روز")
 
     def test_final_on_empty_day_refused(self):
         b = self.branches[0]

@@ -77,7 +77,7 @@ class CharcoalPageTests(Base):
         logs = AuditLog.objects.filter(action="charcoal.save", object_id=str(row.pk)).order_by("id")
         self.assertEqual(logs.count(), 2)
         self.assertEqual((logs[1].before["dinner_kg"], logs[1].after["dinner_kg"]), ("5", "6"))
-        self.assertIn("ثبت / اصلاح مصرف ذغال", self.page(code))                     # in the day's edit log
+        # T-089 (owner): the day's edit log is kept (audit log) but no longer shown on the cash page
         r = self.post(code, cc_1="10", cc_2="10", cc_3="99")                       # disagree → nothing saved
         self.assertEqual(r.status_code, 200)
         row.refresh_from_db()

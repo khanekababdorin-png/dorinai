@@ -470,12 +470,11 @@ def _render_card(request, source, day, post=None, errors=None, open_form="", dup
         "source": source, "cards": all_cards, "day": day, "is_today": day >= today,
         "prev_day": day - timedelta(days=1), "next_day": day + timedelta(days=1),
         "fig": services.card_day(source, day, ledger), "entries": cards.entries(loc, source, day, back, user=request.user),
-        "past": cards.past_days(source, day, ledger=ledger), "can_edit_day": edit_day,
+        "past": cards.past_days(source, day, ledger=ledger, today=today), "can_edit_day": edit_day,
         "exit_titles": services.exit_titles(loc, source=source, user=request.user) if edit_day else [],   # T-074
         **(_staff_context(loc, day) if edit_day and source.is_active else {}),
         "pay_form": pay_form, "post": post or {}, "errors": errors or {}, "open_form": open_form,
         "real_obj": services.current_real(source, day), "duplicates": duplicates or [],
-        "mtd": services.month_to_date(loc, day, ledgers),             # T-060 (D-072): read-only strip
         "guess": guess.card_guess(source, day, ledger, user=request.user)})                      # T-066 (D-083): hint only, above the threshold
 
 

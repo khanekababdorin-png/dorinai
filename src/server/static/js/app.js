@@ -1401,6 +1401,19 @@
     });
   });
 
+  // T-089 (owner): bulk lists — «همه» ticks every row, the ticked count and sum are shown (display only)
+  document.querySelectorAll("form[data-bulk]").forEach(function (form) {
+    var all = form.querySelector("[data-bulk-all]"), out = form.querySelector("[data-bulk-sum]");
+    var boxes = form.querySelectorAll('input[name="ids"]');
+    function sum() {
+      var n = 0, s = 0;
+      boxes.forEach(function (b) { if (b.checked) { n++; s += parseInt(b.getAttribute("data-amount") || "0", 10); } });
+      if (out) out.textContent = n ? (n.toLocaleString("fa-IR") + " مورد — " + s.toLocaleString("fa-IR") + " ریال") : "";
+    }
+    if (all) all.addEventListener("change", function () { boxes.forEach(function (b) { b.checked = all.checked; }); sum(); });
+    boxes.forEach(function (b) { b.addEventListener("change", sum); });
+  });
+
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
     // T-088: ask for a new worker on every page open (an installed app may stay open for days); a new release then
     // replaces the old worker and its cache at once (skipWaiting + clients.claim in sw.js)

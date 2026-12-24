@@ -1100,3 +1100,84 @@ def sync_auto_expense(request, payment):
     e.save()
     audit.log(request, "expense.update", obj=e, location=e.location, before=before, after=e.snapshot(),
               summary=f"اصلاح هزینه همراه با پرداخت به مرکزی — {format_amount(e.amount)} ریال")
+
+
+# ------------------------------------------------------------------ T-089 (owner, D-105): bulk clear of unconfirmed invoices
+# Owner dashboard only. Unconfirmed central <-> branch invoices («در انتظار تأیید» / «نیاز به اصلاح») of ONE branch in a
+# date range are VOIDED together (never deleted), each with its own audit entry plus one batch entry
+# `central_invoice.bulk_clear`; undo restores exactly the invoices of that batch that are still voided by it.
+# Confirmed invoices are never touched, so no balance / debt changes (unconfirmed invoices never counted, balance()).
+
+BULK_CLEAR_REASON = "پاک‌سازی گروهی فاکتورهای تأییدنشده (مالک)"
+
+
+def unconfirmed_invoices(location, start=None, end=None):
+    qs = (CentralInvoice.objects.filter(location=location, is_void=False).exclude(status=S.CONFIRMED)
+          .select_related("created_by").order_by("invoice_date", "id"))
+    if start:
+        qs = qs.filter(invoice_date__gte=start)
+    if end:
+        qs = qs.filter(invoice_date__lte=end)
+    return qs
+
+
+@transaction.atomic
+def bulk_clear(request, *, location, ids, start=None, end=None):
+    """Void the ticked unconfirmed invoices (owner only). Returns (batch log, [invoices])."""
+    import uuid
+    if not request.user.is_owner:
+        raise BusinessError("این کار فقط از داشبورد مالک مجاز است.")
+    ids = {int(i) for i in ids if str(i).isdigit()}
+    if not ids:
+        raise BusinessError("هیچ فاکتوری انتخاب نشده است.")
+    rows = list(unconfirmed_invoices(location, start, end).select_for_update().filter(pk__in=ids))
+    if len(rows) != len(ids):
+        raise BusinessError("بعضی فاکتورهای انتخاب‌شده دیگر «تأییدنشده» نیستند؛ فهرست را دوباره باز کنید.")
+    token = uuid.uuid4().hex[:10]
+    reason = f"{BULK_CLEAR_REASON} [{token}]"
+    for inv in rows:
+        _do_void(request, inv, reason)
+    log = audit.log(request, "central_invoice.bulk_clear", location=location,
+                    after={"token": token, "ids": [i.pk for i in rows], "total": sum(i.amount for i in rows),
+                           "start": start.isoformat() if start else None, "end": end.isoformat() if end else None},
+                    summary=f"پاک‌سازی گروهی {len(rows)} فاکتور تأییدنشده‌ی شعبه {location.name}: "
+                            f"{format_amount(sum(i.amount for i in rows))} ریال")
+    return log, rows
+
+
+def bulk_clear_batches(location=None, limit=20):
+    from apps.core.models import AuditLog
+    qs = AuditLog.objects.filter(action="central_invoice.bulk_clear").select_related("actor", "location")
+    if location is not None:
+        qs = qs.filter(location=location)
+    undone = set(AuditLog.objects.filter(action="central_invoice.bulk_clear_undo")
+                 .values_list("object_id", flat=True))
+    return [(log, str(log.pk) in undone) for log in qs.order_by("-id")[:limit]]
+
+
+@transaction.atomic
+def undo_bulk_clear(request, log_id):
+    """Restore the invoices of one batch still voided by it (owner only); each gets its own audit entry."""
+    from apps.core.models import AuditLog
+    if not request.user.is_owner:
+        raise BusinessError("این کار فقط از داشبورد مالک مجاز است.")
+    log = AuditLog.objects.filter(pk=log_id, action="central_invoice.bulk_clear").first()
+    if log is None:
+        raise BusinessError("این پاک‌سازی پیدا نشد.")
+    if AuditLog.objects.filter(action="central_invoice.bulk_clear_undo", object_id=str(log.pk)).exists():
+        raise BusinessError("این پاک‌سازی قبلاً برگشت داده شده است.")
+    token = (log.after or {}).get("token", "")
+    restored = []
+    for inv in CentralInvoice.objects.select_for_update().filter(pk__in=(log.after or {}).get("ids", []), is_void=True,
+                                                                 void_reason__endswith=f"[{token}]"):
+        before = inv.snapshot()
+        inv.is_void, inv.voided_by, inv.voided_at, inv.void_reason = False, None, None, ""
+        inv.save()
+        audit.log(request, "central_invoice.unvoid", obj=inv, location=inv.location, before=before,
+                  after=inv.snapshot(), summary=f"برگشت فاکتور مرکزی {format_amount(inv.amount)} ریال از پاک‌سازی گروهی")
+        restored.append(inv)
+    # the batch entry is the object of the undo entry (object_id = its pk), so a batch is undone only once
+    audit.log(request, "central_invoice.bulk_clear_undo", obj=log, location=log.location,
+              after={"batch": log.pk, "ids": [i.pk for i in restored]},
+              summary=f"برگشت پاک‌سازی گروهی: {len(restored)} فاکتور دوباره «تأییدنشده» شد.")
+    return restored

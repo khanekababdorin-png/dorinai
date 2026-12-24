@@ -531,7 +531,8 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
 * [DONE-REVIEW] (owner 1405/09/27 (2026-12-18), D-072, T-060) **Month-to-date strip** (read only), all branches: one
   row from the 1st of the selected Jalali month to the selected date — cumulative «کسر / اضافه» (+ surplus, − shortage)
   of the cash report and of each card / POS; on top of the cash page and the card page (Superseded 1405/09/28
-  (2026-12-19), D-080: below the entry box on both pages), one row per branch on the owner
+  (2026-12-19), D-080: below the entry box on both pages; Superseded 1405/10/03 (2026-12-24), D-105: removed from
+  both branch pages), one row per branch on the owner
   dashboard. Days without a real figure are skipped (never 0) and the cell says «N روز ثبت نشده». Cash: a day counts
   with a live report and «کل فیش» entered (the day's «جمع» «کسر و اضافه»). Card: each counted day = its real balance −
   (the previous real balance + system movements since then) — equal to the card page's «کسر / اضافه» when last night's
@@ -691,4 +692,8 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   of the day's month; it CONTAINS every earlier salary month (e.g. unpaid Azar), which is then never calculated again
   (`personnel.EmployeeOpening`, `services.employee_balance`, `MonthSalary.inside_opening`). Older records stay visible
   and unchanged. Branch and central read the same opening. Nothing starts by itself. Reuses the T-020 restart
-  (`apps/owner/restart.py`: `start_preview`, `start_from_balance`).
+  (`apps/owner/restart.py`: `start_preview`, `start_from_balance`). (C6) Owner-only bulk clear of UNCONFIRMED
+  central invoices (branch + date range, tick, one confirm) = void with a log, undo per batch; confirmed invoices and
+  debts untouched (`central.services.bulk_clear` / `undo_bulk_clear`). (D7/D9) The month-to-date strip is no longer on
+  the branch cash and card pages (it stays on the owner / partner home with the card-shortage warning); the cash page
+  no longer shows «سابقه‌ی ویرایش این روز» (the log is kept, owner «سوابق عملیات»). Display only.

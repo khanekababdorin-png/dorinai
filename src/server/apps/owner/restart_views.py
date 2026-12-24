@@ -98,6 +98,8 @@ def card_reset(request, pk):
 
 @owner_required
 def restart_detail(request, kind, pk):
+    if kind == "employee":          # finance-reviewer WARN: employees only through «شروع از این موجودی»
+        raise Http404
     t = _target(kind, pk)
     url = reverse("owner:restart_detail", args=[kind, pk])
     form = RestartForm(request.POST if request.POST.get("action") == "restart" else None,

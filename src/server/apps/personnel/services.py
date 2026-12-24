@@ -1261,12 +1261,13 @@ class EmployeeBalance:
     later_payments: int = 0                         # payments dated from the start for months inside the start amount
 
 
-def employee_balance(employee, today=None) -> EmployeeBalance:
+def employee_balance(employee, today=None, salaries=None) -> EmployeeBalance:
     """T-089 (owner, D-105) — THE ONE balance of an employee's salary account.
     With the owner's start (EmployeeOpening): start amount (balance at the START of its day, containing every salary
     month before that month — e.g. the unpaid Azar salary) + remaining of every completed month from the start month on
-    − payments dated from the start day on that belong to a month inside the start amount. Payments dated before the
-    start are inside the amount. Each month and each payment is counted once.
+    − payments dated from the start day on that belong to a month inside the start amount (payments dated before the
+    start for those months are inside the amount). A payment for the start month or later counts in its own month,
+    whatever its date. The start is always the 1st of a month (set_opening). Each month and payment is counted once.
     Without a start: Σ remaining of every completed month from the hire month on (as the monthly pages show)."""
     today = today or timezone.localdate()
     op = current_opening(employee)
@@ -1280,7 +1281,7 @@ def employee_balance(employee, today=None) -> EmployeeBalance:
     total, months, unknown = (op.signed_amount if op else 0), [], False
     m = first
     while m <= last:
-        r = month_salary(employee, *m, today=today)
+        r = (salaries or {}).get(m) or month_salary(employee, *m, today=today)   # `salaries`: already read by a page
         if not r.out_of_period:
             months.append(r)
             if r.remaining is None:
@@ -1319,6 +1320,9 @@ def set_opening(request, *, employee, direction, amount, start_date, note):
         raise BusinessError("مبلغ را وارد کنید یا «تسویه» را انتخاب کنید.")
     if not note.strip():
         raise BusinessError("دلیل یا توضیح را بنویسید.")
+    # finance-reviewer WARN: the start is ALWAYS the 1st of a salary month (never a mid-month date that would count that
+    # month's earlier payments twice)
+    start_date = jalali.month_start(start_date)
     old = current_opening(employee)
     if old:
         old.superseded_at, old.superseded_by = timezone.now(), request.user

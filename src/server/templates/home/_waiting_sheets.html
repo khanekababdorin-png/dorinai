@@ -23,6 +23,7 @@
   <div class="sheet__body">
   {% if waiting.invoices %}{# T-042 (owner): every invoice waiting for confirmation shows its branch #}
   <h3>در انتظار تأیید ({{ waiting.invoices|length|fa }})</h3>
+  {% if user.is_owner %}<p><a class="btn btn--ghost btn--sm" href="{% url 'owner:invoice_clear' %}">پاک کردن گروهی</a></p>{% endif %}{# T-089 (D-105) #}
   <div class="table-wrap"><table class="table table--cards">
     <thead><tr><th>شعبه</th><th>تاریخ</th><th>شرح</th><th class="num-col">مبلغ (ریال)</th><th>وضعیت</th></tr></thead>
     <tbody>{% for i in waiting.invoices %}<tr>

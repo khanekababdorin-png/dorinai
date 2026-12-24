@@ -222,3 +222,46 @@ def closing_override(request, pk, field_id):
             error = str(e) or "مبلغ نامعتبر است."
     return render(request, "owner/closing_override.html", {"c": c, "f": f, "calc": calc, "current": current,
                                                            "error": error, "back": back})
+
+
+@owner_required
+def invoice_clear(request):
+    """T-089 (owner, D-105): bulk clear of UNCONFIRMED central invoices — branch + date range, the list with count and
+    sum, tick all or some, ONE confirm. Cleared = voided (logged, undoable). Logic: central.services.bulk_clear."""
+    from apps.central import services as central
+    from apps.core.money import format_amount
+    branches = list(Location.objects.filter(kind=Location.Kind.BRANCH, is_active=True, branch_ops_enabled=True))
+    src = request.POST if request.method == "POST" else request.GET
+    loc = next((b for b in branches if b.code == src.get("branch")), branches[0] if branches else None)
+
+    def day(name):
+        try:
+            return jalali.parse(src.get(name, "")) if src.get(name) else None
+        except ValueError:
+            return None
+    start, end = day("from"), day("to")
+    rows = list(central.unconfirmed_invoices(loc, start, end)) if loc else []
+    action = request.POST.get("action", "")
+    picked = [r for r in rows if str(r.pk) in request.POST.getlist("ids")] if request.method == "POST" else []
+    if action == "undo":
+        try:
+            batch = request.POST.get("batch", "")
+            if not batch.isdigit():
+                raise services.BusinessError("این پاک‌سازی پیدا نشد.")
+            n = len(central.undo_bulk_clear(request, int(batch)))
+            messages.success(request, f"{n} فاکتور برگشت داده شد و دوباره «تأییدنشده» است.")
+        except services.BusinessError as e:
+            messages.error(request, str(e))
+        return redirect(request.path)
+    if action == "clear":
+        try:
+            _, done = central.bulk_clear(request, location=loc, ids=[r.pk for r in picked], start=start, end=end)
+            messages.success(request, f"{len(done)} فاکتور تأییدنشده پاک شد (باطل، با سابقه): "
+                                      f"{format_amount(sum(r.amount for r in done))} ریال. «برگشت» پایین همین صفحه است.")
+            return redirect(request.path + f"?branch={loc.code}")
+        except services.BusinessError as e:
+            messages.error(request, str(e))
+    return render(request, "owner/invoice_clear.html", {
+        "branches": branches, "loc": loc, "start": start, "end": end, "rows": rows,
+        "total": sum(r.amount for r in rows), "picked": picked if action == "review" else [],
+        "picked_total": sum(r.amount for r in picked), "batches": central.bulk_clear_batches()})

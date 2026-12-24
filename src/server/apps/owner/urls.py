@@ -25,6 +25,7 @@ urlpatterns = [
     path("start/<slug:kind>/<int:pk>/", restart_views.start_balance, name="start_balance"),
     path("cards/<int:pk>/reset/", restart_views.card_reset, name="card_reset"),                 # T-066 (D-082)
     path("central/", owner_overview, name="central"),
+    path("central/pending-clear/", views.invoice_clear, name="invoice_clear"),                  # T-089 (D-105)
     path("files/", owner_files, name="files"),
     path("messages/", owner_messages, name="messages"),
     path("messages/<int:pk>/read/", owner_message_read, name="message_read"),

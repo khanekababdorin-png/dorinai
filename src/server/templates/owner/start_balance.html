@@ -14,7 +14,7 @@
 <section class="card start-preview" role="status">
   <h2>پیش از تأیید ببینید</h2>
   <dl class="kv kv--big">
-    <div><dt>روز</dt><dd>{{ preview.day|jdate }}</dd></div>
+    <div><dt>روز</dt><dd>{{ preview.day|jdate }}{% if t.kind == "source" %} — موجودی پایان همین روز؛ مانده‌ی جدید از روز بعد حساب می‌شود{% elif t.kind == "employee" %} — از اول همین ماه ({{ preview.start_date|jdate }}){% endif %}</dd></div>
     {% if preview.words %}<div><dt>وضعیت</dt><dd><bdi>{{ preview.words }}</bdi></dd></div>{% endif %}
     <div><dt>مبلغ</dt><dd class="num">{{ preview.amount|rial }} <small>ریال</small></dd></div>
     <div><dt>مانده‌ی قبلی</dt><dd class="num">{% if preview.old_balance is None %}<span class="missing">ناقص</span>{% else %}{{ preview.old_balance|rial }}{% endif %}</dd></div>

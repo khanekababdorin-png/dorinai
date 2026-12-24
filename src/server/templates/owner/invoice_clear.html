@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}پاک کردن فاکتورهای تأییدنشده{% endblock %}
+{% block content %}
+<div class="page-head"><h1>پاک کردن فاکتورهای تأییدنشده</h1></div>
+{# T-089 (owner, D-105): only unconfirmed central invoices; confirmed ones and every debt stay as they are #}
+<form method="get" class="card form filter-bar" novalidate>
+  <div class="field"><label for="ic-branch">شعبه</label>
+    <select id="ic-branch" name="branch">{% for b in branches %}<option value="{{ b.code }}"{% if b == loc %} selected{% endif %}>{{ b.name }}</option>{% endfor %}</select></div>
+  <div class="field"><label for="ic-from">از تاریخ</label><input id="ic-from" class="jdate" name="from" dir="ltr" readonly value="{% if start %}{{ start|jinput }}{% endif %}"></div>
+  <div class="field"><label for="ic-to">تا تاریخ</label><input id="ic-to" class="jdate" name="to" dir="ltr" readonly value="{% if end %}{{ end|jinput }}{% endif %}"></div>
+  <div class="form__actions"><button type="submit" class="btn btn--ghost">نمایش</button></div>
+</form>
+
+{% if picked %}
+<section class="card start-preview" role="status">
+  <h2>تأیید پاک کردن</h2>
+  <dl class="kv kv--big">
+    <div><dt>شعبه</dt><dd>{{ loc.name }}</dd></div>
+    <div><dt>تعداد</dt><dd class="num">{{ picked|length|fa }}</dd></div>
+    <div><dt>جمع</dt><dd class="num num--strong">{{ picked_total|rial }} <small>ریال</small></dd></div>
+  </dl>
+  <form method="post" novalidate>{% csrf_token %}
+    <input type="hidden" name="action" value="clear"><input type="hidden" name="branch" value="{{ loc.code }}">
+    {% if start %}<input type="hidden" name="from" value="{{ start|jinput }}">{% endif %}{% if end %}<input type="hidden" name="to" value="{{ end|jinput }}">{% endif %}
+    {% for r in picked %}<input type="hidden" name="ids" value="{{ r.pk }}">{% endfor %}
+    <div class="form__actions form__actions--bar"><button type="submit" class="btn btn--danger">پاک شود</button>
+      <a class="btn btn--ghost" href="?branch={{ loc.code }}">انصراف</a></div>
+  </form>
+</section>
+{% endif %}
+
+<form method="post" class="card" novalidate data-bulk>
+  {% csrf_token %}<input type="hidden" name="action" value="review"><input type="hidden" name="branch" value="{{ loc.code }}">
+  {% if start %}<input type="hidden" name="from" value="{{ start|jinput }}">{% endif %}{% if end %}<input type="hidden" name="to" value="{{ end|jinput }}">{% endif %}
+  <div class="bulk-head">
+    <h2>{{ loc.name }}: <span class="num">{{ rows|length|fa }}</span> فاکتور — <span class="num">{{ total|rial }}</span> ریال</h2>
+    {% if rows %}<label class="check"><input type="checkbox" data-bulk-all> همه</label>{% endif %}
+  </div>
+  <ul class="lrows">
+    {% for r in rows %}<li><label class="lrow lrow--check">
+      <input type="checkbox" name="ids" value="{{ r.pk }}" data-amount="{{ r.amount }}">
+      <span class="lrow__main">{{ r.invoice_date|jdate }} — <bdi>{{ r.description }}</bdi> <span class="pill pill--muted">{{ r.status_label }}</span></span>
+      <span class="lrow__side num">{{ r.amount|rial }}</span>
+    </label></li>{% empty %}<li class="muted">فاکتور تأییدنشده‌ای نیست.</li>{% endfor %}
+  </ul>
+  {% if rows %}<div class="form__actions form__actions--bar"><span class="num" data-bulk-sum></span><button type="submit" class="btn btn--primary">پاک کردن انتخاب‌شده‌ها…</button></div>{% endif %}
+</form>
+
+{% if batches %}
+<section class="card">
+  <details class="fold fold--top"><summary><h2 class="fold__h">پاک‌سازی‌های قبلی</h2></summary>
+  <ul class="lrows">{% for log, undone in batches %}<li class="lrow">
+    <span class="lrow__main"><bdi>{{ log.summary }}</bdi> <span class="muted">{{ log.created_at|jdatetime }}</span></span>
+    <span class="lrow__side">{% if undone %}<span class="pill">برگشت داده شد</span>{% else %}
+      <form method="post">{% csrf_token %}<input type="hidden" name="action" value="undo"><input type="hidden" name="batch" value="{{ log.pk }}"><button class="btn btn--ghost btn--sm">برگشت</button></form>{% endif %}</span>
+  </li>{% endfor %}</ul>
+  </details>
+</section>
+{% endif %}
+{% endblock %}

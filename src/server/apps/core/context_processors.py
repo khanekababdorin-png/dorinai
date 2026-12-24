@@ -190,6 +190,7 @@ def owner_groups(section=None, cache=None):
         ("حساب‌ها", [("منابع شعب و پوزها", reverse("owner:sources"), ("owner:source", "owner:persons", "finance:")),
                      ("طرف‌حساب‌ها", reverse("owner:parties"), ("owner:part",)),
                      ("حساب با مرکزی", reverse("owner:central"), ("owner:central", "central:")),
+                     ("پاک کردن فاکتورهای تأییدنشده", reverse("owner:invoice_clear"), ("owner:invoice_clear",)),
                      # T-089 (D-105): one button for every account; «شروع از صفر» stays reachable from each account
                      ("شروع از این موجودی", reverse("owner:start_list"), ("owner:start", "owner:restart"))]),
         ("پرسنل و فایل‌ها", [("پرسنل شعب", reverse("owner:personnel"), ("owner:personnel",)),

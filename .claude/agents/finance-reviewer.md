@@ -198,6 +198,26 @@ Check the diff for:
      as the owner's (no second calculation). A new URL added to `ACCOUNTANT_PAGES` that shows exit detail, a write
      path reachable by the accountant, a visible change button, or a separate accountant calculation = BLOCKER. Only
      the owner creates / changes this role (user form, `owner_required`).
+   - **T-089 (owner, D-105) — real balance = the new base; «شروع از این موجودی»; bulk clear**:
+     (a) Cards and the cash source: a day's «کسر / اضافه» = its real balance − (LAST real balance before it + entries
+     since then); days without a real balance continue from the last one; only with no real balance since the start
+     the computed balance (opening + entries) is used. ONE rule: `finance.services.expected_balance` /
+     `last_real_balance` (direct) and `SourceLedger.last_real` / `expected` (page) — `card_day`, `card_balance`,
+     `card_month_to_date`, `source_status` must agree (the month total = Σ day differences, each shortage ONCE). A path
+     that again compares a day after a gap with the pure system balance (D-063, replaced) or a second chain
+     calculation = BLOCKER. Nothing is stored; a real balance typed by a person is never changed or created by code
+     (a write to `SourceRealBalance` outside `save_real_balance` = BLOCKER).
+     (b) «شروع از این موجودی» (`apps/owner/restart.py` `start_preview` / `start_from_balance`): owner only; it is a
+     NEW VERSION of the account's existing opening (SourceOpening / CentralOpening / CounterpartyOpening /
+     `personnel.EmployeeOpening`), never an edit or delete of records; audited (`account.restart`, mode
+     «start_balance»), undoable (`undo_restart`). Card / cash amount = real balance at the END of the day = opening of
+     the NEXT day; debts / counterparties = balance at the START of the day; employees = balance at the START of the
+     day's month and it CONTAINS every earlier salary month (`MonthSalary.inside_opening` → settled, never counted
+     again; `personnel.services.employee_balance`). The preview must keep nothing (rolled back). An automatic start,
+     a start path for a non-owner, or an employee month counted both inside the amount and again = BLOCKER.
+     (c) Bulk clear (`central.services.bulk_clear` / `undo_bulk_clear`): owner only; only NON-confirmed invoices of
+     ONE branch; voided with a reason + audit (each + batch), undo restores exactly that batch once. Touching a
+     confirmed invoice, deleting a row, or any change of `central.services.balance` = BLOCKER.
 7. Also: money as float (must be integer rial), calculations in views/templates, missing data shown as 0 instead of
    «داده ثبت نشده» / «ناقص», business rules changed without a D-entry, new tests missing for changed behaviour.
 

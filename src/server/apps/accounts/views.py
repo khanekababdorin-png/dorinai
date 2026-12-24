@@ -100,6 +100,17 @@ def user_create(request):
     return render(request, "accounts/user_form.html", {"form": form, "title": "ایجاد کاربر جدید"})
 
 
+def effective_exit_access(user):
+    """T-089: what the form shows = what the user really has (finance.services.exit_scope): a partner always «همه»,
+    the central manager and the accountant «هیچ»; a branch manager its stored choice."""
+    from .models import ExitAccess
+    if user.role == Role.PARTNER:
+        return ExitAccess.FULL
+    if user.role != Role.BRANCH_MANAGER:
+        return ExitAccess.NONE
+    return user.exit_access
+
+
 def _managed_user(pk):
     # The owner manages non-owner accounts here. The owner's own password has its own page.
     return get_object_or_404(User.objects.exclude(role=Role.OWNER), pk=pk)
@@ -110,7 +121,7 @@ def user_edit(request, pk):
     user = _managed_user(pk)
     form = UserEditForm(request.POST or None, user=user,
                         initial={"display_name": user.display_name, "role": user.role, "location": user.location,
-                                 "exit_access": user.exit_access, "exit_letter": user.exit_letter})
+                                 "exit_access": effective_exit_access(user), "exit_letter": user.exit_letter})
     if request.method == "POST" and form.is_valid():
         before = _user_snapshot(user)
         with transaction.atomic():

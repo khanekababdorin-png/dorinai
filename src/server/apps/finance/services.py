@@ -610,7 +610,10 @@ def save_exit(request, *, location, source, exit_obj=None, day, title, amount, n
         check_exit_write(request.user, exit_obj.title)
     keep = exit_obj.title if exit_obj is not None and exit_obj.source_id == source.pk else None
     if title not in dict(exit_titles(location, keep=keep, source=source)):
-        soft("این شخص برای برداشت از این منبع مجاز نیست.")
+        # T-089 (owner): blocking on the server for everyone except the owner (was a pilot warning, PILOT B6)
+        if not getattr(request.user, "is_owner", False):
+            raise BusinessError("این شخص برای برداشت از این منبع مجاز نیست.")
+        soft("این شخص برای برداشت از این منبع مجاز نیست.", user=request.user)
     if exit_obj is None and not source.is_active:
         soft("این منبع غیرفعال است.")
     if amount <= 0:

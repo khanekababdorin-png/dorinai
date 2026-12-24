@@ -27,7 +27,7 @@ class _ExitAccessMixin:
         self.fields["exit_access"] = forms.ChoiceField(
             label="دسترسی خروج‌ها (فقط مدیر شعبه)", choices=ExitAccess.choices, initial=ExitAccess.NONE, required=False,
             widget=forms.RadioSelect,
-            help_text="مالک و شریک همیشه همه‌ی خروج‌ها را جدا جدا می‌بینند.")
+            help_text="شریک همیشه «همه‌ی خروج‌ها» را دارد. مدیر مرکزی و حسابدار: «هیچ».")
         self.fields["exit_letter"] = forms.ChoiceField(
             label="خروج خودش (برای «فقط خروج خودش»، یا حرف شریک)", choices=[("", "— انتخاب —"), *_PARTNER_LETTERS],
             required=False,
@@ -40,7 +40,10 @@ class _ExitAccessMixin:
         if d.get("role") == Role.PARTNER:
             # T-084 (owner): a partner's OWN letter (A / F / M) — display only, for «خروج شما» on the home page.
             # A partner still sees every exit (exit_scope ignores both fields for a partner); access unchanged.
-            d["exit_access"] = ExitAccess.NONE
+            # T-089 (owner): the REAL cause of «saved, came back, old value there» — this line stored «هیچ» for a
+            # partner whatever the owner chose. A partner always sees and records every exit (exit_scope), so the
+            # stored value is now «همه» and the form shows exactly that (the choice is not editable for a partner).
+            d["exit_access"] = ExitAccess.FULL
             if d.get("exit_letter") and d["exit_letter"] not in PARTNER_OWN_LETTERS:
                 self.add_error("exit_letter", "برای شریک فقط یکی از A، F یا M.")
             return

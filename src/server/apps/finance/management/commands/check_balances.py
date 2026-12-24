@@ -53,8 +53,51 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("--days", type=int, default=0, help="only the last N days (0 = from each opening)")
+        parser.add_argument("--changes", action="store_true",
+                            help="T-089: list every card figure that differs between the old rule D-063 and D-105")
 
-    def handle(self, *args, days, **opts):
+    def _changes(self, days):
+        """T-089 (owner, D-105), READ ONLY: every card day whose shown «کسر / اضافه» (card page) or past-days balance
+        differs between the replaced rule D-063 (after a day without a real balance: the pure system balance) and the
+        new rule (the last real balance + entries since then). The month strip and every stored figure are unchanged;
+        a difference not explained by «no real balance on the previous day» is reported as UNEXPECTED."""
+        today = timezone.localdate()
+        n, unexpected = 0, 0
+        for loc in Location.objects.filter(kind=Location.Kind.BRANCH, branch_ops_enabled=True).order_by("pk"):
+            sources = services.sources_of(loc)
+            ledgers = services.ledgers_for(sources)
+            for s in sources:
+                led = ledgers[s.pk]
+                first = led.start or (min(led._days) if led._days else today)
+                if days:
+                    first = max(first, today - timedelta(days=days - 1))
+                d = first
+                while d <= today:
+                    prev = d - timedelta(days=1)
+                    new = services.card_day(s, d, led)
+                    # the D-063 base: last night's real, else the pure computed balance (opening = same as before)
+                    old_base = new.base if new.base_kind in ("opening", "real") else led.computed(prev)
+                    old_diff = None if new.real is None else new.real - (old_base + new.inflow - new.outflow)
+                    old_past = led.real(d) if led.real(d) is not None else led.computed(d)
+                    new_past = services.card_balance(s, d, led)[0]
+                    for what, a, b in (("کسر/اضافه", old_diff, new.diff), ("مانده روز", old_past, new_past)):
+                        if a != b:
+                            n += 1
+                            why = ("روز قبل موجودی واقعی ندارد؛ از آخرین موجودی واقعی "
+                                   f"{jalali.format_date(new.base_day) if new.base_day else '—'} ادامه می‌دهد"
+                                   if new.base_kind == "carried" or (what == "مانده روز" and led.real(d) is None)
+                                   else "UNEXPECTED")
+                            unexpected += why == "UNEXPECTED"
+                            self.stdout.write(f"CHANGED: {loc.name} / {s.name} / {jalali.format_date(d)} / {what}: "
+                                              f"{a} -> {b} ({why})")
+                    d += timedelta(days=1)
+        self.stdout.write(f"{n} figures change with D-105, {unexpected} unexpected. Nothing was written.")
+        if unexpected:
+            raise CommandError("Unexpected differences — nothing was changed; report this to the developer.")
+
+    def handle(self, *args, days, changes=False, **opts):
+        if changes:
+            return self._changes(days)
         today = timezone.localdate()
         checked, diffs = 0, []
         for loc in Location.objects.filter(kind=Location.Kind.BRANCH, branch_ops_enabled=True).order_by("pk"):

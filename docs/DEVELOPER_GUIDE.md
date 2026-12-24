@@ -389,7 +389,10 @@ openings. Refused in production and for any DB outside `data/dev/`. Take a backu
 
 | Rule | Function |
 |---|---|
-| Card day (base, inflow, outflow, computed, real, diff) | `finance.services.card_day`; past days `card_balance` |
+| Card day (base, inflow, outflow, computed, real, diff) | `finance.services.card_day`; past days `card_balance` (T-089, D-105: a day continues from the LAST real balance — `expected_balance` / `last_real_balance`, `SourceLedger.expected`) |
+| Owner «شروع از این موجودی» for every account (T-089, D-105) | `owner.restart.start_preview` / `start_from_balance` / `undo_restart`; employee `personnel.services.set_opening` / `employee_balance` |
+| Owner bulk clear of unconfirmed central invoices (T-089, D-105) | `central.services.bulk_clear` / `undo_bulk_clear` |
+| One minimum text size and the shared look (T-089) | `static/css/app.css` `--t-min` + the T-089 design layer; rules in `docs/architecture/ui-redesign-v2.md` |
 | Many days of cards / cash reports on one page (T-071, D-090) | `finance.services.SourceLedger` / `ledgers_for`; cash `branch.cash.CashWindow` / `page_window` (same formula `branch.services.figures_from` as `closing_figures`) |
 | «مصرف ذغال» unit (kg / حلب = 3.5 kg, stored in kg, 2 decimals) (T-072, D-091) | `branch.services.charcoal_from_post` / `to_kg` / `CHARCOAL_UNITS`; the sum rule stays `charcoal_complete` |
 | Menus keep the chosen day (cash report / cards, any branch) (T-072, D-091) | `core.context_processors.selected_day_query` / `with_day` (`DAY_PAGES`) |

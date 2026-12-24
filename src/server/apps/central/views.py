@@ -64,11 +64,7 @@ def home(request):
         "awaiting": awaiting, "changes_mine": changes_mine, "changes_other": changes_other,
         "awaiting_count": len(awaiting) + len(changes_mine),
         "pending_other": [i for i in open_invoices if i.pk not in mine],
-        "approved": CentralInvoice.objects.filter(location=loc, is_void=False,
-                                                  status=CentralInvoice.Status.CONFIRMED)[:30],
-        "payments": _with_direct(CentralPayment.objects.filter(location=loc).select_related(
-            "created_by", "person", "closing", "expense__payment_source")[:20]),
-        "returns": CentralReturn.objects.filter(location=loc).select_related("created_by")[:20],
+        # T-089: the confirmed-invoice, payment and return lists are now ONE timeline (`rows`)
         # T-029 (owner): payment of the debt recorded directly here (card expense or counterparty POS)
         "can_pay": request.can_write and not request.user.acts_central,
         "direct_cards": services.direct_cards(loc), "direct_persons": services.direct_pos_persons(loc),
@@ -77,13 +73,6 @@ def home(request):
         # T-076 (D-096): the 4th title «قرض کالا» (goods only, never money; read from apps.loans, nothing here uses it)
         **loan_views.place_context(request, loc),
     })
-
-
-def _with_direct(payments):
-    out = list(payments)
-    for p in out:
-        p.direct = services.direct_kind(p)
-    return out
 
 
 # ------------------------------------------------------------------ invoices

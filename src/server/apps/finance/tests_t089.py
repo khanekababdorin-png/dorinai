@@ -112,3 +112,17 @@ class ChainRuleTests(ChainBase):
             self.assertEqual(services.card_day(self.src, d, led), services.card_day(self.src, d))
             self.assertEqual(services.card_balance(self.src, d, led), services.card_balance(self.src, d))
             self.assertEqual(led.expected(d), services.expected_balance(self.src, d))
+
+
+class ChangesCommandTests(ChainBase):
+    def test_lists_only_days_after_a_gap(self):
+        from io import StringIO
+        from django.core.management import call_command
+        self.real(AZ28, 9_000_000)
+        self.real(DEY1, 6_000_000)
+        out = StringIO()
+        call_command("check_balances", "--changes", stdout=out)
+        text = out.getvalue()
+        self.assertIn("0 unexpected", text)
+        self.assertIn("-4000000 -> -3000000", text)        # 1 Dey: D-063 −4,000,000, D-105 −3,000,000
+        self.assertNotIn("1405/09/28", text.replace("۱۴۰۵", "1405"))   # a day after a real balance never changes

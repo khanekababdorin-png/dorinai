@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | in-progress |
+| Status | review |
 | Requested by | Owner, 1405/10/03 (2026-12-24) — written by the owner directly (no PM draft); owner away 2–3 hours: work unattended, safest choice, list choices in the report |
 | Approved by | Owner, 1405/10/03 (2026-12-24) (the request itself) |
 | Implementer | Claude Code |
@@ -145,3 +145,56 @@ Docstring of `employee_balance` matched to the code.
     - `parties/writeoff.html`: «بهتر است حساب با فاکتور یا پرداخت واقعی تسویه شود. سوابق قبلی هرگز تغییر نمی‌کند.»
     Plus the removals listed in Part D (cash title / strip / edit-log section, charcoal sentence, card title / strip,
     work-period list) and Part E (counterparty opening line and «… بدهکار است» in the top box).
+
+### Part G — Cleanup
+Removed (unused after this task, created by recent tasks): `templates/central/_history.html`,
+`templates/finance/_mtd_strip.html`, `central.views._with_direct` and the three unused list queries of
+`central.views.home`. Kept: `branch.cash.edit_log` (the day's log rule, still tested). Temporary files of this run
+(scratch query scripts, a session file, the dry-run copy in the scratchpad) are outside the repo or deleted.
+**Not deleted — owner decides (BACKLOG §3):** `templates/files/_messages.html` (unused since T-063, not created here);
+untracked `site-upload-1223.zip`, `site-upload-yalda-off.zip`, `site-upload-yalda.zip`,
+`src/website/assets/img/yalda-mobile.jpeg`, `yalda-wide.jpeg` (not created by T-089). A dev-DB session row for the
+inactive user `t024_uicheck` was created while trying the browser check; it cannot sign in (inactive) and expires by
+itself.
+
+### Choices made for the owner (owner away)
+1. A1: a partner is stored as «همه‌ی خروج‌ها» (the truth) instead of keeping the choice editable — partners' access
+   never depended on it.
+2. A2: no hole found for branch managers; the per-person-per-card check became blocking (owner warning only); a title
+   the branch does not have at all is refused even for the owner. Partners keep recording every exit (D-093).
+3. B5 card / cash: the end-of-day amount is stored as the NEXT day's opening (reuses the existing opening; that day's
+   difference drops out of the month strip and alerts by itself). B5 employees: the start moves to the 1st of the
+   chosen month, so no month is ever half inside the amount.
+4. B5 confirmation: preview + one confirm button (no typed phrase); undo needs the typed «برگشت» as before.
+5. Old «شروع از صفر» pages stay reachable from each account («سوابق قبلی»); the menu item is now «شروع از این موجودی».
+6. E14: the central manager also sees the full timeline (owner: «same page for owner, branch and central»).
+7. F: the in-browser phone check was not possible (see §9); layout was built mobile-first with min-heights.
+
+## 8. Test results
+| Check | Command | Result |
+|---|---|---|
+| Related tests per part | `manage.py test apps.<app>…` | green after each part (A 149, B 613, C+D 827, E 827, F 827) |
+| Full suite | `manage.py test apps --parallel` | **828 passed, 0 failed** |
+| Django check | `manage.py check` | no issues |
+| Migrations | `makemigrations --check --dry-run` | No changes detected |
+| Migration rehearsal | /migration-dry-run on a copy of the dev DB | 0016 applies and rolls back; before = after = rollback for every figure (only new empty tables) |
+| Balances, fast = direct | `check_balances --days 60` (dev) | 1922 figures, 0 different |
+| Before / after D-105 | `check_balances --changes` (dev) | 0 figures change (dev data has no gap between real balances); on test data the owner's case: −4,000,000 → −3,000,000 / −1,000,000 → 0 (§B4) |
+| finance-reviewer | B + C | PASS, no BLOCKER; 6 WARN fixed |
+| Phone / desktop | browser | NOT done (§9) |
+
+## 9. Open issues
+- Phone (iPhone Safari) + desktop look not checked by Claude Code: the automatic permission check refused migrating
+  the dev database (needed for the new table) and there was no active test login. Owner to look (BACKLOG §2).
+- Two cleanup questions (BACKLOG §3).
+
+## 10. Next step — server (owner)
+After `dorin-update` to `v1.7`, read-only checks (nothing is written by any of them):
+1. `manage.py showmigrations personnel` → last line `[X] 0016_t089_employee_opening`.
+2. `manage.py check_balances` → ends with `… figures checked, 0 different.`
+3. `manage.py check_balances --changes` → one `CHANGED:` line for every card figure that moves with D-105 (only days
+   whose previous day has no real balance), last line `N figures change with D-105, 0 unexpected. Nothing was
+   written.` Any `UNEXPECTED` = stop and report.
+4. Owner dashboard → «بیشتر» → «شروع از این موجودی»: each account shows «از ابتدا» or «از [تاریخ]» — an account
+   that already shows «از ۱ دی» had an old start-of-day opening (the second cause in §B4); fix it with «شروع از این
+   موجودی» on that day (end-of-day amount). Nothing starts by itself.

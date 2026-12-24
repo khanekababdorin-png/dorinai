@@ -25,6 +25,9 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 
 ## 2. Owner checks (phone 390px / desktop)
 
+- [ ] T-089 (version 1.7): phone (iPhone Safari) + desktop look of every changed page — cash report, cards («همه‌ی روزها», real-balance line), employee window, counterparty and «حساب با مرکزی» timelines, owner home exits rows, «شروع از این موجودی», «پاک کردن فاکتورهای تأییدنشده»; 16px text everywhere. Not checked in a browser by Claude Code (dev-DB migration was blocked by the permission check).
+- [ ] T-089: on the server, after the update, run the read-only checks in the T-089 task file §10, then use «شروع از این موجودی» where needed (nothing starts by itself).
+
 - [ ] **owner** — T-088: on the real phone (iPhone / Android, also the installed app) and desktop: tap every home window (sales, contest, exits, central costs, charts, «همه‌ی …»), the counterparty list scroll, website preview «بازگشت به برنامه», «خرید مرکزی» → «مرجوعی بار». Only headless Chrome was used.
 
 - [ ] **owner** — real phone + desktop check of: cash report and picker (T-036, T-037), personnel detail (T-038), staff payments (T-039), future dates / receivable payments (T-040), phone layout after `dorin-update` (T-041), salary cycle (T-042). Only headless Chrome was used.
@@ -40,6 +43,8 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [ ] **decided** — T-047 / D-056 pattern on the remaining lists (users, «پوزهای X», files, receivables) — not built yet; choice buttons already everywhere.
 
 ## 3. Owner decisions (questions left in task reports)
+
+- [ ] T-089: `src/server/templates/files/_messages.html` is not used anywhere since T-063 (not created by Claude Code in T-089) — delete or keep? Also the untracked `site-upload-*.zip` files and `src/website/assets/img/yalda-*.jpeg` in the repo folder (not created by T-089) — keep, move or delete?
 
 - [ ] **owner** — T-024: A2 line-records interpretation; A6 computed-value override and closing delete.
 - [ ] **owner** — T-014a: 3 interpretations (supplier accounts / per-payment choice). (1405/09/27, T-057 / D-067: the per-payment choice is now «مرکزی» / «شعبه» first, required, never swapped.)
@@ -134,6 +139,7 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [ ] **proposed** — PROJECT_MASTER long-term items (STATUS §19 [PROPOSED]): owner dashboard with profit/liquidity, inventory, Sepidz import, POS, HR, CRM, offline mode, Python 3.15 dependency check.
 
 ## 6. Done (ticked)
+- [x] 1405/10/03 (2026-12-24) T-089 — access (partner exit form, person-per-source exit block), real balance = new base (D-105, replaces D-063), «شروع از این موجودی» for every account incl. employees, bulk clear of unconfirmed central invoices, branch / owner page changes, 16px minimum text + design layer, cleanup; version 1.7 (`v1.7`).
 - [x] 1405/10/03 (2026-12-24) T-088 — fixes after v1.6 (D-104): home windows open on every phone (no dark empty tap), worker renewed per release, preview «بازگشت به برنامه», site section button or one sentence, counterparty list scrolls in its window, daily «month beside last month» chart removed, «مرجوعی بار» (central → supplier); version 1.6.1.
 - [x] 1405/10/02 (2026-12-23) T-084 — new home page part 1 (owner, partner, branch managers): sales / Central account / counterparties / exits / card-warning windows, 15:00 rule, «منتظر شما», closed «سایر», partner letter in the user form; cash report «+» column (D-099).
 

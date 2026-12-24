@@ -4,7 +4,7 @@
 {% block content %}
 <nav class="nav nav--tabs" aria-label="مکان‌ها">{% for t in places %}<a href="{% url 'loans:place' t.code %}">{{ t.name }}</a>{% endfor %}<a class="is-active" aria-current="page" href="{% url 'loans:home' %}">همه</a></nav>
 <div class="page-head"><h1>قرض کالا — همه‌ی مکان‌ها</h1></div>
-<p class="muted">فقط نمایش (مالک). فقط کالا و مقدار؛ بدون مبلغ و بدون اثر روی هیچ حسابی.</p>
+<p class="muted">فقط نمایش؛ فقط کالا و مقدار، بدون مبلغ.</p>
 <section class="card">
   <ul class="loan-list">{% for l in loans %}
     <li class="loan-item{% if l.status != 'approved' %} loan-item--pending{% endif %}"><div class="loan-item__main">

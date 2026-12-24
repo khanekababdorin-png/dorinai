@@ -7,7 +7,7 @@
 <form method="post" class="card form narrow" novalidate{% if form.errors %} data-dirty{% endif %}>
   {% csrf_token %}
   <p><strong>{{ what }}</strong></p>
-  <p class="hint">ابطال، رکورد را حذف نمی‌کند؛ رکورد با دلیل ابطال در سوابق باقی می‌ماند و در جمع‌ها حساب نمی‌شود.</p>
+  <p class="hint">ابطال حذف نیست؛ با دلیل در سوابق می‌ماند و در جمع‌ها حساب نمی‌شود.</p>
   {% for field in form %}{% include "accounts/_field.html" %}{% endfor %}
   <div class="form__actions">
     <button type="submit" class="btn btn--danger">ابطال</button>

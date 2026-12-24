@@ -3,7 +3,6 @@
 {% block content %}
 <div class="page-head"><h1>پوزهای X همه‌ی شعب</h1>{% url 'owner:sources' as back_url %}{% include "branch/_back.html" with url=back_url label="منابع شعب" %}</div>
 <p class="muted"><a class="btn btn--primary btn--sm" href="{% url 'owner:parties' %}">طرف‌حساب‌ها، مانده و گردش حساب</a></p>
-<p class="muted">پوزهای X جزو منابع اصلی نیستند. برای افزودن، ویرایش یا غیرفعال‌کردن، صفحه‌ی همان شعبه را باز کنید.</p>
 {% for b in branches %}
 <section class="card">
   <div class="card__head"><h2>شعبه {{ b.location.name }}</h2>

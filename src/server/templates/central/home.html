@@ -36,7 +36,7 @@
           <a class="btn btn--ghost btn--sm" href="{% url 'central:change_reject' request.location.code ch.pk %}">رد اصلاح</a></div>
       </div>{% endfor %}
       {% if awaiting %}
-      <p class="muted">با «تأیید»، مبلغ به بدهی شعبه به مرکزی اضافه می‌شود. اگر درست نیست، «درخواست اصلاح» را با دلیل بزنید.</p>
+      <p class="muted">«تأیید» = مبلغ به بدهی شعبه اضافه می‌شود؛ اگر درست نیست، «درخواست اصلاح» بزنید.</p>
       <ul class="pending-list">{% for i in awaiting %}
         <li class="pending-item">
           <div class="pending-item__main"><a href="{% url 'central:invoice_detail' request.location.code i.pk %}"><bdi>{{ i.description }}</bdi></a>

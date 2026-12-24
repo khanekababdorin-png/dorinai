@@ -7,7 +7,7 @@
   <h1>گزارش صندوق</h1>
   <span class="date-chip">{{ today|jdate:"weekday" }}</span>
 </div>
-<p class="muted">شعبه را انتخاب کنید. همه‌ی روزها برای شما قابل ویرایش است.</p>
+<p class="muted">شعبه را انتخاب کنید.</p>
 <section class="branch-cards">
   {% for b in branches %}
   <a class="bcard bcard--link" href="{% url 'branch:cash' b.location.code %}">

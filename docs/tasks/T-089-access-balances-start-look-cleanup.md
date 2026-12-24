@@ -118,3 +118,30 @@ Docstring of `employee_balance` matched to the code.
 15. Owner home «خروج‌ها»: taller window, one row per person A, F, M, O, H with the amount on the same line
     (`HomeExits.people`, same figures as the boxes); a tap opens a sheet with only that person's records (date, amount,
     source, branch), newest first; «همه‌ی خروج‌ها» keeps the full statement. Other roles unchanged.
+
+### Part F — Design and text (standing rules 16–18)
+16. One design layer at the end of `static/css/app.css` (+ a small rule in `home.css`): dark ruby + gold, gold top
+    edge on cards, stronger contrast (darker `--ink-2` / `--ink-3`), bolder text (body 500, labels 650, amounts 700–900),
+    new shared components: `.sumline`, `.sumbox`, `.timeline` / `.tl`, `.person-rows`, `.emp-top`, supplier tiles
+    (`.party-list` as equal tiles, name centred, amount box under it, also at 0 — item 11). No emoji effects, no motion.
+17. ONE minimum text size `--t-min: 1rem` (16px) in `app.css`; every smaller font-size in `app.css` (95) and
+    `home.css` (19) now reads `var(--t-min)`; titles 1.25–1.5rem, amounts `--t-amount` 1.2rem / `--t-big` 1.7rem.
+    Timelines and windows have explicit min-heights (no `flex: 1` bodies) so no height can become 0 in Safari.
+    Phone-size browser check NOT done in this run: the automatic permission check blocked migrating the dev database
+    (needed for the new table) and the existing UI-check user is inactive; owner to look on a phone (§9).
+18. Texts deleted (–) or shortened (→); no warning, error, amount, date or «who recorded» was removed:
+    - `accountant/central_debts.html`: «همان فهرست و همان عددهای داشبورد مالک؛ فقط مشاهده.»
+    - `accountant/home.html`: «فقط مشاهده. همان صفحه‌ها و همان عددهایی که مالک می‌بیند؛ هیچ ثبت، اصلاح، ابطال یا تأییدی ندارد.»
+    - `accounts/user_list.html`: «فقط مالک می‌تواند کاربر بسازد، رمز تعیین کند یا دسترسی را قطع کند. رمزها به‌صورت Hash ذخیره می‌شوند و قابل مشاهده نیستند.»
+    - `branch/void_confirm.html`: «ابطال، رکورد را حذف نمی‌کند؛ رکورد با دلیل ابطال در سوابق باقی می‌ماند و در جمع‌ها حساب نمی‌شود.»
+    - `finance/owner_persons.html`: «پوزهای X جزو منابع اصلی نیستند. برای افزودن، ویرایش یا غیرفعال‌کردن، صفحه‌ی همان شعبه را باز کنید.»
+    - `owner/audit_log.html`: «این سوابق فقط قابل مشاهده‌اند و از داخل نرم‌افزار قابل ویرایش یا حذف نیستند.»
+    - `owner/record_edit.html`: «{% if user.is_owner %}مالک همه‌ی رکوردها را اینجا ویرایش می‌کند.{% else %}مدیر شعبه رکوردهای شعبه‌ی خودش را اینجا ویرایش یا حذف می‌کند (دوره‌ی آزمایشی؛ تاریخ آی»
+    - `owner/cash_pick.html`: «شعبه را انتخاب کنید. همه‌ی روزها برای شما قابل ویرایش است.»
+    - `loans/overview.html`: «فقط نمایش (مالک). فقط کالا و مقدار؛ بدون مبلغ و بدون اثر روی هیچ حسابی.»
+    - `home/home.html`: «روی هر روز بزنید تا گزارش صندوق همان روز باز شود. همه‌ی عددها به ریال.»
+    - `central/home.html`: «با «تأیید»، مبلغ به بدهی شعبه به مرکزی اضافه می‌شود. اگر درست نیست، «درخواست اصلاح» را با دلیل بزنید.»
+    - `central/invoice_form.html`: «مبلغ فاکتور به بدهی شعبه به مرکزی اضافه می‌شود. فعلاً مبلغ به‌صورت دستی وارد می‌شود.»
+    - `parties/writeoff.html`: «بهتر است حساب با فاکتور یا پرداخت واقعی تسویه شود. سوابق قبلی هرگز تغییر نمی‌کند.»
+    Plus the removals listed in Part D (cash title / strip / edit-log section, charcoal sentence, card title / strip,
+    work-period list) and Part E (counterparty opening line and «… بدهکار است» in the top box).

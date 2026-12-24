@@ -105,3 +105,15 @@ Any new "carry-over" figure (card's last real balance, last night's debt) must a
 
 ## 8. Relation to T-026 (paused)
 See docs/tasks/T-027-ui-redesign-docs.md §7 for what of T-026 is reused and the proposed task split.
+
+## T-089 — Standing UI rules for every page (owner, 1405/10/03 (2026-12-24), D-105) [DECIDED]
+
+1. **Design freedom, one style**: classic, dignified, uncluttered, in the brand colours (dark ruby + gold),
+   consistent on every page of every dashboard and fast. No childish effects, no emoji decoration. Numbers, rules and
+   access never change because of a design change. Shared components live in the T-089 layer of `static/css/app.css`.
+2. **No small text**: ONE minimum size `--t-min` = 1rem = 16px (one place, `app.css`); nothing smaller anywhere,
+   including notes, labels, pills and table cells. Text is bold with strong contrast; amounts, names and titles are
+   clearly bigger (`--t-amount`, `--t-big`). Every page is checked at phone size (≈390px) for cut-off or overlap.
+3. **Short texts only**: a hint stays only if it helps; keep it short and simple. Warnings, error messages, amounts,
+   dates and «who recorded» are never removed. Every task lists the texts it deletes in its task file.
+4. **Safari / iPhone**: no window, sheet or timeline whose height can become 0 (no `flex: 1` bodies; give min-heights).

@@ -95,7 +95,7 @@
   <section class="sheet" id="sales-{{ s.location.code }}" aria-labelledby="sales-{{ s.location.code }}-t">
     <header class="sheet__head"><h2 id="sales-{{ s.location.code }}-t">فروش شعبه {{ s.location.name }}</h2><a class="sheet__close" href="#sale-{{ s.location.code }}" data-close>بستن</a></header>
     <div class="sheet__body">
-      <p class="note">روی هر روز بزنید تا گزارش صندوق همان روز باز شود. همه‌ی عددها به ریال.</p>
+      <p class="note">روی هر روز بزنید تا گزارش همان روز باز شود.</p>
       <ul class="rows">
         {% for d in s.history %}<li><a class="row" href="{% url 'branch:cash' s.location.code %}?date={{ d.day|jinput }}#cash">
           <span>{{ d.day|jdate:"weekday" }}</span>

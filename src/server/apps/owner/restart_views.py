@@ -124,3 +124,63 @@ def restart_detail(request, kind, pk):
     return render(request, "owner/restart_detail.html", {
         "t": t, "op": t.current(), "balance": t.balance(), "can_undo": svc.can_undo(t), "form": form, "undo": undo,
         "archived": svc.archived_records(t)})
+
+
+# ------------------------------------------------------------------ T-089 (owner, D-105): «شروع از این موجودی»
+
+class StartForm(forms.Form):
+    day = JalaliDateField(label="روز")
+    direction = forms.ChoiceField(label="چه کسی به چه کسی بدهکار است", choices=(), required=False,
+                                  widget=forms.RadioSelect)
+    amount = AmountField(label="مبلغ درست (ریال)")
+    reason = forms.CharField(label="توضیح (اختیاری)", max_length=250, required=False, widget=forms.TextInput(attrs=_TXT))
+
+    def __init__(self, *args, target=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.target = target
+        if target is None or not target.has_direction:
+            del self.fields["direction"]
+        else:
+            self.fields["direction"].choices = target.directions()
+            self.fields["direction"].required = True
+        if target is not None and target.kind == "source":
+            self.fields["day"].label = "روز (موجودی پایان همین روز)"
+
+
+@owner_required
+def start_list(request):
+    groups = [(title, [{"t": t, "op": t.current(), "started": svc.can_undo(t)} for t in targets])
+              for title, targets in svc.start_targets()]
+    return render(request, "owner/start_list.html", {"groups": groups})
+
+
+@owner_required
+def start_balance(request, kind, pk):
+    """One account: choose the day, type the correct amount (and who owes whom), see the old and new balance, confirm.
+    Undo of the last start on the same page. Logic: restart.start_preview / start_from_balance / undo_restart."""
+    t = _target(kind, pk)
+    url = reverse("owner:start_balance", args=[kind, pk])
+    action = request.POST.get("action", "")
+    form = StartForm(request.POST if action in ("preview", "confirm") else None, target=t,
+                     initial={"day": timezone.localdate()})
+    undo = UndoForm(request.POST if action == "undo" else None)
+    preview = None
+    if request.method == "POST":
+        try:
+            if action in ("preview", "confirm") and form.is_valid():
+                d = form.cleaned_data
+                kw = {"day": d["day"], "amount": d["amount"], "direction": d.get("direction") or None}
+                if action == "confirm":
+                    svc.start_from_balance(request, t, reason=d["reason"], **kw)
+                    messages.success(request, f"«{t.label}» از این موجودی شروع شد؛ سوابق قبلی دست نخورد و قابل برگشت است.")
+                    return redirect(url)
+                preview = svc.start_preview(request, t, **kw)
+            if action == "undo" and undo.is_valid():
+                svc.undo_restart(request, t, reason=undo.cleaned_data["reason"], confirm=undo.cleaned_data["confirm"])
+                messages.success(request, f"آخرین شروع «{t.label}» برگشت داده شد.")
+                return redirect(url)
+        except BusinessError as e:
+            (undo if action == "undo" else form).add_error(None, str(e))
+    return render(request, "owner/start_balance.html", {
+        "t": t, "op": t.current(), "balance": t.balance(), "form": form, "preview": preview, "undo": undo,
+        "can_undo": svc.can_undo(t), "help": svc.START_HELP[t.kind], "log": svc.reset_log(t)[:10]})

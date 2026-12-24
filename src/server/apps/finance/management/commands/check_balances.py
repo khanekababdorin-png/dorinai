@@ -8,6 +8,9 @@ value from SourceLedger == computed_balance / card_day / card_balance; the card 
 computed day by day with computed_balance (_strip_direct, the pre-T-071 reading); every cash report day from the window == day_total day by day.
 Nothing is written or "fixed": a difference is only reported (exit code 1). Nothing is stored by T-071, so there is
 nothing to rebuild.
+T-089 (owner, D-105): the card day and the past-days value now follow the real-balance chain (a day continues from the
+last real balance, finance.services.expected_balance); both readings are compared here exactly as before, plus the
+chain balance of each day (SourceLedger.expected == expected_balance). Still read only.
 """
 from datetime import timedelta
 
@@ -66,7 +69,8 @@ class Command(BaseCommand):
                 while d <= today:
                     pairs = (("balance", led.computed(d), services.computed_balance(s, d)),
                              ("card", services.card_day(s, d, led), services.card_day(s, d)),
-                             ("past", services.card_balance(s, d, led), services.card_balance(s, d)))
+                             ("past", services.card_balance(s, d, led), services.card_balance(s, d)),
+                             ("chain", led.expected(d), services.expected_balance(s, d)))     # T-089 (D-105)
                     nxt = d + timedelta(days=1)
                     if d == today or jalali.month_start(nxt) == nxt:     # month strip: today + each month's last day
                         cell = services.card_month_to_date(s, d, led)

@@ -25,7 +25,7 @@ class T086MenuTests(TestCase):
         self.assertEqual(more.status_code, 200)
         page = more.content.decode()
         for url in ("/owner/messages/", "/owner/sources/",          # T-087: the two review pages are removed
-                    "/owner/parties/", "/owner/central/", "/owner/restart/", "/owner/personnel/", "/owner/files/",
+                    "/owner/parties/", "/owner/central/", "/owner/start/", "/owner/personnel/", "/owner/files/",
                     "/home/contest/", "/accounts/users/", "/owner/allowances/", "/owner/website/", "/owner/audit/",
                     "/accounts/password/"):
             self.assertIn(f'href="{url}"', page, url)          # nothing removed: every former menu page is here

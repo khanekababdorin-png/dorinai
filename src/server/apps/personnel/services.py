@@ -1118,11 +1118,14 @@ class MonthSalary:
     overtime_halves: int = 0
     overtime_pay: int = 0
     days: list = field(default_factory=list)          # T-051: the month's off / leave date rows
+    inside_opening: bool = False      # T-089 (D-105): a month before the owner's «شروع از این موجودی» — inside its amount
 
     @property
     def settled(self):
         """T-042 (D-051): settled = «تسویه حقوق کامل» recorded, or nothing left to pay (remaining ≤ 0)."""
         # T-073 (owner, D-092): a bonus approved after the «تسویه حقوق کامل» stays in its month and re-opens it until paid
+        if self.inside_opening:       # T-089 (D-105): its pay is inside the start amount, never counted again
+            return True
         return (self.full_paid and not self.bonus_unpaid) or (self.remaining is not None and self.remaining <= 0)
 
     @property
@@ -1233,9 +1236,100 @@ def month_salary(employee, jy, jm, today=None) -> MonthSalary:
     elif r.full_paid and r.remaining != 0:
         r.warnings.append(f"بعد از «تسویه حقوق کامل» ارقام این ماه تغییر کرده است؛ مانده اکنون "
                           f"{format_amount(r.remaining)} ریال است.")
+    op = current_opening(employee)                           # T-089 (D-105)
+    if op is not None and (jy, jm) < month_of(op.start_date):
+        r.inside_opening = True
+        r.notes.append("این ماه داخل «شروع از این موجودی» مالک است؛ دوباره حساب نمی‌شود.")
     today = today or timezone.localdate()
     r.overdue = today > r.due and not r.settled
     return r
+
+
+# ------------------------------------------------------------------ T-089 (owner, D-105): «شروع از این موجودی»
+
+def current_opening(employee):
+    return employee.openings.filter(superseded_at__isnull=True).first()
+
+
+@dataclass
+class EmployeeBalance:
+    """What DORIN owes the employee (+) or the employee owes DORIN (−) for the COMPLETED salary months (up to the
+    month before `today`'s month); `amount` None = «ناقص» (a month's pay could not be computed)."""
+    amount: int | None
+    opening: object = None
+    months: list = field(default_factory=list)     # [MonthSalary] counted, oldest first
+    later_payments: int = 0                         # payments dated from the start for months inside the start amount
+
+
+def employee_balance(employee, today=None) -> EmployeeBalance:
+    """T-089 (owner, D-105) — THE ONE balance of an employee's salary account.
+    With the owner's start (EmployeeOpening): start amount (balance at the START of its day, containing every salary
+    month before that month — e.g. the unpaid Azar salary) + remaining of every completed month from the start month on
+    − payments dated from the start day on that belong to a month inside the start amount. Payments dated before the
+    start are inside the amount. Each month and each payment is counted once.
+    Without a start: Σ remaining of every completed month from the hire month on (as the monthly pages show)."""
+    today = today or timezone.localdate()
+    op = current_opening(employee)
+    last = shift_month(*month_of(today), -1)
+    if op is not None:
+        first = month_of(op.start_date)
+    elif employee.hire_date:
+        first = month_of(employee.hire_date)
+    else:
+        return EmployeeBalance(None)
+    total, months, unknown = (op.signed_amount if op else 0), [], False
+    m = first
+    while m <= last:
+        r = month_salary(employee, *m, today=today)
+        if not r.out_of_period:
+            months.append(r)
+            if r.remaining is None:
+                unknown = True
+            else:
+                total += r.remaining
+        m = shift_month(*m, 1)
+    later = 0
+    if op is not None:
+        fy, fm = first
+        older = (Q(salary_jyear__lt=fy) | Q(salary_jyear=fy, salary_jmonth__lt=fm)
+                 | Q(salary_jyear__isnull=True, expense_date__lt=month_bounds(fy, fm)[0]))
+        later = sum_amount_q(Expense.objects.filter(
+            older, employee=employee, is_void=False, expense_date__gte=op.start_date,
+            employee_kind__in=[Expense.EmployeeKind.ADVANCE, Expense.EmployeeKind.SETTLEMENT]))
+        total -= later
+    return EmployeeBalance(None if unknown else total, op, months, later)
+
+
+def sum_amount_q(qs) -> int:
+    return qs.aggregate(s=Sum("amount"))["s"] or 0
+
+
+@transaction.atomic
+def set_opening(request, *, employee, direction, amount, start_date, note):
+    """Owner only. A correction adds a new version; payments, attendance and months are never changed."""
+    from .models import EmployeeOpening
+    if not request.user.is_owner:
+        raise BusinessError("این کار فقط از داشبورد مالک مجاز است.")
+    if direction not in EmployeeOpening.Direction.values:
+        raise BusinessError("وضعیت حساب را انتخاب کنید.")
+    amount = 0 if direction == EmployeeOpening.Direction.SETTLED else (amount or 0)
+    if amount < 0:
+        raise BusinessError("مبلغ نمی‌تواند منفی باشد.")
+    if direction != EmployeeOpening.Direction.SETTLED and amount == 0:
+        raise BusinessError("مبلغ را وارد کنید یا «تسویه» را انتخاب کنید.")
+    if not note.strip():
+        raise BusinessError("دلیل یا توضیح را بنویسید.")
+    old = current_opening(employee)
+    if old:
+        old.superseded_at, old.superseded_by = timezone.now(), request.user
+        old.save(update_fields=["superseded_at", "superseded_by"])
+    new = EmployeeOpening.objects.create(employee=employee, direction=direction, amount=amount, start_date=start_date,
+                                         note=note.strip()[:300], created_by=request.user)
+    audit.log(request, "employee_opening.update" if old else "employee_opening.create", obj=new,
+              location=employee.location, before=old.snapshot() if old else None, after=new.snapshot(),
+              summary=f"شروع حساب حقوق {employee.full_name}: {new.get_direction_display()} {format_amount(amount)} ریال "
+                      f"از {jalali.format_date(start_date)}. {note}")
+    return new
 
 
 # ------------------------------------------------------------------ T-057: پاداش / جریمه / اضافه‌کاری

@@ -462,6 +462,8 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
 * [DECIDED] (owner 1405/09/26 (2026-12-17), D-063, T-054) **Card carry-over unchanged**: when last night's real
   balance is missing, the next day starts from the system-computed balance with its tag «واقعی ثبت نشده؛ محاسبه‌ی
   سیستم» (`finance.services.card_day`, base_kind «computed»). No change.
+  (Superseded 1405/10/03 (2026-12-24), D-105, T-089: a day now continues from the LAST real balance + entries since
+  then; the pure system balance is used only while no real balance exists since the card's start.)
 * [DECIDED] (owner 1405/09/26 (2026-12-17), D-064, T-054) **Empty cash-report fields never block** saving or «ثبت
   نهایی», now and after the pilot. The report is complete with whatever was entered; an empty field = not entered
   (saved as 0, owner rule 1405/09/21), never a guessed figure. A future required-field rule needs a new owner decision.
@@ -666,3 +668,27 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   Also in T-088 (display only): the daily «this month beside last month» chart is removed from every dashboard; the
   counterparty debt window lists every counterparty, largest debt first, scrolling inside the window; the website
   preview has an always visible «بازگشت به برنامه» (never in the public site or exported files); version 1.6.1.
+
+* [DONE-REVIEW] (owner 1405/10/03 (2026-12-24), D-105, T-089) **Access, balances, start button, pending invoices
+  (all branches + central).** (A1) The owner's user form shows and stores what a user really has: a partner =
+  «همه‌ی خروج‌ها» (stored `FULL`), central manager / accountant = «هیچ», branch manager = the owner's choice
+  (`accounts.views.effective_exit_access`). (A2) Recording / editing / voiding an exit without access is refused on the
+  server on every path (unchanged, re-tested); an exit by a person NOT allowed for that card / source is now refused
+  for everyone except the owner (owner: warning) — PILOT B6 restricted by this request. (B3) **Real balance = new
+  base, cards and the cash source**: once a real balance is recorded for a day, the following days are calculated from
+  it. A day's «کسر / اضافه» = its real balance − (last real balance before it + entries since then); days without a
+  real balance continue from the last one; with no real balance since the start, from the computed balance (opening +
+  entries). The month total = Σ of these day differences (unchanged strip rule). Replaces D-063. Functions:
+  `finance.services.expected_balance`, `last_real_balance`, `card_day`, `card_balance`, `card_month_to_date`,
+  `SourceLedger.expected`. (B4) An entry, edit or void on a past day changes, on read, the difference of the first
+  later day that has a real balance (also across a month boundary); nothing is stored, a real balance typed by a person
+  is never changed. (B5) **«شروع از این موجودی»** (owner only, `owner:start_list`, every card / cash source, each
+  branch with central, each counterparty account of branches and central, each employee): the owner picks the day
+  (past allowed), types the correct amount and, for debts, who owes whom in words; old and new balance are shown
+  before the confirm; logged (`account.restart`, mode «start_balance») and undoable. Card / cash: the amount is the
+  real balance at the END of that day (stored as the next day's opening, so that day's difference is not in the month
+  strip or alerts). Debts / counterparties: the balance at the START of that day. Employees: the balance at the START
+  of the day's month; it CONTAINS every earlier salary month (e.g. unpaid Azar), which is then never calculated again
+  (`personnel.EmployeeOpening`, `services.employee_balance`, `MonthSalary.inside_opening`). Older records stay visible
+  and unchanged. Branch and central read the same opening. Nothing starts by itself. Reuses the T-020 restart
+  (`apps/owner/restart.py`: `start_preview`, `start_from_balance`).

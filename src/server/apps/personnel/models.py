@@ -378,3 +378,41 @@ class EmployeeDocument(models.Model):
     def snapshot(self):
         return {"employee": self.employee_id, "kind": self.kind, "file": self.file.name, "size": self.size,
                 "is_void": self.is_void, "void_reason": self.void_reason}
+
+
+class EmployeeOpening(models.Model):
+    """T-089 (owner, D-105) «شروع از این موجودی» for ONE employee — owner only, versioned like the other openings
+    (finance.SourceOpening, parties.CounterpartyOpening, central.CentralOpening): a correction adds a new row and the
+    old one is superseded; nothing is deleted. The amount is the balance at the START of `start_date` and it CONTAINS
+    every salary month before the month of `start_date` (e.g. the unpaid Azar salary) — those months are not
+    calculated again (personnel.services.month_salary marks them `inside_opening`), so nothing is counted twice.
+    Payments dated from `start_date` on count on top of it (services.employee_balance)."""
+
+    class Direction(models.TextChoices):
+        WE_OWE = "we_owe", "دُرین به کارمند بدهکار است (طلب کارمند)"
+        EMPLOYEE_OWES = "employee_owes", "کارمند به دُرین بدهکار است (بیش‌پرداخت)"
+        SETTLED = "settled", "تسویه (صفر)"
+
+    employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name="openings")
+    direction = models.CharField("وضعیت", max_length=16, choices=Direction.choices)
+    amount = models.BigIntegerField("مبلغ (ریال)")
+    start_date = models.DateField("تاریخ شروع")
+    note = models.CharField("توضیحات", max_length=300, blank=True)
+    created_by = models.ForeignKey(USER, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    superseded_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    superseded_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        constraints = [models.CheckConstraint(name="employee_opening_not_negative", condition=Q(amount__gte=0))]
+
+    @property
+    def signed_amount(self):
+        """+ = DORIN owes the employee, − = the employee owes DORIN."""
+        return -self.amount if self.direction == self.Direction.EMPLOYEE_OWES else self.amount
+
+    def snapshot(self):
+        return {"employee": self.employee_id, "direction": self.direction, "amount": self.amount,
+                "start_date": self.start_date.isoformat(), "note": self.note,
+                "superseded_at": self.superseded_at.isoformat() if self.superseded_at else None}

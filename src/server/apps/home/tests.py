@@ -295,7 +295,8 @@ class ExitsWindowTests(HomeBase):
         r = self.client.post(url, data)
         self.assertEqual(r.status_code, 302, getattr(r, "context", None) and r.context["form"].errors)
         p.refresh_from_db()
-        self.assertEqual((p.exit_letter, p.exit_access), ("M", ExitAccess.NONE))
+        # T-089 (owner): a partner is stored as «همه‌ی خروج‌ها» — what they really have (the form used to store «هیچ»)
+        self.assertEqual((p.exit_letter, p.exit_access), ("M", ExitAccess.FULL))
         self.assertIsNone(finance.exit_scope(p))                  # access unchanged: every exit
         data["exit_letter"] = "O"
         self.assertEqual(self.client.post(url, data).status_code, 200)     # refused: not a partner letter

@@ -27,11 +27,12 @@ from apps.core.money import format_amount
 from apps.finance import services as finance
 from apps.finance.models import SourceExit, SourceOpening
 from apps.parties import services as parties
+from apps.personnel import services as personnel
 from apps.parties.models import CounterpartyEntry, CounterpartyOpening, PartyAccount
 
 CONFIRM_RESTART = "شروع از صفر"
 CONFIRM_UNDO = "برگشت"
-KINDS = ("source", "party", "central")
+KINDS = ("source", "party", "central", "employee")      # T-089 (D-105): employees too
 
 
 @dataclass
@@ -51,6 +52,8 @@ class Target:
         if self.kind == "party":
             where = f"شعبه {self.obj.location.name}" if self.obj.location_id else "مرکزی"
             return f"طرف‌حساب «{self.obj.counterparty.name}» — حساب {where}"
+        if self.kind == "employee":
+            return f"حقوق «{self.obj.payee_label}» — {self.obj.location.name}"
         return f"حساب شعبه {self.obj.name} با مرکزی"
 
     @property
@@ -62,14 +65,20 @@ class Target:
             return finance.current_opening(self.obj)
         if self.kind == "party":
             return parties.current_opening(self.obj)
+        if self.kind == "employee":
+            return personnel.current_opening(self.obj)
         return central.current_opening(self.obj)
 
     def balance(self):
-        """The account's current balance from its ONE existing calculation (None = no opening, «ناقص»)."""
+        """The account's current balance from its ONE existing calculation (None = no opening, «ناقص»).
+        T-089 (D-105): a card / cash source = today's balance by the real-balance chain (finance.card_balance);
+        an employee = personnel.employee_balance (completed months)."""
         if self.kind == "source":
-            return finance.computed_balance(self.obj, timezone.localdate())
+            return finance.card_balance(self.obj, timezone.localdate())[0]
         if self.kind == "party":
             return parties.account(self.obj).balance
+        if self.kind == "employee":
+            return personnel.employee_balance(self.obj).amount
         return central.balance(self.obj).balance
 
     def set_opening(self, request, *, start_date, amount, direction, note):
@@ -78,11 +87,32 @@ class Target:
         if self.kind == "party":
             return parties.set_opening(request, acc=self.obj, direction=direction, amount=amount,
                                        start_date=start_date, note=note)
+        if self.kind == "employee":
+            return personnel.set_opening(request, employee=self.obj, direction=direction, amount=amount,
+                                         start_date=start_date, note=note)
         return central.set_opening(request, location=self.obj, direction=direction, amount=amount,
                                    start_date=start_date, note=note)
 
     def opening_model(self):
-        return {"source": SourceOpening, "party": CounterpartyOpening, "central": CentralOpening}[self.kind]
+        from apps.personnel.models import EmployeeOpening
+        return {"source": SourceOpening, "party": CounterpartyOpening, "central": CentralOpening,
+                "employee": EmployeeOpening}[self.kind]
+
+    def directions(self):
+        """T-089: [(code, words)] — who owes whom, with the real names (no direction for a card / cash source)."""
+        if self.kind == "source":
+            return []
+        if self.kind == "party":
+            where = f"شعبه {self.obj.location.name}" if self.obj.location_id else "مرکزی"
+            name = self.obj.counterparty.name
+            return [("we_owe", f"{where} به «{name}» بدهکار است"), ("party_owes", f"«{name}» به {where} بدهکار است"),
+                    ("settled", "تسویه (صفر)")]
+        if self.kind == "employee":
+            name = self.obj.full_name
+            return [("we_owe", f"دُرین به «{name}» بدهکار است (طلب او)"),
+                    ("employee_owes", f"«{name}» به دُرین بدهکار است"), ("settled", "تسویه (صفر)")]
+        return [("branch_owes", f"شعبه {self.obj.name} به مرکزی بدهکار است"),
+                ("central_owes", f"مرکزی به شعبه {self.obj.name} بدهکار است"), ("settled", "تسویه (صفر)")]
 
 
 def get_target(kind, pk) -> Target:
@@ -95,6 +125,10 @@ def get_target(kind, pk) -> Target:
     if kind == "central":
         loc = Location.objects.get(pk=pk, branch_ops_enabled=True)
         return Target(kind, loc, loc)
+    if kind == "employee":
+        from apps.personnel.models import Employee
+        e = Employee.objects.select_related("location").get(pk=pk)
+        return Target(kind, e, e.location)
     raise PartyAccount.DoesNotExist
 
 
@@ -145,8 +179,9 @@ def restart(request, t: Target, *, start_date, amount=0, direction="settled", re
     if not reason:
         raise BusinessError("دلیل شروع از صفر را بنویسید.")
     before_balance, old = t.balance(), t.current()
+    prefix = RESET_LABELS[mode] if mode == START_MODE else "شروع از صفر"     # T-089: finance.START_BALANCE_NOTE
     new = t.set_opening(request, start_date=start_date, amount=amount or 0,
-                        direction=direction if t.has_direction else None, note=f"شروع از صفر: {reason}")
+                        direction=direction if t.has_direction else None, note=f"{prefix}: {reason}")
     audit.log(request, "account.restart", obj=t.obj, location=t.location if isinstance(t.location, Location) else None,
               before={"opening": old.pk if old else None, "balance": before_balance},
               after={"kind": t.kind, "pk": t.obj.pk, "opening": new.pk, "previous": old.pk if old else None,
@@ -163,7 +198,9 @@ def restart(request, t: Target, *, start_date, amount=0, direction="settled", re
 # opening): nothing is deleted or voided, earlier records stay read-only in «سوابق قبلی», undo = undo_restart().
 
 RESET_FULL, RESET_REAL = "reset_full", "reset_real"
-RESET_LABELS = {"restart": "شروع از صفر", RESET_FULL: "ریست کامل", RESET_REAL: "ریست با ماندهٔ واقعی"}
+START_MODE = "start_balance"          # T-089 (D-105)
+RESET_LABELS = {"restart": "شروع از صفر", RESET_FULL: "ریست کامل", RESET_REAL: "ریست با ماندهٔ واقعی",
+                START_MODE: finance.START_BALANCE_NOTE}
 CONFIRM_RESET = {RESET_FULL: "ریست کامل", RESET_REAL: "ریست با مانده واقعی"}
 
 
@@ -322,3 +359,109 @@ def archived_records(t: Target):
                          "amount": p.amount, "void": p.is_void})
     rows.sort(key=lambda r: r["date"])
     return rows
+
+
+# ------------------------------------------------------------------ T-089 (owner, D-105): «شروع از این موجودی»
+# ONE owner button for every account: each card and the cash source, each branch's account with central, each
+# counterparty account (branches and central) and each employee. It IS restart() above (a new version of the account's
+# existing opening; nothing deleted or voided; undo = undo_restart). What the typed amount means:
+#   card / cash      the REAL balance at the END of the chosen day -> stored as the opening of the NEXT day, so that
+#                    day's own records are inside it and its difference is not in the month strip or the alerts
+#   debt / party     the balance at the START of the chosen day; that day's records and later count on top
+#   employee         the balance at the START of the chosen month (the start moves to the 1st of the month of the
+#                    chosen day): it contains every earlier salary month, e.g. the unpaid Azar salary — those months
+#                    are never calculated again; payments from that day on count on top
+# Branch and central read the same CentralOpening, so both always show the same debt.
+
+START_HELP = {
+    "source": "مبلغ = موجودی واقعی در پایان همین روز. کسر و اضافه‌ی این روز در جمع ماه و هشدارها حساب نمی‌شود.",
+    "central": "مبلغ = مانده در شروع همین روز. ثبت‌های همین روز و بعد از آن روی آن حساب می‌شوند.",
+    "party": "مبلغ = مانده در شروع همین روز. ثبت‌های همین روز و بعد از آن روی آن حساب می‌شوند.",
+    "employee": "حقوق پرداخت‌نشده‌ی ماه‌های قبل (مثلاً آذر) را داخل همین مبلغ بنویسید؛ آن ماه‌ها دیگر جدا حساب "
+                "نمی‌شوند و هیچ مبلغی دو بار حساب نمی‌شود.",
+}
+
+
+def start_date_for(t: Target, day):
+    """The opening's start date for an owner's day (see the block comment above)."""
+    from datetime import timedelta
+    if t.kind == "source":
+        return day + timedelta(days=1)
+    if t.kind == "employee":
+        return jalali.month_start(day)
+    return day
+
+
+@dataclass
+class StartPreview:
+    day: object
+    start_date: object
+    amount: int
+    direction: str | None
+    old_balance: int | None
+    new_balance: int | None
+    words: str = ""
+
+
+class _Rollback(Exception):
+    pass
+
+
+def _check_start(t: Target, day, amount, direction):
+    if day is None:
+        raise BusinessError("روز را انتخاب کنید.")
+    if amount is None or amount < 0:
+        raise BusinessError("مبلغ را درست وارد کنید (صفر هم مجاز است).")
+    if t.has_direction and direction not in dict(t.directions()):
+        raise BusinessError("بنویسید چه کسی به چه کسی بدهکار است.")
+    if t.has_direction and direction != "settled" and not amount:
+        raise BusinessError("مبلغ را وارد کنید یا «تسویه (صفر)» را انتخاب کنید.")
+
+
+def start_preview(request, t: Target, *, day, amount, direction=None) -> StartPreview:
+    """Old and new balance BEFORE the owner confirms: the start is written inside a transaction, the balance read from
+    the account's ONE calculation, and everything rolled back (nothing is kept, no audit entry stays)."""
+    _require_owner(request.user)
+    _check_start(t, day, amount, direction)
+    old = t.balance()
+    p = StartPreview(day=day, start_date=start_date_for(t, day), amount=amount, direction=direction,
+                     old_balance=old, new_balance=None, words=dict(t.directions()).get(direction, ""))
+    try:
+        with transaction.atomic():
+            t.set_opening(request, start_date=p.start_date, amount=amount,
+                          direction=direction if t.has_direction else None, note=f"{finance.START_BALANCE_NOTE}: پیش‌نمایش")
+            p.new_balance = t.balance()
+            raise _Rollback
+    except _Rollback:
+        pass
+    return p
+
+
+def start_from_balance(request, t: Target, *, day, amount, direction=None, reason=""):
+    """Do the start previewed by start_preview (owner only; audited `account.restart` with mode «start_balance";
+    undo = undo_restart)."""
+    _check_start(t, day, amount, direction)
+    reason = (reason or "").strip() or "تصمیم مالک"
+    return restart(request, t, start_date=start_date_for(t, day), amount=amount,
+                   direction=direction if t.has_direction else "settled", reason=reason,
+                   confirm=finance.START_BALANCE_NOTE, phrase=finance.START_BALANCE_NOTE, mode=START_MODE)
+
+
+def start_targets():
+    """Every account for the owner's «شروع از این موجودی» list, grouped: cards and cash per branch, each branch with
+    central, counterparty accounts, employees (working, or left and not settled)."""
+    from apps.personnel.models import Employee
+    groups = []
+    for loc in Location.objects.filter(branch_ops_enabled=True).order_by("sort_order", "id"):
+        groups.append((f"کارت‌ها و صندوق — {loc.name}",
+                       [Target("source", s, loc) for s in PaymentSource.objects.filter(location=loc)
+                        .order_by("-is_active", "sort_order", "id") if s.is_active or finance.has_history(s)]))
+    groups.append(("بدهی هر شعبه به مرکزی", [Target("central", l, l) for l in
+                                             Location.objects.filter(branch_ops_enabled=True).order_by("sort_order", "id")]))
+    groups.append(("طرف‌حساب‌ها (مرکزی و هر شعبه)", [Target("party", a, a.location) for a in
+                   PartyAccount.objects.select_related("counterparty", "location").filter(is_active=True)
+                   .order_by("location_id", "counterparty__name")]))
+    people = [e for e in Employee.objects.select_related("location").order_by("location__sort_order", "first_name")
+              if e.is_active or personnel.departed_period(e) is not None]
+    groups.append(("پرسنل", [Target("employee", e, e.location) for e in people]))
+    return groups

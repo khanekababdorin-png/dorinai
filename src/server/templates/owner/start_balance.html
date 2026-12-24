@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}شروع از این موجودی — {{ t.label }}{% endblock %}
+{% block content %}
+<div class="page-head"><h1><bdi>{{ t.label }}</bdi></h1>{% url 'owner:start_list' as back_url %}{% include "branch/_back.html" with url=back_url %}</div>
+<section class="card">
+  <dl class="kv">
+    <div><dt>مانده‌ی فعلی</dt><dd class="num">{% if balance is None %}<span class="missing">ناقص</span>{% else %}{{ balance|rial }} <small>ریال</small>{% endif %}</dd></div>
+    <div><dt>شروع فعلی</dt><dd>{% if op %}{{ op.start_date|jdate }}{% else %}از ابتدا{% endif %}</dd></div>
+  </dl>
+</section>
+
+{% if preview %}
+<section class="card start-preview" role="status">
+  <h2>پیش از تأیید ببینید</h2>
+  <dl class="kv kv--big">
+    <div><dt>روز</dt><dd>{{ preview.day|jdate }}</dd></div>
+    {% if preview.words %}<div><dt>وضعیت</dt><dd><bdi>{{ preview.words }}</bdi></dd></div>{% endif %}
+    <div><dt>مبلغ</dt><dd class="num">{{ preview.amount|rial }} <small>ریال</small></dd></div>
+    <div><dt>مانده‌ی قبلی</dt><dd class="num">{% if preview.old_balance is None %}<span class="missing">ناقص</span>{% else %}{{ preview.old_balance|rial }}{% endif %}</dd></div>
+    <div><dt>مانده‌ی جدید (امروز)</dt><dd class="num num--strong">{% if preview.new_balance is None %}<span class="missing">ناقص</span>{% else %}{{ preview.new_balance|rial }}{% endif %}</dd></div>
+  </dl>
+  <form method="post" class="form" novalidate>
+    {% csrf_token %}<input type="hidden" name="action" value="confirm">
+    {% for field in form %}<input type="hidden" name="{{ field.html_name }}" value="{{ field.value|default_if_none:'' }}">{% endfor %}
+    <div class="form__actions form__actions--bar"><button type="submit" class="btn btn--primary">تأیید شروع از این موجودی</button></div>
+  </form>
+</section>
+{% endif %}
+
+<form method="post" class="card form narrow" novalidate>
+  {% csrf_token %}<input type="hidden" name="action" value="preview">
+  <h2>شروع از این موجودی</h2>
+  <p class="hint">{{ help }} سوابق قبلی می‌مانند و قابل دیدن هستند.</p>
+  {% for e in form.non_field_errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
+  {% for field in form %}{% include "accounts/_field.html" %}{% endfor %}
+  <div class="form__actions"><button type="submit" class="btn btn--primary">نمایش مانده‌ی جدید</button></div>
+</form>
+
+{% if can_undo %}
+<form method="post" class="card form narrow" novalidate>
+  {% csrf_token %}<input type="hidden" name="action" value="undo">
+  <h2>برگشت آخرین شروع</h2>
+  {% for e in undo.non_field_errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
+  {% for field in undo %}{% include "accounts/_field.html" %}{% endfor %}
+  <div class="form__actions"><button type="submit" class="btn btn--ghost">برگشت</button></div>
+</form>
+{% endif %}
+
+{% if log %}
+<section class="card">
+  <details class="fold fold--top"><summary><h2 class="fold__h">سابقه</h2></summary>
+  <ul class="lrows">{% for l in log %}<li class="lrow"><span class="lrow__main"><bdi>{{ l.summary }}</bdi></span><span class="lrow__side muted">{{ l.created_at|jdatetime }} — {{ l.actor.label }}</span></li>{% endfor %}</ul>
+  {% if t.kind != "employee" %}<p><a href="{% url 'owner:restart_detail' t.kind t.obj.pk %}">سوابق قبلی این حساب</a></p>{% endif %}
+  </details>
+</section>
+{% endif %}
+{% endblock %}

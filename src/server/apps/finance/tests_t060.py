@@ -59,7 +59,10 @@ class CardMonthToDateTests(MtdBase):
             src = self.card(code)
             services.save_real_balance(req(self.mgr[code]), source=src, day=M1, amount=OPENING - 1_000_000, note="")
             services.save_real_balance(req(self.mgr[code]), source=src, day=M3, amount=OPENING - 2_000_000, note="")
-            self.assertEqual(services.card_day(src, M3).diff, -2_000_000)
+            # T-089 (owner, D-105; replaces D-063): day 3 continues from day 1's real balance, so the card page shows
+            # only day 3's NEW shortage (−1,000,000) — the same figure the strip adds; total −2,000,000 counted once
+            self.assertEqual(services.card_day(src, M3).diff, -1_000_000)
+            self.assertEqual(services.card_day(src, M3).base_kind, "carried")
             c = services.card_month_to_date(src, M3)
             self.assertEqual((c.total, c.counted, c.missing), (-2_000_000, 2, 1), code)
             self.assertEqual(c.allowed, 3 * 1_500_000)                       # default allowance × day 3

@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}شروع از این موجودی{% endblock %}
+{% block content %}
+<div class="page-head"><h1>شروع از این موجودی</h1></div>
+{# T-089 (owner, D-105): every account; nothing starts by itself — only when the owner confirms on the account's page #}
+{% for title, rows in groups %}
+<section class="card">
+  <details class="fold fold--top"{% if forloop.first %} open{% endif %}>
+  <summary><h2 class="fold__h">{{ title }}</h2> <span class="muted">({{ rows|length|fa }})</span></summary>
+  <ul class="lrows">
+    {% for r in rows %}<li><a class="lrow" href="{% url 'owner:start_balance' r.t.kind r.t.obj.pk %}">
+      <span class="lrow__main"><bdi>{{ r.t.label }}</bdi>{% if r.started %} <span class="pill pill--warn">شروع شده</span>{% endif %}</span>
+      <span class="lrow__side"><span class="muted">{% if r.op %}از {{ r.op.start_date|jdate }}{% else %}از ابتدا{% endif %}</span></span>
+    </a></li>{% empty %}<li class="muted">حسابی نیست.</li>{% endfor %}
+  </ul>
+  </details>
+</section>
+{% endfor %}
+{% endblock %}

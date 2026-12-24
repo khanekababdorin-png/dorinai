@@ -245,8 +245,12 @@ class PartnerExitTests(Base):
         self.assertNotIn("خروج F", page)
         self.assertEqual(self.client.post(url, {"exit_date": self.d, "title": "F", "amount": "1000", "note": ""}).status_code, 200)
         self.assertEqual(self.client.post(url, {"exit_date": self.d, "title": "A", "amount": "1000", "note": ""}).status_code, 302)
+        # T-089 (owner): a person not allowed for the source is refused on the server for everyone but the owner
+        # (the owner is never blocked, D-040 — saved with a warning)
+        mgr_req = type("R", (), {"user": self.shahin_mgr, "META": {}})()
         with self.assertRaises(Exception):
-            self.add(self.shahin, "O", 1000)
+            self.fs.save_exit(mgr_req, location=self.shahin, source=cash, day=self.today, title="O", amount=1000)
+        self.assertEqual(self.add(self.shahin, "O", 1000).amount, 1000)
         omid = self.src(self.shahin, "deposit_omid")
         self.fs.set_source_exit_titles(self.owner_req, source=omid, titles=[], reason="هیچ‌کس")
         self.assertEqual(self.client.get(f"/branch/shahin/sources/{omid.pk}/exit/").status_code, 302)   # nobody allowed

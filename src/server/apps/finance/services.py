@@ -18,7 +18,7 @@ shortfall up to 1,500,000 rial (150,000 toman) per elapsed day is «کسری ا�
 For non-POS sources any shortfall is a mismatch. A surplus is shown as «اضافه».
 """
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 
 from django.conf import settings
 from django.db import transaction
@@ -126,6 +126,27 @@ class SourceLedger:
         """= current_real(source, day).amount, or None."""
         return self.reals.get(day)
 
+    def last_real(self, day: date):
+        """T-089 (owner, D-105): (day, amount) of the last live real balance ON or before `day` (from the opening's start
+        on), or None = last_real_balance(source, day)."""
+        from bisect import bisect_right
+        if not hasattr(self, "_real_days"):
+            self._real_days = sorted(d for d in self.reals if self.start is None or d >= self.start)
+        i = bisect_right(self._real_days, day)
+        if not i:
+            return None
+        d = self._real_days[i - 1]
+        return d, self.reals[d]
+
+    def expected(self, day: date) -> int:
+        """T-089 (D-105): the day's closing balance by the real-balance chain = expected_balance(source, day)."""
+        if self.start and day < self.start:
+            return 0
+        last = self.last_real(day - timedelta(days=1))
+        if last is None:
+            return self.computed(day)
+        return last[1] + self.computed(day) - self.computed(last[0])
+
 
 def _ledger_data(sources):
     """T-071: the records behind SourceLedger for several sources at once — one query per table for ALL of them
@@ -182,6 +203,33 @@ def computed_balance(source, day: date, exclude_exit=None, exclude_supplier=None
         return 0
     inflow, expenses, exits, supplier = source_totals(source, day, start, exclude_exit, exclude_supplier)
     return (op.amount if op else 0) + inflow - expenses - exits - supplier
+
+
+def last_real_balance(source, day: date):
+    """T-089 (owner, D-105): (day, amount) of the last live real balance on or before `day`, from the current opening's
+    start on (a real balance before a new start belongs to the old records), or None."""
+    op = current_opening(source)
+    live = source.real_balances.filter(superseded_at__isnull=True, day__lte=day)
+    if op is not None:
+        live = live.filter(day__gte=op.start_date)
+    r = live.order_by("-day", "-created_at").first()
+    return (r.day, r.amount) if r else None
+
+
+def expected_balance(source, day: date) -> int:
+    """T-089 (owner, D-105) — THE ONE rule for a card / cash source's balance at the END of `day` WITHOUT that day's own
+    real balance: once a real balance is recorded, the following days are calculated FROM IT (last real balance before
+    `day` + every entry after it up to `day`), never from the older computed balance. No real balance yet (since the
+    opening): the computed balance (opening + every entry). The day's «کسر / اضافه» = its real balance − this.
+    Replaces the D-063 carry-over (after a day without a real balance the next day started from the pure system
+    balance, which repeated every earlier shortage)."""
+    op = current_opening(source)
+    if op is not None and day < op.start_date:
+        return 0
+    last = last_real_balance(source, day - timedelta(days=1))
+    if last is None:
+        return computed_balance(source, day)
+    return last[1] + computed_balance(source, day) - computed_balance(source, last[0])
 
 
 def available_balance(source, day: date, exclude_exit=None, exclude_supplier=None) -> int:
@@ -254,20 +302,19 @@ def source_status(source, day: date) -> SourceStatus:
         return st
     st.real = real.amount
     st.diff = st.real - st.computed
-    if st.is_pos:
-        # Difference that appeared since the last earlier day with a recorded real balance.
-        prev = (source.real_balances.filter(superseded_at__isnull=True, day__lt=day)
-                .exclude(day__lt=st.start_date or date.min).order_by("-day").first())
-        if prev:
-            prev_diff = prev.amount - computed_balance(source, prev.day)
-            days = (day - prev.day).days
-        else:
-            prev_diff = 0
-            days = (day - st.start_date).days + 1 if st.start_date else 1
-        st.new_diff = st.diff - prev_diff
-        st.fee_allowance = SHAPARAK_FEE_LIMIT_PER_DAY * max(days, 1)
+    # Difference that appeared since the last earlier day with a recorded real balance (T-089, D-105: the same chain
+    # for every kind — the day's real balance − (last real balance + entries since then)).
+    prev = (source.real_balances.filter(superseded_at__isnull=True, day__lt=day)
+            .exclude(day__lt=st.start_date or date.min).order_by("-day").first())
+    if prev:
+        prev_diff = prev.amount - computed_balance(source, prev.day)
+        days = (day - prev.day).days
     else:
-        st.new_diff = st.diff
+        prev_diff = 0
+        days = (day - st.start_date).days + 1 if st.start_date else 1
+    st.new_diff = st.diff - prev_diff
+    if st.is_pos:
+        st.fee_allowance = SHAPARAK_FEE_LIMIT_PER_DAY * max(days, 1)
     if st.new_diff > 0:
         st.status = "surplus"
     elif st.new_diff == 0:
@@ -611,7 +658,8 @@ def save_exit(request, *, location, source, exit_obj=None, day, title, amount, n
     keep = exit_obj.title if exit_obj is not None and exit_obj.source_id == source.pk else None
     if title not in dict(exit_titles(location, keep=keep, source=source)):
         # T-089 (owner): blocking on the server for everyone except the owner (was a pilot warning, PILOT B6)
-        if not getattr(request.user, "is_owner", False):
+        # a title the BRANCH does not have at all (e.g. «خروج مرکزی» outside Fatemi) is refused for everyone
+        if not getattr(request.user, "is_owner", False) or title != keep and title not in (location.exit_titles or ""):
             raise BusinessError("این شخص برای برداشت از این منبع مجاز نیست.")
         soft("این شخص برای برداشت از این منبع مجاز نیست.", user=request.user)
     if exit_obj is None and not source.is_active:
@@ -831,10 +879,11 @@ INFLOW_LABELS = {PaymentSource.Kind.POS: "گزارش آخر شب پوز", Paymen
 class CardDay:
     """The card's day like docs/forms/card-gf.jpg / card-bh-ah.jpg. NOTHING is stored: every figure is read.
         موجودی حقیقی (محاسبه‌ی سیستم) = پایه + ورودی امروز − مجموع خرج‌کرد امروز
-        پایه = موجودی واقعی دیشب؛ اگر دیشب ثبت نشده: موجودی محاسباتی دیشب (computed_balance)؛ روز شروع: افتتاحیه
+        پایه = موجودی واقعی دیشب؛ اگر دیشب ثبت نشده: آخرین موجودی واقعی + گردش روزهای بعد از آن (T-089, D-105)؛
+               هیچ موجودی واقعی‌ای از شروع نیست: موجودی محاسباتی دیشب؛ روز شروع: افتتاحیه
         کسر / اضافه = موجودی واقعی − موجودی حقیقی
-    With last night's REAL balance as the base the difference is exactly the day's NEW difference of source_status;
-    without it the figure equals computed_balance(day). Editing an earlier day changes every later day on read."""
+    The difference is exactly the day's NEW difference of source_status and the day's part of the month strip, so a
+    shortage is counted ONCE. Editing an earlier day changes the first later day with a real balance, on read."""
     source: PaymentSource
     day: date
     inflow: int
@@ -842,8 +891,10 @@ class CardDay:
     exits: int
     supplier: int
     base: int
-    base_kind: str               # real / computed / opening
+    base_kind: str               # real / carried (T-089) / computed / opening
     real: int | None
+    base_day: date | None = None  # T-089: the day of the real balance the base comes from
+    start_after: int | None = None  # T-089: «شروع از این موجودی» — the owner's amount at the END of this day
 
     @property
     def outflow(self):
@@ -863,8 +914,10 @@ class CardDay:
 
     @property
     def base_label(self):
-        return {"real": "موجودی واقعی دیشب کارت", "opening": "موجودی افتتاحیه (شروع از امروز)",
-                "computed": "موجودی دیشب (واقعی ثبت نشده؛ محاسبه‌ی سیستم)"}[self.base_kind]
+        if self.base_kind == "carried":
+            return f"آخرین موجودی واقعی ({jalali.format_date(self.base_day)}) + گردش روزهای بعد"
+        return {"real": "موجودی واقعی دیشب کارت", "opening": "موجودی شروع (پایان دیروز)",
+                "computed": "موجودی دیشب (محاسبه‌ی سیستم)"}[self.base_kind]
 
 
 def card_day(source, day: date, ledger: SourceLedger | None = None) -> CardDay:
@@ -877,30 +930,50 @@ def card_day(source, day: date, ledger: SourceLedger | None = None) -> CardDay:
         # a day before the opening's start is not in the ledger: read directly (same as without a ledger)
         inflow, expenses, exits, supplier = (source_totals(source, day, day) if op and day < op.start_date
                                              else ledger.day_moves(day))
-        last, real = ledger.real(prev), ledger.real(day)
+        real = ledger.real(day)
+        last = ledger.last_real(prev) if not (op and prev < op.start_date) else None
     else:
         op = current_opening(source)
         inflow, expenses, exits, supplier = source_totals(source, day, day)
-        last, real = current_real(source, prev), current_real(source, day)
-        last, real = (last.amount if last else None), (real.amount if real else None)
+        real = current_real(source, day)
+        real = real.amount if real else None
+        last = last_real_balance(source, prev) if not (op and prev < op.start_date) else None
+    base_day = None
     if op and op.start_date == day:
         base, kind = op.amount, "opening"
-    elif last is not None and not (op and prev < op.start_date):
-        base, kind = last, "real"
+    elif last is not None:
+        # T-089 (owner, D-105): the last real balance + every entry after it (replaces the D-063 carry-over)
+        base_day = last[0]
+        if base_day == prev:
+            base, kind = last[1], "real"
+        else:
+            cp = ledger.computed if ledger is not None else (lambda d: computed_balance(source, d))
+            base, kind = last[1] + cp(prev) - cp(base_day), "carried"
     else:
         base = ledger.computed(prev) if ledger is not None else computed_balance(source, prev)
         kind = "computed"
+    start_after = op.amount if op and op.start_date == day + timedelta(days=1) and _is_start_balance(op) else None
     return CardDay(source=source, day=day, inflow=inflow, expenses=expenses, exits=exits, supplier=supplier,
-                   base=base, base_kind=kind, real=real)
+                   base=base, base_kind=kind, real=real, base_day=base_day, start_after=start_after)
+
+
+def _is_start_balance(op) -> bool:
+    """T-089: the opening was made by the owner's «شروع از این موجودی» (an end-of-day amount, stored as the next day's
+    opening)."""
+    return (op.note or "").startswith(START_BALANCE_NOTE)
+
+
+START_BALANCE_NOTE = "شروع از این موجودی"
 
 
 def card_balance(source, day: date, ledger: SourceLedger | None = None):
     """Past-days list: (amount, is_real) = the real balance of that day, else the system's computed balance."""
+    # T-089 (D-105): a day without a real balance continues from the last real balance (expected_balance)
     if ledger is not None:
         real = ledger.real(day)
-        return (real, True) if real is not None else (ledger.computed(day), False)
+        return (real, True) if real is not None else (ledger.expected(day), False)
     real = current_real(source, day)
-    return (real.amount, True) if real is not None else (computed_balance(source, day), False)
+    return (real.amount, True) if real is not None else (expected_balance(source, day), False)
 
 
 # ------------------------------------------------------------------ T-060: month-to-date card shortage (owner, D-072/D-073)

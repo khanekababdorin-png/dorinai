@@ -87,6 +87,7 @@ def branch(request, code):
         "changes_other": [c for c in services.open_changes(loc) if c.pk not in {x.pk for x in mine}],
         # T-055 (owner; D-042 «central manager MAY see branch debt to central», PILOT D2): read-only, the ONE balance
         "balance": services.balance(loc),
+        "rows": list(reversed(services.ledger(loc))),                       # T-089: the shared timeline
         # T-050 (owner): ALL tabs incl. «پرسنل مرکزی» (it was filtered out, so the owner had no way to central staff here)
         "office_tabs": [{"label": l, "url": u, "active": u == _url(loc)} for l, u, _ in office_tab_items()],
         "window_hint": edit_window_message()})

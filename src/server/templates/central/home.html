@@ -16,18 +16,14 @@
   <div class="acct-total__amt">{{ balance.branch_signed|signed_rial }} <small>ریال</small></div>
 </section>
 
-{# (b) «فاکتورهای دریافتی از مرکزی» with a count badge when invoices / edit proposals wait for YOUR approval #}
-<details class="card acct-fold" id="f-invoices" data-keep-open>
-<summary class="acct-fold__title">فاکتورهای دریافتی از مرکزی{% if awaiting_count %} <span class="count-badge" aria-label="{{ awaiting_count|fa }} مورد منتظر تأیید شما">{{ awaiting_count|fa }}</span>{% endif %}</summary>
-
-{# T-065 (owner, D-081): «فاکتورهای ورودی از مرکزی» + «فاکتورهای منتظر تأیید» = ONE «منتظر تأیید» button with a count #}
-{# badge (invoices waiting for YOUR confirmation); it opens them with تأیید / درخواست اصلاح, and the other not-yet- #}
-{# confirmed invoices read only. Below it: confirmed invoices as slim rows (items right, amount left, date tab on top). #}
-<section class="box box--invoices" id="invoices">
-  <div class="card__head">
-    <h3 class="box__sub">فاکتورهای مرکزی</h3>
-    {% if request.can_write %}<a class="btn btn--primary btn--sm" href="{% url 'central:invoice_new' request.location.code %}">+ ثبت فاکتور</a>{% endif %}
-  </div>
+{# T-089 (owner): actions first (record, confirm, correct — as easy as before), then ONE timeline that replaces the #}
+{# separate received-invoices, payments and returns lists; goods loans stay a separate section below #}
+<section class="card acct-actions" id="invoices">
+  {% if request.can_write %}<div class="btn-row">
+    <a class="btn btn--primary btn--sm" href="{% url 'central:invoice_new' request.location.code %}">+ ثبت فاکتور</a>
+    <a class="btn btn--primary btn--sm" href="{% url 'central:payment_new' request.location.code %}">+ ثبت پرداخت</a>
+    <a class="btn btn--ghost btn--sm" href="{% url 'central:return_new' request.location.code %}">+ برگشت کالا</a>
+  </div>{% endif %}
   <details class="pending-box" id="awaiting" data-keep-open>
     <summary class="btn btn--ghost pending-box__btn">منتظر تأیید <span class="count-badge{% if not awaiting_count %} count-badge--zero{% endif %}" aria-label="{{ awaiting_count|fa }} مورد منتظر تأیید شما">{{ awaiting_count|fa }}</span></summary>
     <div class="pending-box__body">
@@ -70,26 +66,7 @@
     </div>
   </details>
 
-  <h3 class="box__sub">فاکتورهای تأییدشده</h3>
-  <ul class="inv-list">
-  {% for i in approved %}
-    <li><a class="inv-row" href="{% url 'central:invoice_detail' request.location.code i.pk %}">
-      <span class="inv-row__date">{{ i.invoice_date|jdate }}</span>
-      <span class="inv-row__items"><bdi>{{ i.description }}</bdi> <small>{{ i.get_category_display }}</small></span>
-      <span class="inv-row__amt">{{ i.amount|rial }}</span></a></li>
-  {% empty %}<li class="muted">فاکتور تأییدشده‌ای نیست.</li>{% endfor %}
-  </ul>
-</section>
-</details>
-
-{# (c) «پرداخت‌ها به مرکزی»: payments, «برگشت کالا به مرکزی», the balance details, owner buttons, «سوابق حساب» #}
-<details class="card acct-fold" id="f-payments" data-keep-open>
-<summary class="acct-fold__title">پرداخت‌ها به مرکزی</summary>
-<section class="box box--payments" id="payments">
-  <div class="card__head">
-    <h3 class="box__sub">پرداخت بدهی به مرکزی</h3>
-    {% if request.can_write %}<a class="btn btn--primary btn--sm" href="{% url 'central:payment_new' request.location.code %}">+ ثبت پرداخت</a>{% endif %}
-  </div>
+<div id="payments">
   {% if can_pay %}
   {# T-029 (owner): the payment is recorded HERE even when the day's cash report / card expense does not exist yet; #}
   {# the other side is created automatically on that day (one record, counted once).                               #}
@@ -121,45 +98,14 @@
     {% endif %}
   </div>
   {% endif %}
-  <p class="muted">پرداخت از هزینه‌های ثبت‌شده‌ی همان روز. پرداخت از «پوز X» تأمین‌کننده‌ی مرکزی خودکار از گزارش صندوق ثبت می‌شود. مبلغ پرداخت از بدهی شعبه کم می‌شود.</p>
-  <div class="table-wrap"><table class="table table--cards">
-    <thead><tr><th>تاریخ</th><th>منبع پرداخت</th><th class="num-col">مبلغ (ریال)</th></tr></thead>
-    <tbody>
-    {% for p in payments %}
-      <tr{% if p.is_void %} class="is-void"{% endif %}>
-        <td data-label="تاریخ">{{ p.paid_on|jdate }}</td>
-        <td data-label="منبع"><a href="{% url 'central:payment_detail' request.location.code p.pk %}"><bdi>{{ p.source_label }}</bdi></a>{% if p.direct == "card" %} <span class="pill pill--muted">کارت</span>{% elif p.direct == "pos" %} <span class="pill pill--muted">پوز در گزارش صندوق</span>{% endif %}{% if p.direct and request.can_write %} <a class="btn btn--ghost btn--sm" href="{% url 'central:payment_edit' request.location.code p.pk %}">✎ ویرایش</a>{% endif %}{% if p.is_void %} <span class="pill pill--bad">باطل‌شده</span>{% endif %}</td>
-        <td data-label="مبلغ" class="num-col">{{ p.amount|rial }}</td>
-      </tr>
-    {% empty %}<tr><td colspan="3" class="empty-row">پرداختی ثبت نشده است.</td></tr>{% endfor %}
-    </tbody>
-  </table></div>
+</div>
 </section>
 
-<section class="box box--returns" id="returns">
-  <div class="card__head">
-    <h3 class="box__sub">برگشت کالا به مرکزی</h3>
-    {% if request.can_write %}<a class="btn btn--primary btn--sm" href="{% url 'central:return_new' request.location.code %}">+ ثبت برگشت کالا</a>{% endif %}
-  </div>
-  <p class="muted">کالایی که شعبه به مرکزی پس می‌دهد. بدون هیچ پرداختی از بدهی شعبه کم می‌شود؛ پرداخت نیست.</p>
-  <div class="table-wrap"><table class="table table--cards">
-    <thead><tr><th>شماره</th><th>تاریخ</th><th>شرح</th><th class="num-col">مبلغ (ریال)</th></tr></thead>
-    <tbody>
-    {% for r in returns %}
-      <tr{% if r.is_void %} class="is-void"{% endif %}>
-        <td data-label="شماره"><a href="{% url 'central:return_detail' request.location.code r.pk %}"><bdi>{{ r.number }}</bdi></a></td>
-        <td data-label="تاریخ">{{ r.return_date|jdate }}</td>
-        <td data-label="شرح"><bdi>{{ r.description }}</bdi>{% if r.is_void %} <span class="pill pill--bad">باطل‌شده</span>{% endif %}</td>
-        <td data-label="مبلغ" class="num-col">{{ r.amount|rial }}</td>
-      </tr>
-    {% empty %}<tr><td colspan="4" class="empty-row">برگشت کالایی ثبت نشده است.</td></tr>{% endfor %}
-    </tbody>
-  </table></div>
+<section class="card" id="timeline">
+  <h2>سوابق حساب{% if as_of %} تا {{ as_of|jdate }}{% endif %}</h2>
+  {% include "central/_timeline.html" with code=request.location.code %}
 </section>
-
 {% include "central/_balance.html" %}
-{% include "central/_history.html" %}{# T-065; T-076: at the bottom of «پرداخت‌ها به مرکزی» #}
-</details>
 
 {# (d) «قرض کالا» (goods and quantity only, never money) with a badge when something waits for this branch #}
 <details class="card acct-fold" id="f-loans" data-keep-open>

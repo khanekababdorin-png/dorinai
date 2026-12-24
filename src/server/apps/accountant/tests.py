@@ -220,9 +220,9 @@ class WriteOffDisplayTests(AccountantBase):
         led = r.context["led"]
         self.assertEqual(led.payments, 0)                                     # not counted as a payment
         self.assertEqual(led.writeoffs, -3_000_000)
-        self.assertIn("حذف اختلاف (مالک)</dt><dd>", page)
-        self.assertIn("کم‌شدن بدهی ما", page)
-        row = page.split("writeoff-cell", 1)[1].split("</td>", 1)[0]
-        self.assertIn("کم‌شدن بدهی ما", row)
+        # T-089 (owner): a write-off is its own card in the timeline, with its direction in words
+        card = page.split('class="tl tl--off', 1)[1].split("</li>", 1)[0]
+        self.assertIn("حذف اختلاف", card)
+        self.assertIn("کم‌شدن بدهی ما", card)
         self.assertIn("جدا از جمع پرداخت‌ها و فاکتورها", page)
         self.assertEqual(parties.account(acc).balance, bal_after)             # display only

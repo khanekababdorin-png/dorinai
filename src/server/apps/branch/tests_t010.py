@@ -168,6 +168,6 @@ class CentralExpenseInCentralAccountTests(ExitFixture):
         self.login(self.fatemi_mgr)
         r = self.client.get("/branch/fatemi/central/")
         self.assertEqual(r.status_code, 200)
-        self.assertContains(r, "هزینه‌ی مرکزی پرداخت‌شده از منبع")
+        self.assertContains(r, "خروج مرکزی — ")              # T-089: its own green card in the timeline, with the source
         self.login(self.owner)
         self.assertContains(self.client.get("/owner/central/"), "هزینه‌های مرکزی (خروج مرکزی)")

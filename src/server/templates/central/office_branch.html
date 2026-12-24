@@ -92,4 +92,8 @@
   </table></div>
 </section>
 {% endif %}
+<section class="card" id="timeline">{# T-089 (owner): the same timeline as the branch and the owner see #}
+  <h2>سوابق حساب شعبه {{ loc.name }} با مرکزی</h2>
+  {% include "central/_timeline.html" with code=loc.code %}
+</section>
 {% endblock %}

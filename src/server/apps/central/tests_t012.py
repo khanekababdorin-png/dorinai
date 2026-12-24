@@ -188,7 +188,8 @@ class AccessAndWindowTests(Base):
             if b == loc:
                 from apps.core.templatetags.fa import signed_rial
                 self.assertIn(str(signed_rial(-9_876_543)), page)
-            for word in ("فاکتور (بدهکار)", "سوابق حساب", "ثبت حواله‌ی مرکزی", "مانده افتتاحیه"):
+            # T-089 (owner): the central manager now sees the SAME «حساب با مرکزی» timeline as the branch and the owner
+            for word in ("فاکتور (بدهکار)", "ثبت حواله‌ی مرکزی", "مانده افتتاحیه"):
                 self.assertNotIn(word, page, (b.code, word))
         for url in (f"/branch/{loc.code}/", f"/branch/{loc.code}/central/", "/owner/", "/owner/central/",
                     "/owner/parties/", "/accounts/users/"):

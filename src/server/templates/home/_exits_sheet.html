@@ -26,3 +26,15 @@
     {% endif %}
   </div>
 </section>
+{% for code, label, amount, rows in exits.people %}{# T-089 (owner): one person's records only, newest first #}
+<section class="sheet" id="exits-{{ code }}" aria-labelledby="exits-{{ code }}-t">
+  <header class="sheet__head"><h2 id="exits-{{ code }}-t">{{ label }} — {{ amount|rial }} ریال</h2><a class="sheet__close" href="#h-exits" data-close>بستن</a></header>
+  <div class="sheet__body">
+    <ul class="person-recs">{% for x in rows %}<li>
+      <span class="person-recs__date">{{ x.exit_date|jshort:"noweek" }}</span>
+      <span class="person-recs__amt num">{{ x.amount|rial }}</span>
+      <span class="person-recs__src"><bdi>{{ x.source.name }}</bdi> — {{ x.location.name }}</span></li>
+    {% empty %}<li>در این ماه خروجی ثبت نشده است.</li>{% endfor %}</ul>
+  </div>
+</section>
+{% endfor %}

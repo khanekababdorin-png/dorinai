@@ -323,16 +323,11 @@ class AccountPageTests(LoanBase):
                 self.assertIn(txt, head.replace("−", "-"), (loc.code, user.username))
                 self.assertNotIn("<details", head)                                  # no click, no sub-window
                 self.assertNotIn("شعبه به مرکزی بدهکار است", page)
-                titles = ["فاکتورهای دریافتی از مرکزی", "پرداخت‌ها به مرکزی", "قرض کالا"]
-                idx = [page.index(f'class="acct-fold__title">{t}') for t in titles]
+                # T-089 (owner): balance, then actions (record / confirm), then ONE timeline; goods loans separate
+                order = ['id="balance"', 'id="awaiting"', 'id="timeline"', 'id="balance-parts"', 'id="f-loans"']
+                idx = [page.index(x) for x in order]
                 self.assertEqual(idx, sorted(idx))
-                for fid in ("f-invoices", "f-payments", "f-loans"):              # closed until clicked
-                    self.assertIn(f'<details class="card acct-fold" id="{fid}" data-keep-open>', page)
-                # functions still reachable inside: history, returns, payments, balance details
-                pay = page.split('id="f-payments"', 1)[1].split('id="f-loans"', 1)[0]
-                for part in ('id="payments"', 'id="returns"', 'id="history"', 'id="balance-parts"'):
-                    self.assertIn(part, pay)
-                self.assertIn('id="awaiting"', page.split('id="f-invoices"', 1)[1].split('id="f-payments"', 1)[0])
+                self.assertIn('<details class="card acct-fold" id="f-loans" data-keep-open>', page)
             # the central manager's view: same meaning and sign
             self.login(self.cm)
             strip = self.client.get(f"/central-office/{loc.code}/").content.decode().split("debt-strip", 1)[1].split("</section>", 1)[0]
@@ -344,8 +339,8 @@ class AccountPageTests(LoanBase):
         self.central_create(a, "1,000,000")
         self.record(b, a)                                              # waits for a
         page = self.page(a, self.mgr[a.code])
-        inv = page.split('id="f-invoices"', 1)[1].split("</summary>", 1)[0]
-        self.assertIn(f'class="count-badge"', inv)
+        inv = page.split('id="awaiting"', 1)[1].split("</summary>", 1)[0]          # T-089: the «منتظر تأیید» button
+        self.assertIn('class="count-badge"', inv)
         self.assertIn(f">{jalali.to_fa_digits('1')}</span>", inv)
         loans = page.split('id="f-loans"', 1)[1].split("</summary>", 1)[0]
         self.assertIn(f">{jalali.to_fa_digits('1')}</span>", loans)

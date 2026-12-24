@@ -266,9 +266,12 @@ class ExitsWindowTests(HomeBase):
         html = self.page(self.owner)
         _, boxes, combined = finance.partner_exits(D, list(self.locs.values()))
         self.assertIn(str(rial(sum(b.total for b in boxes))), html)
-        chips = html.split('<ul class="chips">')[1].split("</ul>")[0]          # per letter, the same boxes
+        # T-089 (owner): one row per person (A F M O H) with the same figures; a tap opens only that person's records
+        rows = html.split('<ul class="person-rows">')[1].split("</ul>")[0]
         for t, x in f_exits.items():
-            self.assertIn(f"<span>{t}</span> {rial(x.amount)}", chips)
+            self.assertIn(f'href="#exits-{t}"', rows)
+            self.assertIn(str(rial(x.amount)), rows)
+            self.assertIn(f'id="exits-{t}"', html)
         self.assertNotIn("exit_review_decide", html)                          # T-087 (D-102): no approval step
         # partner (letter F): every own live exit at once (T-087); A + F + M total from the combined box
         if "F" in f_exits:

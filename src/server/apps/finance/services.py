@@ -574,6 +574,7 @@ class HomeExits:
     rejected: list = field(default_factory=list)      # owner: old exits the owner had rejected (T-087, not counted)
     rows: list = field(default_factory=list)          # the statement: exits the user may see, newest first
     can_record: bool = False                          # manager who already records exits (cards page)
+    people: list = field(default_factory=list)        # T-089 owner: [(code, label, amount, rows)] in the order A F M O H
 
 
 def home_exits(user, day: date, locations) -> HomeExits | None:
@@ -613,9 +614,14 @@ def home_exits(user, day: date, locations) -> HomeExits | None:
             for b in boxes:
                 for c, v in b.by_title.items():
                     by[c] = by.get(c, 0) + v
+            rows = statement(month)
+            # T-089 (owner): one row per person in the order A, F, M, O, H (same figures as the boxes); a tap opens
+            # only that person's records (date, amount, source), newest first
+            people = [(c, labels.get(c, c), by[c], [x for x in rows if x.title == c])
+                      for c in ("A", "F", "M", "O", "H") if by.get(c)]
             return HomeExits(start, day, "owner", sum(b.total for b in boxes),
                              [(labels.get(c, c), by[c]) for c in order if by.get(c)],
-                             rejected=rejected_exits(locations), rows=statement(month))
+                             rejected=rejected_exits(locations), rows=rows, people=people)
         letter = user.exit_letter if user.exit_letter in ("A", "F", "M") else ""
         own = month.filter(title=letter) if letter else month.none()              # T-087: every counted exit
         return HomeExits(start, day, "partner", sum_amount(own) if letter else None, [], letter=letter,

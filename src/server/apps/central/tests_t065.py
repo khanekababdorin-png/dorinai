@@ -39,15 +39,14 @@ class CentralPageTests(Base):
             page = self.page(loc)
             btn = page.split('id="awaiting"', 1)[1].split("</summary>", 1)[0]
             self.assertIn(f">{jalali.to_fa_digits('1')}</span>", btn)
-            rows = page.split('<ul class="inv-list">', 1)[1].split("</ul>", 1)[0]
-            row = rows.split('<a class="inv-row"', 1)[1].split("</a>", 1)[0]
-            self.assertIn(f"/invoices/{inv.pk}/", row)
-            # date tab first (on top), items, then ONLY the amount on the left
-            self.assertLess(row.index("inv-row__date"), row.index("inv-row__items"))
-            self.assertLess(row.index("inv-row__items"), row.index("inv-row__amt"))
-            amt = row.split('class="inv-row__amt">', 1)[1].split("</span>", 1)[0]
-            self.assertNotIn("ریال", amt)
-            self.assertEqual(rows.count('class="inv-row"'), 1)                       # pending ones not listed
+            # T-089 (owner): the confirmed invoice is a red card of the ONE timeline; the pending one stays neutral
+            tl = page.split('<ol class="timeline"', 1)[1].split("</ol>", 1)[0]
+            card = tl.split('class="tl tl--inv', 1)[1].split("</li>", 1)[0]
+            self.assertIn(f"/invoices/{inv.pk}/", card)
+            self.assertLess(card.index("tl__date"), card.index("tl__amt"))       # date tab first, amount last
+            self.assertEqual(tl.count('class="tl tl--inv'), 1)
+            self.assertEqual(tl.count('class="tl tl--wait'), 1)
+            self.assertIn("منتظر تأیید", tl.split('class="tl tl--wait', 1)[1].split("</summary>", 1)[0])
 
     def test_zero_badge_and_branch_made_pending_read_only(self):
         loc = self.branches[0]
@@ -70,21 +69,13 @@ class CentralPageTests(Base):
         self.assertIn(f"/invoices/{inv.pk}/confirm/", box)
 
     def test_history_is_one_button_at_the_very_bottom(self):
+        # T-089 (owner): the history is ONE timeline section (id="timeline"), newest on top, for owner and managers
         for user in [self.owner] + [self.mgr[b.code] for b in self.branches]:
             self.login(user)
             loc = self.branches[0] if user == self.owner else user.location
             page = self.page(loc)
-            self.assertEqual(page.count('id="history"'), 1)
-            hist = page.split('id="history"', 1)[1]
-            self.assertIn("<details", page.split('id="history"', 1)[0][-120:])       # closed panel (a button)
-            self.assertIn("سوابق حساب", hist.split("</summary>", 1)[0])
-            for later in ('id="payments"', 'id="returns"', 'id="invoices"', 'id="balance"'):
-                self.assertLess(page.index(later), page.index('id="history"'), later)
-            # (Superseded 1405/10/02 (2026-12-23), T-076 / D-096: «سوابق حساب» is the last part of «پرداخت‌ها به
-            # مرکزی»; after it only the 4th title «قرض کالا» follows.)
-            after = hist.split("</details>", 1)[1].split("</main>", 1)[0]
-            self.assertTrue(after.lstrip().startswith("</details>"), after[:80])           # closes «پرداخت‌ها»
-            self.assertIn('id="f-loans"', after)
+            self.assertEqual(page.count('id="timeline"'), 1)
+            self.assertIn('<ol class="timeline"', page.split('id="timeline"', 1)[1])
 
     def test_owner_dashboard_link_opens_the_pending_box(self):
         js = (STATIC / "js" / "app.js").read_text(encoding="utf-8")

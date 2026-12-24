@@ -1,0 +1,29 @@
+{% load fa %}{# T-089 (owner): «حساب با مرکزی» — ONE timeline, newest on top, the same for owner, branch and central. #}
+{# red = invoice from central, green = payment to central with its source, own colour = goods back to central; an #}
+{# unconfirmed invoice is neutral «منتظر تأیید» and NOT in the balance. Tap = details. Needs `rows` (newest first) and `code`. #}
+<ol class="timeline" aria-label="سوابق حساب با مرکزی، جدیدترین بالا">
+{% for r in rows %}{% if r.kind != "opening" %}
+  <li class="tl{% if r.unconfirmed %} tl--wait{% elif r.kind == 'invoice' %} tl--inv{% elif r.kind == 'return' %} tl--ret{% else %} tl--pay{% endif %}{% if r.obj.is_void or r.before_opening %} is-void{% endif %}">
+    <details>
+      <summary><span class="tl__date">{{ r.date|jdate }}</span>
+        <span class="tl__what">{% if r.kind == "invoice" %}فاکتور مرکزی{% if r.unconfirmed %} <span class="pill pill--muted">منتظر تأیید</span>{% endif %}{% elif r.kind == "return" %}برگشت کالا{% elif r.kind == "central_staff" %}پرسنل مرکزی — <bdi>{{ r.obj.payment_source.name }}</bdi>{% elif r.kind == "central_expense" %}خروج مرکزی — <bdi>{{ r.obj.source.name }}</bdi>{% else %}<bdi>{{ r.obj.source_label }}</bdi>{% endif %}{% if r.obj.is_void %} <span class="pill pill--bad">باطل</span>{% endif %}</span>
+        <strong class="tl__amt num">{% if r.debit %}{{ r.debit|rial }}{% else %}{{ r.credit|rial }}{% endif %}</strong></summary>
+      <div class="tl__body">
+        {% if r.kind == "invoice" %}<p><a href="{% url 'central:invoice_detail' code r.obj.pk %}"><bdi>{{ r.obj.description }}</bdi></a>{% if r.obj.origin == "transfer" %} (حواله {{ r.obj.external_ref }}){% endif %}</p>
+          {% if r.unconfirmed %}<p>{{ r.obj.status_label }} — در مانده حساب نشده</p>{% endif %}
+        {% elif r.kind == "return" %}<p><a href="{% url 'central:return_detail' code r.obj.pk %}">{{ r.obj.number }} — <bdi>{{ r.obj.description }}</bdi></a></p>
+        {% elif r.kind == "central_staff" %}<p><bdi>{{ r.obj.description }}</bdi></p>
+        {% elif r.kind == "central_expense" %}<p>{{ r.obj.get_title_display }}{% if r.obj.note %} — <bdi>{{ r.obj.note }}</bdi>{% endif %}</p>
+        {% else %}<p><a href="{% url 'central:payment_detail' code r.obj.pk %}">جزئیات پرداخت</a></p>{% endif %}
+        {% if r.before_opening %}<p>پیش از مانده افتتاحیه — داخل آن حساب شده</p>{% endif %}
+        {% if not r.unconfirmed and not r.obj.is_void and not r.before_opening %}<p class="tl__by">مانده بعد از آن: {{ r.running|rial }}</p>{% endif %}
+      </div>
+    </details>
+  </li>
+{% endif %}{% empty %}<li class="tl tl--empty">سابقه‌ای نیست.</li>{% endfor %}
+{% for r in rows %}{% if r.kind == "opening" %}
+  <li class="tl tl--open"><details><summary><span class="tl__date">{{ r.date|jdate }}</span><span class="tl__what">مانده افتتاحیه</span>
+    <strong class="tl__amt num">{% if r.debit %}{{ r.debit|rial }}{% else %}{{ r.credit|rial }}{% endif %}</strong></summary>
+    <div class="tl__body"><p>{{ r.obj.get_direction_display }}{% if r.obj.note %} — <bdi>{{ r.obj.note }}</bdi>{% endif %}</p></div></details></li>
+{% endif %}{% endfor %}
+</ol>

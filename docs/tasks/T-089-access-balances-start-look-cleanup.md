@@ -98,3 +98,23 @@ Docstring of `employee_balance` matched to the code.
     + one line «از [شروع] تا امروز — N روز»; ONE section «پرداخت‌ها و حقوق ماه‌ها» (every payment newest first + every
     month: off / leave / absence dates and the calculation sentence `services.describe`); work-period list no longer
     shown (data kept); job role, documents and full details behind one «مشخصات و مدارک».
+
+### Part E — Owner pages
+13. Counterparty page (`parties/ledger.html`, every counterparty, owner and branch): top box «جمع فاکتورها / جمع
+    پرداخت‌ها / مانده فعلی» (+ «جمع مرجوعی بار» when any), balance with its sign only («−» = DORIN owes); the opening
+    line and the «… بدهکار است» sentence removed from the box; date filter kept, branch filter removed from the page
+    (the form still accepts it); ONE timeline newest on top, each entry a card with the date tab: invoice red, payment /
+    POS green with the source («پوز شهرآرا», «پرداخت فاطمی»), «مرجوعی بار» and «حذف اختلاف» their own colour, the
+    opening the oldest card at the bottom; a tap opens the details (branch, kind, description, who / when, edit /
+    void). Opening history and name history stay below (folded).
+14. «حساب با مرکزی» (`central/home.html`; same `central/_timeline.html` on the central manager's branch page):
+    balance big on top, then actions (+ ثبت فاکتور / + ثبت پرداخت / + برگشت کالا, «منتظر تأیید» with confirm /
+    correction exactly as before, direct card / POS payment forms), then ONE timeline: red = invoice from central, green
+    = payment to central with its source (also «خروج مرکزی» and central staff paid by the branch), returns own colour,
+    unconfirmed invoices neutral «منتظر تأیید» and not in the balance, the opening at the bottom; tap = details with
+    the link to the record's own page. Replaces the separate received-invoices, payments, returns and «سوابق حساب»
+    lists; balance details and goods loans stay separate. The central manager now sees this same timeline (owner
+    request «same page for owner, branch and central»).
+15. Owner home «خروج‌ها»: taller window, one row per person A, F, M, O, H with the amount on the same line
+    (`HomeExits.people`, same figures as the boxes); a tap opens a sheet with only that person's records (date, amount,
+    source, branch), newest first; «همه‌ی خروج‌ها» keeps the full statement. Other roles unchanged.

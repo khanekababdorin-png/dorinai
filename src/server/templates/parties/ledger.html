@@ -5,73 +5,59 @@
 <div class="page-head"><h1>گردش حساب و سوابق پرداختی — <bdi>{{ cp.name }}</bdi>{% owner_pencil cp %} <small class="muted">({{ acc.scope_label }})</small></h1>
   {% include "branch/_back.html" with url=back_url %}</div>
 {% if not acc.is_active or not cp.is_active %}<div class="msg msg--warning">این حساب غیرفعال است؛ سوابق و مانده‌ی آن باقی است و ثبت جدید نمی‌گیرد.</div>{% endif %}
-{% if acc.is_central %}<p class="muted">حساب مرکزی: بدهی آشپزخانه / انبار مرکزی به این تأمین‌کننده. پرداخت از پوز X او در هر شعبه و پرداخت‌های شعبه‌ها «بابت حساب مرکزی» اینجا اثر می‌گذارند؛ این حساب فقط برای مالک قابل مشاهده است.</p>
-{% else %}<p class="muted">حساب این تأمین‌کننده با شعبه {{ acc.location.name }}؛ مستقل از حساب مرکزی و حساب شعب دیگر.</p>{% endif %}
-
-<section class="card">
-  <div class="card__head"><h2>وضعیت حساب</h2>
-    {% if can_write %}<div class="btn-row">
-      <a class="btn btn--primary btn--sm" href="{{ entry_url }}?kind=invoice">+ فاکتور</a>
-      {% if not acc.is_central %}<a class="btn btn--primary btn--sm" href="{{ entry_url }}?kind=payment">+ پرداخت</a>{% endif %}
-      {% if can_manage %}<a class="btn btn--ghost btn--sm" href="{{ opening_url }}">مبلغ افتتاحیه</a>{% endif %}
-    </div>{% endif %}
-    {% if edit_name_url %}<div class="btn-row">{% if not can_write %}<a class="btn btn--ghost btn--sm" href="{{ opening_url }}">مبلغ افتتاحیه</a>{% endif %}<a class="btn btn--ghost btn--sm" href="{{ edit_name_url }}">ویرایش نام</a></div>{% endif %}</div>
-  <dl class="kv">
-    <div><dt>مبلغ افتتاحیه</dt><dd>{% if led.account.opening %}{{ led.account.opening.amount|rial }} — {{ led.account.opening.direction_label }} (از {{ led.account.opening.start_date|jdate }}){% else %}<span class="missing">ثبت نشده</span>{% endif %}</dd></div>
-    <div><dt>جمع فاکتورها</dt><dd>{{ led.account.invoices|rial }}</dd></div>
-    <div><dt>جمع پرداخت‌ها (در مانده)</dt><dd>{{ led.account.payments|rial }}</dd></div>
-    {% if led.account.writeoffs %}<div><dt>حذف اختلاف (مالک)</dt><dd>{{ led.account.writeoffs_abs|rial }} — {{ led.account.writeoffs_label }}</dd></div>{% endif %}
-    {% if led.account.returns %}<div><dt>جمع مرجوعی بار (کم‌شدن بدهی)</dt><dd>{{ led.account.returns|rial }}</dd></div>{% endif %}
-    <div><dt>مانده فعلی</dt><dd>{% if led.account.balance is not None %}<strong>{{ led.account.balance_abs|rial }}</strong> — {{ led.account.balance_label }}{% else %}<span class="missing">ناقص — افتتاحیه ثبت نشده</span>{% endif %}</dd></div>
-  </dl>
+{# T-089 (owner): one big summary box (invoices, payments, balance — the sign says who owes), the date filter, then ONE #}
+{# timeline newest first; each entry its own small card with the date as a tab; tap = details; opening at the bottom #}
+<section class="sumbox">
+  <div class="sumbox__cell sumbox__cell--inv"><span class="sumbox__label">جمع فاکتورها</span><strong class="sumbox__amt num">{{ led.account.invoices|rial }}</strong></div>
+  <div class="sumbox__cell sumbox__cell--pay"><span class="sumbox__label">جمع پرداخت‌ها</span><strong class="sumbox__amt num">{{ led.account.payments|rial }}</strong></div>
+  {% if led.account.returns %}<div class="sumbox__cell sumbox__cell--ret"><span class="sumbox__label">جمع مرجوعی بار</span><strong class="sumbox__amt num">{{ led.account.returns|rial }}</strong></div>{% endif %}
+  <div class="sumbox__cell sumbox__cell--bal{% if balance_signed is not None and balance_signed < 0 %} is-bad{% elif balance_signed %} is-good{% endif %}"><span class="sumbox__label">مانده فعلی</span>
+    <strong class="sumbox__amt num">{% if balance_signed is None %}<span class="missing">ناقص</span>{% else %}{{ balance_signed|signed_rial }}{% endif %}</strong></div>
+  {% if can_write or edit_name_url %}<div class="sumbox__actions btn-row">
+    {% if can_write %}<a class="btn btn--primary btn--sm" href="{{ entry_url }}?kind=invoice">+ فاکتور</a>
+    {% if not acc.is_central %}<a class="btn btn--primary btn--sm" href="{{ entry_url }}?kind=payment">+ پرداخت</a>{% endif %}{% endif %}
+    {% if can_manage %}<a class="btn btn--ghost btn--sm" href="{{ opening_url }}">مبلغ افتتاحیه</a>{% endif %}
+    {% if edit_name_url %}<a class="btn btn--ghost btn--sm" href="{{ edit_name_url }}">ویرایش نام</a>{% endif %}
+  </div>{% endif %}
 </section>
 
-<form method="get" class="daynav" aria-label="فیلتر سوابق">
-  {% if acc.is_central %}{{ form.branch }}{% endif %}
+<form method="get" class="daynav" aria-label="فیلتر تاریخ">
   {{ form.date_from }}
   {{ form.date_to }}
-  {% if filtered %}<a class="btn btn--ghost btn--sm" href="?">پاک‌کردن فیلتر</a>{% endif %}
+  <button type="submit" class="btn btn--ghost btn--sm">نمایش</button>
+  {% if filtered %}<a class="btn btn--ghost btn--sm" href="?">همه</a>{% endif %}
 </form>
 {% for e in form.non_field_errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
 {% for f in form %}{% for e in f.errors %}<div class="msg msg--error" role="alert">{{ f.label }}: {{ e }}</div>{% endfor %}{% endfor %}
 
-<section class="card">
-  <h2>سوابق{% if led.location %} — شعبه {{ led.location.name }}{% endif %}{% if led.date_from or led.date_to %} — {% if led.date_from %}از {{ led.date_from|jdate }}{% endif %} {% if led.date_to %}تا {{ led.date_to|jdate }}{% endif %}{% endif %}</h2>
-  <p class="muted">به ترتیب تاریخ (قدیمی به جدید). پرداخت‌های پوز X مستقیم از گزارش‌های صندوق خوانده می‌شوند؛ اگر گزارشی ویرایش شود، همین‌جا هم به‌روز است.</p>
-  {% if led.show_running and led.date_from %}<p>مانده ابتدای بازه: {{ led.balance_before|rial }} — {{ before_label }}</p>{% endif %}
-  <div class="table-wrap"><table class="table table--cards">
-    <thead><tr><th>تاریخ</th><th>شعبه</th><th>نوع</th><th>شرح</th><th class="num-col">پرداخت</th><th class="num-col">فاکتور</th>{% if led.show_running %}<th class="num-col">مانده</th>{% endif %}<th>زمان ثبت</th></tr></thead>
-    <tbody>
-    {% for r in led.rows %}<tr{% if r.before_opening or r.is_void %} class="is-void"{% endif %}>
-      <td data-label="تاریخ">{{ r.day|jdate }}</td>
-      <td data-label="شعبه">{% if r.location %}<span class="pill pill--muted">شعبه {{ r.location.name }}</span>{% else %}<span class="muted">مرکزی</span>{% endif %}</td>
-      <td data-label="نوع">{{ r.kind_label }}{% for b in r.barats %}<div><span class="pill pill--good">تسویه مرکزی</span></div>{% endfor %}{% if r.before_opening %}<div class="muted">پیش از افتتاحیه — داخل مبلغ افتتاحیه</div>{% endif %}</td>
-      <td data-label="شرح"><bdi>{{ r.description|default:"—" }}</bdi>{% if r.edit_url or r.void_url %}<div class="btn-row">{% if r.edit_url %}<a href="{{ r.edit_url }}">اصلاح</a>{% endif %} {% if r.void_url %}<a class="link--danger" href="{{ r.void_url }}">ابطال</a>{% endif %}</div>{% endif %}</td>
-      {% if r.is_writeoff %}{# T-077 (D-097): a write-off is neither a payment nor an invoice — shown apart, in words #}
-      <td data-label="حذف اختلاف" class="num-col writeoff-cell" colspan="2"><span class="pill pill--muted">حذف اختلاف (مالک)</span> {{ r.amount|rial }} — {{ r.writeoff_label }} <small class="muted">(جدا از جمع پرداخت‌ها و فاکتورها)</small></td>
-      {% elif r.is_return %}{# T-088: «مرجوعی بار» lowers the debt; never a payment — its own line #}
-      <td data-label="مرجوعی" class="num-col writeoff-cell" colspan="2"><span class="pill pill--good">مرجوعی</span> {{ r.amount|rial }} — کم‌شدن بدهی <small class="muted">(پرداخت نیست)</small></td>
-      {% else %}
-      <td data-label="پرداخت" class="num-col">{% if r.signed < 0 %}{{ r.amount|rial }}{% endif %}</td>
-      <td data-label="فاکتور" class="num-col">{% if r.signed > 0 %}{{ r.amount|rial }}{% endif %}</td>
-      {% endif %}
-      {% if led.show_running %}<td data-label="مانده" class="num-col">{% if r.running is not None %}{{ r.running|rial }}{% else %}<span class="muted">—</span>{% endif %}</td>{% endif %}
-      <td data-label="زمان ثبت" class="muted">{{ r.recorded_at|jdatetime }} — <bdi>{{ r.by }}</bdi></td>
-    </tr>{% empty %}<tr><td colspan="8" class="empty-row muted">سابقه‌ای در این بازه نیست.</td></tr>{% endfor %}
-    </tbody>
-  </table></div>
-  <dl class="kv">
-    <div><dt>جمع پرداخت‌های نمایش‌داده‌شده</dt><dd>{{ led.payments|rial }}</dd></div>
-    {% if acc.is_central %}{% for loc, total in led.by_branch %}<div><dt>— از شعبه {{ loc.name }}</dt><dd>{{ total|rial }}</dd></div>{% endfor %}{% endif %}
-    <div><dt>جمع فاکتورهای نمایش‌داده‌شده</dt><dd>{{ led.invoices|rial }}</dd></div>
-    {% if led.writeoffs %}<div><dt>حذف اختلاف (مالک)، جدا از پرداخت‌ها و فاکتورها</dt><dd>{{ led.writeoffs_abs|rial }} — {{ led.writeoffs_label }}</dd></div>{% endif %}
-    {% if led.returns %}<div><dt>جمع مرجوعی‌های نمایش‌داده‌شده (کم‌شدن بدهی، پرداخت نیست)</dt><dd>{{ led.returns|rial }}</dd></div>{% endif %}
-    {% if led.show_running %}<div><dt>مانده پایان بازه</dt><dd>{{ led.balance_end|rial }} — {{ end_label }}</dd></div>{% elif led.location %}<div><dt>مانده</dt><dd class="muted">با فیلتر شعبه، مانده‌ی جاری نمایش داده نمی‌شود چون حساب مرکزی بین سه شعبه مشترک است.</dd></div>{% endif %}
-  </dl>
-</section>
+<ol class="timeline" aria-label="سوابق، جدیدترین بالا">
+{% for r in timeline %}
+  <li class="tl{% if r.is_invoice %} tl--inv{% elif r.is_return %} tl--ret{% elif r.is_writeoff %} tl--off{% else %} tl--pay{% endif %}{% if r.is_void or r.before_opening %} is-void{% endif %}">
+    <details>
+      <summary><span class="tl__date">{{ r.day|jdate }}</span>
+        <span class="tl__what">{% if r.is_invoice %}فاکتور{% elif r.is_return %}مرجوعی بار{% elif r.is_writeoff %}حذف اختلاف{% elif r.kind == "pos" %}پوز {% if r.location %}{{ r.location.name }}{% else %}مرکزی{% endif %}{% else %}پرداخت {% if r.location %}{{ r.location.name }}{% else %}مرکزی{% endif %}{% endif %}{% if r.is_void %} <span class="pill pill--bad">باطل</span>{% endif %}</span>
+        <strong class="tl__amt num">{{ r.amount|rial }}</strong></summary>
+      <div class="tl__body">
+        <p>{% if r.location %}شعبه {{ r.location.name }}{% else %}مرکزی{% endif %} — <bdi>{{ r.kind_label }}</bdi>{% if r.description %} — <bdi>{{ r.description }}</bdi>{% endif %}</p>
+        {% for b in r.barats %}<p><span class="pill pill--good">تسویه مرکزی</span></p>{% endfor %}
+        {% if r.is_writeoff %}<p>{{ r.writeoff_label }} (جدا از جمع پرداخت‌ها و فاکتورها)</p>{% endif %}
+        {% if r.is_return %}<p>کم‌شدن بدهی (پرداخت نیست)</p>{% endif %}
+        {% if r.before_opening %}<p>پیش از افتتاحیه — داخل مبلغ افتتاحیه</p>{% endif %}
+        <p class="tl__by">{{ r.recorded_at|jdatetime }} — <bdi>{{ r.by }}</bdi></p>
+        {% if r.edit_url or r.void_url %}<div class="btn-row">{% if r.edit_url %}<a class="btn btn--ghost btn--sm" href="{{ r.edit_url }}">اصلاح</a>{% endif %}{% if r.void_url %}<a class="btn btn--ghost btn--sm link--danger" href="{{ r.void_url }}">ابطال</a>{% endif %}</div>{% endif %}
+      </div>
+    </details>
+  </li>
+{% empty %}<li class="tl tl--empty">سابقه‌ای در این بازه نیست.</li>{% endfor %}
+{% if led.account.opening and not filtered %}
+  <li class="tl tl--open"><details><summary><span class="tl__date">{{ led.account.opening.start_date|jdate }}</span>
+    <span class="tl__what">شروع حساب</span><strong class="tl__amt num">{{ led.account.opening.amount|rial }}</strong></summary>
+    <div class="tl__body"><p>{{ led.account.opening.direction_label }}</p></div></details></li>
+{% endif %}
+</ol>
 
-<section class="card">
-  <h2>سابقه‌ی مبلغ افتتاحیه</h2>
+<details class="card fold">
+  <summary><h2>سابقه‌ی مبلغ افتتاحیه</h2></summary>
   <ul class="file-list">
   {% for o in openings %}<li class="file-item{% if o.superseded_at %} is-void{% endif %}">
     <span class="file-item__name">{{ o.amount|rial }} — {{ o.direction_label }} از {{ o.start_date|jdate }}</span>
@@ -80,7 +66,7 @@
   </ul>
   {% if can_manage %}<p><a class="{% if acc.is_active %}link--danger{% endif %}" href="{{ toggle_url }}">{% if acc.is_active %}{% if open_problem %}حذف اختلاف و غیرفعال‌کردن این حساب{% else %}غیرفعال‌کردن این حساب{% endif %}{% else %}فعال‌کردن این حساب{% endif %}</a></p>
   {% if open_problem %}<p class="hint">مانده‌ی باز دارد؛ تا تسویه نشود غیرفعال نمی‌شود (یا مالک اختلاف را با دلیل حذف کند).</p>{% endif %}{% endif %}
-</section>
+</details>
 {% if edit_name_url %}<section class="card">
   <h2>سابقه‌ی نام</h2>
   <ul class="file-list">

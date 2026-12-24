@@ -105,6 +105,9 @@ def _ledger_page(request, acc, urls):
             r.void_url = reverse("office:purchase_void", args=[r.obj.pk])
     return render(request, "parties/ledger.html", {
         "acc": acc, "cp": acc.counterparty, "led": led, "form": form, "urls": urls, "can_write": can_write,
+        # T-089 (owner): the balance shown with its sign only — «−» = DORIN owes (display only, same figure)
+        "balance_signed": -led.account.balance if led.account.balance is not None else None,
+        "timeline": list(reversed(led.rows)),
         "can_manage": request.user.is_owner,          # opening / activate / deactivate: owner only (T-005)
         "filtered": bool(loc or date_from or date_to), "openings": acc.openings.select_related("created_by"),
         "before_label": services.balance_label(led.balance_before, acc),

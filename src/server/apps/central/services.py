@@ -1234,6 +1234,9 @@ class LineInput:
     partial: object = None              # Decimal kg (kg item) or pieces (piece item), or None
     version_id: int | None = None       # with fixed=True: the stored version of a proposal (None = had no version)
     fixed: bool = False
+    purchase: object = None             # with fixed=True (T-093a): the stored purchase price / additives cost of a
+    additives: object = None            # proposal line; `stored=False` = an old proposal (use the version's values)
+    stored: bool = False
 
 
 def official_start() -> bool:
@@ -1274,30 +1277,40 @@ def final_amount(computed, typed):
 def price_lines(invoice_date, inputs, invoice=None):
     """Count and price the lines (warehouse.pricing). A line of an item that the invoice already had keeps the version
     it was priced with (a correction of packs / kg never changes the price); a new item takes the version in force on
-    the invoice date. Returns [LineCalc]."""
+    the invoice date. Returns [LineCalc].
+    T-093a (owner): a kept line also keeps the purchase price and additives cost it STORED (an old invoice never
+    changes, also when it is edited); a new line takes them from warehouse.pricing.inputs_for on the invoice date — the
+    same calculation as the live price on the page. Only cold-storage items (never an additive)."""
     from apps.warehouse import pricing
     from apps.warehouse.models import Item, ItemVersion
     if not inputs:
         raise BusinessError("حداقل یک کالا با تعداد بسته یا مقدار وارد کنید.")
     had = {}
     if invoice is not None and invoice.pk:
-        had = {l.item_id: l.version for l in invoice.current_lines()}
+        had = {l.item_id: l for l in invoice.current_lines().select_related("version")}
     seen, out = set(), []
     for n, li in enumerate(inputs, start=1):
         item = Item.objects.filter(pk=li.item_id).first()
-        if item is None or (not item.is_active and item.pk not in had and not li.fixed):   # a stored proposal keeps its items
+        if item is None or (not item.is_active and item.pk not in had and not li.fixed) or (
+                not item.is_cold and item.pk not in had):           # a stored proposal keeps its items
             raise BusinessError(f"ردیف {jalali.to_fa_digits(n)}: کالا را از فهرست انتخاب کنید.")
         if item.pk in seen:
             raise BusinessError(f"«{item.name}» دو بار آمده است؛ هر کالا یک ردیف (بسته‌ها را با هم بنویسید).")
         seen.add(item.pk)
+        over = {}
         if li.fixed:
             version = ItemVersion.objects.filter(pk=li.version_id, item=item).first() if li.version_id else None
+            if li.stored:
+                over = {"purchase": li.purchase, "additives": li.additives}
         elif item.pk in had:
-            version = had[item.pk]
+            version = had[item.pk].version
+            over = {"purchase": had[item.pk].purchase_price_used, "additives": had[item.pk].additives_cost_used}
         else:
             version = pricing.version_for(item, invoice_date)
+            inp = pricing.inputs_for(item, version, invoice_date)
+            over = {"purchase": inp.purchase, "additives": inp.additives}
         try:
-            out.append(pricing.compute_line(item, version, int(li.full_packs or 0), li.partial))
+            out.append(pricing.compute_line(item, version, int(li.full_packs or 0), li.partial, **over))
         except pricing.LineError as e:
             raise BusinessError(f"ردیف {jalali.to_fa_digits(n)}: {e}")
     return out
@@ -1307,7 +1320,8 @@ def _lines_from_json(rows):
     from decimal import Decimal
     return price_lines(None, [LineInput(item_id=r["item"], full_packs=r["full_packs"],
                                         partial=Decimal(r["partial"]) if r.get("partial") else None,
-                                        version_id=r.get("version"), fixed=True) for r in rows])
+                                        version_id=r.get("version"), fixed=True, purchase=r.get("purchase"),
+                                        additives=r.get("additives"), stored="purchase" in r) for r in rows])
 
 
 def item_description(calcs) -> str:
@@ -1335,7 +1349,8 @@ def _write_lines(request, invoice, calcs, user=None):
         CentralInvoiceLine.objects.create(
             invoice=invoice, item=c.item, version=c.version, unit=c.unit, full_packs=c.full_packs, partial=c.partial,
             pack_size=c.pack_size, piece_kg=c.piece_kg, qty_kg=c.qty_kg, pieces=c.pieces, unit_price=c.unit_price,
-            pack_amount=c.pack_amount, computed_amount=c.amount, sort_order=n, created_by=user)
+            pack_amount=c.pack_amount, computed_amount=c.amount, purchase_price_used=c.purchase_price,
+            additives_cost_used=c.additives_cost, sort_order=n, created_by=user)
 
 
 def _check_item_writer(user, location):
@@ -1437,7 +1452,7 @@ def line_rows(invoice, user, lines=None):
                "amount": l.computed_amount}
         if sees_price:
             row["unit_price"] = l.unit_price
-            row["purchase"] = l.version.purchase_price if l.version_id else None
+            row["purchase"] = l.purchase_price_used        # T-093a: the price this line was priced with (stored)
         out.append(row)
     return out
 
@@ -1454,6 +1469,7 @@ def proposed_line_rows(change, user):
             self.pack_size, self.qty_kg, self.pieces, self.pack_amount = c.pack_size, c.qty_kg, c.pieces, c.pack_amount
             self.computed_amount, self.unit_price, self.version = c.amount, c.unit_price, c.version
             self.version_id = c.version.pk if c.version else None
+            self.purchase_price_used = c.purchase_price
     try:
         calcs = _lines_from_json(change.lines_json)
     except BusinessError:

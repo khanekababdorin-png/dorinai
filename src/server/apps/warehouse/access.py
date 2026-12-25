@@ -11,7 +11,7 @@ from apps.core.models import Location
 
 from . import parts
 
-OWNER_PAGES = frozenset({"items", "item", "changed", "compare", "dishes"})
+OWNER_PAGES = frozenset({"items", "item", "changed", "compare", "dishes", "pending"})
 PLACE_PAGES = frozenset({"place", "stock", "stock_item", "count", "waste"})
 ACCOUNTANT_PLACE_PAGES = frozenset({"stock", "stock_item"})
 OWNER_PARTS = frozenset({"items", "compare", "dishes"})

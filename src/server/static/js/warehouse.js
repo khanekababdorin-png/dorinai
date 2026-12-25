@@ -36,11 +36,38 @@
       additives_cost: "هزینهٔ افزودنی‌ها", overhead: "سهم هزینهٔ مرکزی", screw_percent: "پیچ تنظیم",
       piece_kg: "وزن معمول یک عدد" };
     function unit() { var u = f("unit"); return u ? u.value : "kg"; }
+    // T-093a (owner only page): additive rows → their sum with each additive's current price (latest purchase, else
+    // the starting price); «روز» items use the latest purchase price when there is one (same rule as the server).
+    var adds = {};
+    try { JSON.parse((document.getElementById("wh-additives") || {}).textContent || "[]").forEach(function (a) { adds[String(a.id)] = a; }); } catch (e) {}
+    var box = form.querySelector("[data-wh-live-purchase]");
+    var livePurchase = box && box.dataset.whLivePurchase ? Number(box.dataset.whLivePurchase) : null;
+    function additiveRows() {
+      var sels = form.querySelectorAll('[name="add_item"]'), amts = form.querySelectorAll('[name="add_amount"]');
+      var any = false, total = 0, missing = [];
+      sels.forEach(function (sel, i) {
+        var a = adds[sel.value], q = num(amts[i] ? amts[i].value : "");
+        if (!sel.value) return;
+        any = true;
+        if (!a || a.price === null || a.price === "") { if (a) missing.push(a.name); return; }
+        if (q === null || isNaN(q)) return;
+        total += q * Number(a.price);
+      });
+      return { any: any, sum: missing.length ? null : rial(total), missing: missing };
+    }
     function update() {
       var piece = unit() === "piece";
       form.querySelectorAll("[data-wh-kg-only]").forEach(function (el) { el.hidden = piece; });
       form.querySelectorAll("[data-wh-piece-only]").forEach(function (el) { el.hidden = !piece; });
-      var v = { purchase_price: amountNum(f("purchase_price").value), additives_cost: amountNum(f("additives_cost").value),
+      var ar = additiveRows();
+      var typedWrap = form.querySelector("[data-wh-typed-additives]");
+      if (typedWrap) typedWrap.hidden = ar.any;
+      var sumOut = form.querySelector("[data-wh-add-sum]"), addMiss = form.querySelector("[data-wh-add-missing]");
+      if (sumOut) sumOut.textContent = !ar.any ? "—" : (ar.sum === null ? "—" : money(ar.sum));
+      if (addMiss) { addMiss.hidden = !ar.missing.length; addMiss.textContent = ar.missing.length ? "قیمت ندارد: " + ar.missing.join("، ") : ""; }
+      var ptype = f("price_type") ? f("price_type").value : "";
+      var v = { purchase_price: (ptype !== "fixed" && livePurchase !== null) ? livePurchase : amountNum(f("purchase_price").value),
+        additives_cost: ar.any ? ar.sum : amountNum(f("additives_cost").value),
         overhead: amountNum(f("overhead").value), yield_kg: num(f("yield_kg").value),
         screw_percent: num(f("screw_percent").value, true), piece_kg: num(f("piece_kg").value) };
       var missing = [];

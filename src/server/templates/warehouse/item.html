@@ -6,23 +6,38 @@
 {# live and says which field is missing. A change of the price data = a NEW version from «از تاریخ»: it prices later #}
 {# invoices only, old invoices never change. No recipe, ingredient or real price is written in code. #}
 {% include "warehouse/_head.html" with title=item_name live=True %}
-<form method="post" class="form" novalidate data-wh-price{% if form.errors %} data-dirty{% endif %}>
+<form method="post" class="form" novalidate{% if not additive %} data-wh-price{% endif %}{% if form.errors %} data-dirty{% endif %}>
   {% csrf_token %}
   {% for e in form.non_field_errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
   <section class="card">
-    <h2>کالا</h2>
+    <h2>{% if additive %}افزودنی{% else %}کالا{% endif %}</h2>
     <div class="wh-fields">
       {% include "accounts/_field.html" with field=form.name %}
-      {% include "accounts/_field.html" with field=form.unit %}
+      {% if not additive %}{% include "accounts/_field.html" with field=form.unit %}{% endif %}
+      {% include "accounts/_field.html" with field=form.buy_unit %}
+      {% if not additive %}{% include "accounts/_field.html" with field=form.second_output %}{% endif %}
     </div>
-    <label class="check"><input type="checkbox" name="{{ form.is_active.html_name }}" value="on"{% if form.is_active.value %} checked{% endif %}> فعال (در فرم «فروش به شعبه» دیده می‌شود)</label>
+    <label class="check"><input type="checkbox" name="{{ form.is_active.html_name }}" value="on"{% if form.is_active.value %} checked{% endif %}> فعال ({% if additive %}در فرم «ثبت خرید» دیده می‌شود{% else %}در «ثبت خرید» و «فروش به شعبه» دیده می‌شود{% endif %})</label>
+    {% if not additive %}<p class="hint">«خروجی دوم»: وقتی این کالا خریده می‌شود، بخشی از کیلوی خام می‌تواند به کالای دیگر برود (یک قیمت خام؛ بازده و بسته‌ی هر کدام جدا).</p>{% endif %}
   </section>
+{% if additive %}
+  <section class="card">
+    <h2>قیمت</h2>
+    <div class="wh-fields">
+      {% include "accounts/_field.html" with field=form.purchase_price %}
+    </div>
+    {% if item %}<p class="sumline"><span class="sumline__label">قیمت امروز{% if buy_price.0 is not None %} <small class="wh-unitnote">از آخرین خرید {{ buy_price.1|jdate }}</small>{% else %} <small class="wh-unitnote">قیمت شروع (هنوز خریدی نیست)</small>{% endif %}</span>
+      <span class="sumline__amt">{% if buy_price.0 is not None %}{{ buy_price.0|rial }}{% elif current.purchase_price is not None %}{{ current.purchase_price|rial }}{% else %}—{% endif %}</span></p>{% endif %}
+    <p class="hint">بعد از اولین خرید، قیمت هر ردیف افزودنی از آخرین خرید می‌آید؛ قیمت شروع فقط تا آن روز است.</p>
+  </section>
+{% else %}
 
-  <section class="card wh-pricebox" aria-live="polite">
+  <section class="card wh-pricebox" aria-live="polite"{% if inputs %} data-wh-live-purchase="{% if inputs.purchase_from == 'purchase' %}{{ inputs.purchase }}{% endif %}"{% endif %}>
     <div class="wh-total"><span data-wh-price-label>قیمت فروش هر کیلو آماده</span>
       <strong class="num" data-wh-price-out>{% if price.per_kg is not None %}{{ price.per_kg|rial }}{% else %}—{% endif %}</strong><small>ریال</small></div>
     <p class="wh-piece-price" data-wh-piece-out{% if not item.is_piece %} hidden{% endif %}>قیمت هر عدد: <strong>{% if price.per_piece is not None %}{{ price.per_piece|rial }}{% else %}—{% endif %}</strong> ریال</p>
-    <p class="msg msg--warning" data-wh-missing{% if not price or not price.missing %} hidden{% endif %}>خالی است: {{ price.missing|join:"، " }}</p>
+    <p class="msg msg--warning" data-wh-missing{% if not price or not price.missing %} hidden{% endif %}>خالی است: {{ price.missing|join:"، " }}{% if inputs.additives_missing %} ({{ inputs.additives_missing|join:"، " }}){% endif %}</p>
+    {% if inputs and inputs.purchase_from == "purchase" %}<p class="hint">قیمت خرید از آخرین خرید ({{ inputs.purchase_day|jdate }}): {{ inputs.purchase|rial }} ریال — قیمت شروع زیر دیگر به کار نمی‌رود.</p>{% endif %}
   </section>
 
   <section class="card">
@@ -31,10 +46,32 @@
       {% include "accounts/_field.html" with field=form.price_type %}
       {% include "accounts/_field.html" with field=form.purchase_price %}
       {% include "accounts/_field.html" with field=form.yield_kg %}
-      {% include "accounts/_field.html" with field=form.additives_cost %}
+      <div data-wh-typed-additives>{% include "accounts/_field.html" with field=form.additives_cost %}</div>
       {% include "accounts/_field.html" with field=form.overhead %}
       {% include "accounts/_field.html" with field=form.screw_percent %}
     </div>
+  </section>
+
+  {# T-093a: OWNER ONLY — the additives of this item, one row = additive + amount for 100 kg bought. No price here: #}
+  {# each row takes the additive's latest purchase price (or its starting price). Rows replace the typed cost above. #}
+  {{ additives|json_script:"wh-additives" }}
+  <section class="card" aria-labelledby="wh-add-h">
+    <h2 id="wh-add-h">افزودنی‌ها <small class="muted">(فقط شما می‌بینید)</small></h2>
+    {% if additives %}
+    <ol class="wh-add-rows" data-wh-add-rows>
+      {% for r in add_rows %}<li class="wh-add-row">
+        <div class="field"><label for="wh-add-{{ forloop.counter }}">افزودنی</label>
+          <select id="wh-add-{{ forloop.counter }}" name="add_item" data-no-choice><option value="">—</option>
+            {% for a in additives %}{% if a.active or a.id == r.id %}<option value="{{ a.id }}"{% if a.id == r.id %} selected{% endif %}>{{ a.name }} ({{ a.unit }})</option>{% endif %}{% endfor %}
+          </select></div>
+        <div class="field"><label for="wh-addq-{{ forloop.counter }}">مقدار برای ۱۰۰ کیلو</label>
+          <input id="wh-addq-{{ forloop.counter }}" name="add_amount" type="text" inputmode="decimal" dir="ltr" autocomplete="off" value="{% if r.amount %}{{ r.amount.normalize }}{% endif %}"></div>
+      </li>{% endfor %}
+    </ol>
+    <p class="sumline"><span class="sumline__label">جمع افزودنی‌ها برای ۱۰۰ کیلو</span><span class="sumline__amt" data-wh-add-sum>—</span></p>
+    <p class="msg msg--warning" data-wh-add-missing hidden></p>
+    <p class="hint">بدون ردیف، همان «هزینه‌ی افزودنی‌ها» بالا به کار می‌رود. برای ردیف بیشتر، ذخیره کنید؛ دو ردیف خالی تازه می‌آید.</p>
+    {% else %}<p class="hint">هنوز افزودنی تعریف نشده. از «کالاها و قیمت‌ها» ← «+ افزودنی تازه» تعریف کنید.</p>{% endif %}
   </section>
 
   <section class="card">
@@ -46,6 +83,7 @@
     </div>
     <p class="hint">وزن یا تعداد تازهٔ بسته فقط برای بسته‌های تازه است؛ فاکتورهای قبلی عوض نمی‌شوند.</p>
   </section>
+{% endif %}
 
   <section class="card">
     <div class="wh-fields">
@@ -56,6 +94,19 @@
   </section>
 </form>
 
+{% if yield_stat %}
+{# T-093a (owner only): the average real yield from the central side's corrected counts; one tap = the new yield #}
+<section class="card" aria-labelledby="wh-yield-h">
+  <h2 id="wh-yield-h">بازده واقعی</h2>
+  <p class="sumline"><span class="sumline__label">میانگین از {{ yield_stat.n|fa }} شمارش اصلاح‌شده <small class="wh-unitnote">بازده فعلی: {{ current.yield_kg|kg|default:"—" }}</small></span><span class="sumline__amt">{{ yield_stat.avg|kg }}</span></p>
+  <form method="post" action="{% url 'warehouse:item_yield' item.pk %}" class="form wh-fields" novalidate>
+    {% csrf_token %}<input type="hidden" name="yield_kg" value="{{ yield_stat.avg }}">
+    <div class="field"><label for="wh-yield-date">از تاریخ</label><input id="wh-yield-date" name="effective_date" type="text" class="jdate" dir="ltr" autocomplete="off" readonly value="{{ today_input }}"></div>
+    <div class="form__actions"><button type="submit" class="btn btn--primary">این عدد بازده شود</button></div>
+  </form>
+</section>
+{% endif %}
+
 {% if versions %}
 <section class="card" aria-labelledby="wh-ver">
   <h2 id="wh-ver">نسخه‌های قیمت</h2>
@@ -64,10 +115,11 @@
     <li class="tl{% if forloop.first %} tl--open{% endif %}"><details>
       <summary><span class="tl__date">{% if v.effective_date %}از {{ v.effective_date|jdate }}{% else %}از ابتدا{% endif %}</span>
         <span class="tl__what">{% if v.price_type %}{{ v.get_price_type_display }}{% else %}—{% endif %}</span>
-        <strong class="tl__amt num">{% if v.price.unit_price is not None %}{{ v.price.unit_price|rial }}{% else %}—{% endif %}</strong></summary>
+        <strong class="tl__amt num">{% if additive %}{{ v.purchase_price|rial|default:"—" }}{% elif v.price.unit_price is not None %}{{ v.price.unit_price|rial }}{% else %}—{% endif %}</strong></summary>
       <div class="tl__body">
-        <p>خرید {{ v.purchase_price|rial }} · آماده از ۱۰۰ کیلو {{ v.yield_kg|kg|default:"—" }} · افزودنی‌ها {{ v.additives_cost|rial }} · سهم مرکزی {{ v.overhead|rial }} · پیچ {{ v.screw_percent|kg|default:"—" }}٪</p>
-        <p>بسته: {% if item.is_piece %}{{ v.pack_pieces|fa|default:"—" }} عدد{% if v.piece_kg %} · هر عدد {{ v.piece_kg|kg }} کیلو{% endif %}{% else %}{{ v.pack_kg|kg|default:"—" }} کیلو{% endif %}</p>
+        {% if additive %}<p>قیمت شروع {{ v.purchase_price|rial }}</p>{% else %}
+        <p>خرید {{ v.purchase_price|rial }} · آماده از ۱۰۰ کیلو {{ v.yield_kg|kg|default:"—" }} · افزودنی‌ها {% if v.rows_count %}{{ v.rows_count|fa }} ردیف{% else %}{{ v.additives_cost|rial }}{% endif %} · سهم مرکزی {{ v.overhead|rial }} · پیچ {{ v.screw_percent|kg|default:"—" }}٪</p>
+        <p>بسته: {% if item.is_piece %}{{ v.pack_pieces|fa|default:"—" }} عدد{% if v.piece_kg %} · هر عدد {{ v.piece_kg|kg }} کیلو{% endif %}{% else %}{{ v.pack_kg|kg|default:"—" }} کیلو{% endif %}</p>{% endif %}
         {% if v.note %}<p><bdi>{{ v.note }}</bdi></p>{% endif %}
         <p class="tl__by">{% if v.created_by %}{{ v.created_by.label }} — {% endif %}{{ v.created_at|jdatetime }}</p>
       </div></details></li>

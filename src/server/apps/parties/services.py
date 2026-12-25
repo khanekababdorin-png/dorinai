@@ -643,6 +643,12 @@ def hard_delete_counterparty(request, *, cp, reason, confirm_name):
     if (confirm_name or "").strip() != cp.name.strip():
         raise BusinessError("برای تأیید، نام طرف‌حساب را دقیقاً همان‌طور که نوشته شده وارد کنید.")
     pv = deletion_preview(cp)
+    from apps.warehouse.models import Purchase, PurchaseDraft, PurchaseLine
+    goods = Purchase.objects.filter(entry__counterparty=cp)
+    if goods.filter(entry__is_void=False).exists() or PurchaseDraft.objects.filter(account__counterparty=cp).exists():
+        # T-093a (owner): goods and debt always together — a live goods purchase is never removed from here
+        raise BusinessError("این طرف‌حساب خرید کالا دارد؛ حذف کامل از اینجا ممکن نیست. اول هر خرید را در «خرید مرکزی» "
+                            "← «ثبت خرید» باطل کنید (کالا و بدهی با هم).")
     locs = {a.location_id for a in pv["accounts"] if a.location_id} | {b.location_id for b in pv["barats"]}
     for loc_id in sorted(locs):
         lock_location(Location.objects.get(pk=loc_id))
@@ -675,6 +681,10 @@ def hard_delete_counterparty(request, *, cp, reason, confirm_name):
     _CP.objects.filter(pk__in=[p.pk for p in payments]).delete()
     ExpenseReview.objects.filter(expense__in=expenses).delete()
     Expense.objects.filter(pk__in=[e.pk for e in expenses]).delete()
+    # T-093a: only VOIDED goods purchases can be here (checked above); their rows go with their entries
+    PurchaseLine.objects.filter(purchase__in=goods, parent__isnull=False).delete()
+    PurchaseLine.objects.filter(purchase__in=goods).delete()
+    goods.delete()
     CounterpartyEntry.objects.filter(counterparty=cp).delete()
     CounterpartyOpening.objects.filter(counterparty=cp).delete()
     CashClosingPersonLine.objects.filter(account_id__in=acc_ids).update(account=None)
@@ -881,15 +891,31 @@ def _check_return(acc, entry_date, weight_kg, return_of, kept_link=False):
             raise BusinessError("تاریخ مرجوعی نمی‌تواند قبل از تاریخ همان بار باشد.")
 
 
+GOODS_MSG = "این فاکتور از «ثبت خرید» کالا آمده است؛ کالا و بدهی با هم فقط در صفحهٔ همان خرید اصلاح یا باطل می‌شوند."
+
+
+def is_goods_entry(entry) -> bool:
+    """T-093a: this supplier invoice belongs to a goods purchase (warehouse.Purchase) — its amount is the sum of the
+    purchase rows and changes ONLY through warehouse.purchases (goods and debt always together)."""
+    from apps.warehouse.purchases import is_goods
+    return is_goods(entry)
+
+
 @transaction.atomic
 def save_entry(request, *, acc, entry=None, kind, entry_date, amount, description="", external_ref="",
-               payment_source=None, client_token=None, weight_kg=None, return_of=None):
+               payment_source=None, client_token=None, weight_kg=None, return_of=None, goods=False):
     """Create or correct an invoice / manual payment of ONE account. A correction keeps the before/after values in the
     audit log; the date limits apply to both the old and the new date. A payment needs a main source of the branch.
     T-075: a central PURCHASE invoice may also be recorded by the central manager (can_write_central_purchase); it
     raises central's debt to that supplier once (the one `account` calculation); edit / void correct it.
     T-088: «مرجوعی بار» (SUPPLIER_RETURN, central accounts only) — same writers and rules as the purchase invoice;
-    lowers central's debt to that supplier once; no payment source, never a payment (touches no card or cash)."""
+    lowers central's debt to that supplier once; no payment source, never a payment (touches no card or cash).
+    T-093a: `goods=True` only from warehouse.purchases (the goods purchase writes its ONE entry here); every other
+    caller is refused for an entry that belongs to a goods purchase."""
+    if entry is not None and not goods and is_goods_entry(entry):
+        raise BusinessError(GOODS_MSG)
+    if goods and kind != CounterpartyEntry.Kind.INVOICE:
+        raise BusinessError("خرید کالا فقط فاکتور خرید می‌سازد؛ هیچ پرداختی از فرم خرید ثبت نمی‌شود.")
     if kind not in (CounterpartyEntry.Kind.INVOICE, CounterpartyEntry.Kind.PAYMENT,
                     CounterpartyEntry.Kind.SUPPLIER_RETURN):                          # write-offs: write_off() only
         raise BusinessError("نوع رویداد نامعتبر است.")
@@ -946,7 +972,10 @@ def save_entry(request, *, acc, entry=None, kind, entry_date, amount, descriptio
 
 
 @transaction.atomic
-def void_entry(request, entry, reason):
+def void_entry(request, entry, reason, goods=False):
+    """T-093a: an entry of a goods purchase is voided only through warehouse.purchases.void_purchase (goods=True)."""
+    if not goods and is_goods_entry(entry):
+        raise BusinessError(GOODS_MSG)
     acc = entry.account
     if entry.is_writeoff:
         _require_owner(request.user)            # T-075: write-offs are owner only, also their void

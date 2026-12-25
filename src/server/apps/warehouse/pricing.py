@@ -15,6 +15,17 @@ A line of an item invoice:
     piece item : pieces   = full packs × pieces per pack + partial pieces (whole pieces)
                  amount   = full packs × pack amount + partial pieces × price of one piece
 A missing field is never taken as zero: the price is None and `missing` names the empty fields («داده ثبت نشده»).
+
+T-093a (owner) — where the purchase price and the additives cost come from (inputs_for, THE one place; the live price
+on every page and the price stored on a branch invoice line both come from it):
+    purchase price  «ثابت» item: always the owner's price (the version in force).
+                    «روز» item (and any item without a type) and every additive: the quantity-weighted average price of
+                    the LATEST purchase day on or before the day (latest_purchase_price); without any purchase, the
+                    owner's starting price (the version in force). A new version of the owner never brings back an old
+                    purchase price: purchases are read independently of versions.
+    additives cost  the version has additive rows: Σ amount × latest price of each additive (rounded once, half up);
+                    no rows: the version's typed «هزینهٔ افزودنی‌ها». A row without any price: no additives cost (the
+                    owner's page names the additive; everyone else sees only «قیمت افزودنی‌ها»), never blocks.
 """
 from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
@@ -30,6 +41,10 @@ LABELS = {
     "overhead": "سهم هزینهٔ مرکزی", "screw_percent": "پیچ تنظیم", "piece_kg": "وزن معمول یک عدد",
     "pack_kg": "وزن هر بسته", "pack_pieces": "تعداد در هر بسته",
 }
+
+
+ADDITIVES_MISSING = "قیمت افزودنی‌ها"     # what a non-owner may ever see about a missing additive price
+_KEEP = object()                          # price_of / compute_line: "use the version's own value"
 
 
 class LineError(ValueError):
@@ -65,24 +80,32 @@ class Price:
         return self.per_piece if self._piece else self.per_kg
 
 
-def price_of(version, unit=None) -> Price:
-    """Prices of one version (None + the missing fields when data is not enough)."""
+def price_of(version, unit=None, *, purchase=_KEEP, additives=_KEEP, additives_label=None) -> Price:
+    """Prices of one version (None + the missing fields when data is not enough). T-093a: `purchase` / `additives`
+    replace the version's own purchase price / additives cost (inputs_for gives them; a branch invoice line gives the
+    values it stored). `additives_label`: what to name a missing additives cost (default: the field label)."""
     unit = unit or (version.item.unit if version is not None else Item.Unit.KG)
     p = Price(_piece=unit == Item.Unit.PIECE)
     if version is None:
         p.missing = ["مشخصات کالا ثبت نشده"]
         p.pack_missing = list(p.missing)
         return p
-    p.missing = [LABELS[f] for f in ItemVersion.PRICE_FIELDS if getattr(version, f) is None]
+    vals = {f: getattr(version, f) for f in ItemVersion.PRICE_FIELDS}
+    if purchase is not _KEEP:
+        vals["purchase_price"] = purchase
+    if additives is not _KEEP:
+        vals["additives_cost"] = additives
+    p.missing = [(additives_label or LABELS[f]) if f == "additives_cost" else LABELS[f]
+                 for f in ItemVersion.PRICE_FIELDS if vals[f] is None]
     if p._piece and version.piece_kg is None:
         p.missing.append(LABELS["piece_kg"])
     if p._piece:
         p.pack_missing = [] if version.pack_pieces else [LABELS["pack_pieces"]]
     else:
         p.pack_missing = [] if version.pack_kg else [LABELS["pack_kg"]]
-    if all(getattr(version, f) is not None for f in ItemVersion.PRICE_FIELDS):
-        exact = ((HUNDRED * version.purchase_price + version.additives_cost) / Decimal(version.yield_kg)
-                 + version.overhead) * (1 + Decimal(version.screw_percent) / HUNDRED)
+    if all(vals[f] is not None for f in ItemVersion.PRICE_FIELDS):
+        exact = ((HUNDRED * vals["purchase_price"] + vals["additives_cost"]) / Decimal(vals["yield_kg"])
+                 + vals["overhead"]) * (1 + Decimal(vals["screw_percent"]) / HUNDRED)
         p.per_kg = rial(exact)
         if p._piece and version.piece_kg is not None:
             p.per_piece = rial(p.per_kg * Decimal(version.piece_kg))
@@ -129,15 +152,18 @@ class LineCalc:
     pack_amount: int | None
     amount: int | None              # computed amount of the line (None = no price)
     missing: list = field(default_factory=list)
+    purchase_price: int | None = None       # T-093a: the purchase price used (stored on the line)
+    additives_cost: int | None = None       # T-093a: the additives cost used (stored on the line; OWNER ONLY)
 
     def as_json(self):
         s = lambda x: None if x is None else str(x)     # noqa: E731
         return {"item": self.item.pk, "version": self.version.pk if self.version else None, "full_packs": self.full_packs,
-                "partial": s(self.partial)}
+                "partial": s(self.partial), "purchase": self.purchase_price, "additives": self.additives_cost}
 
 
-def compute_line(item, version, full_packs, partial) -> LineCalc:
-    """Count and price one line. `full_packs` int ≥ 0, `partial` Decimal or None (kg, or pieces for a piece item)."""
+def compute_line(item, version, full_packs, partial, *, purchase=_KEEP, additives=_KEEP) -> LineCalc:
+    """Count and price one line. `full_packs` int ≥ 0, `partial` Decimal or None (kg, or pieces for a piece item).
+    T-093a: `purchase` / `additives` = the values to price with (inputs_for, or what a line already stored)."""
     piece = item.unit == Item.Unit.PIECE
     if full_packs < 0:
         raise LineError("تعداد بسته منفی نمی‌شود.")
@@ -152,7 +178,9 @@ def compute_line(item, version, full_packs, partial) -> LineCalc:
     if full_packs and pack_size is None:
         raise LineError(f"«{item.name}»: {'تعداد در هر بسته' if piece else 'وزن هر بسته'} ثبت نشده است؛ مقدار را در "
                         f"«بستهٔ ناقص» بنویسید یا مالک اندازهٔ بسته را ثبت کند.")
-    pr = price_of(version, item.unit)
+    pr = price_of(version, item.unit, purchase=purchase, additives=additives, additives_label=ADDITIVES_MISSING)
+    used_purchase = (version.purchase_price if version is not None else None) if purchase is _KEEP else purchase
+    used_additives = (version.additives_cost if version is not None else None) if additives is _KEEP else additives
     piece_kg = Decimal(version.piece_kg) if (version is not None and version.piece_kg is not None) else None
     part = partial or Decimal(0)
     if piece:
@@ -167,7 +195,8 @@ def compute_line(item, version, full_packs, partial) -> LineCalc:
         amount = None if unit_price is None else full_packs * (pr.pack or 0) + rial(unit_price * part)
     return LineCalc(item=item, version=version, unit=item.unit, full_packs=full_packs, partial=partial,
                     pack_size=pack_size, piece_kg=piece_kg, qty_kg=qty_kg, pieces=pieces, unit_price=unit_price,
-                    pack_amount=pr.pack, amount=amount, missing=pr.missing)
+                    pack_amount=pr.pack, amount=amount, missing=pr.missing, purchase_price=used_purchase,
+                    additives_cost=used_additives)
 
 
 def total_of(lines) -> int | None:
@@ -178,18 +207,130 @@ def total_of(lines) -> int | None:
 
 
 def catalog(day, *, show_purchase=False):
-    """What the sale form needs for the live total, per ACTIVE item, priced on `day`. NEVER the screw, the yield, the
-    additives or the overhead (only the owner sees those, on «کالاها و قیمت‌ها»). `show_purchase`: central manager /
-    owner only."""
+    """What the sale form needs for the live total, per ACTIVE COLD-STORAGE item (never an additive), priced on `day`
+    with inputs_for (the same calculation the saved line uses). NEVER the screw, the yield, the additives or the
+    overhead (only the owner sees those, on «کالاها و قیمت‌ها»). `show_purchase`: central manager / owner only."""
     out = []
-    for it in Item.objects.filter(is_active=True).order_by("sort_order", "id"):
+    for it in Item.objects.filter(is_active=True, group=Item.Group.COLD).order_by("sort_order", "id"):
         v = version_for(it, day)
-        pr = price_of(v, it.unit)
+        inp = inputs_for(it, v, day)
+        pr = price_of(v, it.unit, purchase=inp.purchase, additives=inp.additives, additives_label=ADDITIVES_MISSING)
         row = {"id": it.pk, "name": it.name, "unit": it.unit, "piece": it.is_piece,
                "pack": str(v.pack_pieces if it.is_piece else v.pack_kg) if v and (v.pack_pieces if it.is_piece else v.pack_kg) else "",
                "unit_price": (pr.per_piece if it.is_piece else pr.per_kg) or "", "pack_amount": pr.pack or "",
                "per_kg": pr.per_kg or ""}
         if show_purchase:
-            row["purchase"] = v.purchase_price if v and v.purchase_price is not None else ""
+            row["purchase"] = inp.purchase if inp.purchase is not None else ""
         out.append(row)
     return out
+
+
+# ------------------------------------------------------------------ T-093a: purchase price and additives cost
+
+def _is_fixed(version):
+    return version is not None and version.price_type == ItemVersion.PriceType.FIXED
+
+
+def uses_owner_price(item, version) -> bool:
+    """«ثابت» cold item: the purchase price is ALWAYS the owner's (never typed when the owner has defined it)."""
+    return item is not None and item.is_cold and _is_fixed(version)
+
+
+def latest_purchase(item, day, exclude_purchase=None):
+    """(price, date) of the latest purchase day on or before `day`: the quantity-weighted average of that day's live
+    purchase rows of `item` (rounded once, half up); (None, None) without any purchase. `exclude_purchase`: a purchase
+    being edited is left out (the 25 % lock compares with the OTHER purchases)."""
+    from .models import PurchaseLine
+    if item is None or day is None:
+        return None, None
+    qs = PurchaseLine.live().filter(item=item, purchase__entry__entry_date__lte=day)
+    if exclude_purchase is not None:
+        qs = qs.exclude(purchase=exclude_purchase)
+    last = qs.order_by("-purchase__entry__entry_date").values_list("purchase__entry__entry_date", flat=True).first()
+    if last is None:
+        return None, None
+    total_qty, total_money = Decimal(0), Decimal(0)
+    for qty, price in qs.filter(purchase__entry__entry_date=last).values_list("qty", "price"):
+        total_qty += Decimal(qty)
+        total_money += Decimal(qty) * price
+    if total_qty <= 0:
+        return None, None
+    return rial(total_money / total_qty), last
+
+
+def latest_purchase_price(item, day, exclude_purchase=None):
+    return latest_purchase(item, day, exclude_purchase)[0]
+
+
+def starting_price(item, day):
+    """The owner's price in force on `day` (the version's purchase price)."""
+    v = version_for(item, day)
+    return v.purchase_price if v is not None else None
+
+
+def reference_price(item, day, exclude_purchase=None):
+    """What a typed purchase price is compared with (25 % lock) and what a «روز» item / additive is priced with:
+    the latest purchase day's price, else the owner's starting price. None = no earlier price."""
+    p = latest_purchase_price(item, day, exclude_purchase)
+    return p if p is not None else starting_price(item, day)
+
+
+def additives_cost_for(version, day):
+    """(additives cost for 100 kg bought or None, [names of the additives without any price]). OWNER-ONLY data: the
+    names are shown on the owner's item page only."""
+    if version is None:
+        return None, []
+    rows = list(version.additive_rows.select_related("additive")) if version.pk else []
+    if not rows:
+        return version.additives_cost, []
+    total, missing = Decimal(0), []
+    for r in rows:
+        price = reference_price(r.additive, day)
+        if price is None:
+            missing.append(r.additive.name)
+        else:
+            total += Decimal(r.amount) * price
+    return (None if missing else rial(total)), missing
+
+
+@dataclass
+class Inputs:
+    purchase: int | None
+    additives: int | None
+    additives_missing: list = field(default_factory=list)    # OWNER ONLY (additive names)
+    purchase_from: str = ""                                  # "owner" / "purchase" / ""
+    purchase_day: object = None
+
+
+def inputs_for(item, version, day) -> Inputs:
+    """THE ONE place of the purchase price and the additives cost a cold item is priced with on `day`."""
+    if uses_owner_price(item, version):
+        purchase, src, pday = version.purchase_price, "owner", None
+    else:
+        purchase, pday = latest_purchase(item, day)
+        src = "purchase"
+        if purchase is None:
+            purchase, src = (version.purchase_price if version is not None else None), "owner"
+    if purchase is None:
+        src = ""
+    additives, missing = additives_cost_for(version, day)
+    return Inputs(purchase=purchase, additives=additives, additives_missing=missing, purchase_from=src,
+                  purchase_day=pday)
+
+
+def priced(item, version, day) -> tuple:
+    """(Price, Inputs) of a cold item on `day` with inputs_for — for the owner's pages (the names of additives without
+    a price are in Inputs.additives_missing; Price.missing names only «قیمت افزودنی‌ها»)."""
+    inp = inputs_for(item, version, day)
+    return price_of(version, item.unit if item else None, purchase=inp.purchase, additives=inp.additives,
+                    additives_label=ADDITIVES_MISSING), inp
+
+
+LOCK_PERCENT = 25          # T-093a (owner): fixed rule in the code, not a setting
+
+
+def beyond_lock(price, reference) -> bool:
+    """True when `price` differs from `reference` by MORE than 25 % (no reference = no check)."""
+    if reference is None or reference <= 0 or price is None:
+        return False
+    return abs(price - reference) * 100 > LOCK_PERCENT * reference

@@ -217,6 +217,11 @@ class CentralInvoiceLine(models.Model):
     unit_price = models.BigIntegerField("قیمت هر کیلو / هر عدد (ریال)", null=True, blank=True)
     pack_amount = models.BigIntegerField("مبلغ هر بسته (ریال)", null=True, blank=True)
     computed_amount = models.BigIntegerField("مبلغ محاسبه‌شده (ریال)", null=True, blank=True)
+    # T-093a (owner): the purchase price and the additives cost (for 100 kg bought) this line was priced with — kept so
+    # an old invoice never changes, also when it is edited (warehouse.pricing.inputs_for is the one calculation).
+    # The additives cost is OWNER ONLY (never shown to anyone else).
+    purchase_price_used = models.BigIntegerField(null=True, blank=True)
+    additives_cost_used = models.BigIntegerField(null=True, blank=True)
     sort_order = models.PositiveIntegerField(default=0)
     created_by = models.ForeignKey(USER, on_delete=models.PROTECT, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)

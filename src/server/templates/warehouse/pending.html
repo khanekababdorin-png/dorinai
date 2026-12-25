@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}در انتظار شما — خرید{% endblock %}
+{% block content %}
+{# T-093a (owner only): purchases sent because of the 25 % lock, items that were not in the list, «ثابت» bought without #}
+{# the owner's price. Nothing here is in any debt until the owner approves a sent purchase. #}
+{% include "warehouse/_head.html" with title="در انتظار شما — خرید" live=True %}
+
+<section class="card" aria-labelledby="wp-drafts">
+  <h2 id="wp-drafts">قیمت بیرون از ۲۵٪ <small class="muted">(هنوز در بدهی نیست)</small></h2>
+  {% if drafts %}<ul class="wh-wait">{% for d in drafts %}<li>
+    <p class="sumline"><span class="sumline__label"><bdi>{{ d.account.counterparty.name }}</bdi> — {{ d.purchase_date|jdate }}{% if d.edit_of %} <span class="pill">اصلاح خرید</span>{% endif %}
+      <small class="wh-unitnote">{{ d.created_by.label }} — {{ d.created_at|jdatetime }}</small></span>
+      <span class="sumline__amt">{% if d.total %}{{ d.total|rial }}{% else %}—{% endif %}</span></p>
+    <ul class="wh-inv-lines">{% for r in d.planned %}<li class="wh-inv-line"><span class="sumline"><span class="sumline__label">{{ r.name }} — {{ r.qty.normalize|fa }} {% if r.item %}{{ r.item.get_buy_unit_display }}{% endif %}</span>
+      <span class="sumline__amt">{% if r.price %}{{ r.price|rial }}{% else %}—{% endif %}</span></span>
+      {% if r.reference %}<p class="wh-inv-line__meta">قیمت قبلی {{ r.reference|rial }} ریال</p>{% endif %}</li>{% endfor %}</ul>
+    {% if d.message %}<p><bdi>{{ d.message }}</bdi></p>{% endif %}
+    <form method="post" novalidate>{% csrf_token %}<input type="hidden" name="draft" value="{{ d.pk }}">
+      <button type="submit" name="act" value="approve" class="btn btn--primary">تأیید و ثبت</button>
+      <input type="text" name="note" maxlength="300" placeholder="دلیل رد (اختیاری)" autocomplete="off">
+      <button type="submit" name="act" value="reject" class="btn btn--ghost">رد</button></form>
+  </li>{% endfor %}</ul>{% else %}<p class="hint">چیزی در انتظار نیست.</p>{% endif %}
+</section>
+
+<section class="card" aria-labelledby="wp-new">
+  <h2 id="wp-new">کالاهای بیرون از فهرست</h2>
+  {% if unknown %}<ul class="wh-wait">{% for l in unknown %}<li>
+    <p class="sumline"><span class="sumline__label"><bdi>{{ l.typed_name }}</bdi> — {{ l.qty.normalize|fa }}
+      <small class="wh-unitnote"><bdi>{{ l.purchase.entry.account.counterparty.name }}</bdi> — {{ l.purchase.entry.entry_date|jdate }}</small></span>
+      <span class="sumline__amt">{{ l.amount|rial }}</span></p>
+    <form method="post" novalidate>{% csrf_token %}<input type="hidden" name="line" value="{{ l.pk }}">
+      <select name="item" data-no-choice aria-label="وصل به کالا"><option value="">— وصل به کالا —</option>
+        {% for it in items %}<option value="{{ it.pk }}">{{ it.name }}</option>{% endfor %}</select>
+      <button type="submit" name="act" value="connect" class="btn btn--primary">وصل شود</button>
+      <a class="btn btn--ghost" href="{% url 'warehouse:item_new' %}?name={{ l.typed_name|urlencode }}">تعریف کالای تازه</a></form>
+  </li>{% endfor %}</ul>{% else %}<p class="hint">چیزی در انتظار نیست.</p>{% endif %}
+</section>
+
+<section class="card" aria-labelledby="wp-fixed">
+  <h2 id="wp-fixed">«ثابت» بدون قیمت شما</h2>
+  {% if notices %}<ul class="wh-wait">{% for l in notices %}<li>
+    <p class="sumline"><span class="sumline__label">{{ l.item.name }} — {{ l.qty.normalize|fa }} {{ l.item.get_buy_unit_display }}
+      <small class="wh-unitnote"><bdi>{{ l.purchase.entry.account.counterparty.name }}</bdi> — {{ l.purchase.entry.entry_date|jdate }} — قیمت تایپ‌شده</small></span>
+      <span class="sumline__amt">{{ l.price|rial }}</span></p>
+    <form method="post" novalidate>{% csrf_token %}<input type="hidden" name="line" value="{{ l.pk }}">
+      <a class="btn btn--primary" href="{% url 'warehouse:item' l.item_id %}">تعیین قیمت</a>
+      <button type="submit" name="act" value="seen" class="btn btn--ghost">دیدم</button></form>
+  </li>{% endfor %}</ul>{% else %}<p class="hint">چیزی در انتظار نیست.</p>{% endif %}
+</section>
+{% endblock %}

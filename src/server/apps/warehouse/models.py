@@ -22,9 +22,27 @@ class Item(models.Model):
         KG = "kg", "کیلو"
         PIECE = "piece", "عدد"
 
+    class Group(models.TextChoices):          # T-093a (owner): more groups later
+        COLD = "cold", "سردخانه"
+        ADDITIVE = "additive", "افزودنی"
+
+    class BuyUnit(models.TextChoices):        # T-093a: the unit the central side BUYS in (quantity of a purchase row)
+        KG = "kg", "کیلو"
+        PIECE = "piece", "عدد"
+        LITER = "liter", "لیتر"
+        PACK = "pack", "بسته"
+
     key = models.SlugField("کلید", max_length=40, unique=True)       # address of the item's preview pages
     name = models.CharField("نام کالا", max_length=100)
     unit = models.CharField("واحد", max_length=8, choices=Unit.choices, default=Unit.KG)
+    # T-093a (owner): group and buying unit. ONLY «سردخانه» items appear in «فروش به شعبه», the branch pages and the
+    # cold-storage lists; «افزودنی» items are bought by Central and priced into the cold items (owner only).
+    group = models.CharField("گروه", max_length=12, choices=Group.choices, default=Group.COLD, db_index=True)
+    buy_unit = models.CharField("واحد خرید", max_length=8, choices=BuyUnit.choices, default=BuyUnit.KG)
+    # T-093a (owner): a general «second output» link set by the owner: when THIS item is bought, part of the raw kg may
+    # go to the other item (one raw price for both; each item has its own yield, additives and packs).
+    second_output = models.ForeignKey("self", null=True, blank=True, on_delete=models.PROTECT, related_name="+",
+                                      verbose_name="خروجی دوم")
     is_active = models.BooleanField("فعال", default=True)
     sort_order = models.PositiveIntegerField("ترتیب", default=0)
     created_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
@@ -42,9 +60,18 @@ class Item(models.Model):
     def is_piece(self):
         return self.unit == self.Unit.PIECE
 
+    @property
+    def is_additive(self):
+        return self.group == self.Group.ADDITIVE
+
+    @property
+    def is_cold(self):
+        return self.group == self.Group.COLD
+
     def snapshot(self):
         return {"key": self.key, "name": self.name, "unit": self.unit, "is_active": self.is_active,
-                "sort_order": self.sort_order}
+                "sort_order": self.sort_order, "group": self.group, "buy_unit": self.buy_unit,
+                "second_output": self.second_output_id}
 
 
 class ItemVersion(models.Model):
@@ -104,3 +131,150 @@ class WarehouseSetting(models.Model):
 
     def snapshot(self):
         return {"official_start": self.official_start}
+
+
+class VersionAdditive(models.Model):
+    """T-093a (owner): ONE row of a cold item's additives list — additive + amount (in the additive's buying unit) for
+    100 kg bought. Belongs to ONE price version (a change of the rows = a new version, like every price data). No price
+    is stored here: each row takes the latest purchase price of that additive (warehouse.pricing.additives_cost_for).
+    OWNER ONLY: never sent to the central manager, branches, partners or the accountant; the audit log writes only
+    «changed» for these rows, never their content."""
+    version = models.ForeignKey(ItemVersion, on_delete=models.PROTECT, related_name="additive_rows")
+    additive = models.ForeignKey(Item, on_delete=models.PROTECT, related_name="+")
+    amount = models.DecimalField("مقدار برای ۱۰۰ کیلو خرید", max_digits=10, decimal_places=3)
+    sort_order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["version", "sort_order", "id"]
+        constraints = [
+            models.CheckConstraint(name="wh_additive_amount_positive", condition=Q(amount__gt=0)),
+            models.UniqueConstraint(fields=["version", "additive"], name="wh_additive_once_per_version"),
+        ]
+
+
+class Purchase(models.Model):
+    """T-093a (owner) — «ثبت خرید»: one central purchase of goods. It owns exactly ONE supplier invoice entry
+    (parties.CounterpartyEntry, kind invoice, on the supplier's CENTRAL account), created / corrected / voided in the
+    same transaction through parties.services.save_entry / void_entry. That entry stays THE ONLY record of the debt;
+    its amount is the sum of the rows. The purchase itself has no money and no state of its own: voided / deleted /
+    restored with its entry (entry.is_void). NEVER a payment."""
+    entry = models.OneToOneField("parties.CounterpartyEntry", on_delete=models.PROTECT, related_name="goods")
+    created_by = models.ForeignKey(USER, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-id"]
+
+    def current_lines(self):
+        return (self.lines.filter(superseded_at__isnull=True).select_related("item", "parent")
+                .order_by("sort_order", "id"))
+
+    @property
+    def is_void(self):
+        return self.entry.is_void
+
+
+class PurchaseLine(models.Model):
+    """T-093a: one row of a purchase. `parent` set = the «second output» part of the parent row (raw kg that go to the
+    other item): same raw price, amount 0 (the money is on the parent row), its own yield and packs. An item that is not
+    in the list: `item` empty + `typed_name` (counts in the debt; the owner defines or connects it later).
+    Stage 3 (stock, T-093b) reads the LIVE lines: current lines of a not-void entry (`live()`): item, quantity bought,
+    raw kg to this product, ready kg, the computed and the real (corrected) packs / pieces. An edit replaces the lines
+    (old ones superseded, never deleted)."""
+
+    class PriceKind(models.TextChoices):
+        FIXED = "fixed", "قیمت مالک (ثابت)"
+        TYPED = "typed", "تایپ‌شده"
+
+    purchase = models.ForeignKey(Purchase, on_delete=models.PROTECT, related_name="lines")
+    item = models.ForeignKey(Item, null=True, blank=True, on_delete=models.PROTECT, related_name="purchase_lines")
+    typed_name = models.CharField("نام کالای تازه", max_length=100, blank=True)
+    parent = models.ForeignKey("self", null=True, blank=True, on_delete=models.PROTECT, related_name="children")
+    version = models.ForeignKey(ItemVersion, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    buy_unit = models.CharField("واحد خرید", max_length=8)
+    qty = models.DecimalField("مقدار خرید", max_digits=12, decimal_places=3)
+    price = models.BigIntegerField("قیمت هر واحد خرید (ریال)")
+    amount = models.BigIntegerField("مبلغ ردیف (ریال)")              # parent rows only; a second-output row = 0
+    price_kind = models.CharField(max_length=8, choices=PriceKind.choices)
+    owner_price_missing = models.BooleanField(default=False)     # «ثابت» without the owner's price: typed (notice)
+    special_price = models.BooleanField(default=False)           # beyond the 25 % lock, approved by the owner
+    reference_price = models.BigIntegerField(null=True, blank=True)    # what the 25 % lock compared with (info)
+    output_qty = models.DecimalField("کیلوی خام این محصول", max_digits=12, decimal_places=3, null=True, blank=True)
+    yield_kg = models.DecimalField(max_digits=8, decimal_places=3, null=True, blank=True)       # used (owner only)
+    ready_kg = models.DecimalField("کیلوی آماده", max_digits=14, decimal_places=3, null=True, blank=True)
+    pack_size = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)
+    piece_kg = models.DecimalField(max_digits=8, decimal_places=3, null=True, blank=True)
+    calc_full_packs = models.PositiveIntegerField(null=True, blank=True)
+    calc_partial = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)   # kg, or pieces
+    real_full_packs = models.PositiveIntegerField(null=True, blank=True)
+    real_partial = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)
+    notice_seen_at = models.DateTimeField(null=True, blank=True)        # owner saw «ثابت بدون قیمت» / connected
+    resolved_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    sort_order = models.PositiveIntegerField(default=0)
+    created_by = models.ForeignKey(USER, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    superseded_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    superseded_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+
+    class Meta:
+        ordering = ["purchase", "sort_order", "id"]
+        constraints = [
+            models.CheckConstraint(name="wh_pline_qty_positive", condition=Q(qty__gt=0)),
+            models.CheckConstraint(name="wh_pline_money_not_negative", condition=Q(price__gte=0) & Q(amount__gte=0)),
+            models.CheckConstraint(name="wh_pline_item_or_name", condition=Q(item__isnull=False) | ~Q(typed_name="")),
+        ]
+
+    @classmethod
+    def live(cls):
+        return cls.objects.filter(superseded_at__isnull=True, purchase__entry__is_void=False)
+
+    @property
+    def name(self):
+        return self.item.name if self.item_id else self.typed_name
+
+    @property
+    def is_corrected(self):
+        return (self.real_full_packs, self.real_partial) != (self.calc_full_packs, self.calc_partial) and (
+            self.real_full_packs is not None or self.real_partial is not None)
+
+    def snapshot(self):
+        s = lambda x: None if x is None else str(x)     # noqa: E731
+        return {"item": self.item_id, "typed_name": self.typed_name, "parent": self.parent_id, "qty": s(self.qty),
+                "price": self.price, "amount": self.amount, "price_kind": self.price_kind,
+                "special_price": self.special_price, "output_qty": s(self.output_qty),
+                "calc": [self.calc_full_packs, s(self.calc_partial)], "real": [self.real_full_packs, s(self.real_partial)]}
+
+
+class PurchaseDraft(models.Model):
+    """T-093a (owner): a purchase the central manager could NOT save because a «روز» / additive price differs by more
+    than 25 % from the last purchase day (or the owner's starting price), sent to the owner instead. It is NOT in any
+    debt or stock until the owner approves it (approve = the purchase is recorded then, through the same service);
+    rejected = nothing is recorded. Never deleted."""
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "در انتظار مالک"
+        APPROVED = "approved", "تأیید و ثبت شد"
+        REJECTED = "rejected", "رد شد"
+
+    account = models.ForeignKey("parties.PartyAccount", on_delete=models.PROTECT, related_name="+")
+    purchase_date = models.DateField("تاریخ خرید")
+    payload = models.JSONField()                 # the rows as typed (item, name, qty, price, second, real counts)
+    external_ref = models.CharField(max_length=60, blank=True)
+    message = models.CharField("پیام برای مالک", max_length=300, blank=True)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING, db_index=True)
+    purchase = models.ForeignKey(Purchase, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    edit_of = models.ForeignKey(Purchase, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    decided_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    decided_at = models.DateTimeField(null=True, blank=True)
+    decision_note = models.CharField(max_length=300, blank=True)
+    created_by = models.ForeignKey(USER, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    client_token = models.CharField(max_length=64, null=True, blank=True, unique=True, editable=False)
+
+    class Meta:
+        ordering = ["-id"]
+
+    def snapshot(self):
+        return {"account": self.account_id, "date": self.purchase_date.isoformat(), "status": self.status,
+                "purchase": self.purchase_id, "edit_of": self.edit_of_id, "rows": len(self.payload or [])}

@@ -67,7 +67,9 @@ function Find-FlashRoot {
 
 function Get-Newest([string]$Folder) {
     if (-not (Test-Path $Folder)) { return $null }
-    return Get-ChildItem -Path $Folder -Directory | Sort-Object Name -Descending | Select-Object -First 1
+    # T-093c: backups\server\sales-files is not a dated backup (its files are complete inside every dated folder too)
+    return Get-ChildItem -Path $Folder -Directory | Where-Object { $_.Name -ne "sales-files" } |
+        Sort-Object Name -Descending | Select-Object -First 1
 }
 
 function Get-Dated {

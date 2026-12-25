@@ -48,6 +48,7 @@
 {% if contest %}{% include "home/_contest.html" %}{% elif target %}{% include "home/_target.html" %}{% elif user.is_owner %}
 <p class="hsec act"><a class="btn-h" href="{% url 'home:contest' %}">مسابقه‌ی فروش هنوز شروع نشده است — شروع دوره</a></p>{% endif %}
 {% if announced %}{% include "home/_announced.html" %}{% endif %}
+{% if locations %}{% include "home/_sales_files.html" %}{% endif %}
 
 {# ---- b) each branch's account with Central, as of TODAY (T-092; a chosen date wins) ---- #}
 <section class="hsec" aria-labelledby="h-acc">
@@ -92,6 +93,8 @@
 {% if chart_sets %}{% include "home/_charts.html" %}{% endif %}
 
 {% if user.is_owner %}{% include "home/_more.html" %}{% endif %}
+{# T-093c: one small line, the free space of the server #}
+{% if disk %}<p class="diskline{% if disk.low %} diskline--low{% endif %}">فضای آزاد سرور: {{ disk.text }}{% if disk.low %}، کم است{% endif %}</p>{% endif %}
 
 {# ---- the details behind each tap (sheets; scripts turn them into windows over the page) ---- #}
 <div class="sheets" data-sheets>

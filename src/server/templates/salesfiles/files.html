@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}فایل فروش{% endblock %}
+{% block content %}
+{# T-093c (D-111): Sepidz sales files of ONE branch. No effect on cash, cards, stock or any account. #}
+<div class="page-head"><h1>فایل فروش شعبه {{ request.location.name }}</h1></div>
+{% if may_upload %}
+<form method="post" enctype="multipart/form-data" class="card form narrow" novalidate>
+  {% csrf_token %}
+  {% for e in errors %}<div class="msg msg--error">{{ e }}</div>{% endfor %}
+  <div class="field"><label for="sf-files">فایل‌های اکسل سپیدز (یک یا چند فایل)</label>
+    <input type="file" name="files" id="sf-files" accept=".xlsx" multiple required></div>
+  <div class="form__actions"><button type="submit" class="btn btn--primary">فرستادن</button>
+    {% if waiting %}<a class="btn btn--ghost" href="{% url 'sales:check' request.location.code %}">{{ waiting|fa }} فایل در انتظار ثبت</a>{% endif %}</div>
+</form>
+{% endif %}
+{% if missing %}
+<details class="card sf-missing">
+  <summary>{{ missing|length|fa }} شب بدون فایل فروش</summary>
+  <ul class="sf-nights">{% for d in missing %}<li>{{ d|jdate:"weekday" }}</li>{% endfor %}</ul>
+</details>
+{% endif %}
+<section class="card">
+  <h2>فایل‌های ثبت‌شده</h2>
+  {% for s in page %}
+  <a class="sumline sf-row" href="{% url 'sales:detail' request.location.code s.pk %}"><span class="sumline__label">{{ s.label }}</span><span class="sumline__amt">{{ s.total|rial }}</span></a>
+  {% empty %}<p class="muted">هنوز فایلی ثبت نشده است.</p>{% endfor %}
+  {% include "files/_pager.html" %}
+</section>
+{% endblock %}

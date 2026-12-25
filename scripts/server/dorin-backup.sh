@@ -10,7 +10,11 @@
 #                     Folders made before T-044 hold db.sql.gz (plain SQL, gzip) instead; both restore steps are in
 #                     docs/deploy/backup-setup.md.
 #   uploads.tar.gz    the uploaded files folder (DORIN_UPLOAD_DIR from the app .env; default /opt/data/live/uploads)
-#   SHA256SUMS        checksums of the two files
+#                     (T-093c: without its sales/ folder, which is the next item)
+#   sales/            T-093c: ALL original sales files, as hard links to /opt/dorin/backups/sales-files (each file is
+#                     copied there once; a night adds only the new files and uses no space for the old ones)
+#   SALES.sha256      checksums of the files in sales/
+#   SHA256SUMS        checksums of the two files (db.dump, uploads.tar.gz)
 # Every file is verified (pg_restore --list / tar -t) before it replaces an older backup of the same day.
 # T-044: after a successful run, /opt/dorin/backups/nightly/LATEST holds the newest folder name (read by
 #   dorin-backup-export, which the Windows script scripts/pull-server-backup.ps1 calls).
@@ -25,6 +29,7 @@ set -Eeuo pipefail
 
 APP=/opt/dorin/server
 NIGHTLY=/opt/dorin/backups/nightly
+SALES_STORE=/opt/dorin/backups/sales-files     # T-093c: one copy of every sales file, only new files are added
 LOG=/var/log/dorin-backup.log
 LOCK=/run/dorin-deploy.lock
 LOCK_WAIT=7200
@@ -90,8 +95,11 @@ STEP="(2) پشتیبان فایل‌های بارگذاری‌شده $UPLOAD_DIR
 log "$STEP"
 if [[ -d "$UPLOAD_DIR" ]]; then
     rc=0
-    tar -czf "$WORK/uploads.tar.gz" --warning=no-file-changed \
-        -C "$(dirname "$UPLOAD_DIR")" "$(basename "$UPLOAD_DIR")" || rc=$?
+    # T-093c: the sales files have their own step (2b); an upload not confirmed yet is not a record
+    base=$(basename "$UPLOAD_DIR")
+    tar -czf "$WORK/uploads.tar.gz" --warning=no-file-changed --anchored \
+        --exclude="$base/sales" --exclude="$base/sales-draft" \
+        -C "$(dirname "$UPLOAD_DIR")" "$base" || rc=$?
     # GNU tar: 1 = a file changed while being read (still a usable archive); >1 = real error
     [[ $rc -le 1 ]] || { log "    tar خطا داد (کد $rc)."; false; }
     tar -tzf "$WORK/uploads.tar.gz" > /dev/null
@@ -100,6 +108,33 @@ else
     log "    هشدار: پوشهٔ $UPLOAD_DIR وجود ندارد (هنوز فایلی بارگذاری نشده؟) — فقط دیتابیس ذخیره شد."
     printf 'upload folder not found at backup time: %s\n' "$UPLOAD_DIR" > "$WORK/uploads-MISSING.txt"
 fi
+
+# ---------------------------------------------------------------- sales files (T-093c)
+# The original sales files never change after they are saved, so each one is copied ONCE into $SALES_STORE (only new
+# files). The day folder gets hard links to the store: every day folder is complete by itself, without using the space
+# again, and deleting an old day folder (step 4) never deletes a file from the store. Nothing is ever deleted there.
+STEP="(2b) پشتیبان فایل‌های فروش (فقط فایل‌های تازه)"
+log "$STEP"
+mkdir -p "$SALES_STORE"
+chmod 700 "$SALES_STORE"
+find "$SALES_STORE" -type f -name '*.part' -delete             # half-copied file of an interrupted run
+n_new=0
+if [[ -d "$UPLOAD_DIR/sales" ]]; then
+    while IFS= read -r -d '' rel; do
+        [[ -e "$SALES_STORE/$rel" ]] && continue
+        mkdir -p "$SALES_STORE/$(dirname "$rel")"
+        cp -- "$UPLOAD_DIR/sales/$rel" "$SALES_STORE/$rel.part"
+        cmp -s -- "$UPLOAD_DIR/sales/$rel" "$SALES_STORE/$rel.part"
+        mv -- "$SALES_STORE/$rel.part" "$SALES_STORE/$rel"
+        n_new=$((n_new + 1))
+    done < <(cd "$UPLOAD_DIR/sales" && find . -type f -print0)
+fi
+n_sales=$(find "$SALES_STORE" -type f | wc -l)
+if (( n_sales > 0 )); then
+    cp -al -- "$SALES_STORE" "$WORK/sales"
+    ( cd "$WORK/sales" && find . -type f -print0 | sort -z | xargs -0 sha256sum -- ) > "$WORK/SALES.sha256"
+fi
+log "    $n_new فایل تازه، جمعاً $n_sales فایل فروش"
 
 STEP="(3) ثبت checksum و جایگزینی"
 log "$STEP"     # T-038: step 3 is logged too (the log went from (2) to (4))

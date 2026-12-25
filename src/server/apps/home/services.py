@@ -114,8 +114,14 @@ def build(user, *, day: date | None = None, now: datetime | None = None) -> dict
 
     ctx.update(_part2(user, locs, day, today, windows, rng))           # T-085: contest / targets, charts, central expenses
 
+    if locs and not boss:                               # T-093c (D-111): a neutral reminder, own branch only
+        from apps.salesfiles.services import missing_nights
+        ctx["sales_missing"] = len(missing_nights(locs[0], today))
+
     if user.is_owner:
+        from apps.core.disk import free_space
         ctx.update(_owner_extras(day, locs))
+        ctx["disk"] = free_space()                      # T-093c (item 14)
     return ctx
 
 

@@ -9,6 +9,8 @@
 #      A folder is only kept when all checksums match; otherwise nothing changes and the script exits with an error.
 #   2b. (T-067) unpacks the personnel documents folder of uploads.tar.gz into the same date folder
 #      (scripts\extract_personnel.py), so a person's name can be searched in Explorer and their folder opened.
+#   2c. (T-093c) keeps every original sales file once in backups\server\sales-files (never deleted) and links it into the
+#      date folder, so each date folder is complete without a second copy.
 #   3. keeps the newest 30 date folders in backups\server\ (older date folders are deleted; nothing else is touched).
 # One line per run in backups\server\pull.log. The backups hold real business data: backups\ is never committed (.gitignore).
 # Usage (PowerShell, from D:\dorinai):
@@ -99,6 +101,38 @@ try {
     }
     if (-not ($checked -contains "db.dump" -or $checked -contains "db.sql.gz")) { throw "no database file in $Day" }
 
+    # T-093c: the original sales files (<day>\sales, all of them). Each one is kept ONCE in <Dest>\sales-files and the
+    # day folder gets a hard link to it: every day folder stays complete, no space is used again for an old file, and
+    # deleting an old day folder never deletes the kept copy. (Folders made before T-093c have no sales folder.)
+    $salesNote = ""
+    $daySales = Join-Path $dayDir "sales"
+    if (Test-Path -LiteralPath $daySales) {
+        $salesList = Join-Path $dayDir "SALES.sha256"
+        if (-not (Test-Path -LiteralPath $salesList)) { throw "$Day has sales files but no SALES.sha256" }
+        $store = Join-Path $Dest "sales-files"
+        $nAll = 0; $nNew = 0
+        foreach ($line in Get-Content $salesList) {
+            if (-not $line.Trim()) { continue }
+            if ($line -notmatch '^([0-9a-fA-F]{64}) [ *]\./([A-Za-z0-9_\-/]+\.xlsx)$') { throw "bad SALES.sha256 line: $line" }
+            $want = $Matches[1].ToLower(); $rel = $Matches[2].Replace("/", "\")
+            $src = Join-Path $daySales $rel
+            if (-not (Test-Path -LiteralPath $src)) { throw "sales file listed but missing: $rel" }
+            if ((Get-FileHash -LiteralPath $src -Algorithm SHA256).Hash.ToLower() -ne $want) { throw "checksum mismatch: $rel" }
+            $kept = Join-Path $store $rel
+            if (Test-Path -LiteralPath $kept) {
+                if ((Get-FileHash -LiteralPath $kept -Algorithm SHA256).Hash.ToLower() -ne $want) { throw "kept sales file differs: $rel" }
+                Remove-Item -LiteralPath $src -Force
+            } else {
+                New-Item -ItemType Directory -Force (Split-Path -Parent $kept) | Out-Null
+                Move-Item -LiteralPath $src -Destination $kept
+                $nNew++
+            }
+            New-Item -ItemType HardLink -Path $src -Value $kept | Out-Null
+            $nAll++
+        }
+        $salesNote = "; sales files: $nAll ($nNew new)"
+    }
+
     $final = Join-Path $Dest $Day
     if (Test-Path $final) {
         $old = "$final.old-$Stamp"
@@ -132,7 +166,7 @@ try {
         Sort-Object Name -Descending | Select-Object -Skip $Keep | ForEach-Object {
             Remove-Item -LiteralPath $_.FullName -Recurse -Force; $removed++
         }
-    Write-Log "OK ($mode): $Day -> $final ($sizeMb MB; checked: $($checked -join ', ')); old folders removed: $removed$personnelNote"
+    Write-Log "OK ($mode): $Day -> $final ($sizeMb MB; checked: $($checked -join ', ')); old folders removed: $removed$personnelNote$salesNote"
     $exitCode = 0
 } catch {
     Write-Log "FAILED ($mode): $($_.Exception.Message)"

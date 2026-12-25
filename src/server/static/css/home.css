@@ -206,7 +206,12 @@ body.home2 {
 .chip--alert { color: var(--h-ivory); background: linear-gradient(var(--h-ruby-hi), var(--h-alarm)); box-shadow: 0 2px 0 var(--h-night); }
 .chip--alert b { color: var(--h-gold-hi); }
 
-/* ---- «سایر» (owner): closed, the former dashboard items in the app's usual light cards ---- */
+/* ---- T-093c: one small line, the free space of the server (owner) ---- */
+.diskline { margin: 16px 0 0; text-align: center; font-size: var(--t-min); color: var(--h-gold-soft); }
+.diskline--low { width: fit-content; margin-inline: auto; padding: 6px 16px; border-radius: 12px; font-weight: 800;
+  color: var(--h-bad); background: var(--h-bad-bg); }
+
+/* ---- «سایر» (owner): closed,the former dashboard items in the app's usual light cards ---- */
 .more-fold { margin-top: 28px; border-radius: 16px; background: var(--h-glass); border: 1px solid var(--h-glass-line); }
 .more-fold > summary { cursor: pointer; padding: 12px 16px; min-height: 48px; color: var(--h-gold-hi); font-weight: 800;
   font-size: 1.05rem; }

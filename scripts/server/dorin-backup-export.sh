@@ -7,7 +7,8 @@
 #     «sudo -n /usr/local/bin/dorin-backup-export» and nothing else (set up by install-backup.sh --pull-key), or
 #   - by hand, as root through the owner's normal «dorin» SSH alias.
 #
-# What it sends: one folder <YYYY-MM-DD>/ (db.dump or db.sql.gz, uploads.tar.gz, SHA256SUMS) — the folder named in
+# What it sends: one folder <YYYY-MM-DD>/ (db.dump or db.sql.gz, uploads.tar.gz, SHA256SUMS; since T-093c also sales/ with
+#   the original sales files and SALES.sha256) — the folder named in
 #   /opt/dorin/backups/nightly/LATEST (written by dorin-backup after a complete run), or, when LATEST is missing
 #   (backups made before T-044), the newest YYYY-MM-DD folder. Uncompressed tar: the files inside are already compressed.
 # It takes NO arguments and ignores anything the SSH client asks for, so the pull key can read only this one folder:

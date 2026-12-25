@@ -39,7 +39,7 @@ def nav(request):
             # T-059 (D-071): the menu of the place chosen in the switcher — a branch's 6 items, or the central menu
             loc0 = getattr(request, "location", None)
             rm0 = getattr(request, "resolver_match", None)
-            if rm0 is not None and rm0.namespace in ("home", "warehouse"):
+            if rm0 is not None and (rm0.namespace in ("home", "warehouse", "msgs") or rm0.view_name == "sales:analysis"):
                 items = []          # T-084: the home page has only the switcher (its first item = «داشبورد»); T-091: + «انبار»
             elif loc0 is not None and loc0.kind == Location.Kind.BRANCH:
                 items = branch_tab_items(loc0)
@@ -210,7 +210,9 @@ def owner_groups(section=None, cache=None):
                      ("حذف‌شده‌ها", reverse("owner:deleted_list"), ("owner:deleted", "owner:record_delete"))]),  # T-090
         ("پرسنل و فایل‌ها", [("پرسنل شعب", reverse("owner:personnel"), ("owner:personnel",)),
                              ("فایل‌ها", reverse("owner:files"), ("owner:files", "files:"))]),
-        ("مسابقه", [("مسابقه", reverse("home:contest"), ("home:contest",))]),          # T-085 (D-100)
+        ("تحلیل فروش", [("تحلیل فروش", reverse("sales:analysis"), ("sales:analysis",)),      # T-093c (D-111)
+                        *[(f"فایل فروش {loc.name}", reverse("sales:files", args=[loc.code]), ("sales:",)) for loc in live]]),
+        ("مسابقه", [("مسابقه",reverse("home:contest"), ("home:contest",))]),          # T-085 (D-100)
         ("تنظیمات", [("کاربران و آنلاین‌ها", reverse("accounts:user_list"), ("accounts:user",)),
                      ("حد هشدار کسری", reverse("owner:allowances"), ("owner:allowances",)),     # T-060 (D-074)
                      ("سایت", reverse("website:home"), ("website:",)),
@@ -250,7 +252,7 @@ def owner_more_sections(cache=None):
     return [g for g in owner_groups(cache=cache) if g["label"] not in OWNER_MAIN]
 
 
-BRANCH_NAMESPACES = ("branch:", "finance:", "parties:", "central:", "files:", "personnel:")
+BRANCH_NAMESPACES = ("branch:", "finance:", "parties:", "central:", "files:", "personnel:", "sales:")
 
 
 def branch_tab_items(loc):
@@ -266,7 +268,7 @@ def branch_tab_items(loc):
          ("finance:card", "finance:sources", "finance:real_balance", "finance:exit", "branch:expense")),
         ("حساب با مرکزی", reverse("central:home", args=[c]), ("central:",)),
         # T-086 (owner): suppliers, personnel and file sending under «بیشتر» (the branch hub page)
-        ("بیشتر", reverse("branch:more", args=[c]), ("branch:more", "parties:", "finance:person", "personnel:", "files:")),
+        ("بیشتر", reverse("branch:more", args=[c]), ("branch:more", "parties:", "finance:person", "personnel:", "files:", "sales:")),
     ]
 
 
@@ -275,6 +277,7 @@ def branch_more_items(loc):
     c = loc.code
     return [("تأمین‌کنندگان", reverse("parties:suppliers", args=[c])),
             ("پرسنل", reverse("personnel:list", args=[c])),
+            ("فایل فروش", reverse("sales:files", args=[c])),                  # T-093c
             ("ارسال فایل", reverse("files:branch_list", args=[c])),
             ("انبار", reverse("warehouse:place", args=[c]))]                 # T-091: «انبار» preview
 

@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}فایل فروش {{ s.label }}{% endblock %}
+{% block content %}
+<div class="page-head"><h1>فایل فروش {{ s.label }}</h1>{% include "branch/_back.html" with url=back_url %}</div>
+<section class="card narrow">
+  {% if not s.is_live %}<div class="msg msg--warning">{% if s.voided_at %}باطل شده: {{ s.void_reason }}{% else %}با فایل تازه جایگزین شده است.{% endif %}</div>{% endif %}
+  <div class="sumline"><span class="sumline__label">جمع کل (ریال)</span><span class="sumline__amt">{{ s.total|rial }}</span></div>
+  <div class="sumline"><span class="sumline__label">تعداد ردیف</span><span class="sumline__amt">{{ s.row_count|fa }}</span></div>
+  <div class="sumline"><span class="sumline__label">تعداد فاکتور</span><span class="sumline__amt">{% if s.invoice_count is None %}در این فایل نیست{% else %}{{ s.invoice_count|fa }}{% endif %}</span></div>
+  <div class="sumline"><span class="sumline__label">ردیف‌های با قیمت صفر</span><span class="sumline__amt">{{ free_count|fa }}</span></div>
+  <p class="muted"><bdi>{{ s.original_name }}</bdi>، {{ s.created_by.label }}، {{ s.created_at|jdatetime }}</p>
+  <div class="btn-row"><a class="btn btn--ghost" href="{% url 'sales:download' s.location.code s.pk %}">دریافت فایل</a>
+    {% if may_upload %}<a class="btn btn--ghost" href="{% url 'sales:void' s.location.code s.pk %}">ابطال</a>{% endif %}</div>
+</section>
+{% endblock %}

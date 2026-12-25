@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}بررسی فایل فروش{% endblock %}
+{% block content %}
+<div class="page-head"><h1>بررسی و ثبت، شعبه {{ request.location.name }}</h1>{% include "branch/_back.html" with url=back_url %}</div>
+{% if error %}<div class="msg msg--error">{{ error }}</div>{% endif %}
+<form method="post" id="sf-check" class="form" novalidate>{% csrf_token %}</form>
+{% for d in waiting %}
+<section class="card sf-check" aria-labelledby="sf-{{ d.pk }}">
+  <h2 id="sf-{{ d.pk }}"><bdi>{{ d.original_name }}</bdi></h2>
+  {% if d.other_branch %}<div class="msg msg--warning">نام این فایل برای شعبه {{ d.other_branch.name }} است، ولی برای شعبه {{ request.location.name }} ثبت می‌شود.</div>{% endif %}
+  <div class="sumline"><span class="sumline__label">جمع کل (ریال)</span><span class="sumline__amt">{{ d.total|rial }}</span></div>
+  <div class="sumline"><span class="sumline__label">تعداد ردیف</span><span class="sumline__amt">{{ d.row_count|fa }}</span></div>
+  <div class="sumline"><span class="sumline__label">تعداد فاکتور</span><span class="sumline__amt">{% if d.invoice_count is None %}در این فایل نیست{% else %}{{ d.invoice_count|fa }}{% endif %}</span></div>
+  <div class="form form--row">
+    <div class="field"><label for="kind-{{ d.pk }}">این فایل برای</label>
+      <select form="sf-check" name="kind-{{ d.pk }}" id="kind-{{ d.pk }}">{% for k, label in kinds %}<option value="{{ k }}"{% if k == d.kind_value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+    <div class="field"><label for="day-{{ d.pk }}">تاریخ فروش (برای ماه: یک روز از همان ماه)</label>
+      <input form="sf-check" type="text" class="jdate" dir="ltr" readonly autocomplete="off" name="day-{{ d.pk }}" id="day-{{ d.pk }}" value="{{ d.day_value }}"></div>
+  </div>
+  <input form="sf-check" type="hidden" name="seen-{{ d.pk }}" value="{{ d.old.pk|default:"" }}">
+  {% if d.old %}<div class="msg msg--warning">برای «{{ d.old_label }}» قبلاً فایل ثبت شده است و با این فایل جایگزین می‌شود.{% if d.loses %} فایل قبلی فاکتورها را داشت و این فایل ندارد.{% endif %}</div>{% endif %}
+  <form method="post" action="{% url 'sales:drop' request.location.code d.pk %}">{% csrf_token %}<button type="submit" class="btn btn--ghost btn--sm">این فایل ثبت نشود</button></form>
+</section>
+{% endfor %}
+<div class="form__actions"><button type="submit" form="sf-check" class="btn btn--primary">تاریخ‌ها درست است، ثبت</button></div>
+{% endblock %}

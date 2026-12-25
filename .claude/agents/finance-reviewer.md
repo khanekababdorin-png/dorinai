@@ -277,6 +277,19 @@ Check the diff for:
      transaction; every other path that could change only the amount of a goods entry (save_entry, void_entry, ✎
      editor, T-075 pages, owner ledger pages, counterparty full delete) refuses or redirects to the purchase page = else
      BLOCKER.
+   T-093c (owner, D-111) — shortages and sales files:
+     (a) A SHORTAGE IS NEVER CALLED NORMAL: the till must never be short. Every shortage, however small, is shown as it is,
+     in red, to every role that sees the figure. A text, tolerance, learned «usual range» or guess that calls a shortage
+     normal / allowed / acceptable («مجاز»، «عادی»، «معمول»، «قابل قبول») or hides it = BLOCKER. The card alert limits
+     («حد هشدار کسری») only decide when an alert is sent, never whether a shortage is shown.
+     (b) Counterparties of a branch and their POS devices («پوزهای X») are added / edited by the OWNER ONLY, also by direct
+     address; recording payments and the cash report keep working for managers = else BLOCKER.
+     (c) SALES FILES NEVER TOUCH THE ACCOUNTS: `apps/salesfiles` writes only its own three tables + the audit log. No other
+     app reads its amounts (stock, cash, cards, central, parties, contest, charts of the cash report); any import of
+     salesfiles in a money or stock module, or a sales-file total added to a cash-report figure = BLOCKER (allowed today:
+     `home/services.py` — only the NUMBER of missing nights). Later the warehouse may read `salesfiles.services.night_rows`.
+     (d) Never counted twice: one live file per branch + period (constraint); the same night replaces; a month file is
+     never added to the night files (`salesfiles.analysis.sources` is the ONE place) = else BLOCKER.
 7. Also: money as float (must be integer rial), calculations in views/templates, missing data shown as 0 instead of
    «داده ثبت نشده» / «ناقص», business rules changed without a D-entry, new tests missing for changed behaviour.
 

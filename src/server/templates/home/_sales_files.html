@@ -1,0 +1,3 @@
+{% load fa %}{# T-093c (D-111): one line — a manager: «فایل فروش» with a neutral reminder; owner / partners: «تحلیل فروش» #}
+<p class="hsec act">{% if boss %}<a class="btn-h" href="{% url 'sales:analysis' %}">تحلیل فروش</a>
+{% else %}<a class="btn-h" href="{% url 'sales:files' locations.0.code %}">فایل فروش{% if sales_missing %} <small>({{ sales_missing|fa }} شب بدون فایل)</small>{% endif %}</a>{% endif %}</p>

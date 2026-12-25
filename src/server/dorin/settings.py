@@ -81,6 +81,7 @@ INSTALLED_APPS = [
     "apps.sitefeed",       # T-081 (D-098): website comments + statistics for the owner (read only, no money)
     "apps.home",           # T-084: the new home page of owner / partner / branch managers (display only, no models)
     "apps.warehouse",      # T-091: «انبار» preview — look only, no models, no migrations, every part switched off
+    "apps.salesfiles",     # T-093c (D-111): Sepidz sales files in their own tables — never touches money or stock
 ]
 # Note: django.contrib.admin is intentionally NOT installed. All management is done
 # through owner-only pages that write audit records.

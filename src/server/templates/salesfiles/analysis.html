@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% load fa assets sales_tags %}
+{% block title %}تحلیل فروش{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% asset 'css/home.css' %}">{% endblock %}
+{% block content %}
+{# T-093c (D-111): owner + partners. Numbers of the uploaded sales files only (salesfiles.analysis); no money account. #}
+<div class="page-head"><h1>تحلیل فروش</h1></div>
+<nav class="nav nav--tabs msg-tabs" aria-label="دوره">
+  {% for k, l in periods %}<a href="?period={{ k }}&amp;date={{ day|jinput }}"{% if k == period %} class="is-active" aria-current="page"{% endif %}>{{ l }}</a>{% endfor %}
+</nav>
+<form method="get" class="sf-when">
+  <input type="hidden" name="period" value="{{ period }}">
+  <a class="btn btn--ghost btn--sm" href="?period={{ period }}&amp;date={{ prev|jinput }}">→ قبلی</a>
+  <label class="visually-hidden" for="sf-date">تاریخ</label>
+  <input id="sf-date" type="text" name="date" value="{{ day|jinput }}" class="jdate" dir="ltr" readonly autocomplete="off">
+  <button type="submit" class="btn btn--ghost btn--sm">نمایش</button>
+  {% if next %}<a class="btn btn--ghost btn--sm" href="?period={{ period }}&amp;date={{ next|jinput }}">بعدی ←</a>{% endif %}
+</form>
+
+<section class="card" aria-labelledby="sf-b">
+  <h2 id="sf-b">{{ label }}</h2>
+  {% for b in branches %}
+  <details class="sf-branch">
+    <summary><span class="sumline__label"><i class="key key--{{ b.css }}" aria-hidden="true"></i> {{ b.location.name }}</span><span class="sumline__amt">{{ b.total|rial }}</span>
+      <span class="sf-bars" aria-hidden="true">{% bar b.css b.width %}</span></summary>
+    <div class="sf-more">
+      {% if b.files %}
+      <div class="sumline"><span class="sumline__label">تعداد فاکتور</span><span class="sumline__amt">{% if b.invoices is None %}<span class="missing">در فایل نیست</span>{% else %}{{ b.invoices|fa }}{% endif %}</span></div>
+      <div class="sumline"><span class="sumline__label">میانگین هر فاکتور (ریال)</span><span class="sumline__amt">{% if b.average is None %}<span class="missing">در فایل نیست</span>{% else %}{{ b.average|rial }}{% endif %}</span></div>
+      {% if period != "day" %}<p class="muted">{% if b.from_month %}از فایل یک‌ماهه{% else %}از {{ b.nights|fa }} فایل شبانه{% if b.missing %}، {{ b.missing|fa }} شب بدون فایل{% endif %}{% if b.invoices is not None and b.invoice_nights != b.nights %}، فاکتورها از {{ b.invoice_nights|fa }} شب{% endif %}{% endif %}</p>{% endif %}
+      {% endif %}
+      <a class="btn btn--ghost btn--sm" href="{% url 'sales:files' b.location.code %}">فایل‌های فروش {{ b.location.name }}</a>
+    </div>
+  </details>
+  {% endfor %}
+  <p class="muted">جمع کل فایل‌های سپیدز است و با گزارش صندوق جمع نمی‌شود.</p>
+</section>
+
+{% if has_data %}
+<section class="card" aria-labelledby="sf-best">
+  <h2 id="sf-best">پرفروش‌ترین‌ها</h2>
+  <ul class="chart__key" aria-label="رنگ هر شعبه">{% for b in branches %}<li><i class="key key--{{ b.css }}" aria-hidden="true"></i>{{ b.location.name }}</li>{% endfor %}</ul>
+  {% for i in best %}{% include "salesfiles/_item.html" %}{% empty %}<p class="muted">فروشی ثبت نشده است.</p>{% endfor %}
+</section>
+{% if worst %}
+<section class="card" aria-labelledby="sf-worst">
+  <h2 id="sf-worst">کم‌فروش‌ترین‌ها</h2>
+  {% for i in worst %}{% include "salesfiles/_item.html" %}{% endfor %}
+</section>
+{% endif %}
+{% if all_items|length > 5 %}
+<details class="card"><summary><strong>همه‌ی کالاها ({{ all_items|length|fa }})</strong></summary>
+  {% for i in all_items %}{% include "salesfiles/_item.html" %}{% endfor %}
+</details>
+{% endif %}
+<details class="card"><summary><strong>با هم خریده شده</strong></summary>
+  {% if not has_invoices %}<p class="muted">فایل‌های این دوره فاکتور ندارند.</p>
+  {% else %}{% for a, b, n in pairs %}<div class="sumline"><span class="sumline__label"><bdi>{{ a }}</bdi> و <bdi>{{ b }}</bdi></span><span class="sumline__amt">{{ n|fa }} فاکتور</span></div>
+  {% empty %}<p class="muted">هیچ دو کالایی دست‌کم در ۳ فاکتور با هم نبوده‌اند.</p>{% endfor %}{% endif %}
+</details>
+{% if free %}
+<details class="card"><summary><strong>با قیمت صفر، مثل غذای پرسنل ({{ free|length|fa }})</strong></summary>
+  {% for i in free %}<div class="sumline"><span class="sumline__label"><bdi>{{ i.name }}</bdi></span><span class="sumline__amt">{{ i.quantity|qty }}</span></div>{% endfor %}
+</details>
+{% endif %}
+{% endif %}
+<details class="card"><summary><strong>تغییر ناگهانی فروش</strong></summary>
+  <p class="muted">میانگین هر شب در ۷ شب آخر، در برابر ۲۸ شب پیش از آن</p>
+  {% for t in trends %}<h3>{{ t.location.name }}</h3>
+    {% if not t.enough %}<p class="muted">هنوز فایل شبانه‌ی کافی نیست.</p>
+    {% else %}
+    {% for n, a, b in t.rises %}<div class="sumline"><span class="sumline__label"><bdi>{{ n }}</bdi></span><span class="sumline__amt is-good">بیشتر، از {{ a|qty }} به {{ b|qty }}</span></div>{% endfor %}
+    {% for n, a, b in t.falls %}<div class="sumline"><span class="sumline__label"><bdi>{{ n }}</bdi></span><span class="sumline__amt is-bad">کمتر، از {{ a|qty }} به {{ b|qty }}</span></div>{% endfor %}
+    {% if not t.rises and not t.falls %}<p class="muted">تغییر ناگهانی دیده نشد.</p>{% endif %}
+    {% endif %}
+  {% endfor %}
+</details>
+{% endblock %}

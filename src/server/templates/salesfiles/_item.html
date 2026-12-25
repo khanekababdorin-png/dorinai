@@ -1,0 +1,9 @@
+{% load fa sales_tags %}{# one item: name + quantity; the three branches side by side; amounts on tap #}
+<details class="sf-item">
+  <summary><span class="sumline__label"><bdi>{{ i.name }}</bdi></span><span class="sumline__amt">{{ i.quantity|qty }}</span>
+    <span class="sf-bars" aria-hidden="true">{% for b, q, w, m in i.cells %}{% bar b.css w %}{% endfor %}</span></summary>
+  <div class="sf-more">
+    {% for b, q, w, m in i.cells %}<div class="sumline"><span class="sumline__label">{{ b.location.name }}: {% if q is None %}<span class="missing">داده ثبت نشده</span>{% else %}{{ q|qty }}{% endif %}</span><span class="sumline__amt">{% if q is not None %}{{ m|rial }} <small>ریال</small>{% endif %}</span></div>{% endfor %}
+    <p class="muted">کد {{ i.code|fa }}</p>
+  </div>
+</details>

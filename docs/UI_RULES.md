@@ -35,5 +35,7 @@ of a design change.
 ## 6. Components (reuse, do not invent a new style)
 Cash report, cards and timelines are the reference. Shared classes live in the T-089 layer of `static/css/app.css`:
 `.sumline` (row), `.party-list` (tile), `.sumbox` (big summary), `.timeline` / `.tl` (history), `.pill`, `.card`.
-The home page windows use `static/css/home.css` (`.win`, `.tile`). A switched-off control (preview) keeps full
+The home page windows use `static/css/home.css` (`.win`, `.tile`). T-091b: a picture never lies on an amount or a
+pill (the amount has its own full-width row; size follows the tile width); a date tab is one shape with its window or
+card (same colour, no line or edge at the joint, clean at 125% / 150% zoom). A switched-off control (preview) keeps full
 contrast: dashed border, light background, no low opacity (T-091 `.wh-off`, `.wh-btn-off`, `.wh-tile-off`).

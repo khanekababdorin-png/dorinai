@@ -47,25 +47,32 @@ body.home2 {
 .win {
   --face: var(--h-ivory); --face-2: var(--h-ivory-2); --edge: var(--h-edge); --edge-2: var(--h-edge-2); --tab-ink: var(--h-crimson);
   position: relative; margin: 34px 0 12px; border-radius: 20px; padding: 14px 18px 16px; color: var(--h-ink);
-  background: linear-gradient(165deg, var(--face), var(--face-2));
-  box-shadow: inset 0 2px 0 var(--h-hilite), 0 2px 0 var(--edge), 0 5px 0 var(--edge), 0 9px 0 var(--edge-2),
-              0 24px 26px -8px var(--h-drop);
+  background: linear-gradient(180deg, var(--face), var(--face-2));
+  box-shadow: 0 2px 0 var(--edge), 0 5px 0 var(--edge), 0 9px 0 var(--edge-2), 0 24px 26px -8px var(--h-drop);
   transition: transform .14s ease-out, box-shadow .14s ease-out; transform-origin: 50% 100%;
 }
+/* T-091b (owner: «extra lines and small edges at the joint»): tab + window = ONE shape. The tab and its two curved
+   feet reach 4px INTO the face (no hairline at any zoom), the face is flat along its top edge (180deg gradient, same
+   colour as the tab), no white top highlight on either part (it broke at the joint), and the feet stay clear of the
+   window's rounded corner (start >= 30px). Plain gradients only: Chrome + iPhone Safari. */
 .win__tab {
-  position: absolute; bottom: calc(100% - 1px); inset-inline-start: 28px; height: 27px; padding: 3px 14px 0;
+  position: absolute; bottom: calc(100% - 4px); inset-inline-start: 34px; height: 31px; padding: 3px 14px 0;
   border-radius: 15px 15px 0 0; background: var(--face); color: var(--tab-ink);
-  font-size: var(--t-min); font-weight: 700; line-height: 24px; white-space: nowrap; box-shadow: inset 0 2px 0 var(--h-hilite-soft);
+  font-size: var(--t-min); font-weight: 700; line-height: 24px; white-space: nowrap;
 }
-.win__tab::before, .win__tab::after { content: ""; position: absolute; bottom: 0; width: 15px; height: 15px; }
-.win__tab::before { right: -14.5px; background: radial-gradient(circle at 100% 0, transparent 14px, var(--face) 14.6px); }
-.win__tab::after { left: -14.5px; background: radial-gradient(circle at 0 0, transparent 14px, var(--face) 14.6px); }
+.win__tab::before, .win__tab::after { content: ""; position: absolute; bottom: 0; width: 16px; height: 20px; }
+.win__tab::before { right: -15px;
+  background: radial-gradient(circle at 100% 0, transparent 14.6px, var(--face) 15.2px) top / 16px 16px no-repeat,
+              linear-gradient(var(--face), var(--face)) bottom / 100% 4px no-repeat; }
+.win__tab::after { left: -15px;
+  background: radial-gradient(circle at 0 0, transparent 14.6px, var(--face) 15.2px) top / 16px 16px no-repeat,
+              linear-gradient(var(--face), var(--face)) bottom / 100% 4px no-repeat; }
 /* the whole window (tab included) is the tap target; inner controls sit above it */
 .win__open { position: absolute; inset: -27px 0 0; border-radius: 20px; z-index: 1; }
 .win .act, .win .switch, .win .rows a, .win .more, .win form, .win .panel a { position: relative; z-index: 2; }
 .win:has(> .win__open:active) {
   transform: translateY(6px);
-  box-shadow: inset 0 2px 0 var(--h-hilite), 0 1px 0 var(--edge), 0 3px 0 var(--edge-2), 0 10px 14px -6px var(--h-drop);
+  box-shadow: 0 1px 0 var(--edge), 0 3px 0 var(--edge-2), 0 10px 14px -6px var(--h-drop);
 }
 @media (prefers-reduced-motion: no-preference) {
   .win { animation: h-rise .55s cubic-bezier(.2, .8, .2, 1) backwards; }
@@ -75,21 +82,33 @@ body.home2 {
 }
 @media (prefers-reduced-motion: reduce) { .win, .home2 .btn-h { transition: none; } }
 
-/* ---- tiles: branch sales, accounts with Central ---- */
-.tile { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 8px; min-height: 92px; }
+/* ---- tiles: branch sales, accounts with Central, comments, warehouse ----
+   T-091b (owner: «the truck covers the amount»): the picture sits beside the name and the status pill only; the
+   amount has its OWN full-width row under them, so nothing can ever lie on it. Its size follows the tile width
+   (container units) and, as a last resort, a very long number wraps instead of running under anything. */
+.tile { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name art" "meta art" "big big";
+  grid-template-rows: auto 1fr auto; align-items: center; gap: 4px 8px; container-type: inline-size; }
+.tile__text { display: contents; }
 .tile__name { margin: 0; font-size: 1.02rem; font-weight: 700; line-height: 1.4; color: var(--h-ink-2); }
 .tile__meta { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 0; }
-.big { margin: 0; white-space: nowrap; font-size: clamp(1.45rem, 6.4vw, 2rem); font-weight: 850; line-height: 1.3;
+.tile .tile__name { grid-area: name; align-self: end; min-width: 0; }
+.tile .tile__meta { grid-area: meta; align-self: start; min-width: 0; }
+.big { margin: 0; white-space: normal; font-size: clamp(1.45rem, 6.4vw, 2rem); font-weight: 850; line-height: 1.3;
   letter-spacing: -.01em; color: var(--h-ink); font-feature-settings: "tnum" 1; }
+.big .num { overflow-wrap: anywhere; }
+.tile .big { grid-area: big; min-width: 0; font-size: 1.6rem; font-size: clamp(1.05rem, 8cqi, 1.8rem); }
+/* a long status pill wraps beside the picture instead of running under it; narrow tiles get a smaller picture */
+.tile .tile__meta .pill { white-space: normal; max-width: 100%; line-height: 1.5; padding-block: 2px; }
+.tile .pill .num { white-space: nowrap; }
+@container (max-width: 300px) { .tile .art { width: 60px; } }
 .big small, .big .u { font-size: var(--t-min); font-weight: 500; color: var(--h-ink-2); letter-spacing: 0; }
-.big--missing { font-size: 1.15rem; font-weight: 700; color: var(--h-ink-2); white-space: normal; }
+.big--missing, .tile .big--missing { font-size: 1.15rem; font-weight: 700; color: var(--h-ink-2); white-space: normal; }
 .tone--neg { color: var(--h-bad); }
 .tone--pos { color: var(--h-good); }
 .art { display: block; overflow: visible; filter: drop-shadow(0 8px 6px rgba(59, 6, 23, .33)); }
-.tile .art { width: 104px; margin: -30px -6px -8px -8px; justify-self: end; }
+.tile .art { grid-area: art; align-self: start; justify-self: end; width: 84px; margin: -8px 0 0 -4px; }
 @media (min-width: 860px) {
-  .tile { min-height: 132px; }
-  .tile .art { width: 132px; margin-inline-end: -14px; }
+  .tile .art { width: 92px; }
   .big { font-size: 1.7rem; }
 }
 
@@ -106,6 +125,9 @@ body.home2 {
 .win__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .win__head h2 { margin: 0; font-size: 1.2rem; font-weight: 800; line-height: 1.35; color: var(--h-crimson); }
 .win__head .art { width: 96px; flex: none; margin: -30px 0 -12px -6px; }
+/* T-091b: the text side of a head may shrink (a long amount wraps, never runs under the picture) */
+.win__head > div { flex: 1 1 0; min-width: 0; container-type: inline-size; }
+.win__head > div .big { font-size: 1.6rem; font-size: clamp(1.05rem, 8.5cqi, 1.8rem); }
 .switch { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; margin: 12px 0 4px;
   padding: 3px; border-radius: 13px; background: var(--h-quiet-bg); }
 .switch__btn { min-height: 44px; border: 0; border-radius: 10px; background: none; color: var(--h-ink); font: inherit;
@@ -162,7 +184,6 @@ body.home2 {
 /* ---- the serious one: card shortages over the limit ---- */
 .win--alarm { --face: var(--h-alarm); --face-2: var(--h-alarm-2); --edge: var(--h-gold); --edge-2: var(--h-gold-dark);
   --tab-ink: var(--h-ivory); color: var(--h-ivory); }
-.win--alarm .win__tab { box-shadow: inset 0 2px 0 rgba(255, 180, 160, .35); }
 .win--alarm .win__head h2 { color: var(--h-ivory); }
 .win--alarm .rule { height: 0; margin: 10px 0 2px; border-top: 3px double var(--h-gold); opacity: .8; }
 .win--alarm .rows .row { border-color: var(--h-alarm-line); }
@@ -243,11 +264,12 @@ html.hdlg-open { overflow: hidden; }
   body.home2 { background-size: auto, 180px, auto; }
   .home2 .page { padding-inline: 12px; }
   .win { margin-top: 31px; padding: 10px 14px 12px; border-radius: 18px; }
-  .win__tab { inset-inline-start: 20px; height: 25px; line-height: 22px; font-size: var(--t-min); }
-  .tile { min-height: 76px; }
-  .tile .art { width: 84px; margin: -26px -6px -6px -6px; }
+  .win__tab { inset-inline-start: 30px; height: 29px; line-height: 22px; font-size: var(--t-min); }
+  .tile .art { width: 72px; margin-top: -4px; }
   .tile__name { font-size: var(--t-min); }
   .big { font-size: 1.45rem; }
+  .tile .big { font-size: 1.45rem; font-size: clamp(1.05rem, 8.5cqi, 1.6rem); }
+  .win__head > div .big { font-size: 1.45rem; font-size: clamp(1.05rem, 8.5cqi, 1.6rem); }
   .hsec__title { font-size: 1.15rem; margin-top: 8px; }
   .win__head .art { width: 80px; }
   .htable { font-size: var(--t-min); }
@@ -258,7 +280,6 @@ html.hdlg-open { overflow: hidden; }
 .win--stage { --face: var(--h-crimson); --face-2: var(--h-night); --edge: var(--h-gold); --edge-2: var(--h-gold-dark);
   --tab-ink: var(--h-gold-hi); color: var(--h-ivory); text-align: center; padding-bottom: 14px;
   background: radial-gradient(60% 46% at 50% 62%, rgba(194, 47, 90, .45), transparent), linear-gradient(var(--h-crimson), var(--h-night)); }
-.win--stage .win__tab { box-shadow: inset 0 2px 0 rgba(255, 217, 154, .4); }
 .win--formal { --edge: var(--h-gold-hi); }
 .stage__title { margin: 4px 0 2px; font-size: clamp(1.3rem, 5.6vw, 1.75rem); font-weight: 900; line-height: 1.35; color: var(--h-gold-hi); }
 .stage__sub { margin: 4px auto; max-width: 640px; font-size: var(--t-min); color: var(--h-gold-soft); }

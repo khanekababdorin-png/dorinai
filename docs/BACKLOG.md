@@ -25,6 +25,7 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 
 ## 2. Owner checks (phone 390px / desktop)
 
+- [ ] T-091b (tag `v1.8-final`): phone (iPhone Safari) + desktop — home tiles: no picture over an amount (owner, partner, branches); date tabs on windows and timelines one clean shape at 100% / 125% / 150%.
 - [ ] T-091 (tag `v1.8-warehouse-preview`): phone (iPhone Safari) + desktop look of «انبار» in each role — owner (4 parts), central manager, a branch manager, partner, accountant; everything must look switched off but readable.
 - [ ] T-090 (version 1.8): phone + desktop look of the card summary (every card), the 🗑 on card rows / expense list / exits windows / salary window / timelines, the confirm page, «بیشتر» → «حذف‌شده‌ها» and «نظرات مشتریان», the home window «نظرات مشتریان».
 - [ ] T-089 (version 1.7): phone (iPhone Safari) + desktop look of every changed page — cash report, cards («همه‌ی روزها», real-balance line), employee window, counterparty and «حساب با مرکزی» timelines, owner home exits rows, «شروع از این موجودی», «پاک کردن فاکتورهای تأییدنشده»; 16px text everywhere. Not checked in a browser by Claude Code (dev-DB migration was blocked by the permission check).

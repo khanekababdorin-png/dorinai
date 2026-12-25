@@ -1414,29 +1414,38 @@ label, dt, th, .lrow__main, .entry-row__title, .party-list__name { font-weight: 
 
 /* ---- timelines (items 13, 14): one card per entry, date as a tab on the upper edge; never 0 height ---- */
 .timeline { list-style: none; margin: 0; padding: 14px 0 0; display: block; }
-.tl { position: relative; margin: 0 0 18px; padding-top: 14px; }
+/* T-091b (owner: «lines and small edges where the date tab joins»): the date is a folder tab of the SAME card — same
+   background, same 1px outline, no line under it (it covers the card's top border), so card + tab are one shape. */
+.tl { --tl-bg: var(--surface); --tl-ink: var(--ruby-800); position: relative; margin: 0 0 16px; padding-top: 26px; }
 .tl > details { display: block; min-height: 3.2rem; border-radius: 12px; border: 1px solid var(--line);
-  border-inline-start: 6px solid var(--ink-3); background: var(--surface); box-shadow: var(--shadow); }
+  border-inline-start: 6px solid var(--ink-3); background: var(--tl-bg); box-shadow: var(--shadow); }
 .tl > details > summary { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 14px 10px;
   min-height: 3rem; cursor: pointer; list-style: none; }
 .tl > details > summary::-webkit-details-marker { display: none; }
-.tl__date { position: absolute; top: 0; inset-inline-start: 14px; padding: 1px 12px; border-radius: 8px 8px 0 0;
-  background: var(--ruby-800); color: #fff; font-weight: 700; line-height: 1.6; white-space: nowrap; }
+.tl__date { position: absolute; top: 0; inset-inline-start: 16px; height: 28px; padding: 0 12px; line-height: 26px;
+  border: 1px solid var(--line); border-bottom: 0; border-radius: 10px 10px 0 0; background: var(--tl-bg);
+  color: var(--tl-ink); font-weight: 800; white-space: nowrap; }
 .tl__what { flex: 1 1 auto; font-weight: 750; }
 .tl__amt { font-size: var(--t-amount); font-weight: 850; white-space: nowrap; }
 .tl__body { padding: 0 14px 12px; border-top: 1px dashed var(--line); }
 .tl__body p { margin: 8px 0 0; }
 .tl__by { color: var(--ink-3); }
-.tl--inv > details { border-inline-start-color: #a3261c; background: #fdf1ef; }
+.tl--inv { --tl-bg: #fdf1ef; --tl-ink: #8e1f2c; }
+.tl--inv > details { border-inline-start-color: #a3261c; }
 .tl--inv .tl__amt, .tl--inv .tl__what { color: #8e1f2c; }
-.tl--pay > details { border-inline-start-color: #23704a; background: #eef7f1; }
+.tl--pay { --tl-bg: #eef7f1; --tl-ink: #1b5e3c; }
+.tl--pay > details { border-inline-start-color: #23704a; }
 .tl--pay .tl__amt { color: #1b5e3c; }
-.tl--ret > details { border-inline-start-color: var(--gold); background: #faf4e6; }
+.tl--ret { --tl-bg: #faf4e6; --tl-ink: #6b4e1f; }
+.tl--ret > details { border-inline-start-color: var(--gold); }
 .tl--ret .tl__amt { color: var(--gold-dark); }
-.tl--off > details { border-inline-start-color: #5b4a7a; background: #f3f0f8; }
-.tl--wait > details { border-inline-start-color: #8a777b; background: #f6f4f2; border-style: dashed; }
-.tl--open > details { border-inline-start-color: var(--gold); background: var(--gold-soft); }
-.tl--open .tl__date { background: var(--gold-dark); }
+.tl--off { --tl-bg: #f3f0f8; --tl-ink: #4a3b66; }
+.tl--off > details { border-inline-start-color: #5b4a7a; }
+.tl--wait { --tl-bg: #f6f4f2; --tl-ink: #5e4d51; }
+.tl--wait > details, .tl--wait .tl__date { border-style: dashed; }
+.tl--wait > details { border-inline-start-color: #8a777b; }
+.tl--open { --tl-bg: var(--gold-soft); --tl-ink: #6b4e1f; }
+.tl--open > details { border-inline-start-color: var(--gold); }
 .tl.is-void > details { opacity: .6; }
 .tl.is-void .tl__amt { text-decoration: line-through; }
 .tl--empty { padding: 14px; color: var(--ink-3); }

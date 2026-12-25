@@ -1,140 +1,257 @@
-"""T-009 (owner 1405/09/23): text messages from branch managers to the owner, on ALL THREE branches (shared code).
-The manager sees only its own branch's messages and the owner's replies; the owner lists all, filters by branch,
-marks read and replies; unread count in the owner menu; central manager has no access; create/read/reply audited."""
-from django.test import TestCase
+"""T-093c part C (owner, D-111): messages between people, all three branches. Every pair of roles (allowed and refused),
+also with a forged form and by direct address; who sees a message and its files; replies; the unread mark; the owner's
+«همه‌ی پیام‌ها»; and the OLD messages (T-009), seen only by the owner as before. Invented data only."""
+import tempfile
+
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db.models import ProtectedError
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from apps.accounts.models import Role, User
 from apps.branch.services import BusinessError
 from apps.branch.tests import PW
 from apps.core.models import AuditLog, Location
-from apps.files import services
-from apps.files.models import Attachment, BranchMessage
+from apps.files import messaging, services
+from apps.files.models import BranchMessage, Message, MessageFile
 
 BRANCHES = ("shahin", "shahrara", "fatemi")
+PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 32
 
 
 def req(user):
     return type("R", (), {"user": user, "META": {}})()
 
 
-class MessageTests(TestCase):
+class MsgBase(TestCase):
     def setUp(self):
-        self.owner = User.objects.create_user("t9_owner", password=PW, role=Role.OWNER)
+        mk = User.objects.create_user
+        self.owner = mk("m_owner", password=PW, role=Role.OWNER)
+        self.p1, self.p2 = (mk(f"m_partner{i}", password=PW, role=Role.PARTNER) for i in (1, 2))
+        self.cm = mk("m_central", password=PW, role=Role.CENTRAL_MANAGER)
+        self.acct = mk("m_acct", password=PW, role=Role.ACCOUNTANT)
         self.locs = {c: Location.objects.get(code=c) for c in BRANCHES}
-        self.mgrs = {c: User.objects.create_user(f"t9_{c}", password=PW, role=Role.BRANCH_MANAGER, location=loc)
-                     for c, loc in self.locs.items()}
-        self.central = User.objects.create_user("t9_central", password=PW, role=Role.CENTRAL_MANAGER,
-                                                location=Location.objects.get(code="central_kitchen"))
+        self.mgr = {c: mk(f"m_{c}", password=PW, role=Role.BRANCH_MANAGER, location=loc) for c, loc in self.locs.items()}
+        self.everyone = [self.owner, self.p1, self.p2, self.cm, self.acct, *self.mgr.values()]
 
     def login(self, user):
         self.client.logout()
         self.assertEqual(self.client.post(reverse("accounts:login"),
                                           {"username": user.username, "password": PW}).status_code, 302)
 
-    def send(self, code, text, **extra):
-        return self.client.post(f"/branch/{code}/files/messages/new/", {"text": text, **extra})
+    def may(self, sender, to):
+        """The owner's rule, written again here independently of the code."""
+        if sender == to:
+            return False
+        s, t = sender.role, to.role
+        if s in ("owner", "partner"):
+            return True
+        if s == "accountant":
+            return t == "owner"
+        if s == "central_manager":
+            return t in ("owner", "partner", "branch_manager")
+        return t in ("owner", "partner", "central_manager")
 
-    def attachment(self, code, name="a.png"):
-        return Attachment.objects.create(location=self.locs[code], file=f"{code}/x/{name}", original_name=name,
-                                         content_type="image/png", size=10, created_by=self.mgrs[code])
+    def body(self, url):
+        r = self.client.get(url)
+        self.assertEqual(r.status_code, 200, url)
+        return r.content.decode()
 
-    def test_each_branch_manager_sends_and_sees_only_own_messages(self):
-        for code in BRANCHES:
-            self.login(self.mgrs[code])
-            page = self.client.get(f"/branch/{code}/files/").content.decode()
-            # T-063 (owner): the «پیام به مالک» box is gone from the files page (UI only; the endpoint and data stay)
-            self.assertNotIn("پیام به مالک", page, code)
-            self.assertNotIn('name="text"', page, code)
-            r = self.send(code, f"پیام آزمایشی {code}")
-            self.assertEqual(r.status_code, 302, code)
-            m = BranchMessage.objects.get(text=f"پیام آزمایشی {code}")
-            self.assertEqual((m.location, m.created_by, m.kind, m.read_by_owner_at), (self.locs[code], self.mgrs[code], "text", None))
-            self.assertTrue(AuditLog.objects.filter(action="message.create", object_id=str(m.pk)).exists())
-        for code in BRANCHES:
-            self.login(self.mgrs[code])
-            page = self.client.get(f"/branch/{code}/files/").content.decode()
+
+class RecipientRuleTests(MsgBase):
+    def test_every_pair_of_people_in_the_list_and_by_a_forged_form(self):
+        for s in self.everyone:
+            self.login(s)
+            page = self.body("/messages/new/").split("<main", 1)[1]
+            for t in self.everyone:
+                ok = self.may(s, t)
+                self.assertEqual(f'value="{t.pk}"' in page, ok, (s.username, t.username))
+                if not ok and t != s:
+                    self.assertNotIn(t.username, page)
+                n = Message.objects.count()
+                r = self.client.post("/messages/new/", {"to": [t.pk], "text": f"{s.username}>{t.username}"})
+                self.assertEqual((r.status_code, Message.objects.count() - n), (302, 1) if ok else (200, 0), (s, t))
+                if not ok:
+                    with self.assertRaises(BusinessError):
+                        messaging.send(req(s), to=[t], text="x")
+        # one refused person among allowed ones: nothing is sent
+        self.login(self.mgr["shahin"])
+        n = Message.objects.count()
+        self.client.post("/messages/new/", {"to": [self.owner.pk, self.mgr["fatemi"].pk], "text": "x"})
+        self.assertEqual(Message.objects.count(), n)
+
+    def test_a_branch_manager_never_sees_another_branch(self):
+        for code, m in self.mgr.items():
+            self.login(m)
+            page = self.body("/messages/new/").split("<main", 1)[1]
             for other in BRANCHES:
-                self.assertNotIn(f"پیام آزمایشی {other}", page, (code, other))   # T-063: no message list on this page
                 if other != code:
-                    self.assertEqual(self.client.get(f"/branch/{other}/files/").status_code, 404)
-                    self.assertEqual(self.send(other, "نفوذ").status_code, 404)
-        self.assertFalse(BranchMessage.objects.filter(text="نفوذ").exists())
+                    self.assertNotIn(self.locs[other].name, page)
+        # a message of central to several branches: a manager does not see the other recipients
+        m = messaging.send(req(self.cm), to=self.mgr.values(), text="برای همه‌ی شعبه‌ها")
+        self.login(self.mgr["shahin"])
+        for url in ("/messages/", f"/messages/{m.pk}/"):
+            page = self.body(url).split("<main", 1)[1]
+            self.assertNotIn("m_fatemi", page)
+            self.assertNotIn("m_shahrara", page)
+        self.login(self.cm)
+        self.assertIn("m_fatemi", self.body(f"/messages/{m.pk}/"))                 # the sender sees whom they chose
 
-    def test_text_required_and_max_length(self):
-        self.login(self.mgrs["shahrara"])
-        self.assertEqual(self.send("shahrara", "   ").status_code, 200)
-        self.assertEqual(self.send("shahrara", "x" * 2001).status_code, 200)
-        self.assertFalse(BranchMessage.objects.exists())
-        self.assertEqual(self.send("shahrara", "x" * 2000).status_code, 302)
+    def test_inactive_people_and_bad_input(self):
+        User.objects.filter(pk=self.p2.pk).update(is_active=False)
+        self.login(self.cm)
+        self.assertNotIn(f'value="{self.p2.pk}"', self.body("/messages/new/"))
+        for data in ({"to": [self.p2.pk], "text": "x"}, {"text": "x"}, {"to": [self.owner.pk], "text": "  "},
+                     {"to": [self.owner.pk], "text": "x" * 2001}, {"to": ["abc"], "text": "x"}, {"to": [99999], "text": "x"}):
+            self.assertEqual(self.client.post("/messages/new/", data).status_code, 200, data)
+        self.assertFalse(Message.objects.exists())
 
-    def test_attachment_must_be_own_branch(self):
-        own, foreign = self.attachment("fatemi"), self.attachment("shahin")
-        self.login(self.mgrs["fatemi"])
-        self.assertEqual(self.send("fatemi", "با فایل", attachment=own.pk).status_code, 302)
-        self.assertEqual(BranchMessage.objects.get(text="با فایل").attachment, own)
-        self.assertEqual(self.send("fatemi", "فایل دیگران", attachment=foreign.pk).status_code, 200)   # not in the list
-        self.assertFalse(BranchMessage.objects.filter(text="فایل دیگران").exists())
-        with self.assertRaises(BusinessError):          # the service refuses too
-            services.create_message(req(self.mgrs["fatemi"]), location=self.locs["fatemi"], text="x", attachment=foreign)
+    def test_signed_out_is_sent_to_login(self):
+        m = messaging.send(req(self.cm), to=[self.owner], text="x")
+        self.client.logout()
+        for url in ("/messages/", "/messages/sent/", "/messages/all/", "/messages/new/", f"/messages/{m.pk}/"):
+            self.assertIn("/accounts/login/", self.client.get(url)["Location"])
 
-    def test_owner_lists_filters_marks_read_and_replies(self):
-        for code in BRANCHES:
-            services.create_message(req(self.mgrs[code]), location=self.locs[code], text=f"سلام از {code}")
+
+@override_settings(MEDIA_ROOT=tempfile.mkdtemp(prefix="dorin-test-"))
+class VisibilityTests(MsgBase):
+    def test_only_sender_recipients_and_owner_see_text_and_files(self):
+        pairs = [(self.mgr["shahin"], [self.p1, self.cm]), (self.cm, [self.mgr["fatemi"]]), (self.p1, [self.p2, self.acct]),
+                 (self.acct, [self.owner]), (self.p2, [self.mgr["shahrara"], self.mgr["shahin"]]), (self.owner, [self.cm])]
+        for i, (s, to) in enumerate(pairs):
+            self.login(s)
+            r = self.client.post("/messages/new/", {"to": [u.pk for u in to], "text": f"راز {i}",
+                                                    "files": [SimpleUploadedFile("a.png", PNG), SimpleUploadedFile("b.png", PNG)]})
+            self.assertEqual(r.status_code, 302)
+            m = Message.objects.get(text=f"راز {i}")
+            self.assertEqual(m.files.count(), 2)
+            allowed = {s, self.owner, *to}
+            for u in self.everyone:
+                self.login(u)
+                want = 200 if u in allowed else 404
+                self.assertEqual(self.client.get(f"/messages/{m.pk}/").status_code, want, (i, u.username))
+                for f in m.files.all():
+                    r = self.client.get(f"/messages/file/{f.pk}/?inline=1")
+                    self.assertEqual(r.status_code, want, (i, u.username))
+                    if want == 200:
+                        self.assertEqual(b"".join(r.streaming_content), PNG)
+                        self.assertEqual(r["X-Content-Type-Options"], "nosniff")
+                for url in ("/messages/", "/messages/sent/"):
+                    shown = f"راز {i}" in self.body(url)
+                    self.assertEqual(shown, u in to if url == "/messages/" else u == s, (i, u.username, url))
+                if u not in allowed:
+                    self.assertEqual(self.client.post(f"/messages/{m.pk}/", {"text": "نفوذ"}).status_code, 404)
+        self.assertFalse(Message.objects.filter(text="نفوذ").exists())
+        for code in BRANCHES:                                                     # never in a branch's file list
+            self.login(self.mgr[code])
+            self.assertNotIn("a.png", self.body(f"/branch/{code}/files/"))
+
+    def test_owner_section_of_messages_between_others_without_unread_mark(self):
+        between = messaging.send(req(self.cm), to=[self.p1], text="بین دیگران")
+        messaging.send(req(self.cm), to=[self.owner, self.p1], text="برای خودم هم")
         self.login(self.owner)
-        nav = {i["label"] for i in self.client.get("/owner/").context["nav_items"]}
-        self.assertIn("بیشتر (۳)", nav)               # T-086: the heading moved under «بیشتر»; the badge stays on the bar
-        tabs = {i["label"] for i in self.client.get("/owner/messages/").context["owner_tabs"]}
-        self.assertEqual(tabs, set())                 # T-087: «پیام‌ها» has one page only → no tab row
-        page = self.client.get("/owner/messages/").content.decode()
-        for code in BRANCHES:
-            self.assertIn(f"سلام از {code}", page)
-        self.assertLess(page.index("سلام از fatemi"), page.index("سلام از shahin"))   # newest first
-        page = self.client.get("/owner/messages/?branch=shahrara").content.decode()
-        self.assertIn("سلام از shahrara", page)
-        self.assertNotIn("سلام از shahin", page)
-        m = BranchMessage.objects.get(text="سلام از shahin")
-        self.assertEqual(self.client.post(f"/owner/messages/{m.pk}/read/").status_code, 302)
-        m.refresh_from_db()
-        self.assertIsNotNone(m.read_by_owner_at)
-        self.assertIn("بیشتر (۲)", {i["label"] for i in self.client.get("/owner/").context["nav_items"]})   # T-087
-        m2 = BranchMessage.objects.get(text="سلام از fatemi")
-        self.assertEqual(self.client.post(f"/owner/messages/{m2.pk}/reply/", {"reply": "دریافت شد"}).status_code, 302)
-        m2.refresh_from_db()
-        self.assertEqual((m2.owner_reply, m2.replied_by), ("دریافت شد", self.owner))
-        self.assertIsNotNone(m2.owner_replied_at)
-        self.assertIsNotNone(m2.read_by_owner_at)                   # a reply also marks it read
-        self.assertTrue(AuditLog.objects.filter(action="message.reply", object_id=str(m2.pk)).exists())
-        self.assertTrue(AuditLog.objects.filter(action="message.read", object_id=str(m.pk)).exists())
-        # T-063 (owner): the message box (with the replies) is no longer on the branch files page; other branches never
-        self.login(self.mgrs["fatemi"])
-        self.assertNotIn("دریافت شد", self.client.get("/branch/fatemi/files/").content.decode())
-        self.login(self.mgrs["shahin"])
-        self.assertNotIn("دریافت شد", self.client.get("/branch/shahin/files/").content.decode())
+        page = self.body("/messages/all/")
+        self.assertIn("بین دیگران", page)
+        self.assertNotIn("برای خودم هم", page)
+        self.assertNotIn("msg-row--new", page)
+        self.assertEqual(messaging.unread_count(self.owner), 1)                   # only the one sent to the owner
+        detail = self.body(f"/messages/{between.pk}/")
+        self.assertNotIn("<textarea", detail)                                     # the owner only looks
+        self.assertEqual(self.client.post(f"/messages/{between.pk}/", {"text": "x"}).status_code, 404)
+        self.assertEqual(messaging.unread_count(self.p1), 2)                      # looking never marks it read for others
+        for u in self.everyone[1:]:
+            self.login(u)
+            self.assertIn(self.client.get("/messages/all/").status_code, (403, 404), u.username)
+            self.assertNotIn("/messages/all/", self.body("/messages/"))
 
-    def test_owner_does_not_send_and_others_cannot_use_owner_pages(self):
-        self.login(self.owner)
-        page = self.client.get("/branch/shahin/files/").content.decode()
-        self.assertNotIn('action="/branch/shahin/files/messages/new/"', page)
-        self.assertEqual(self.send("shahin", "از طرف مالک").status_code, 404)
-        self.assertFalse(BranchMessage.objects.exists())
-        m = services.create_message(req(self.mgrs["shahin"]), location=self.locs["shahin"], text="x")
-        for user in (self.mgrs["shahin"], self.central):
-            self.login(user)
-            code = 404 if user is self.central else 403      # T-012: central manager -> 404 on owner pages
-            self.assertEqual(self.client.get("/owner/messages/").status_code, code)
-            self.assertEqual(self.client.post(f"/owner/messages/{m.pk}/read/").status_code, code)
-            self.assertEqual(self.client.post(f"/owner/messages/{m.pk}/reply/", {"reply": "x"}).status_code, code)
-        for code in BRANCHES:                                        # central manager: no branch page either
-            self.assertEqual(self.client.get(f"/branch/{code}/files/").status_code, 404)
-        with self.assertRaises(BusinessError):
-            services.reply_message(req(self.mgrs["shahin"]), m, "x")
-        m.refresh_from_db()
-        self.assertEqual((m.owner_reply, m.read_by_owner_at), ("", None))
+    def test_no_text_about_who_else_can_read(self):
+        messaging.send(req(self.cm), to=[self.p1], text="سلام")
+        for u in self.everyone:
+            self.login(u)
+            for url in ("/messages/new/", "/messages/", "/messages/sent/"):
+                page = self.body(url).split("<main", 1)[1].split("</main>", 1)[0]
+                for bad in ("محرمانه", "فقط گیرنده", "مالک می‌بیند", "مالک هم", "خصوصی"):
+                    self.assertNotIn(bad, page)
+
+    def test_bad_file_sends_nothing(self):
+        self.login(self.cm)
+        for f in (SimpleUploadedFile("a.exe", b"MZ"), SimpleUploadedFile("a.png", b"not a png"), SimpleUploadedFile("a.png", b"")):
+            r = self.client.post("/messages/new/", {"to": [self.owner.pk], "text": "x", "files": [SimpleUploadedFile("ok.png", PNG), f]})
+            self.assertEqual(r.status_code, 200)
+        r = self.client.post("/messages/new/", {"to": [self.owner.pk], "text": "x",
+                                                "files": [SimpleUploadedFile(f"{i}.png", PNG) for i in range(6)]})
+        self.assertEqual(r.status_code, 200)
+        self.assertFalse(Message.objects.exists() or MessageFile.objects.exists())
+
+
+class ReplyAndUnreadTests(MsgBase):
+    def test_reply_goes_to_the_sender_only_and_unread_mark(self):
+        m = messaging.send(req(self.p1), to=[self.mgr["fatemi"], self.acct, self.cm], text="سؤال")
+        for u in (self.mgr["fatemi"], self.acct, self.cm):
+            self.login(u)
+            home = self.client.get("/", follow=True).content.decode()
+            self.assertIn('aria-label="1 پیام تازه"', home, u.username)            # the mark on the dashboard
+            self.assertIn("msg-row--new", self.body("/messages/"))
+            self.assertIn("<textarea", self.body(f"/messages/{m.pk}/"))
+            self.assertEqual(messaging.unread_count(u), 0)                        # opened = read
+            self.assertNotIn("پیام تازه\"", self.client.get("/", follow=True).content.decode())
+            r = self.client.post(f"/messages/{m.pk}/", {"text": f"پاسخ {u.username}"})
+            self.assertEqual(r.status_code, 302)                                  # the accountant too: the partner wrote first
+            a = Message.objects.get(text=f"پاسخ {u.username}")
+            self.assertEqual([x.user for x in a.recipients.all()], [self.p1])
+            self.assertEqual((a.reply_to, a.root), (m, m))
+        self.assertEqual(messaging.unread_count(self.p1), 3)
+        self.login(self.mgr["fatemi"])                                            # never another person's answer
+        page = self.body(f"/messages/{m.pk}/")
+        self.assertIn("پاسخ m_fatemi", page)
+        self.assertNotIn("پاسخ m_central", page)
+        self.login(self.p1)
+        page = self.body(f"/messages/{m.pk}/")
+        for name in ("m_fatemi", "m_acct", "m_central"):
+            self.assertIn(f"پاسخ {name}", page)
+        with self.assertRaises(BusinessError):                                    # no reply to one's own message
+            messaging.reply(req(self.p1), m, text="x")
+        self.assertTrue(AuditLog.objects.filter(action="message.reply", actor=self.acct).exists())
+
+    def test_accountant_stays_view_only_elsewhere(self):
+        self.login(self.acct)
+        self.assertEqual(self.client.post("/branch/shahin/expenses/new/", {}).status_code, 403)
+        self.assertEqual(self.client.get("/owner/messages/").status_code, 404)
 
     def test_messages_are_never_deleted(self):
-        m = services.create_message(req(self.mgrs["shahin"]), location=self.locs["shahin"], text="ماندگار")
-        from django.db.models import ProtectedError
-        with self.assertRaises(ProtectedError):                      # its branch / author cannot be removed under it
-            self.mgrs["shahin"].delete()
-        self.assertTrue(BranchMessage.objects.filter(pk=m.pk).exists())
+        m = messaging.send(req(self.cm), to=[self.p1], text="ماندگار")
+        for obj in (self.cm, self.p1, m):
+            with self.assertRaises(ProtectedError):
+                obj.delete()
+
+
+class OldMessagesTests(MsgBase):
+    def setUp(self):
+        super().setUp()
+        self.old = {c: BranchMessage.objects.create(location=self.locs[c], created_by=self.mgr[c], text=f"قدیمی {c}",
+                                                    owner_reply="دریافت شد") for c in BRANCHES}
+
+    def test_only_the_owner_sees_them_as_before(self):
+        self.login(self.owner)
+        page = self.body("/owner/messages/")
+        for c in BRANCHES:
+            self.assertIn(f"قدیمی {c}", page)
+        self.assertNotIn("<textarea", page)                                       # look only; a new message instead
+        page = self.body("/owner/messages/?branch=shahrara")
+        self.assertNotIn("قدیمی shahin", page)
+        self.assertIn("بیشتر (۳)", {i["label"] for i in self.client.get("/owner/").context["nav_items"]})
+        self.assertEqual(self.client.post(f"/owner/messages/{self.old['shahin'].pk}/read/").status_code, 302)
+        self.assertIn("بیشتر (۲)", {i["label"] for i in self.client.get("/owner/").context["nav_items"]})
+        self.assertTrue(AuditLog.objects.filter(action="message.read").exists())
+        for u in self.everyone[1:]:
+            self.login(u)
+            self.assertIn(self.client.get("/owner/messages/").status_code, (403, 404), u.username)
+            self.assertIn(self.client.post(f"/owner/messages/{self.old['fatemi'].pk}/read/").status_code, (403, 404))
+            for url in ("/messages/", "/messages/sent/"):
+                self.assertNotIn("قدیمی", self.body(url))
+            with self.assertRaises(BusinessError):
+                services.mark_message_read(req(u), self.old["fatemi"])
+        for c in BRANCHES:                                                        # no suggestion of an old text either
+            self.login(self.mgr[c])
+            self.assertNotIn("قدیمی", self.client.get(f"/branch/{c}/suggest/?field=message.text&q=قد").content.decode())
+            self.assertEqual(self.client.post(f"/branch/{c}/files/messages/new/", {"text": "x"}).status_code, 404)

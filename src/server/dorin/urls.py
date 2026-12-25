@@ -6,6 +6,7 @@ urlpatterns = [
     path("", include("apps.core.urls")),
     path("home/", include("apps.home.urls")),                        # T-084: partner + branch managers' home
     path("accounts/", include("apps.accounts.urls")),
+    path("messages/", include("apps.files.message_urls")),           # T-093c (D-111): messages, every role
     path("branch/", include("apps.branch.urls")),
     path("branch/", include("apps.central.urls")),
     path("branch/", include("apps.files.urls")),

@@ -13,7 +13,7 @@ from apps.branch.services import BusinessError
 from apps.core import jalali
 from apps.core.models import Location
 from . import services
-from .forms import MessageForm, ReplyForm, UploadForm
+from .forms import UploadForm
 from .models import Attachment, BranchMessage
 
 
@@ -52,53 +52,9 @@ def branch_files(request):
     for a in page:
         a.link_label = services.link_label(a)
     return render(request, "files/branch_list.html", {
-        **_message_context(request, loc),
         "form": form, "page": page, "linked": linked, "link_raw": services.link_key(linked) if linked else "",
         "linked_label": services.LINK_LABELS[services.link_key(linked).split(":")[0]] if linked else "",
         "max_mb": services.max_bytes() // (1024 * 1024)})
-
-
-def _message_form(request, loc, data=None):
-    """«پیام به مالک» is sent only by the branch's own manager (not by the owner viewing the branch page)."""
-    if not request.user.manages_branch(loc):       # T-059: the branch's manager or a partner
-        return None
-    files_qs = Attachment.objects.filter(location=loc, is_void=False).order_by("-created_at")[:30]
-    files_qs = Attachment.objects.filter(pk__in=[a.pk for a in files_qs]).order_by("-created_at")
-    return MessageForm(data, files_qs=files_qs, auto_id="id_msg_%s")
-
-
-def _message_context(request, loc, form=None):
-    """T-009: this branch's messages (never another branch's) with the owner's replies, newest first."""
-    msgs = BranchMessage.objects.filter(location=loc).select_related("created_by", "attachment")
-    return {"message_form": form or _message_form(request, loc),
-            "branch_messages": Paginator(msgs, 20).get_page(request.GET.get("mpage"))}
-
-
-@branch_access(write=True)
-def message_send(request):
-    loc = request.location
-    form = _message_form(request, loc, request.POST if request.method == "POST" else None)
-    if form is None:
-        raise Http404
-    if request.method == "POST" and form.is_valid():
-        try:
-            services.create_message(request, location=loc, text=form.cleaned_data["text"],
-                                    attachment=form.cleaned_data["attachment"])
-        except BusinessError as e:
-            form.add_error("text", str(e))
-        else:
-            messages.success(request, "پیام برای مالک فرستاده شد.")
-            return redirect(f"{reverse('files:branch_list', kwargs={'location_code': loc.code})}#messages")
-    if request.method != "POST":
-        return redirect("files:branch_list", location_code=loc.code)
-    # invalid: show the files page again with the errors kept in the message box
-    qs = Attachment.objects.filter(location=loc, is_void=False).select_related("created_by", "linked_type")
-    page = Paginator(qs, 30).get_page(None)
-    for a in page:
-        a.link_label = services.link_label(a)
-    return render(request, "files/branch_list.html", {
-        **_message_context(request, loc, form), "form": UploadForm(), "page": page, "linked": None, "link_raw": "",
-        "linked_label": "", "max_mb": services.max_bytes() // (1024 * 1024)})
 
 
 @branch_access()
@@ -106,6 +62,11 @@ def download(request, pk):
     att = get_object_or_404(Attachment, pk=pk, location=request.location)
     if att.is_void and not request.user.is_owner:
         raise Http404
+    return serve_file(request, att)
+
+
+def serve_file(request, att):
+    """The stored file as a response, AFTER the caller checked the access (branch file or message file)."""
     inline = request.GET.get("inline") == "1" and att.content_type in services.INLINE_TYPES
     try:
         fh = att.file.open("rb")
@@ -151,7 +112,8 @@ def owner_files(request):
     return render(request, "files/owner_list.html", {"page": page, "branches": branches, "branch": code})
 
 
-# ------------------------------------------------------------------ owner: «پیام‌های شعب» (T-009)
+# ------------------------------------------------------------------ owner: the OLD «پیام‌های شعب» (T-009), look only
+# T-093c: new messages are in message_views; the old ones stay here, seen only by the owner as before.
 
 @owner_required
 def owner_messages(request):
@@ -165,7 +127,7 @@ def owner_messages(request):
     branches = Location.objects.filter(kind=Location.Kind.BRANCH, is_active=True)
     return render(request, "files/owner_messages.html", {
         "page": Paginator(qs, 30).get_page(request.GET.get("page")), "branches": branches, "branch": code,
-        "status": status, "unread": services.unread_message_count(), "reply_form": ReplyForm()})
+        "status": status, "unread": services.unread_message_count()})
 
 
 def _owner_back(request):
@@ -178,21 +140,4 @@ def _owner_back(request):
 def owner_message_read(request, pk):
     services.mark_message_read(request, get_object_or_404(BranchMessage, pk=pk))
     messages.success(request, "پیام خوانده‌شده علامت خورد.")
-    return redirect(_owner_back(request))
-
-
-@owner_required
-@require_POST
-def owner_message_reply(request, pk):
-    m = get_object_or_404(BranchMessage, pk=pk)
-    form = ReplyForm(request.POST)
-    if form.is_valid():
-        try:
-            services.reply_message(request, m, form.cleaned_data["reply"])
-        except BusinessError as e:
-            messages.error(request, str(e))
-        else:
-            messages.success(request, f"پاسخ برای شعبه {m.location.name} ثبت شد.")
-    else:
-        messages.error(request, "متن پاسخ را بنویسید (حداکثر ۲۰۰۰ نویسه).")
     return redirect(_owner_back(request))

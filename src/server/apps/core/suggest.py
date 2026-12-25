@@ -101,13 +101,11 @@ REGISTRY.update({
     # per branch: reasons / notes may hold personal data (finance-reviewer T-024)
     "reason.text": SuggestField("branch", _REASONS, shared=False),
     "note.text": SuggestField("branch", _NOTES, shared=False),
-    "message.text": SuggestField("branch", (Source("files.BranchMessage", "text"),), shared=False),
     # owner pages (no branch in the URL): the same texts of every branch + the owner's own notes
     "reason.text.all": SuggestField("owner", tuple(Source(s.model, s.field, s.filters, None) for s in _REASONS)
                                     + _OWNER_NOTES),
     "note.text.all": SuggestField("owner", tuple(Source(s.model, s.field, s.filters, None) for s in _NOTES)
                                   + _OWNER_NOTES),
-    "message.reply": SuggestField("owner", (Source("files.BranchMessage", "owner_reply", location_field=None),)),
     "party.note": SuggestField("owner", (Source("parties.Counterparty", "note", location_field=None),)),
     "party.reason": SuggestField("owner", _OWNER_NOTES),
     "override.reason": SuggestField("owner", _OWNER_NOTES),

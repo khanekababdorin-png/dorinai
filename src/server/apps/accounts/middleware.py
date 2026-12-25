@@ -21,10 +21,14 @@ ACCOUNTANT_PAGES = frozenset({
     "parties:suppliers", "parties:supplier",  # بدهی شعبه به طرف‌حساب‌هایش
     # T-091: «انبار» — the stock pages only (the warehouse views apply their own rule too: apps.warehouse.access)
     "warehouse:home", "warehouse:places", "warehouse:stock", "warehouse:stock_item",
+    # T-093c (owner, D-111): its own messages (to the owner; the rules are in apps.files.messaging) — no business data
+    "msgs:inbox", "msgs:sent", "msgs:new", "msgs:detail", "msgs:file",
 })
 ACCOUNTANT_NAMESPACES = ("accountant",)      # its own view-only pages (central debts, central invoices, picker)
-# The only POSTs: sign out, and changing ITS OWN password (account security, not business data).
-ACCOUNTANT_POSTS = frozenset({"accounts:login", "accounts:logout", "accounts:password_change", "accounts:my_password"})
+# The only POSTs: sign out, changing ITS OWN password (account security, not business data) and, since T-093c (D-111),
+# sending / answering a message.
+ACCOUNTANT_POSTS = frozenset({"accounts:login", "accounts:logout", "accounts:password_change", "accounts:my_password",
+                              "msgs:new", "msgs:detail"})
 
 
 class AccountantGuard:

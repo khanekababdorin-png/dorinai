@@ -1003,12 +1003,11 @@
       if (i.getAttribute("dir") === "ltr" || /numeric|tel|decimal/.test(i.getAttribute("inputmode") || "")) return;
       if (/username|password/.test(i.getAttribute("autocomplete") || "")) return;
       if (NEVER_SUGGEST.indexOf(n) >= 0 || /name$|phone|national|card|sheba|address|number/.test(n)) return;
-      var key = /reason|void/.test(n) ? "reason.text" : (/reply/.test(n) ? "message.reply" :
-                (/^text$|message/.test(n) ? "message.text" : "note.text"));
-      if (branch && key !== "message.reply") { i.setAttribute("data-suggest", key); return; }
+      if (/^text$|reply|message/.test(n)) return;       // T-093c: a message is private to its people — never suggested
+      var key = /reason|void/.test(n) ? "reason.text" : "note.text";
+      if (branch) { i.setAttribute("data-suggest", key); return; }
       if (owner) {
-        i.setAttribute("data-suggest", key === "message.text" ? "message.reply" :
-                       (key === "message.reply" ? key : key + ".all"));
+        i.setAttribute("data-suggest", key + ".all");
         i.setAttribute("data-suggest-scope", "owner");
       }
     });

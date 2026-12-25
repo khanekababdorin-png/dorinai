@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}گفت‌وگو{% endblock %}
+{% block content %}
+<div class="page-head"><h1>گفت‌وگو</h1>{% include "branch/_back.html" with url=back label="پیام‌ها" %}</div>
+<ul class="msg-list">
+{% for x in talk %}
+  <li class="msg-item{% if x.mine %} msg-item--mine{% endif %}" id="m{{ x.pk }}">
+    <div class="msg-item__meta"><strong><bdi>{% if x.mine %}شما{% else %}{{ x.from_label }}{% endif %}{% if x.to_labels %} به {{ x.to_labels|join:"، " }}{% endif %}</bdi></strong> <span class="muted">{{ x.created_at|jdatetime }}</span></div>
+    <div class="msg-item__text">{{ x.text|linebreaksbr }}</div>
+    {% for f in x.files.all %}<p class="msg-item__file">{% if f.is_image or f.content_type == "application/pdf" %}<a href="{% url 'msgs:file' f.pk %}?inline=1" target="_blank" rel="noopener"{% if f.is_image %} data-viewer="{{ f.original_name }}"{% endif %}><bdi>{{ f.original_name }}</bdi></a>{% else %}<a href="{% url 'msgs:file' f.pk %}"><bdi>{{ f.original_name }}</bdi></a>{% endif %}</p>{% endfor %}
+  </li>
+{% endfor %}
+</ul>
+{% if form %}
+<form method="post" action="{{ reply_url }}" enctype="multipart/form-data" class="card form narrow" novalidate>
+  <h2>پاسخ به <bdi>{{ reply_to }}</bdi></h2>
+  {% csrf_token %}
+  {% for e in form.non_field_errors %}<div class="msg msg--error">{{ e }}</div>{% endfor %}
+  {% for field in form %}{% include "accounts/_field.html" %}{% endfor %}
+  <div class="form__actions"><button type="submit" class="btn btn--primary">فرستادن پاسخ</button></div>
+</form>
+{% endif %}
+{% endblock %}

@@ -29,8 +29,9 @@ def dashboard(request):
 def more(request):
     """T-086 (owner): «بیشتر» — every owner page that is not in the menu bar, grouped by heading (nothing removed)."""
     from apps.core.context_processors import owner_more_sections
+    from apps.files.messaging import unread_count
     sections = [{"title": g["label"], "items": [(label, url) for label, url, _ in g["items"]]}
-                for g in owner_more_sections()]
+                for g in owner_more_sections({"inbox": unread_count(request.user)})]
     return render(request, "core/more.html", {"sections": sections, "title": "بیشتر"})
 
 

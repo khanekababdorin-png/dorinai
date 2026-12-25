@@ -36,7 +36,10 @@ ACTION_LABELS = {
     "auth.logout": "خروج",
     "user.create": "ایجاد کاربر",
     "user.update": "ویرایش کاربر",
-    "exit.names": "نام نمایشی خروج‌ها",                    # T-093c (D-111)
+    "message.create": "فرستادن پیام",
+    "message.reply": "پاسخ به پیام",
+    "message.read": "خواندن پیام",
+    "exit.names":"نام نمایشی خروج‌ها",                    # T-093c (D-111)
     "user.password_reset": "تغییر رمز توسط مالک",
     "user.password_change": "تغییر رمز توسط خود کاربر",
     "user.deactivate": "غیرفعال‌سازی کاربر",

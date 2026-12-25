@@ -16,6 +16,8 @@ def nav(request):
     badges = {}          # T-086: label -> number shown as a small badge (the label itself never changes)
     menu_cache = {}      # T-071: the owner menu's branches and review counts are read once per page (was twice)
     if u is not None and u.is_authenticated:
+        from apps.files.messaging import unread_count
+        menu_cache["inbox"] = unread_count(u)        # T-093c: the mark on «پیام‌ها» in the header, every role
         if u.is_owner:
             groups = owner_groups(cache=menu_cache)      # headings: «شعب و مرکزی» opens a branch's «حساب با مرکزی» (T-067)
             # T-086 (owner): only the daily headings in the bar; the rest under «بیشتر» (one hub page, badge = waiting)
@@ -85,7 +87,8 @@ def nav(request):
     if q:          # T-072 (owner): a day chosen on this page stays when moving to the cash report / a card (any branch)
         for item in nav_items + owner_tabs + tabs + switch:
             item["url"] = with_day(item["url"], q)
-    return {"nav_items": nav_items, "owner_tabs": owner_tabs, "branch_tabs": tabs, "partner_switch": switch}
+    return {"nav_items": nav_items, "owner_tabs": owner_tabs, "branch_tabs": tabs, "partner_switch": switch,
+            "unread_messages": menu_cache.get("inbox", 0)}
 
 
 DAY_PAGES = re.compile(r"^/branch/[^/]+/(cash|cards)/(\d+/)?$")     # T-072: pages that open on a chosen day
@@ -174,9 +177,9 @@ def owner_groups(section=None, cache=None):
                                                      branch_ops_enabled=True))
         from apps.sitefeed.services import unseen_count
         # T-087: no expense / exit approval counts any more; T-090: + new website comments (database only)
-        cache["counts"] = (unread_message_count(), unseen_count())
+        cache["counts"] = (cache.get("inbox", 0), unread_message_count(), unseen_count())     # T-093c: + the new messages
     live = cache["live"]
-    unread, site_new = cache["counts"]
+    unread, unread_old, site_new = cache["counts"]
     idx = BRANCHES_DEFAULT_SECTION if section is None else section
     branches = [(loc.name, branch_tab_items(loc)[min(idx, 3)][1], ("branch:",)) for loc in live]
     # T-028 (owner): «گزارش صندوق» → pick branch → the branch's cash report page (the same page as the manager's).
@@ -190,8 +193,10 @@ def owner_groups(section=None, cache=None):
                          ("قرض کالا", reverse("loans:home"), ("loans:",))]),      # T-076 (D-096): owner views only
         ("انبار", [WAREHOUSE_ITEM()]),                 # T-091: under «بیشتر» (the bar stays one row on a phone)
         # ---- T-086 (owner): the headings below are under «بیشتر» (OWNER_MAIN = the three above)
-        (_reviews_group_label(unread),            # T-087 (D-102): «بررسی خرج‌ها» / «بررسی خروج‌ها» removed
-         [(_messages_label(unread), reverse("owner:messages"), ("owner:message",))]),
+        (_reviews_group_label(unread + unread_old),            # T-087 (D-102): «بررسی خرج‌ها» / «بررسی خروج‌ها» removed
+         [("پیام‌های من", reverse("msgs:inbox"), ("msgs:inbox", "msgs:sent", "msgs:new", "msgs:detail")),   # T-093c
+          ("همه‌ی پیام‌ها", reverse("msgs:all"), ("msgs:all",)),
+          (_messages_label(unread_old), reverse("owner:messages"), ("owner:message",))]),
         # T-090 (owner): the website comments, first thing under «بیشتر», with the number of new ones.
         # T-092b (owner): + «آمار بازدید سایت» (the full site page with the charts); each page marks its own tab
         ("سایت: نظرات و بازدید", [(_site_label(site_new), reverse("sitefeed:comments"), ("sitefeed:comments",)),
@@ -300,8 +305,8 @@ def accountant_branch_tabs(loc):
 
 
 def _messages_label(n):
-    """«پیام‌های شعب» with the number of branch messages the owner has not read yet (T-009)."""
-    return f"پیام‌های شعب ({jalali.to_fa_digits(n)})" if n else "پیام‌های شعب"
+    """T-093c: the OLD branch messages (T-009; look only) with the number the owner has not read yet."""
+    return f"پیام‌های قدیمی شعب ({jalali.to_fa_digits(n)})" if n else "پیام‌های قدیمی شعب"
 
 
 def clock(request):

@@ -12,7 +12,7 @@ from apps.branch.tests import PW
 from apps.central.models import CentralInvoice
 from apps.core import jalali
 from apps.core.models import AuditLog, Location
-from apps.files.models import BranchMessage
+from apps.files.models import Message
 from apps.finance import cards
 from apps.personnel import services as ps
 from apps.personnel.tests import data, req
@@ -116,13 +116,12 @@ class WritesAndAuditTests(T059Base):
 
     def test_message_reaches_owner_with_partner_name(self):
         self.login(self.partner)
-        r = self.client.post(reverse("files:message_send", args=["fatemi"]), {"text": "پیام آزمون شریک"})
+        r = self.client.post(reverse("msgs:new"), {"to": [self.owner.pk], "text": "پیام آزمون شریک"})   # T-093c
         self.assertEqual(r.status_code, 302)
-        m = BranchMessage.objects.get(location=self.locs["fatemi"])
-        self.assertEqual(m.created_by, self.partner)
+        self.assertEqual(Message.objects.get().sender, self.partner)
         self.login(self.owner)
-        page = self.client.get(reverse("owner:messages")).content.decode()
-        self.assertIn("شریک آزمون (شریک)", page)
+        page = self.client.get(reverse("msgs:inbox")).content.decode()
+        self.assertIn("شریک آزمون", page)
 
     def test_personnel_masked_like_manager(self):
         e = ps.create_employee(req(self.owner), location=self.locs["shahin"], data=data())

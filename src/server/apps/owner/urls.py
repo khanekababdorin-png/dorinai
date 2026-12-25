@@ -1,7 +1,7 @@
 from django.urls import path
 
 from apps.central.views import owner_overview, owner_transfer
-from apps.files.views import owner_files, owner_message_read, owner_message_reply, owner_messages
+from apps.files.views import owner_files, owner_message_read, owner_messages
 from apps.finance import views as finance_views
 from apps.parties import views as party_views
 from apps.personnel import views as personnel_views
@@ -31,7 +31,6 @@ urlpatterns = [
     path("files/", owner_files, name="files"),
     path("messages/", owner_messages, name="messages"),
     path("messages/<int:pk>/read/", owner_message_read, name="message_read"),
-    path("messages/<int:pk>/reply/", owner_message_reply, name="message_reply"),
     path("sources/", finance_views.owner_sources, name="sources"),
     path("sources/<slug:location_code>/new/", finance_views.owner_source_add, name="source_add"),
     path("sources/s/<int:pk>/rename/", finance_views.owner_source_rename, name="source_rename"),

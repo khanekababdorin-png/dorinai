@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}پیام تازه{% endblock %}
+{% block content %}
+<div class="page-head"><h1>پیام تازه</h1>{% url 'msgs:inbox' as back_url %}{% include "branch/_back.html" with url=back_url label="پیام‌ها" %}</div>
+<form method="post" enctype="multipart/form-data" class="card form narrow" novalidate>
+  {% csrf_token %}
+  {% for e in form.non_field_errors %}<div class="msg msg--error">{{ e }}</div>{% endfor %}
+  <fieldset class="field ticks{% if form.to.errors %} has-error{% endif %}" data-ticks>
+    <legend>گیرنده (یک یا چند نفر)</legend>
+    <div class="msg-to">{% for t in form.to %}<label class="lrow--check">{{ t.tag }} <span>{{ t.choice_label }}</span></label>{% endfor %}</div>
+    {% for e in form.to.errors %}<div class="field__error">{{ e }}</div>{% endfor %}
+  </fieldset>
+  {% include "accounts/_field.html" with field=form.text %}
+  {% include "accounts/_field.html" with field=form.files %}
+  <div class="form__actions"><button type="submit" class="btn btn--primary">فرستادن</button></div>
+</form>
+{% endblock %}

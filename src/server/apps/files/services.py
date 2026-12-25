@@ -10,6 +10,7 @@ from apps.branch.models import CashClosing, Expense
 from apps.branch.services import BusinessError, can_edit_day
 from apps.central.models import CentralInvoice, CentralPayment, CentralReturn
 from apps.core import audit
+from apps.core.names import named
 from .models import Attachment, BranchMessage
 
 # Allowed types: photos, PDF, Word, Excel, plain text. The content type stored and served is decided here from
@@ -123,41 +124,13 @@ def attachments_for(obj):
     return list(Attachment.objects.filter(linked_type=ct, linked_id=str(obj.pk), is_void=False).select_related("created_by"))
 
 
-# ------------------------------------------------------------------ messages to the owner (T-009)
-
-def _clean_text(text, label):
-    text = (text or "").strip()
-    if not text:
-        raise BusinessError(f"{label} را بنویسید.")
-    if len(text) > BranchMessage.TEXT_MAX:
-        raise BusinessError(f"{label} حداکثر {BranchMessage.TEXT_MAX} نویسه است.")
-    return text
-
-
-@transaction.atomic
-def create_message(request, *, location, text, attachment=None):
-    """A branch manager of `location` sends a text message to the owner. Only that branch's own manager may send;
-    an attached file must be a non-void upload of the same branch."""
-    user = request.user
-    if not user.manages_branch(location):          # T-059: the branch's manager or a partner
-        raise BusinessError("فقط مدیر همین شعبه می‌تواند به مالک پیام بفرستد.")
-    text = _clean_text(text, "متن پیام")
-    if attachment is not None and (attachment.location_id != location.pk or attachment.is_void):
-        raise BusinessError("فایل انتخاب‌شده متعلق به این شعبه نیست.")
-    m = BranchMessage.objects.create(location=location, created_by=user, text=text, attachment=attachment)
-    audit.log(request, "message.create", obj=m, location=location, after=m.snapshot(),
-              summary=f"پیام شعبه {location.name} به مالک: {text[:80]}")
-    return m
-
-
-def _require_owner(user):
-    if not user.is_owner:
-        raise BusinessError("فقط مالک.")
-
+# ------------------------------------------------------------------ OLD messages to the owner (T-009; look only)
+# T-093c: nothing new is written to BranchMessage; new messages and replies: apps.files.messaging
 
 @transaction.atomic
 def mark_message_read(request, message):
-    _require_owner(request.user)
+    if not request.user.is_owner:
+        raise BusinessError(named("فقط مالک."))
     m = BranchMessage.objects.select_for_update().get(pk=message.pk)
     if m.read_by_owner_at is None:
         before = m.snapshot()
@@ -165,22 +138,6 @@ def mark_message_read(request, message):
         m.save(update_fields=["read_by_owner_at"])
         audit.log(request, "message.read", obj=m, location=m.location, before=before, after=m.snapshot(),
                   summary=f"پیام شعبه {m.location.name} خوانده شد")
-    return m
-
-
-@transaction.atomic
-def reply_message(request, message, reply):
-    """Owner's reply (a later reply replaces the text; before/after kept in the AuditLog). Also marks it read."""
-    _require_owner(request.user)
-    reply = _clean_text(reply, "پاسخ")
-    m = BranchMessage.objects.select_for_update().get(pk=message.pk)
-    before = m.snapshot()
-    now = timezone.now()
-    m.owner_reply, m.owner_replied_at, m.replied_by = reply, now, request.user
-    m.read_by_owner_at = m.read_by_owner_at or now
-    m.save(update_fields=["owner_reply", "owner_replied_at", "replied_by", "read_by_owner_at"])
-    audit.log(request, "message.reply", obj=m, location=m.location, before=before, after=m.snapshot(),
-              summary=f"پاسخ مالک به پیام شعبه {m.location.name}: {reply[:80]}")
     return m
 
 

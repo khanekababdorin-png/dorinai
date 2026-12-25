@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 {% load fa %}
-{% block title %}پیام‌های شعب{% endblock %}
+{% block title %}پیام‌های قدیمی شعب{% endblock %}
 {% block content %}
 <div class="page-head">
-  <h1>پیام‌های شعب</h1>
+  <h1>پیام‌های قدیمی شعب</h1>
   {% url 'owner:dashboard' as back_url %}{% include "branch/_back.html" with url=back_url label="داشبورد مالک" %}
 </div>
 <form method="get" class="filter-row btn-row">
@@ -30,15 +30,7 @@
       <div class="btn-row msg-item__actions">
         {% if not m.is_read %}<form method="post" action="{% url 'owner:message_read' m.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button type="submit" class="btn btn--ghost btn--sm">خوانده شد</button></form>{% endif %}
       </div>
-      <details class="inline-form">
-        <summary>{% if m.owner_reply %}اصلاح پاسخ{% else %}پاسخ{% endif %}</summary>
-        <form method="post" action="{% url 'owner:message_reply' m.pk %}" class="form" novalidate>
-          {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
-          <div class="field"><label for="id_reply_{{ m.pk }}">پاسخ مالک</label>
-            <textarea name="reply" id="id_reply_{{ m.pk }}" rows="3" maxlength="2000" dir="auto" required>{{ m.owner_reply }}</textarea></div>
-          <button type="submit" class="btn btn--primary btn--block">ثبت پاسخ</button>
-        </form>
-      </details>
+      {% if m.created_by.is_active %}<a class="btn btn--ghost btn--sm" href="{% url 'msgs:new' %}?to={{ m.created_by_id }}">پیام تازه به <bdi>{{ m.created_by.label }}</bdi></a>{% endif %}{# T-093c: old messages are look only #}
     </li>
   {% endfor %}
   </ul>

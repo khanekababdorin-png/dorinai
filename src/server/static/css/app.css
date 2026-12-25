@@ -1668,3 +1668,24 @@ fieldset.wh-off:disabled input, fieldset.wh-off:disabled select, fieldset.wh-off
 .wh-wait form { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin-top: 8px; }
 .wh-wait form select, .wh-wait form input { min-width: min(100%, 14rem); }
 @media (max-width: 480px) { .wh-add-row { grid-template-columns: 1fr; } }
+
+/* ==== T-093c (owner): messages between people ==== */
+.topbar__msg { white-space: nowrap; }
+.topbar__msg .nav__badge { margin-inline-start: 4px; }
+.msg-tabs { margin-bottom: 12px; }
+.msg-rows { list-style: none; margin: 0; padding: 0; }
+.msg-rows > li { border-bottom: 1px solid var(--line); }
+.msg-rows > li:last-child { border-bottom: 0; }
+.msg-rows > li.muted { padding: 12px 4px; }
+.msg-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 12px 8px; color: inherit; text-decoration: none; }
+.msg-row:hover { background: var(--cream-100); }
+.msg-row__who { font-size: 1.1rem; font-weight: 800; color: var(--ruby-800); overflow-wrap: anywhere; }
+.msg-row__when { grid-column: 2; grid-row: 1; font-size: var(--t-min); color: var(--ink-2); }
+.msg-row__text { grid-column: 1 / -1; unicode-bidi: plaintext; text-align: start; color: var(--ink-2); overflow-wrap: anywhere; }
+.msg-row--new { border-inline-start: 5px solid var(--gold); background: var(--gold-soft); }
+.msg-row--new .msg-row__text { color: inherit; font-weight: 700; }
+.msg-item--mine { background: var(--burgundy-50); }
+.msg-item__file { margin: 8px 0 0; }
+.msg-item__file a { display: inline-flex; align-items: center; min-height: var(--tap); font-weight: 700; overflow-wrap: anywhere; }
+.msg-to { display: grid; gap: 0 18px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); }
+@media (max-width: 600px) { .msg-row { grid-template-columns: 1fr; } .msg-row__when { grid-column: 1; grid-row: auto; } }

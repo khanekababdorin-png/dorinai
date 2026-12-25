@@ -33,6 +33,7 @@
       </div>
       <div class="topbar__user">
         {# T-086 (owner): «تغییر رمز» moved to «بیشتر» (and the page footer) #}
+        <a class="btn btn--ghost btn--sm topbar__msg" href="{% url 'msgs:inbox' %}">پیام‌ها{% if unread_messages %} <span class="nav__badge" aria-label="{{ unread_messages }} پیام تازه">{{ unread_messages }}</span>{% endif %}</a>{# T-093c #}
         <form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}
           <button type="submit" class="btn btn--ghost btn--sm">خروج</button>
         </form>

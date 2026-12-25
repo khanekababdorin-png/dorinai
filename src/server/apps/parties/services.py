@@ -649,6 +649,10 @@ def hard_delete_counterparty(request, *, cp, reason, confirm_name):
         # T-093a (owner): goods and debt always together — a live goods purchase is never removed from here
         raise BusinessError("این طرف‌حساب خرید کالا دارد؛ حذف کامل از اینجا ممکن نیست. اول هر خرید را در «خرید مرکزی» "
                             "← «ثبت خرید» باطل کنید (کالا و بدهی با هم).")
+    from apps.core.models import DeletedRecord
+    if DeletedRecord.objects.filter(model="parties.counterpartyentry", restored_at__isnull=True,
+                                    object_id__in=list(goods.values_list("entry_id", flat=True))).exists():
+        raise BusinessError("یکی از خریدهای کالای این طرف‌حساب در «حذف‌شده‌ها» است (قابل برگشت)؛ حذف کامل ممکن نیست.")
     locs = {a.location_id for a in pv["accounts"] if a.location_id} | {b.location_id for b in pv["barats"]}
     for loc_id in sorted(locs):
         lock_location(Location.objects.get(pk=loc_id))
@@ -664,6 +668,8 @@ def hard_delete_counterparty(request, *, cp, reason, confirm_name):
         "central_payments": [p.snapshot() | {"id": p.pk} for p in payments],
         "expenses": [e.snapshot() | {"id": e.pk, "location": e.location_id} for e in expenses],
         "pos_x_unlinked": [p.snapshot() | {"id": p.pk} for p in pv["persons"]],
+        "goods_lines": [l.snapshot() | {"id": l.pk, "purchase": l.purchase_id}
+                        for l in PurchaseLine.objects.filter(purchase__in=goods)],      # T-093a (voided purchases only)
     }
     acc_ids = [a.pk for a in pv["accounts"]]
     other = _CP.objects.filter(expense__in=expenses).exclude(pk__in=[p.pk for p in payments])
@@ -681,7 +687,7 @@ def hard_delete_counterparty(request, *, cp, reason, confirm_name):
     _CP.objects.filter(pk__in=[p.pk for p in payments]).delete()
     ExpenseReview.objects.filter(expense__in=expenses).delete()
     Expense.objects.filter(pk__in=[e.pk for e in expenses]).delete()
-    # T-093a: only VOIDED goods purchases can be here (checked above); their rows go with their entries
+    # T-093a: only VOIDED goods purchases can be here (checked above); their rows go with their entries (in `before`)
     PurchaseLine.objects.filter(purchase__in=goods, parent__isnull=False).delete()
     PurchaseLine.objects.filter(purchase__in=goods).delete()
     goods.delete()
@@ -863,7 +869,8 @@ def central_purchase_accounts():
 def central_purchases(limit=50):
     """Recent purchase invoices and «مرجوعی بار» (T-088) on central accounts (both voided and live, newest first) for
     the central dashboard."""
-    return (CounterpartyEntry.objects.filter(account__location__isnull=True, kind__in=CENTRAL_WRITE_KINDS)
+    from apps.core.deleted import hide_deleted       # T-093a: an owner-deleted goods purchase leaves the list
+    return (hide_deleted(CounterpartyEntry.objects.filter(account__location__isnull=True, kind__in=CENTRAL_WRITE_KINDS))
             .select_related("account__counterparty", "created_by", "return_of").order_by("-entry_date", "-id")[:limit])
 
 

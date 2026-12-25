@@ -171,7 +171,9 @@ class CentralInvoiceChange(models.Model):
                "external_ref": self.external_ref, "status": self.status, "review_note": self.review_note,
                "kind": self.kind, "void_reason": self.void_reason}
         if self.lines_json is not None:
-            out["lines"], out["computed_amount"] = self.lines_json, self.computed_amount
+            # T-093a: the additives cost of a line is OWNER ONLY — never written into a log
+            out["lines"] = [{k: v for k, v in r.items() if k != "additives"} for r in self.lines_json]
+            out["computed_amount"] = self.computed_amount
         return out
 
     @property

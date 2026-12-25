@@ -357,8 +357,8 @@ def save_purchase(request, *, account, purchase=None, day, rows, external_ref=""
         raise BusinessError("تاریخ خرید را انتخاب کنید.")
     if purchase is None and client_token:
         done = CounterpartyEntry.objects.filter(client_token=client_token).first()
-        if done is not None and is_goods(done):
-            if done.created_by_id != user.pk:
+        if done is not None:
+            if done.created_by_id != user.pk or not is_goods(done):
                 raise BusinessError("فرم نامعتبر است؛ صفحه را دوباره باز کنید.")
             return done.goods                     # double click / resubmit: recorded once
     planned, errors, locks = plan(day, rows, user=user, purchase=purchase)
@@ -416,6 +416,8 @@ def send_to_owner(request, *, account, day, rows, external_ref="", message="", e
     if client_token:
         done = PurchaseDraft.objects.filter(client_token=client_token).first()
         if done is not None:
+            if done.created_by_id != user.pk:
+                raise BusinessError("فرم نامعتبر است؛ صفحه را دوباره باز کنید.")
             return done
     planned, errors, locks = plan(day, rows, user=user, purchase=edit_of)
     if errors:
@@ -505,10 +507,18 @@ def connect_line(request, line, item):
         raise BusinessError("این ردیف دیگر در انتظار نیست.")
     if item is None:
         raise BusinessError("کالا را انتخاب کنید.")
+    if item.buy_unit != line.buy_unit:
+        raise BusinessError(f"واحد خرید «{item.name}» ({item.get_buy_unit_display()}) با واحد این ردیف یکی نیست؛ "
+                            f"وصل نمی‌شود (قیمت هر واحد عوض می‌شد).")
     before = line.snapshot()
-    line.item, line.buy_unit = item, item.buy_unit
+    day = line.purchase.entry.entry_date
+    if not pricing.uses_owner_price(item, pricing.version_for(item, day)):
+        ref = pricing.reference_price(item, day, exclude_purchase=line.purchase)
+        line.reference_price = ref
+        line.special_price = pricing.beyond_lock(line.price, ref)     # the owner connects = the owner approves
+    line.item = item
     line.resolved_by, line.resolved_at = request.user, timezone.now()
-    line.save(update_fields=["item", "buy_unit", "resolved_by", "resolved_at"])
+    line.save(update_fields=["item", "resolved_by", "resolved_at", "reference_price", "special_price"])
     audit.log(request, "warehouse.purchase.line_connected", obj=line.purchase, before={"line": before},
               after={"line": line.snapshot()},
               summary=f"ردیف کالای تازهٔ خرید {jalali.format_date(line.purchase.entry.entry_date)} به یک کالای فهرست وصل شد")
@@ -518,7 +528,9 @@ def connect_line(request, line, item):
 @transaction.atomic
 def mark_seen(request, line):
     _require_owner(request.user)
-    PurchaseLine.objects.filter(pk=line.pk, notice_seen_at__isnull=True).update(notice_seen_at=timezone.now())
+    if PurchaseLine.objects.filter(pk=line.pk, notice_seen_at__isnull=True).update(notice_seen_at=timezone.now()):
+        audit.log(request, "warehouse.purchase.notice_seen", obj=line.purchase, after={"line": line.pk},
+                  summary="مالک قیمت تایپ‌شدهٔ یک کالای «ثابت» را دید")
 
 
 # ------------------------------------------------------------------ owner: average real yield

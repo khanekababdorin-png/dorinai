@@ -223,6 +223,11 @@ class PurchaseTests(Base):
         line = wp.unknown_lines().get()
         with self.assertRaises(Exception):
             wp.connect_line(req(self.cm), line, self.chicken)
+        services.save_item(req(self.owner), self.chicken, name=self.chicken.name, unit="piece", buy_unit="piece")
+        with self.assertRaises(BusinessError):          # another buying unit: refused
+            wp.connect_line(req(self.owner), line, Item.objects.get(pk=self.chicken.pk))
+        services.save_item(req(self.owner), self.chicken, name=self.chicken.name, unit="piece", buy_unit="kg")
+        self.chicken.refresh_from_db()
         wp.connect_line(req(self.owner), line, self.chicken)
         self.assertEqual(p.current_lines()[0].item, self.chicken)
         self.assertEqual(self.invoices(), 1000)                      # the debt never changes on connect
@@ -343,6 +348,10 @@ class TogetherTests(Base):
         self.assertFalse(od.can_delete(self.cm, e))
         batch = od.delete_record(req(self.owner), e)
         self.assertEqual((self.invoices(), self.live()), (0, 0))
+        self.assertNotIn(e.pk, [r.pk for r in parties.central_purchases()])     # gone from the list too
+        with self.assertRaises(BusinessError):          # restorable: no full delete of the counterparty meanwhile
+            parties.hard_delete_counterparty(req(self.owner), cp=self.acc.counterparty, reason="x",
+                                             confirm_name=self.acc.counterparty.name)
         od.restore(req(self.owner), batch)
         self.assertEqual((self.invoices(), self.live()), (10000, 1))
 

@@ -726,3 +726,23 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   غذاها»; central manager Central only; branch manager own branch only; partner the central and branch managers'
   pages of every place, VIEW ONLY; accountant the stock pages only, view only. Items by name only (no recipe, weight
   or price written). Standing UI rules: docs/UI_RULES.md. Version label stays 1.8.
+  (Superseded in part 1405/10/04 (2026-12-25), D-108 / T-092: the parts «کالاها و قیمت‌ها» and «فروش به شعبه» are on.)
+* [DONE-REVIEW] (owner 1405/10/04 (2026-12-25), D-108, T-092) **Three fixes + warehouse stage 1** (details:
+  docs/architecture/warehouse.md). (A1) «شروع از این موجودی»: after the preview only the preview card (old / new
+  balance, «هنوز ثبت نشده», confirm, «اصلاح»); the page stays at the top. (A2) The home «حساب با مرکزی» tiles use TODAY
+  unless a date is chosen (`central.services.balance` unchanged). (A3) `check_balances`: one read-only snapshot per
+  branch, both values printed, never writes. (B) Items and prices — OWNER ONLY: items added / edited / deactivated without
+  code; every change = a new version with an effective date, for later invoices only (a new pack weight for new packs
+  only); empty fields never block saving (then no computed price; the form names the missing field). Selling price per
+  ready kg = ((100 × purchase price + additives cost) ÷ ready kg from 100 kg + overhead share) × (1 + screw %); piece
+  item = that × usual kg of one piece; integer rial, rounded once half up per shown price. «فروش به شعبه» (central
+  manager, 3 branches, on the branch invoice page): item, full packs, one partial pack (real kg / pieces), several
+  items; computed amount at once; before «شروع رسمی» the manager may change the amount (must when an item has no
+  price); computed AND final amount stored, the debt uses the final amount; the owner sees the changed invoices with the
+  difference. «شروع رسمی» (owner-only switch, off): after it nobody — also not the owner — types or changes only the
+  amount of an item invoice; mistakes are corrected by item, packs or kg. The branch confirms / sends back as today and
+  sees item, packs, amount per pack and total, never the price per kg; the central manager may see the purchase price,
+  never the screw (enforced on the server). `CentralInvoice` stays the only debt record; item lines belong to it;
+  edit, send back, two-side change, void and the owner's delete / restore handle lines and debt together in one
+  transaction. The old typed-amount invoice stays for everything that is not a warehouse item. No recipe or real price in
+  code. Version label stays 1.8.

@@ -235,6 +235,25 @@ Check the diff for:
      who sees no exit (`exit_scope` empty and not `shows_exits_total`) gets expenses + supplier payments only; the page
      must not carry any exit row, name or the exits amount for them. A second calculation or a figure that differs
      from `card_day` = BLOCKER.
+   - **T-092 (owner, D-108) — warehouse stage 1: items, prices, item invoices** (`docs/architecture/warehouse.md`):
+     (a) Price formula = THE ONE rule `apps/warehouse/pricing.py`: selling price per ready kg = ((100 × purchase price +
+     additives cost) ÷ ready kg from 100 kg + overhead share) × (1 + screw ÷ 100); piece item = that × usual kg of one
+     piece; integer rial, rounded once half up per shown price; a missing field = NO price (never 0). A second copy of
+     the formula, a float amount, or a missing field taken as zero = BLOCKER.
+     (b) Computed and final amount: an item invoice (`CentralInvoice` origin `items`) stores `computed_amount` (Σ of its
+     lines) AND the final `amount`; the debt (`central.services.balance`) uses ONLY `amount` and is unchanged. Old
+     invoices never change: a line keeps its `ItemVersion`, pack size and prices; a new version / pack weight prices only
+     later lines. Re-pricing a stored line, or a debt that reads `computed_amount` = BLOCKER.
+     (c) «شروع رسمی» (`warehouse.WarehouseSetting`, owner only): after it NO path changes only the amount of an item
+     invoice — also not the owner: `save_item_invoice`, `propose_item_change`, `approve_change`, the generic
+     `save_invoice` / `propose_change` (must refuse item invoices), the ✎ editor (`check_item_record_edit`;
+     `computed_amount` never editable), owner delete / restore, bulk clear. Any such path = BLOCKER.
+     (d) Lines and debt together: `CentralInvoice` stays the only debt record; `CentralInvoiceLine` belongs to it (no
+     money of its own). Create / edit / send back + correct / two-side change / void / owner delete + restore / bulk clear
+     write invoice and lines in ONE transaction; old lines superseded, never deleted. A path that changes lines without
+     the amount (or the reverse), or deletes a line = BLOCKER. Visibility on the server (`central.services.line_rows`,
+     office catalog): a branch never receives the price per kg / piece; the central side never the screw (nor yield,
+     additives, overhead) = else BLOCKER.
 7. Also: money as float (must be integer rial), calculations in views/templates, missing data shown as 0 instead of
    «داده ثبت نشده» / «ناقص», business rules changed without a D-entry, new tests missing for changed behaviour.
 

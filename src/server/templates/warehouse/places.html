@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}انبار{% endblock %}
+{% block content %}
+{# T-091: choose Central or a branch (owner «موجودی», partner, accountant). #}
+{% include "warehouse/_head.html" with title=user.is_owner|yesno:"موجودی,انبار" %}
+{% include "warehouse/_tiles.html" with tiles=places %}
+{% endblock %}

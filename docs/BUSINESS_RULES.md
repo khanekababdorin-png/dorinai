@@ -718,3 +718,11 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   Display only — same figures as `finance.services.card_day` (`CardDay.outflow_for`). (3) The website comments: a
   «نظرات مشتریان» entry first under «بیشتر» and a window on the owner home, both with the number of new comments;
   owner only. Version 1.8.
+* [DONE-REVIEW] (owner 1405/10/04 (2026-12-25), D-107, T-091) **Warehouse preview «انبار» (look only)**: every
+  dashboard (owner, partner, central manager, the 3 branch managers, accountant) has a separate «انبار» window with
+  every page in its final shape; every input and button is switched off, every number is «—», one label «به‌زودی».
+  Nothing is recorded (no tables, no money logic); one switch per part (`apps.warehouse.parts.PARTS`), all off.
+  Access (server, else 404): owner everything, ONLY the owner opens «کالاها و قیمت‌ها», «مقایسهٔ شعبه‌ها», «آنالیز
+  غذاها»; central manager Central only; branch manager own branch only; partner the central and branch managers'
+  pages of every place, VIEW ONLY; accountant the stock pages only, view only. Items by name only (no recipe, weight
+  or price written). Standing UI rules: docs/UI_RULES.md. Version label stays 1.8.

@@ -1,0 +1,3 @@
+{# T-091 (owner): the head of every warehouse page — back, title, ONE short label «به‌زودی» (no other explanation). #}
+{% if back %}{% include "branch/_back.html" with url=back %}{% endif %}
+<div class="page-head wh-head"><h1>{{ title }}{% if sub %} <small class="wh-head__sub">{{ sub }}</small>{% endif %}</h1><span class="pill wh-soon">به‌زودی</span></div>

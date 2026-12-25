@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}آنالیز غذاها{% endblock %}
+{% block content %}
+{# T-091 (owner only): each dish and what it uses. Empty for now. #}
+{% include "warehouse/_head.html" with title="آنالیز غذاها" %}
+<section class="card wh-empty" aria-label="غذاها">
+  <p class="wh-empty__text">هنوز غذایی ثبت نشده است.</p>
+  <button type="button" class="btn btn--primary wh-btn-off"{% if not enter %} disabled{% endif %}>افزودن غذا</button>
+</section>
+{% endblock %}

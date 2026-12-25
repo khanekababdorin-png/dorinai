@@ -25,6 +25,7 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 
 ## 2. Owner checks (phone 390px / desktop)
 
+- [ ] T-091 (tag `v1.8-warehouse-preview`): phone (iPhone Safari) + desktop look of «انبار» in each role — owner (4 parts), central manager, a branch manager, partner, accountant; everything must look switched off but readable.
 - [ ] T-090 (version 1.8): phone + desktop look of the card summary (every card), the 🗑 on card rows / expense list / exits windows / salary window / timelines, the confirm page, «بیشتر» → «حذف‌شده‌ها» and «نظرات مشتریان», the home window «نظرات مشتریان».
 - [ ] T-089 (version 1.7): phone (iPhone Safari) + desktop look of every changed page — cash report, cards («همه‌ی روزها», real-balance line), employee window, counterparty and «حساب با مرکزی» timelines, owner home exits rows, «شروع از این موجودی», «پاک کردن فاکتورهای تأییدنشده»; 16px text everywhere. Not checked in a browser by Claude Code (dev-DB migration was blocked by the permission check).
 - [ ] T-089: on the server, after the update, run the read-only checks in the T-089 task file §10, then use «شروع از این موجودی» where needed (nothing starts by itself).
@@ -123,6 +124,7 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [x] 1405/09/29 (2026-12-20) T-068 — «مصرف ذغال» row in the cash report (D-089).
 - [ ] **owner** — T-068 check on phone + desktop: «مصرف ذغال» row below the cash box, third value filled automatically.
 - [ ] **proposed** — T-068: show charcoal in reports / the future warehouse module (store only for now).
+- [ ] **proposed** — T-091 (D-107): warehouse stages — switch on one part at a time in `apps.warehouse.parts.PARTS` (items and prices, stock, weekly count, waste, comparison, dish analysis, the two central shortcuts), each with its own model, migration, service, POST handler and owner approval of the formulas (selling price, central share, adjusting screw are not defined yet).
 - [x] 1405/10/01 (2026-12-22) T-071 — T-067 speed fixes done (D-090): cards past days / month strip / guess read once (card page ≈ 750 → ≈ 50 ms), cash report window (≈ 500–1000 → ≈ 80 ms), owner dashboard shares one read per branch (≈ 2.8 s → ≈ 0.2 s; measured on invented data), owner menu once per page, WebP logo, cache-first for versioned static files; every figure proven identical (task file §8). Was: **proposed** — T-067 speed fixes (task file §10, need approval): (1) cards past-days box computed once per window (≈800 → <100 ms), (2) cash report window prefetch, (3) owner dashboard month strip, (4) owner menu computed once per request, (5) smaller logo + service worker cache-first for hashed static files.
 - [ ] **owner** — T-071 check on phone + desktop: card, cash and owner dashboard pages faster, logo looks the same; optional on the server after the update: `manage.py check_balances` (read only) must end with «0 different».
 - [ ] **proposed** — T-071 leftovers (not done): owner dashboard still ≈ 250 queries from the debt cards (`central_supplier_debts`, `branches_debt`), `day_summary` and the per-card allowance lookups; a further read-once pass is possible later.

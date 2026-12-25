@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}{{ item_name }} — {{ place_name }}{% endblock %}
+{% block content %}
+{# T-091: one item of one place — the stock on top, then its history (one timeline, newest first). #}
+{% include "warehouse/_head.html" with title=item_name sub=place_name %}
+<section class="card" aria-label="موجودی {{ item_name }}">
+  <div class="sumline sumline--real"><span class="sumline__label">موجودی</span><span class="sumline__amt wh-dash" aria-label="ثبت نشده">—</span></div>
+</section>
+{% include "warehouse/_history.html" %}
+{% endblock %}

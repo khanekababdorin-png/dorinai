@@ -18,6 +18,8 @@ def render_home(request):
         except ValueError:
             day = None
     ctx = services.build(request.user, day=day)
+    from apps.warehouse.access import sees_warehouse
+    ctx["warehouse"] = sees_warehouse(request.user)          # T-091: the «انبار» window
     return render(request, "home/home.html", ctx)
 
 

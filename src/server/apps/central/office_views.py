@@ -38,6 +38,7 @@ def office_tab_items():
     items.append(("خرید مرکزی", reverse("office:purchases"), "office:purchase"))      # T-075 (owner)
     if kitchen is not None:                    # T-076 (D-096): Central's «قرض کالا» (goods only, never money)
         items.append(("قرض کالا", reverse("loans:place", args=[kitchen.code]), "loans:"))
+    items.append(("انبار", reverse("warehouse:home"), "warehouse:"))         # T-091: «انبار» preview
     return items
 
 

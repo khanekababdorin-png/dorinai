@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}موجودی — {{ place_name }}{% endblock %}
+{% block content %}
+{# T-091: the place's stock — one row per item, name right, amount left; tap = the item's history. «—» until the #}
+{# «stock» part is switched on (parts.PARTS). #}
+{% include "warehouse/_head.html" with title=central|yesno:"موجودی سردخانه,موجودی" sub=place_name %}
+<section class="card wh-list" aria-label="موجودی کالاها">
+  <ul class="wh-rows">{% for it in items %}<li><a class="sumline" href="{% url 'warehouse:stock_item' place.code it.key %}"><span class="sumline__label">{{ it.name }}</span><span class="sumline__amt wh-dash" aria-label="ثبت نشده">—</span></a></li>{% endfor %}</ul>
+</section>
+{% endblock %}

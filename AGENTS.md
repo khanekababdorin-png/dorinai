@@ -62,6 +62,8 @@ Who writes what in a task file: PM = header, Goal, Acceptance criteria, Constrai
 - Run the `finance-reviewer` agent only when money / accounting logic changes (services, models, migrations, money
   views or templates); docs-only or cleanup tasks skip it.
 - Keep each task to at most 3–4 items; anything more becomes a new task (add it to `docs/BACKLOG.md`).
+- UI rules (owner, 1405/10/04 (2026-12-25), T-091, D-107): every page follows [docs/UI_RULES.md](docs/UI_RULES.md)
+  (no crowded pages, 16px minimum, one job per page, name + amount first, one timeline, phone first, ruby and gold).
 - Tool use (owner, 1405/09/26 (2026-12-17), T-049) — fewer permission prompts: read and search files with the built-in
   Read, Grep and Glob tools, not shell `grep` / `sed` / `cat`; in shell commands never use `cd` and never build paths
   from variables — use plain relative paths inside the repo (e.g. `.venv/Scripts/python.exe src/server/manage.py test`).

@@ -19,6 +19,8 @@ ACCOUNTANT_PAGES = frozenset({
     "finance:cards", "finance:card",          # کارت‌ها و موجودی (exits only as ONE total «مجموع خروج‌ها»)
     "branch:expense_list",      # خرج‌کرد
     "parties:suppliers", "parties:supplier",  # بدهی شعبه به طرف‌حساب‌هایش
+    # T-091: «انبار» — the stock pages only (the warehouse views apply their own rule too: apps.warehouse.access)
+    "warehouse:home", "warehouse:places", "warehouse:stock", "warehouse:stock_item",
 })
 ACCOUNTANT_NAMESPACES = ("accountant",)      # its own view-only pages (central debts, central invoices, picker)
 # The only POSTs: sign out, and changing ITS OWN password (account security, not business data).

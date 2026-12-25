@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}شمارش هفتگی — {{ place_name }}{% endblock %}
+{% block content %}
+{# T-091: weekly count — one row per item (name right, counted amount left); tap = the item's inputs. The system's #}
+{# figure on top, people enter the real count, the difference right under it (shortage red, surplus green). #}
+{# Central: full packs + one partial pack (kg or pieces). Branch: + kg in the bain-marie + number of skewers. #}
+{% include "warehouse/_head.html" with title="شمارش هفتگی" sub=place_name %}
+<fieldset class="wh-off"{% if not enter %} disabled{% endif %}>
+<legend class="visually-hidden">شمارش هفتگی {{ place_name }}</legend>
+<ul class="wh-items">
+{% for it in items %}
+  <li><details class="wh-item">
+    <summary><span class="wh-item__name">{{ it.name }}</span><span class="wh-dash" aria-label="شمرده نشده">—</span></summary>
+    <div class="wh-item__body">
+      <div class="sumline"><span class="sumline__label">موجودی سیستم</span><span class="sumline__amt wh-dash">—</span></div>
+      <div class="wh-fields">
+        <div class="field"><label for="c-{{ it.key }}-full">بستهٔ کامل</label><input id="c-{{ it.key }}-full" type="text" inputmode="numeric" dir="ltr" autocomplete="off"></div>
+        <div class="field"><label for="c-{{ it.key }}-part">بستهٔ نیمه‌کاره</label>
+          <input id="c-{{ it.key }}-part" type="text" inputmode="decimal" dir="ltr" autocomplete="off">
+          <div class="wh-choice wh-choice--unit" role="radiogroup" aria-label="واحد بستهٔ نیمه‌کاره">
+            <label><input type="radio" name="unit-{{ it.key }}" value="kg"> کیلو</label><label><input type="radio" name="unit-{{ it.key }}" value="pcs"> عدد</label></div></div>
+        {% if not central %}
+        <div class="field"><label for="c-{{ it.key }}-bain">کیلو در بن‌ماری</label><input id="c-{{ it.key }}-bain" type="text" inputmode="decimal" dir="ltr" autocomplete="off"></div>
+        <div class="field"><label for="c-{{ it.key }}-skewer">تعداد سیخ</label><input id="c-{{ it.key }}-skewer" type="text" inputmode="numeric" dir="ltr" autocomplete="off"></div>
+        {% endif %}
+      </div>
+      <div class="sumline sumline--real"><span class="sumline__label">کسری / اضافه</span><span class="sumline__amt wh-dash">—</span></div>
+    </div>
+  </details></li>
+{% endfor %}
+</ul>
+<div class="form__actions"><button type="button" class="btn btn--primary wh-btn-off"{% if not enter %} disabled{% endif %}>ثبت شمارش</button></div>
+</fieldset>
+{% endblock %}

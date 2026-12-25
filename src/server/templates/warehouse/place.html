@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}انبار — {{ place_name }}{% endblock %}
+{% block content %}
+{# T-091: one place's warehouse. Central: first the two shortcuts (later they open the EXISTING central purchase and #}
+{# branch invoice pages; those pages do not change); then the place's parts. #}
+{% include "warehouse/_head.html" with title="انبار" sub=place_name %}
+{% if shortcuts %}
+<ul class="party-list wh-tiles wh-tiles--short" aria-label="میان‌برها">{% for s in shortcuts %}<li>{% if s.enter %}<a href="{{ s.url }}"><span class="party-list__name">{{ s.label }}</span></a>{% else %}<span class="wh-tile-off" aria-disabled="true"><span class="party-list__name">{{ s.label }}</span></span>{% endif %}</li>{% endfor %}</ul>
+{% endif %}
+{% include "warehouse/_tiles.html" %}
+{% endblock %}

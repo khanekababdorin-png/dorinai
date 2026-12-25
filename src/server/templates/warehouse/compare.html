@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}مقایسهٔ شعبه‌ها{% endblock %}
+{% block content %}
+{# T-091 (owner only): shortage and waste per branch, in percent. «—» until the «compare» part is switched on. #}
+{% include "warehouse/_head.html" with title="مقایسهٔ شعبه‌ها" %}
+<ul class="party-list wh-tiles wh-tiles--stat">
+{% for b in branches %}
+  <li><div class="wh-stat"><span class="party-list__name">شعبه {{ b.name }}</span>
+    <div class="sumline"><span class="sumline__label">کسری</span><span class="sumline__amt"><span class="wh-dash">—</span> <small>٪</small></span></div>
+    <div class="sumline sumline--real"><span class="sumline__label">ضایعات</span><span class="sumline__amt"><span class="wh-dash">—</span> <small>٪</small></span></div>
+  </div></li>
+{% endfor %}
+</ul>
+{% endblock %}

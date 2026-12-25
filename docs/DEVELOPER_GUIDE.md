@@ -394,7 +394,8 @@ openings. Refused in production and for any DB outside `data/dev/`. Take a backu
 | Owner bulk clear of unconfirmed central invoices (T-089, D-105) | `central.services.bulk_clear` / `undo_bulk_clear` |
 | Owner delete «حذف مالک» of an expense / exit / card supplier payment + restore (T-090, D-106; owner only, void + hide, linked records with it) | `owner.delete.can_delete` / `delete_record` / `restore` / `linked`; lists `core.deleted.hide_deleted` (never inside a total) |
 | Card summary order and «مجموع خرج‌کرد» as the user may see it (T-090, D-106) | `finance.services.CardDay.outflow_for`, `INFLOW_LABELS`, `base_label` (template `finance/card.html` `#summary`) |
-| One minimum text size and the shared look (T-089) | `static/css/app.css` `--t-min` + the T-089 design layer; rules in `docs/architecture/ui-redesign-v2.md` |
+| Warehouse «انبار» preview: who opens which page, who may enter, which part is on (T-091, D-107) | `warehouse.access.can_open` / `can_enter` / `places_for`; switches `warehouse.parts.PARTS` (all off); server gate `warehouse.views.warehouse_view` |
+| One minimum text size and the shared look (T-089) | `static/css/app.css` `--t-min` + the T-089 design layer; rules in `docs/architecture/ui-redesign-v2.md` and `docs/UI_RULES.md` (T-091) |
 | Many days of cards / cash reports on one page (T-071, D-090) | `finance.services.SourceLedger` / `ledgers_for`; cash `branch.cash.CashWindow` / `page_window` (same formula `branch.services.figures_from` as `closing_figures`) |
 | «مصرف ذغال» unit (kg / حلب = 3.5 kg, stored in kg, 2 decimals) (T-072, D-091) | `branch.services.charcoal_from_post` / `to_kg` / `CHARCOAL_UNITS`; the sum rule stays `charcoal_complete` |
 | Menus keep the chosen day (cash report / cards, any branch) (T-072, D-091) | `core.context_processors.selected_day_query` / `with_day` (`DAY_PAGES`) |

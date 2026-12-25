@@ -79,6 +79,8 @@
   {% include "home/_parties.html" %}
   {# ---- T-090 (owner): website comments, owner only ---- #}
   {% if user.is_owner %}{% include "home/_comments.html" %}{% endif %}
+  {# ---- T-091 (owner): «انبار» preview window ---- #}
+  {% if warehouse %}{% include "home/_warehouse.html" %}{% endif %}
   {# ---- d) exits, strictly by the T-074 rules (no window when the user sees none) ---- #}
   {% if exits %}{% include "home/_exits.html" %}{% endif %}
   {# ---- e) card shortages over the allowed limit: owner + partners only, hidden when none ---- #}

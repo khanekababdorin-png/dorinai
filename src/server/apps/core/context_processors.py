@@ -36,8 +36,8 @@ def nav(request):
             # T-059 (D-071): the menu of the place chosen in the switcher — a branch's 6 items, or the central menu
             loc0 = getattr(request, "location", None)
             rm0 = getattr(request, "resolver_match", None)
-            if rm0 is not None and rm0.namespace == "home":
-                items = []          # T-084: the home page has only the switcher (its first item = «داشبورد»)
+            if rm0 is not None and rm0.namespace in ("home", "warehouse"):
+                items = []          # T-084: the home page has only the switcher (its first item = «داشبورد»); T-091: + «انبار»
             elif loc0 is not None and loc0.kind == Location.Kind.BRANCH:
                 items = branch_tab_items(loc0)
             else:
@@ -123,6 +123,7 @@ def partner_switch(u, loc, path):
             for l in Location.objects.filter(kind=Location.Kind.BRANCH, is_active=True, branch_ops_enabled=True)]
     out.append({"label": "مرکزی", "url": reverse("office:home"), "active": not on_branch and (
         path.startswith("/central-office/") or (loc is not None and loc.kind == Location.Kind.KITCHEN))})
+    out.append({"label": "انبار", "url": reverse("warehouse:home"), "active": path.startswith("/warehouse/")})  # T-091
     return out
 
 
@@ -186,6 +187,7 @@ def owner_groups(section=None, cache=None):
         # T-086: short names (one row on a phone); «مرکزی» = the central dashboard
         ("شعب و مرکزی", [*branches, ("مرکزی", reverse("office:home"), ("office:",)),
                          ("قرض کالا", reverse("loans:home"), ("loans:",))]),      # T-076 (D-096): owner views only
+        ("انبار", [WAREHOUSE_ITEM()]),                 # T-091: under «بیشتر» (the bar stays one row on a phone)
         # ---- T-086 (owner): the headings below are under «بیشتر» (OWNER_MAIN = the three above)
         (_reviews_group_label(unread),            # T-087 (D-102): «بررسی خرج‌ها» / «بررسی خروج‌ها» removed
          [(_messages_label(unread), reverse("owner:messages"), ("owner:message",))]),
@@ -226,6 +228,10 @@ def _reviews_group_label(unread):
 OWNER_MAIN = ("داشبورد", "گزارش صندوق", "شعب و مرکزی")      # T-086: the owner's bar; every other heading = «بیشتر»
 
 
+def WAREHOUSE_ITEM():      # noqa: N802 — T-091: the one «انبار» menu item (owner, managers, central, accountant)
+    return ("انبار", reverse("warehouse:home"), ("warehouse:",))
+
+
 def _more_label(cache):
     n = sum(cache.get("counts", (0, 0, 0)))
     return f"بیشتر ({jalali.to_fa_digits(n)})" if n else "بیشتر"
@@ -261,7 +267,8 @@ def branch_more_items(loc):
     c = loc.code
     return [("تأمین‌کنندگان", reverse("parties:suppliers", args=[c])),
             ("پرسنل", reverse("personnel:list", args=[c])),
-            ("ارسال فایل", reverse("files:branch_list", args=[c]))]
+            ("ارسال فایل", reverse("files:branch_list", args=[c])),
+            ("انبار", reverse("warehouse:place", args=[c]))]                 # T-091: «انبار» preview
 
 
 def central_waiting(user, loc):
@@ -276,7 +283,8 @@ def accountant_items():
     """T-077 (owner, D-097): the accountant's menu — view only."""
     return [("داشبورد حسابدار", reverse("accountant:home"), ("accountant:home",)),
             ("بدهی مرکزی", reverse("accountant:central_debts"), ("accountant:central_debts",)),
-            ("فاکتورهای مرکزی", reverse("accountant:invoices"), ("accountant:invoices",))]
+            ("فاکتورهای مرکزی", reverse("accountant:invoices"), ("accountant:invoices",)),
+            WAREHOUSE_ITEM()]                                                       # T-091
 
 
 def accountant_branch_tabs(loc):

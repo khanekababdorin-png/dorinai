@@ -1,0 +1,11 @@
+{# T-091 (owner): the «انبار» window — preview, look only; one short label «به‌زودی», no other explanation. #}
+<article class="win win--tile win--warehouse" aria-labelledby="h-warehouse">
+  <a class="win__open" href="{% url 'warehouse:home' %}"><span class="visually-hidden">انبار</span></a>
+  <div class="tile">
+    <div class="tile__text">
+      <h2 id="h-warehouse" class="tile__name">انبار</h2>
+      <p class="big big--missing">به‌زودی</p>
+    </div>
+    {% include "home/_art.html" with art="crates" %}
+  </div>
+</article>

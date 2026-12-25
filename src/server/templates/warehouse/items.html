@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}کالاها و قیمت‌ها{% endblock %}
+{% block content %}
+{# T-091 (owner only): the goods — name right, selling price left; tap = the item's form. Names only. #}
+{% include "warehouse/_head.html" with title="کالاها و قیمت‌ها" %}
+<section class="card wh-list" aria-label="کالاها">
+  <div class="wh-listhead" aria-hidden="true"><span>کالا</span><span>قیمت فروش <small>(ریال)</small></span></div>
+  <ul class="wh-rows">{% for it in items %}<li><a class="sumline" href="{% url 'warehouse:item' it.key %}"><span class="sumline__label">{{ it.name }}</span><span class="sumline__amt wh-dash" aria-label="ثبت نشده">—</span></a></li>{% endfor %}</ul>
+</section>
+{% endblock %}

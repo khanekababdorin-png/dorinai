@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}{{ item_name }} — کالاها و قیمت‌ها{% endblock %}
+{% block content %}
+{# T-091 (owner only): one item's form — empty and switched off. No price, weight or recipe is written anywhere. #}
+{% include "warehouse/_head.html" with title=item_name %}
+<section class="card" aria-label="مشخصات {{ item_name }}">
+  <fieldset class="wh-off"{% if not enter %} disabled{% endif %}>
+    <legend class="visually-hidden">مشخصات و قیمت {{ item_name }}</legend>
+    <div class="field"><span class="label" id="i-type">نوع قیمت</span>
+      <div class="wh-choice" role="radiogroup" aria-labelledby="i-type">
+        <label><input type="radio" name="price_type" value="fixed"> ثابت</label>
+        <label><input type="radio" name="price_type" value="daily"> روز</label></div></div>
+    <div class="wh-fields">
+      <div class="field"><label for="i-buy">قیمت خرید <small>(ریال)</small></label><input id="i-buy" type="text" inputmode="numeric" dir="ltr" autocomplete="off"></div>
+      <div class="field"><label for="i-yield">بازده از ۱۰۰ کیلو <small>(کیلو)</small></label><input id="i-yield" type="text" inputmode="decimal" dir="ltr" autocomplete="off"></div>
+      <div class="field"><label for="i-pack">وزن هر بسته <small>(کیلو)</small></label><input id="i-pack" type="text" inputmode="decimal" dir="ltr" autocomplete="off"></div>
+      <div class="field"><label for="i-add">هزینهٔ افزودنی‌ها <small>(ریال)</small></label><input id="i-add" type="text" inputmode="numeric" dir="ltr" autocomplete="off"></div>
+      <div class="field"><label for="i-share">سهم مرکزی</label><input id="i-share" type="text" inputmode="decimal" dir="ltr" autocomplete="off"></div>
+      <div class="field"><label for="i-screw">پیچ تنظیم</label><input id="i-screw" type="text" inputmode="decimal" dir="ltr" autocomplete="off"></div>
+      <div class="field"><label for="i-sell">قیمت فروش <small>(ریال)</small></label><input id="i-sell" type="text" inputmode="numeric" dir="ltr" autocomplete="off"></div>
+    </div>
+    <div class="form__actions"><button type="button" class="btn btn--primary wh-btn-off"{% if not enter %} disabled{% endif %}>ذخیره</button></div>
+  </fieldset>
+</section>
+{% endblock %}

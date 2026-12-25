@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}ضایعات — {{ place_name }}{% endblock %}
+{% block content %}
+{# T-091: waste — item, amount, reason; then the history (one timeline, newest first). #}
+{% include "warehouse/_head.html" with title="ضایعات" sub=place_name %}
+<section class="card" aria-labelledby="wh-new">
+  <h2 id="wh-new">ثبت ضایعات</h2>
+  <fieldset class="wh-off"{% if not enter %} disabled{% endif %}>
+    <legend class="visually-hidden">ثبت ضایعات {{ place_name }}</legend>
+    <div class="wh-fields">
+      <div class="field"><label for="w-item">کالا</label><select id="w-item"><option value="">انتخاب کنید</option>{% for it in items %}<option>{{ it.name }}</option>{% endfor %}</select></div>
+      <div class="field"><label for="w-amount">مقدار</label>
+        <input id="w-amount" type="text" inputmode="decimal" dir="ltr" autocomplete="off">
+        <div class="wh-choice wh-choice--unit" role="radiogroup" aria-label="واحد">
+          <label><input type="radio" name="unit" value="kg"> کیلو</label><label><input type="radio" name="unit" value="pcs"> عدد</label></div></div>
+      <div class="field wh-fields__wide"><label for="w-reason">علت</label><input id="w-reason" type="text" autocomplete="off"></div>
+    </div>
+    <div class="form__actions"><button type="button" class="btn btn--primary wh-btn-off"{% if not enter %} disabled{% endif %}>ثبت ضایعات</button></div>
+  </fieldset>
+</section>
+{% include "warehouse/_history.html" %}
+{% endblock %}

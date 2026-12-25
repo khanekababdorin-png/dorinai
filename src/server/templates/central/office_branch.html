@@ -4,6 +4,7 @@
 {% block content %}
 {% if user.is_owner %}<nav class="nav nav--tabs" aria-label="شعب">{% for t in office_tabs %}<a href="{{ t.url }}"{% if t.active %} class="is-active" aria-current="page"{% endif %}>{{ t.label }}</a>{% endfor %}</nav>{% endif %}
 <div class="page-head"><h1>فاکتورهای مرکزی — شعبه {{ loc.name }}</h1></div>
+{% if user.is_central_manager %}{% include "warehouse/_entry.html" %}{% endif %}{# T-091: the «انبار» window #}
 {# T-055 (owner, D-042): the central manager sees the branch's debt to central — read only, amount + status only #}
 {# T-076 (owner, D-096): same meaning and sign as the branch's «مانده حساب کل» — from the BRANCH's side: #}
 {# branch owes central = − red, central owes the branch = + green, zero = neutral. Display only. #}

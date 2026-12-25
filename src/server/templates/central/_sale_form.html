@@ -1,0 +1,44 @@
+{% load fa %}{# T-092 (owner, D-108): «فروش به شعبه» — item, full packs, one optional partial pack; kg and amount are #}
+{# filled at once (static/js/warehouse.js, display only — the server computes again on save). Needs `sale`, `sale_action`. #}
+{{ sale.catalog|json_script:"wh-catalog" }}
+<form method="post" action="{{ sale_action }}" class="form wh-sale" novalidate data-wh-sale{% if sale.error %} data-dirty{% endif %}>
+  {% csrf_token %}<input type="hidden" name="form" value="items">
+  {% if sale.error %}<div class="msg msg--error" role="alert">{{ sale.error }}</div>{% endif %}
+  <div class="field"><label for="sale-date">تاریخ فاکتور</label>
+    <input id="sale-date" name="invoice_date" type="text" class="jdate" dir="ltr" autocomplete="off" readonly value="{{ sale.date }}"></div>
+  <ol class="wh-lines" data-wh-lines>
+    {% for r in sale.rows %}
+    <li class="wh-line" data-wh-line>
+      <div class="field wh-line__item"><label for="sale-item-{{ forloop.counter }}">کالا</label>
+        <select id="sale-item-{{ forloop.counter }}" name="item" data-no-choice data-wh-item>
+          <option value="">— انتخاب کالا —</option>
+          {% for c in sale.catalog %}<option value="{{ c.id }}"{% if c.id == r.item %} selected{% endif %}>{{ c.name }}</option>{% endfor %}
+        </select></div>
+      <div class="wh-line__qty">
+        <div class="field"><label for="sale-packs-{{ forloop.counter }}">بستهٔ کامل</label>
+          <input id="sale-packs-{{ forloop.counter }}" name="packs" type="text" inputmode="numeric" dir="ltr" autocomplete="off" value="{{ r.packs }}" data-wh-packs></div>
+        <div class="field"><label for="sale-part-{{ forloop.counter }}">بستهٔ ناقص <small data-wh-unit>(کیلو)</small></label>
+          <input id="sale-part-{{ forloop.counter }}" name="partial" type="text" inputmode="decimal" dir="ltr" autocomplete="off" value="{{ r.partial }}" data-wh-partial></div>
+      </div>
+      <p class="wh-line__calc" data-wh-calc aria-live="polite"></p>
+    </li>
+    {% endfor %}
+  </ol>
+  <button type="button" class="btn btn--ghost wh-add" data-wh-add hidden>+ کالای دیگر</button>
+  <div class="wh-total"><span>مبلغ محاسبه‌شده</span><strong class="num" data-wh-total>—</strong><small>ریال</small></div>
+  <p class="msg msg--warning" data-wh-noprice hidden>یکی از کالاها هنوز قیمت ندارد؛ مبلغ نهایی را بنویسید.</p>
+  {% if sale.official %}
+  <p class="hint">«شروع رسمی» روشن است: مبلغ همان مبلغ محاسبه‌شده است؛ اشتباه را با کالا، بسته یا کیلو اصلاح کنید.</p>
+  {% else %}
+  <details class="fold wh-final" data-wh-final{% if sale.typed %} open{% endif %}><summary>مبلغ درست نیست؟</summary>
+    <div class="field"><label for="sale-final">مبلغ نهایی (ریال)</label>
+      <input id="sale-final" name="final_amount" type="text" inputmode="numeric" dir="ltr" class="amount" autocomplete="off" value="{{ sale.typed }}">
+      <div class="amount-preview" data-for="sale-final" aria-live="polite"></div></div>
+  </details>
+  {% endif %}
+  <details class="fold"><summary>شماره و توضیح (اختیاری)</summary>
+    <div class="field"><label for="sale-ref">شماره‌ی فاکتور</label><input id="sale-ref" name="external_ref" type="text" dir="ltr" autocomplete="off" maxlength="64" value="{{ sale.ref }}"></div>
+    <div class="field"><label for="sale-note">توضیحات</label><textarea id="sale-note" name="note" rows="2" maxlength="500">{{ sale.note }}</textarea></div>
+  </details>
+  <div class="form__actions form__actions--bar"><button type="submit" class="btn btn--primary">{% if propose %}ثبت پیشنهاد اصلاح{% else %}ثبت نهایی{% endif %}</button></div>
+</form>

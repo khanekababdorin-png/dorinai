@@ -20,16 +20,17 @@
     {% if inv.is_void %}<div><dt>دلیل ابطال</dt><dd><bdi>{{ inv.void_reason }}</bdi> ({{ inv.voided_by.label }})</dd></div>{% endif %}
   </dl>
   {% if inv.note %}<p><strong>توضیحات:</strong> <bdi>{{ inv.note }}</bdi></p>{% endif %}
+  {% if lines %}<h2>کالاها</h2>{% include "central/_lines.html" %}{% endif %}{# T-092 (D-108) #}
   {% if can_review %}<div class="btn-row"><form method="post" action="{% url 'central:invoice_confirm' request.location.code inv.pk %}">{% csrf_token %}<button class="btn btn--primary btn--sm" type="submit">تأیید</button></form>
     <a class="btn btn--ghost btn--sm" href="{% url 'central:invoice_reject' request.location.code inv.pk %}">درخواست اصلاح</a></div>{% endif %}
   {% if change %}{% with ch=change %}{% include "central/_change.html" %}{% endwith %}
     {% if can_review_change %}<div class="btn-row"><form method="post" action="{% url 'central:change_approve' request.location.code change.pk %}">{% csrf_token %}<button class="btn btn--primary btn--sm" type="submit">{% if change.is_void_request %}تأیید ابطال{% else %}تأیید اصلاح{% endif %}</button></form>
       <a class="btn btn--ghost btn--sm" href="{% url 'central:change_reject' request.location.code change.pk %}">رد اصلاح</a></div>{% endif %}
   {% endif %}
-  {% if can_edit or can_propose or can_void %}<div class="btn-row">{# T-066 (D-084): a confirmed invoice gets «پیشنهاد اصلاح» #}
-    {% if can_edit %}<a class="btn btn--ghost btn--sm" href="{% url 'central:invoice_edit' request.location.code inv.pk %}">ویرایش</a>{% endif %}
-    {% if can_propose %}<a class="btn btn--ghost btn--sm" href="{% url 'central:invoice_edit' request.location.code inv.pk %}">پیشنهاد اصلاح</a>
-      <a class="btn btn--ghost btn--sm" href="{% url 'central:invoice_void' request.location.code inv.pk %}">پیشنهاد ابطال</a>{% endif %}
+  {% if can_edit or can_propose_void or can_void %}<div class="btn-row">{# T-066 (D-084): a confirmed invoice gets «پیشنهاد اصلاح» #}
+    {% if can_edit %}<a class="btn btn--ghost btn--sm" href="{% if edit_url %}{{ edit_url }}{% else %}{% url 'central:invoice_edit' request.location.code inv.pk %}{% endif %}">ویرایش</a>{% endif %}
+    {% if can_propose %}<a class="btn btn--ghost btn--sm" href="{% url 'central:invoice_edit' request.location.code inv.pk %}">پیشنهاد اصلاح</a>{% endif %}
+    {% if can_propose_void %}<a class="btn btn--ghost btn--sm" href="{% url 'central:invoice_void' request.location.code inv.pk %}">پیشنهاد ابطال</a>{% endif %}
     {% if can_void %}<a class="btn btn--ghost btn--sm" href="{% url 'central:invoice_void' request.location.code inv.pk %}">ابطال</a>{% endif %}
   </div>{% endif %}
 </section>

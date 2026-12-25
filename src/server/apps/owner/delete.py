@@ -29,9 +29,11 @@ from apps.core.money import format_amount
 
 DELETE_REASON = "حذف توسط مالک"
 # record_edit keys (same URLs as the ✎ editor) -> model label
-KINDS = {"expense": "branch.expense", "exit": "finance.sourceexit", "party_entry": "parties.counterpartyentry"}
+KINDS = {"expense": "branch.expense", "exit": "finance.sourceexit", "party_entry": "parties.counterpartyentry",
+         "central_invoice": "central.centralinvoice"}      # T-092: ITEM invoices only (deletable)
 KIND_LABELS = {"branch.expense": "هزینه", "finance.sourceexit": "خروج", "parties.counterpartyentry": "پرداخت به تأمین‌کننده",
-               "central.centralpayment": "پرداخت به مرکزی", "parties.barat": "تسویه مرکزی"}
+               "central.centralpayment": "پرداخت به مرکزی", "parties.barat": "تسویه مرکزی",
+               "central.centralinvoice": "فاکتور کالا"}
 
 
 def _require_owner(user):
@@ -46,6 +48,10 @@ def deletable(obj) -> bool:
         return False
     if label == "parties.counterpartyentry":
         return obj.kind == "payment" and obj.payment_source_id is not None
+    if label == "central.centralinvoice":
+        # T-092 (owner, D-108): an ITEM invoice — its lines belong to it (no state of their own), so voiding it removes
+        # the lines and the debt together; restore brings both back. Other invoices keep their own «ابطال».
+        return obj.is_items
     return True
 
 
@@ -78,7 +84,7 @@ def linked(obj) -> list:
 
 
 def day_of(obj):
-    for f in ("expense_date", "exit_date", "entry_date", "paid_on", "barat_date"):
+    for f in ("expense_date", "exit_date", "entry_date", "paid_on", "barat_date", "invoice_date"):
         if hasattr(obj, f):
             return getattr(obj, f)
     return None
@@ -95,6 +101,8 @@ def text_of(obj) -> str:
         return obj.counterparty.name + (f" — {obj.description}" if obj.description else "")
     if label == "parties.barat":
         return f"{obj.number} — {obj.account.counterparty.name}"
+    if label == "central.centralinvoice":
+        return obj.description
     return getattr(obj, "note", "") or ""
 
 
@@ -138,6 +146,9 @@ def delete_record(request, obj) -> str:
         audit.log(request, "owner.delete", obj=it, location=location_of(it), before=before, after=snapshot(it),
                   summary=("حذف مالک: " if it is obj else f"حذف همراه با {KIND_LABELS[obj._meta.label_lower]}: ")
                           + _summary(it))
+        if it._meta.label_lower == "central.centralinvoice":        # T-092: an open edit proposal ends with it
+            from apps.central.services import _close_open_change
+            _close_open_change(request, it, "فاکتور توسط مالک حذف شد")
     return batch
 
 

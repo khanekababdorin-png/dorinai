@@ -11,10 +11,11 @@ from apps.core.models import Location
 
 from . import parts
 
-OWNER_PAGES = frozenset({"items", "item", "compare", "dishes"})
+OWNER_PAGES = frozenset({"items", "item", "changed", "compare", "dishes"})
 PLACE_PAGES = frozenset({"place", "stock", "stock_item", "count", "waste"})
 ACCOUNTANT_PLACE_PAGES = frozenset({"stock", "stock_item"})
 OWNER_PARTS = frozenset({"items", "compare", "dishes"})
+CENTRAL_PARTS = frozenset({"purchase", "sale"})
 
 
 def all_places():
@@ -65,6 +66,8 @@ def can_enter(user, part, place=None):
         return False
     if part in OWNER_PARTS:
         return user.is_owner
+    if part in CENTRAL_PARTS:            # T-092: the two central shortcuts belong to Central only (partner: view only, T-091)
+        return is_central(place) and (user.is_owner or user.is_central_manager)
     if user.is_owner:
         return True
     return place is not None and place.pk in {p.pk for p in places_for(user)}

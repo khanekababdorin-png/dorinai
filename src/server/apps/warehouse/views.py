@@ -1,14 +1,20 @@
 """T-091 (owner): the «انبار» window — preview, look only. GET pages only; every number is «—»; every input and
 button is switched off while its part is off (parts.PARTS); nothing is read from or written to the database except
-the places (Location) and the user. Access: access.can_open (one rule), else 404."""
+the places (Location) and the user. Access: access.can_open (one rule), else 404.
+T-092 (owner, D-108): the part «items» is ON — «کالاها و قیمت‌ها» (owner only): items, price versions, «شروع رسمی»,
+the item invoices whose amount was changed. Writing rules: warehouse.services; price rule: warehouse.pricing."""
 from functools import wraps
 
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.http import Http404
-from django.shortcuts import render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 
+from apps.branch.services import BusinessError
+from apps.core.models import AuditLog
 from . import access, parts
 
 SAFE = ("GET", "HEAD", "OPTIONS")
@@ -114,9 +120,10 @@ def stock(request, place):
 
 @warehouse_view("stock_item", "stock")
 def stock_item(request, place, key):
-    if key not in parts.ITEM_NAMES:
+    name = parts.item_name(key)
+    if name is None:
         raise Http404
-    return render(request, "warehouse/stock_item.html", _ctx(request, "stock", place, item_name=parts.ITEM_NAMES[key],
+    return render(request, "warehouse/stock_item.html", _ctx(request, "stock", place, item_name=name,
                                                              back=reverse("warehouse:stock", args=[place.code])))
 
 
@@ -134,16 +141,79 @@ def waste(request, place):
 
 @warehouse_view("items", "items")
 def items(request):
-    return render(request, "warehouse/items.html", _ctx(request, "items", items=parts.item_list(),
-                                                        back=reverse("warehouse:home")))
+    """Owner: every item (name right, selling price left; «—» + what is missing), «کالای تازه», «شروع رسمی», and the
+    item invoices whose amount was changed."""
+    from . import services
+    from .forms import OfficialStartForm
+    if request.method == "POST":
+        f = OfficialStartForm(request.POST)
+        f.is_valid()
+        on = bool(f.cleaned_data.get("on"))
+        if on and not f.cleaned_data.get("confirm"):
+            messages.error(request, "برای روشن کردن «شروع رسمی» تیک تأیید را بزنید.")
+        else:
+            services.set_official_start(request, on)
+            messages.success(request, "«شروع رسمی» روشن شد." if on else "«شروع رسمی» خاموش شد.")
+        return redirect("warehouse:items")
+    from .models import WarehouseSetting
+    return render(request, "warehouse/items.html", _ctx(
+        request, "items", rows=services.item_rows(), official=services.official_start(),
+        setting=WarehouseSetting.objects.filter(pk=1).select_related("changed_by").first(),
+        changed_count=len(services.changed_invoices()), form=OfficialStartForm(), back=reverse("warehouse:home")))
+
+
+def _item_initial(item, version):
+    from .models import ItemVersion
+    init = {"name": item.name, "unit": item.unit, "is_active": item.is_active, "effective_date": timezone.localdate()}
+    if version is not None:
+        init.update({f: getattr(version, f) for f in ItemVersion.DATA_FIELDS})
+    return init
 
 
 @warehouse_view("item", "items")
-def item(request, key):
-    if key not in parts.ITEM_NAMES:
-        raise Http404
-    return render(request, "warehouse/item.html", _ctx(request, "items", item_name=parts.ITEM_NAMES[key],
-                                                       back=reverse("warehouse:items")))
+def item(request, pk=None):
+    """Owner: one item — name / unit / active, and the price data as a NEW version from «از تاریخ». The selling price
+    is shown live (static/js/warehouse.js) and computed by warehouse.pricing on the server."""
+    from . import pricing, services
+    from .forms import ItemForm
+    from .models import Item, ItemVersion
+    obj = get_object_or_404(Item, pk=pk) if pk else None
+    current = pricing.version_for(obj, timezone.localdate()) if obj else None
+    form = ItemForm(request.POST or None, initial=_item_initial(obj, current) if obj else
+                    {"unit": Item.Unit.KG, "is_active": True, "effective_date": timezone.localdate()})
+    if request.method == "POST" and form.is_valid():
+        d = form.cleaned_data
+        try:
+            from django.db import transaction
+            with transaction.atomic():
+                saved = services.save_item(request, obj, name=d["name"], unit=d["unit"], is_active=d["is_active"])
+                v = services.add_version(request, saved, effective_date=d["effective_date"],
+                                         data={f: d.get(f) for f in ItemVersion.DATA_FIELDS}, note=d.get("note", ""))
+        except BusinessError as e:
+            form.add_error(None, str(e))
+        else:
+            p = pricing.price_of(pricing.version_for(saved, timezone.localdate()), saved.unit)
+            text = f"«{saved.name}» ذخیره شد." if (v is not None or obj is None) else f"«{saved.name}»: قیمت‌ها تغییری نکرد."
+            if p.unit_price is None:
+                text += " قیمت فروش هنوز محاسبه نمی‌شود؛ خالی است: " + "، ".join(p.missing) + "."
+            messages.success(request, text)
+            return redirect("warehouse:item", pk=saved.pk)
+    versions = list(ItemVersion.objects.filter(item=obj).select_related("created_by").order_by("-id")) if obj else []
+    for v in versions:
+        v.price = pricing.price_of(v, obj.unit)
+    log = (AuditLog.objects.filter(object_type="Item", object_id=str(obj.pk)).select_related("actor")[:20]) if obj else []
+    return render(request, "warehouse/item.html", _ctx(
+        request, "items", item=obj, item_name=obj.name if obj else "کالای تازه", form=form, current=current,
+        price=pricing.price_of(current, obj.unit) if obj else None, versions=versions, log=log,
+        back=reverse("warehouse:items")))
+
+
+@warehouse_view("changed", "items")
+def changed(request):
+    """Owner only: item invoices whose final amount differs from the computed one, with the difference."""
+    from . import services
+    return render(request, "warehouse/changed.html", _ctx(request, "items", rows=services.changed_invoices(),
+                                                          back=reverse("warehouse:items")))
 
 
 @warehouse_view("compare", "compare")

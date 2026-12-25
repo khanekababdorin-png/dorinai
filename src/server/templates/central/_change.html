@@ -10,5 +10,6 @@
       {% elif f == "invoice_date" %}<s>{{ before|jdate }}</s> ← <strong>{{ after|jdate }}</strong>
       {% else %}<s><bdi>{{ before|default:"—" }}</bdi></s> ← <strong><bdi>{{ after|default:"—" }}</bdi></strong>{% endif %}</li>
   {% endfor %}</ul>
+  {% if ch.proposed %}<p class="change-box__sub">کالاهای پیشنهادی:</p>{% include "central/_lines.html" with lines=ch.proposed %}{% endif %}{# T-092 #}
   <small class="muted">تا تأیید، فاکتور با مقدار قبلی در مانده حساب می‌شود.</small>
 </div>

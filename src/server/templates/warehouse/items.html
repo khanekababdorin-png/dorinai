@@ -1,10 +1,34 @@
 {% extends "base.html" %}
+{% load fa %}
 {% block title %}کالاها و قیمت‌ها{% endblock %}
 {% block content %}
-{# T-091 (owner only): the goods — name right, selling price left; tap = the item's form. Names only. #}
-{% include "warehouse/_head.html" with title="کالاها و قیمت‌ها" %}
+{# T-092 (owner only, D-108): name right, selling price left (per kg; per piece for a piece item); «—» when data is #}
+{# missing (tap = the item's form, which says what is missing). No price is ever written in code. #}
+{% include "warehouse/_head.html" with title="کالاها و قیمت‌ها" live=True %}
 <section class="card wh-list" aria-label="کالاها">
   <div class="wh-listhead" aria-hidden="true"><span>کالا</span><span>قیمت فروش <small>(ریال)</small></span></div>
-  <ul class="wh-rows">{% for it in items %}<li><a class="sumline" href="{% url 'warehouse:item' it.key %}"><span class="sumline__label">{{ it.name }}</span><span class="sumline__amt wh-dash" aria-label="ثبت نشده">—</span></a></li>{% endfor %}</ul>
+  <ul class="wh-rows">{% for r in rows %}<li{% if not r.item.is_active %} class="is-off"{% endif %}><a class="sumline" href="{% url 'warehouse:item' r.item.pk %}">
+    <span class="sumline__label">{{ r.item.name }}{% if not r.item.is_active %} <span class="pill pill--muted">غیرفعال</span>{% endif %}
+      <small class="wh-unitnote">{% if r.item.is_piece %}هر عدد{% else %}هر کیلو{% endif %}{% if r.version.price_type %} · {{ r.version.get_price_type_display }}{% endif %}</small></span>
+    {% if r.price.unit_price is None %}<span class="sumline__amt wh-dash" aria-label="داده ثبت نشده">—</span>{% else %}<span class="sumline__amt">{{ r.price.unit_price|rial }}</span>{% endif %}</a></li>{% endfor %}</ul>
+  <div class="form__actions"><a class="btn btn--primary" href="{% url 'warehouse:item_new' %}">+ کالای تازه</a></div>
 </section>
+
+<section class="card wh-official{% if official %} is-on{% endif %}" aria-labelledby="wh-off-h">
+  <h2 id="wh-off-h">شروع رسمی</h2>
+  <p class="wh-official__state"><span class="pill {% if official %}pill--good{% else %}pill--muted{% endif %}">{% if official %}روشن{% else %}خاموش{% endif %}</span>
+    {% if setting.changed_at %}<small class="muted">{{ setting.changed_by.label }} — {{ setting.changed_at|jdatetime }}</small>{% endif %}</p>
+  <p class="hint">{% if official %}هیچ‌کس (حتی مالک) مبلغ فاکتور کالا را دستی نمی‌نویسد؛ اشتباه فقط با کالا، بسته یا کیلو اصلاح می‌شود.{% else %}مدیر مرکزی هنوز می‌تواند مبلغ نهایی فاکتور کالا را تغییر دهد.{% endif %}</p>
+  <form method="post" class="form" novalidate>
+    {% csrf_token %}
+    {% if official %}<input type="hidden" name="on" value="">
+      <button type="submit" class="btn btn--ghost">خاموش کردن</button>
+    {% else %}<input type="hidden" name="on" value="1">
+      <label class="check"><input type="checkbox" name="confirm" value="1"> {{ form.confirm.label }}</label>
+      <div class="form__actions"><button type="submit" class="btn btn--primary">روشن کردن «شروع رسمی»</button></div>
+    {% endif %}
+  </form>
+</section>
+
+<a class="card wh-entry" href="{% url 'warehouse:changed' %}"><span class="wh-entry__name">فاکتورهایی که مبلغشان تغییر کرد</span><span class="pill {% if changed_count %}pill--warn{% else %}pill--muted{% endif %}">{{ changed_count|fa }}</span></a>
 {% endblock %}

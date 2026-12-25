@@ -1578,3 +1578,32 @@ fieldset.wh-off:disabled input, fieldset.wh-off:disabled select, fieldset.wh-off
 .wh-choice--unit { margin-top: 6px; }
 .wh-choice input[type="radio"] { width: 20px; height: 20px; min-height: 0; margin: 0; }
 .wh-fields input[type="radio"] { width: 20px; }
+
+/* ---- T-092 (owner, D-108): warehouse stage 1 — «فروش به شعبه», item lines, «کالاها و قیمت‌ها» ---- */
+.wh-lines { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 10px; }
+.wh-line { border: 1px solid var(--line); border-inline-start: 6px solid var(--gold); border-radius: 12px;
+  padding: 10px 12px 6px; background: #fff; }
+.wh-line .field { margin-bottom: 8px; }
+.wh-line select, .wh-line input { width: 100%; }
+.wh-line__qty { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 10px; }
+.wh-line__calc { margin: 0 0 4px; min-height: 1.5em; font-weight: 700; color: var(--ruby-800); }
+.wh-add { margin-bottom: 12px; }
+.wh-total { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; padding: 14px 16px; margin: 0 0 12px;
+  border: 2px solid var(--gold); border-radius: 12px; background: var(--gold-soft); }
+.wh-total > span { font-weight: 800; color: var(--ink-2); }
+.wh-total > strong { font-size: var(--t-amount); font-weight: 850; color: var(--ruby-800); }
+.wh-final { margin-bottom: 12px; }
+.wh-inv-lines { list-style: none; margin: 0 0 10px; padding: 0; }
+.wh-inv-line { border-bottom: 1px dashed var(--line); padding-bottom: 6px; margin-bottom: 6px; }
+.wh-inv-line:last-child { border-bottom: 0; }
+.wh-inv-line .sumline { border-bottom: 0; padding-bottom: 2px; }
+.wh-inv-line__meta { margin: 0; color: var(--ink-2); }
+.wh-inv-line__price { display: block; color: var(--gold-dark); font-weight: 700; }
+.change-box__sub { margin: 8px 0 4px; font-weight: 700; }
+.wh-unitnote { display: block; font-weight: 600; color: var(--ink-3); font-size: var(--t-min); }
+.wh-rows > li.is-off .sumline__label { color: var(--ink-3); }
+.wh-official.is-on { border: 2px solid var(--gold); }
+.wh-official__state { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.wh-pricebox .wh-total { margin-bottom: 6px; }
+.wh-piece-price { margin: 0 0 6px; font-weight: 700; }
+[data-wh-kg-only][hidden], [data-wh-piece-only][hidden], .wh-line[hidden] { display: none !important; }

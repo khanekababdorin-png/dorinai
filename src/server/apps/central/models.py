@@ -42,12 +42,17 @@ class CentralInvoice(VoidableModel):
     class Origin(models.TextChoices):
         MANUAL = "manual", "ثبت دستی"
         TRANSFER = "transfer", "حواله‌ی انبار مرکزی (اتصال آینده)"
+        ITEMS = "items", "فروش کالا به شعبه"         # T-092 (D-108): an invoice made of item lines (CentralInvoiceLine)
 
     # Where the debt event came from. Future warehouse transfers (حواله: سردخانه، برنج، ...) are recorded through
     # services.record_transfer_invoice with origin=transfer; one transfer document = at most one invoice per branch.
     origin = models.CharField("منشأ", max_length=16, choices=Origin.choices, default=Origin.MANUAL)
     updated_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     updated_at = models.DateTimeField(null=True, blank=True)
+    # T-092 (owner, D-108): item invoices store BOTH amounts — `computed_amount` = Σ of the lines' computed amounts
+    # (None: an item had no price, the amount was typed), `amount` = the FINAL amount. The debt uses `amount` only
+    # (balance() is unchanged). Null for every other invoice.
+    computed_amount = models.BigIntegerField("مبلغ محاسبه‌شده (ریال)", null=True, blank=True)
 
     # T-012 (owner 1405/09/23): two-sided confirmation. The side that records an invoice is `created_side`; the
     # OTHER side confirms it (central -> the branch manager; branch -> the central manager). Owner-recorded invoices
@@ -78,10 +83,26 @@ class CentralInvoice(VoidableModel):
         ]
 
     def snapshot(self):
-        return {"date": self.invoice_date.isoformat(), "category": self.category, "origin": self.origin, "description": self.description,
-                "amount": self.amount, "note": self.note, "external_ref": self.external_ref,
-                "is_void": self.is_void, "void_reason": self.void_reason, "status": self.status,
-                "created_side": self.created_side, "review_note": self.review_note}
+        out = {"date": self.invoice_date.isoformat(), "category": self.category, "origin": self.origin, "description": self.description,
+               "amount": self.amount, "note": self.note, "external_ref": self.external_ref,
+               "is_void": self.is_void, "void_reason": self.void_reason, "status": self.status,
+               "created_side": self.created_side, "review_note": self.review_note}
+        if self.is_items and self.pk:          # T-092: the lines belong to the invoice's history
+            out["computed_amount"] = self.computed_amount
+            out["lines"] = [l.snapshot() for l in self.current_lines()]
+        return out
+
+    @property
+    def is_items(self):
+        return self.origin == self.Origin.ITEMS
+
+    @property
+    def amount_changed(self):
+        """T-092: the final amount differs from the computed one (or there was no computed amount)."""
+        return self.is_items and self.computed_amount != self.amount
+
+    def current_lines(self):
+        return self.lines.filter(superseded_at__isnull=True).select_related("item").order_by("sort_order", "id")
 
     @property
     def confirming_side(self):
@@ -128,6 +149,11 @@ class CentralInvoiceChange(models.Model):
     reviewed_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     reviewed_at = models.DateTimeField(null=True, blank=True)
 
+    # T-092 (owner, D-108): a proposed edit of an ITEM invoice carries its proposed lines (item, version, packs, partial)
+    # and the computed amount; on approval the invoice's lines are replaced in the same transaction (approve_change).
+    lines_json = models.JSONField("ردیف‌های پیشنهادی", null=True, blank=True)
+    computed_amount = models.BigIntegerField("مبلغ محاسبه‌شده (ریال)", null=True, blank=True)
+
     FIELDS = ("invoice_date", "category", "description", "amount", "note", "external_ref")
     LABELS = {"invoice_date": "تاریخ", "category": "نوع اقلام", "description": "شرح", "amount": "مبلغ",
               "note": "توضیحات", "external_ref": "شماره‌ی فاکتور"}
@@ -140,10 +166,13 @@ class CentralInvoiceChange(models.Model):
         ]
 
     def snapshot(self):
-        return {"invoice": self.invoice_id, "side": self.side, "date": self.invoice_date.isoformat(),
-                "category": self.category, "description": self.description, "amount": self.amount, "note": self.note,
-                "external_ref": self.external_ref, "status": self.status, "review_note": self.review_note,
-                "kind": self.kind, "void_reason": self.void_reason}
+        out = {"invoice": self.invoice_id, "side": self.side, "date": self.invoice_date.isoformat(),
+               "category": self.category, "description": self.description, "amount": self.amount, "note": self.note,
+               "external_ref": self.external_ref, "status": self.status, "review_note": self.review_note,
+               "kind": self.kind, "void_reason": self.void_reason}
+        if self.lines_json is not None:
+            out["lines"], out["computed_amount"] = self.lines_json, self.computed_amount
+        return out
 
     @property
     def is_void_request(self):
@@ -166,6 +195,50 @@ class CentralInvoiceChange(models.Model):
                     old, new = CentralInvoice.Category(old).label, CentralInvoice.Category(new).label
                 out.append((self.LABELS[f], old, new, f))
         return out
+
+
+class CentralInvoiceLine(models.Model):
+    """T-092 (owner, D-108): one item line of an ITEM invoice («فروش به شعبه»). It belongs to its CentralInvoice, which
+    stays THE ONLY record of the debt (the line has no money effect of its own): void / delete / restore of the invoice
+    covers its lines. An edit replaces the lines: the old ones are kept, superseded (never deleted). Each line keeps the
+    item version, pack size and prices it was priced with, so a later price or pack change never changes it.
+    Stages 2 and 3 (central purchase and stock; branch stock, count, waste) read the LIVE lines: current lines of a
+    confirmed, not-void invoice (`live()`)."""
+    invoice = models.ForeignKey(CentralInvoice, on_delete=models.PROTECT, related_name="lines")
+    item = models.ForeignKey("warehouse.Item", on_delete=models.PROTECT, related_name="invoice_lines")
+    version = models.ForeignKey("warehouse.ItemVersion", null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    unit = models.CharField("واحد", max_length=8)
+    full_packs = models.PositiveIntegerField("بستهٔ کامل", default=0)
+    partial = models.DecimalField("بستهٔ ناقص (کیلو یا عدد)", max_digits=12, decimal_places=3, null=True, blank=True)
+    pack_size = models.DecimalField("اندازهٔ بسته (کیلو یا عدد)", max_digits=12, decimal_places=3, null=True, blank=True)
+    piece_kg = models.DecimalField("وزن یک عدد (کیلو)", max_digits=8, decimal_places=3, null=True, blank=True)
+    qty_kg = models.DecimalField("جمع کیلو", max_digits=14, decimal_places=3, null=True, blank=True)
+    pieces = models.PositiveIntegerField("جمع عدد", null=True, blank=True)
+    unit_price = models.BigIntegerField("قیمت هر کیلو / هر عدد (ریال)", null=True, blank=True)
+    pack_amount = models.BigIntegerField("مبلغ هر بسته (ریال)", null=True, blank=True)
+    computed_amount = models.BigIntegerField("مبلغ محاسبه‌شده (ریال)", null=True, blank=True)
+    sort_order = models.PositiveIntegerField(default=0)
+    created_by = models.ForeignKey(USER, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    superseded_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    superseded_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+
+    class Meta:
+        ordering = ["invoice", "sort_order", "id"]
+        constraints = [models.CheckConstraint(name="central_line_amount_not_negative",
+                                              condition=Q(computed_amount__isnull=True) | Q(computed_amount__gte=0))]
+
+    @classmethod
+    def live(cls):
+        return cls.objects.filter(superseded_at__isnull=True, invoice__is_void=False,
+                                  invoice__status=CentralInvoice.Status.CONFIRMED)
+
+    def snapshot(self):
+        s = lambda x: None if x is None else str(x)     # noqa: E731
+        return {"item": self.item_id, "item_name": self.item.name, "version": self.version_id, "unit": self.unit,
+                "full_packs": self.full_packs, "partial": s(self.partial), "pack_size": s(self.pack_size),
+                "qty_kg": s(self.qty_kg), "pieces": self.pieces, "unit_price": self.unit_price,
+                "pack_amount": self.pack_amount, "computed_amount": self.computed_amount}
 
 
 class CentralReturn(VoidableModel):

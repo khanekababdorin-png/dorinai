@@ -22,7 +22,8 @@ from apps.core import audit, jalali
 
 SKIP = {"id", "created_at", "created_by", "updated_at", "updated_by", "voided_at", "voided_by", "is_void",
         "void_reason", "superseded_at", "superseded_by", "password", "client_token", "origin", "created_side",
-        "status", "position",
+        "status", "position", "computed_amount", "lines_json",      # T-092: an item invoice's computed amount
+
         "auto_expense", "staff_split"}   # T-043: link markers (a payment↔expense pair, a split staff payment)
 
 # key -> (app label, model name)
@@ -222,6 +223,9 @@ def save_edit(request, obj, form):
         # would keep its source); it is changed only with its own form on «خرید مرکزی» (central accounts only)
         if (old.kind == "supplier_return") != (new.kind == "supplier_return") or (new.kind == "supplier_return"):
             raise BusinessError("«مرجوعی بار» فقط در «خرید مرکزی» با فرم خودش اصلاح می‌شود و نوع رویداد عوض نمی‌شود.")
+    if model._meta.label_lower == "central.centralinvoice":
+        from apps.central.services import check_item_record_edit
+        check_item_record_edit(old, new, request.user)      # T-092: after «شروع رسمی» an item invoice's amount never changes here
     if model._meta.label_lower == "branch.expense":
         from apps.central.services import check_expense_change
         # KEPT blocking (T-024, finance-reviewer): an expense used for a central payment / barat

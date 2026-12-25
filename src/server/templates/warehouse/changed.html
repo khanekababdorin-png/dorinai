@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}فاکتورهایی که مبلغشان تغییر کرد{% endblock %}
+{% block content %}
+{# T-092 (owner only, D-108): item invoices whose final amount differs from the computed amount — name + amount first, #}
+{# the difference under it (more = red, less = green from the branch's side: more debt is red). #}
+{% include "warehouse/_head.html" with title="فاکتورهایی که مبلغشان تغییر کرد" live=True %}
+<section class="card">
+  {% if rows %}
+  <ol class="timeline" aria-label="جدیدترین بالا">
+  {% for r in rows %}
+    <li class="tl tl--inv"><details>
+      <summary><span class="tl__date">{{ r.inv.invoice_date|jdate }}</span>
+        <span class="tl__what">شعبه {{ r.inv.location.name }}</span>
+        <strong class="tl__amt num">{{ r.inv.amount|rial }}</strong></summary>
+      <div class="tl__body">
+        <p>محاسبه‌شده: {% if r.inv.computed_amount is None %}<span class="missing">بدون قیمت</span>{% else %}{{ r.inv.computed_amount|rial }} ریال{% endif %}</p>
+        <p>تفاوت: {% if r.diff is None %}—{% else %}<strong class="{% if r.diff > 0 %}tone--neg{% else %}tone--pos{% endif %}">{{ r.diff|signed_rial }}</strong> ریال{% endif %}</p>
+        <p><a href="{% url 'central:invoice_detail' r.inv.location.code r.inv.pk %}"><bdi>{{ r.inv.description }}</bdi></a></p>
+        <p class="tl__by">{{ r.inv.created_by.label }} — {{ r.inv.status_label }}</p>
+      </div></details></li>
+  {% endfor %}
+  </ol>
+  {% else %}<p class="muted">فاکتوری با مبلغ تغییرکرده نیست.</p>{% endif %}
+</section>
+{% endblock %}

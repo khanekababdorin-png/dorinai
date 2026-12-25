@@ -79,7 +79,8 @@ def invoices(request):
     locs = branches()
     code = request.GET.get("branch") or ""
     loc = next((b for b in locs if b.code == code), None)
-    qs = CentralInvoice.objects.filter(location__in=locs, invoice_date__gte=jalali.month_start(day),
+    from apps.core.deleted import hide_deleted      # T-092: an owner-deleted item invoice leaves every list
+    qs = hide_deleted(CentralInvoice.objects).filter(location__in=locs, invoice_date__gte=jalali.month_start(day),
                                        invoice_date__lte=day).select_related("location").order_by("-invoice_date", "-id")
     if loc is not None:
         qs = qs.filter(location=loc)

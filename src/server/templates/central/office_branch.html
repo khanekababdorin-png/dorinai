@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load fa %}
+{% load fa assets %}
 {% block title %}داشبورد مرکزی — شعبه {{ loc.name }}{% endblock %}
 {% block content %}
 {% if user.is_owner %}<nav class="nav nav--tabs" aria-label="شعب">{% for t in office_tabs %}<a href="{{ t.url }}"{% if t.active %} class="is-active" aria-current="page"{% endif %}>{{ t.label }}</a>{% endfor %}</nav>{% endif %}
@@ -16,8 +16,17 @@
 <p class="msg msg--warning">فاکتور فقط بعد از تأیید مدیر شعبه در حساب شعبه اثر می‌گذارد.</p>
 <details class="fold"><summary>توضیح بیشتر</summary><p class="muted">فاکتوری که اینجا ثبت می‌کنید «در انتظار تأیید شعبه» است و فقط بعد از تأیید مدیر شعبه در حساب شعبه اثر می‌گذارد. اگر شعبه درخواست اصلاح کند، دلیل آن کنار فاکتور دیده می‌شود؛ آن را اصلاح کنید تا دوباره برای تأیید برود. هیچ فاکتوری حذف نمی‌شود.</p></details>
 
+{% if sale %}{# T-092 (owner, D-108): «فروش به شعبه» — the item invoice first; the old typed-amount invoice stays for #}
+{# everything that is not a warehouse item #}
+<section class="card" id="sale">
+  <h2>فروش به شعبه {{ loc.name }}</h2>
+  {% include "central/_sale_form.html" %}
+</section>
+<details class="card fold" id="plain-invoice"{% if form.errors %} open{% endif %}><summary><h2 class="fold__h">فاکتور بدون کالا (سایر اقلام)</h2></summary>
+{% else %}
 <section class="card">
   <h2>ثبت فاکتور برای شعبه {{ loc.name }}</h2>
+{% endif %}
   <form method="post" class="form narrow" novalidate{% if form.errors %} data-dirty{% endif %}>
     {% csrf_token %}
     {% for e in form.non_field_errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
@@ -29,7 +38,7 @@
     <details class="fold"><summary>کدام تاریخ‌ها مجاز است؟</summary><p class="hint">{{ window_hint }}</p></details>
     <div class="form__actions form__actions--bar"><button type="submit" class="btn btn--primary">ثبت فاکتور</button></div>
   </form>
-</section>
+{% if sale %}</details>{% else %}</section>{% endif %}
 
 {% if changes_mine or changes_other %}{# T-066 (owner, D-084): proposed edits of confirmed invoices #}
 <section class="card" id="changes">
@@ -98,3 +107,4 @@
   {% include "central/_timeline.html" with code=loc.code %}
 </section>
 {% endblock %}
+{% block extra_js %}{% if sale %}<script src="{% asset 'js/warehouse.js' %}" defer></script>{% endif %}{% endblock %}

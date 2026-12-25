@@ -126,7 +126,7 @@ def balance(location, as_of: date | None = None) -> Balance:
 def ledger(location, as_of: date | None = None):
     """Invoices and payments in date order with the running balance after each line (void lines listed, not counted)."""
     rows = []
-    inv = CentralInvoice.objects.filter(location=location).select_related("created_by")
+    inv = hide_deleted(CentralInvoice.objects.filter(location=location)).select_related("created_by")   # T-092
     # T-090: hide_deleted only drops rows from this LIST; a hidden row is always voided, and `running` below never counts
     # a voided row, so the running balance does not depend on DeletedRecord (balance() never uses hide_deleted)
     pay = hide_deleted(CentralPayment.objects.filter(location=location)).select_related(
@@ -464,11 +464,25 @@ def can_review(user, inv) -> bool:
     return user.is_owner or user_side(user) == inv.confirming_side
 
 
+ITEMS_ONLY_MSG = "فاکتور کالا فقط با فرم «فروش به شعبه» (کالا، بسته، کیلو) اصلاح می‌شود."
+
+
 @transaction.atomic
 def save_invoice(request, *, location, invoice: CentralInvoice | None, data: dict, fields=INVOICE_FIELDS) -> CentralInvoice:
     """Create / correct an invoice. Recorded by the central manager or a branch manager -> «در انتظار تأیید» of the
     other side (an edit sends it back to pending, the previous values stay in the audit log); by the owner ->
-    confirmed at once. Never deleted."""
+    confirmed at once. Never deleted. T-092: an ITEM invoice is never changed here (save_item_invoice)."""
+    if invoice is not None and invoice.is_items:
+        raise BusinessError(ITEMS_ONLY_MSG)
+    invoice, before, action = _apply_invoice(request, location=location, invoice=invoice, data=data, fields=fields)
+    audit.log(request, action, obj=invoice, location=location, before=before, after=invoice.snapshot(),
+              summary=f"فاکتور مرکزی {format_amount(invoice.amount)} ریال — {invoice.description} ({invoice.status_label})")
+    return invoice
+
+
+def _apply_invoice(request, *, location, invoice, data, fields, origin=None):
+    """The shared rules of save_invoice / save_item_invoice (side, access, edit window, status); saves the invoice and
+    returns (invoice, before snapshot, audit action) — the caller writes the audit entry (after its lines, T-092)."""
     user = request.user
     side = user_side(user)
     if side is None or not can_act_for(user, location):
@@ -478,6 +492,8 @@ def save_invoice(request, *, location, invoice: CentralInvoice | None, data: dic
         raise BusinessError("مبلغ باید بیشتر از صفر باشد.")
     if invoice is None:
         invoice = CentralInvoice(location=location, created_by=user, created_side=side)
+        if origin:
+            invoice.origin = origin
         before, action = None, "central_invoice.create"
     else:
         if not can_modify(user, invoice):
@@ -497,9 +513,7 @@ def save_invoice(request, *, location, invoice: CentralInvoice | None, data: dic
     else:
         invoice.status, invoice.review_note = S.PENDING, ""
     invoice.save()
-    audit.log(request, action, obj=invoice, location=location, before=before, after=invoice.snapshot(),
-              summary=f"فاکتور مرکزی {format_amount(invoice.amount)} ریال — {invoice.description} ({invoice.status_label})")
-    return invoice
+    return invoice, before, action
 
 
 def central_description(data):
@@ -633,6 +647,8 @@ def propose_change(request, invoice, data: dict):
     """Store a proposed edit (all fields of the invoice; fields missing from `data` keep the invoice's values)."""
     user = request.user
     invoice = CentralInvoice.objects.select_for_update().get(pk=invoice.pk)
+    if invoice.is_items:                                     # T-092: lines and amount change together only
+        raise BusinessError(ITEMS_ONLY_MSG)
     if not can_propose(user, invoice):
         raise BusinessError("پیشنهاد اصلاح فقط برای فاکتور تأییدشده، از طرف شعبه یا مرکزی و در بازه‌ی مجاز ممکن است.")
     _check_day(user, invoice.location, data.get("invoice_date") or invoice.invoice_date)
@@ -665,10 +681,26 @@ def approve_change(request, change):
         _do_void(request, inv, f"{change.void_reason} (پیشنهاد {change.get_side_display()}، تأیید طرف مقابل)"[:300])
         return inv
     before = inv.snapshot()
+    calcs = None
+    if inv.is_items:
+        # T-092 (D-108): the proposed lines replace the invoice's lines in THIS transaction, priced with the versions
+        # stored in the proposal (never re-priced). After «شروع رسمی» the amount must be exactly the computed one.
+        if change.lines_json is None:
+            raise BusinessError(ITEMS_ONLY_MSG)
+        calcs = _lines_from_json(change.lines_json)
+        computed = item_total(calcs)
+        if computed != change.computed_amount:
+            raise BusinessError("ردیف‌های این پیشنهاد دیگر با مبلغ محاسبه‌شده‌ی آن یکی نیستند؛ پیشنهاد را رد کنید و "
+                                "دوباره ثبت کنید.")
+        _check_final_amount(computed, change.amount)
     for f in CentralInvoiceChange.FIELDS:
         setattr(inv, f, getattr(change, f))
+    if calcs is not None:
+        inv.computed_amount = change.computed_amount
     inv.updated_by, inv.updated_at = change.created_by, timezone.now()
     inv.save()                                           # stays CONFIRMED: the new values count from now on
+    if calcs is not None:
+        _write_lines(request, inv, calcs, user=change.created_by)
     change.status, change.reviewed_by, change.reviewed_at = CentralInvoiceChange.Status.APPROVED, request.user, timezone.now()
     change.save()
     audit.log(request, "central_invoice.change_approve", obj=inv, location=inv.location, before=before,
@@ -1184,3 +1216,254 @@ def undo_bulk_clear(request, log_id):
               after={"batch": log.pk, "ids": [i.pk for i in restored]},
               summary=f"برگشت پاک‌سازی گروهی: {len(restored)} فاکتور دوباره «تأییدنشده» شد.")
     return restored
+
+
+# ------------------------------------------------------------------ T-092 (owner, D-108): item invoices «فروش به شعبه»
+# An ITEM invoice is an ordinary CentralInvoice (origin «items») — still THE ONLY record of the debt — plus its item
+# lines (CentralInvoiceLine). Both amounts are stored: `computed_amount` (Σ of the lines, warehouse.pricing) and the
+# FINAL `amount` (the debt uses only this one; balance() is unchanged). Before «شروع رسمی» the central side may type a
+# different final amount (or must, when an item has no price); after it nobody types an amount — not even the owner:
+# a mistake is corrected only by item / packs / partial. Lines and amount are ALWAYS written in one transaction:
+# create, edit, two-side edit (propose_item_change → approve_change), void, owner delete / restore (the lines follow
+# the invoice), bulk clear. The branch confirms / sends back exactly as for any invoice.
+
+@dataclass
+class LineInput:
+    item_id: int
+    full_packs: int = 0
+    partial: object = None              # Decimal kg (kg item) or pieces (piece item), or None
+    version_id: int | None = None       # with fixed=True: the stored version of a proposal (None = had no version)
+    fixed: bool = False
+
+
+def official_start() -> bool:
+    from apps.warehouse.services import official_start as on
+    return on()
+
+
+def item_total(calcs):
+    from apps.warehouse.pricing import total_of
+    return total_of(calcs)
+
+
+def _check_final_amount(computed, final):
+    """After «شروع رسمی» the final amount IS the computed amount (also for the owner)."""
+    if not official_start():
+        return
+    if computed is None:
+        raise BusinessError("بعد از «شروع رسمی» مبلغ دستی نوشته نمی‌شود؛ کالایی که قیمت ندارد را مالک اول قیمت‌گذاری کند.")
+    if final != computed:
+        raise BusinessError("بعد از «شروع رسمی» مبلغ فاکتور کالا دستی تغییر نمی‌کند؛ کالا، تعداد بسته یا کیلو را "
+                            "اصلاح کنید.")
+
+
+def final_amount(computed, typed):
+    """The final amount of an item invoice: the computed one, or the typed one before «شروع رسمی»."""
+    if official_start():
+        _check_final_amount(computed, computed if typed is None else typed)
+        return computed
+    if typed is None:
+        if computed is None:
+            raise BusinessError("یکی از کالاها هنوز قیمت ندارد؛ مبلغ نهایی فاکتور را بنویسید.")
+        return computed
+    if typed <= 0:
+        raise BusinessError("مبلغ باید بیشتر از صفر باشد.")
+    return typed
+
+
+def price_lines(invoice_date, inputs, invoice=None):
+    """Count and price the lines (warehouse.pricing). A line of an item that the invoice already had keeps the version
+    it was priced with (a correction of packs / kg never changes the price); a new item takes the version in force on
+    the invoice date. Returns [LineCalc]."""
+    from apps.warehouse import pricing
+    from apps.warehouse.models import Item, ItemVersion
+    if not inputs:
+        raise BusinessError("حداقل یک کالا با تعداد بسته یا مقدار وارد کنید.")
+    had = {}
+    if invoice is not None and invoice.pk:
+        had = {l.item_id: l.version for l in invoice.current_lines()}
+    seen, out = set(), []
+    for n, li in enumerate(inputs, start=1):
+        item = Item.objects.filter(pk=li.item_id).first()
+        if item is None or (not item.is_active and item.pk not in had and not li.fixed):   # a stored proposal keeps its items
+            raise BusinessError(f"ردیف {jalali.to_fa_digits(n)}: کالا را از فهرست انتخاب کنید.")
+        if item.pk in seen:
+            raise BusinessError(f"«{item.name}» دو بار آمده است؛ هر کالا یک ردیف (بسته‌ها را با هم بنویسید).")
+        seen.add(item.pk)
+        if li.fixed:
+            version = ItemVersion.objects.filter(pk=li.version_id, item=item).first() if li.version_id else None
+        elif item.pk in had:
+            version = had[item.pk]
+        else:
+            version = pricing.version_for(item, invoice_date)
+        try:
+            out.append(pricing.compute_line(item, version, int(li.full_packs or 0), li.partial))
+        except pricing.LineError as e:
+            raise BusinessError(f"ردیف {jalali.to_fa_digits(n)}: {e}")
+    return out
+
+
+def _lines_from_json(rows):
+    from decimal import Decimal
+    return price_lines(None, [LineInput(item_id=r["item"], full_packs=r["full_packs"],
+                                        partial=Decimal(r["partial"]) if r.get("partial") else None,
+                                        version_id=r.get("version"), fixed=True) for r in rows])
+
+
+def item_description(calcs) -> str:
+    """«فروش کالا: سینه ۲ بسته + ۱٫۵ کیلو، ...» (the invoice's شرح; no price in it)."""
+    from apps.warehouse.models import Item
+    parts = []
+    for c in calcs:
+        bits = []
+        if c.full_packs:
+            bits.append(f"{jalali.to_fa_digits(c.full_packs)} بسته")
+        if c.partial:
+            unit = "عدد" if c.unit == Item.Unit.PIECE else "کیلو"
+            bits.append(f"{jalali.to_fa_digits(format(c.partial.normalize(), 'f')).replace('.', '٫')} {unit}")
+        parts.append(f"{c.item.name} {' + '.join(bits)}")
+    return ("فروش کالا: " + "، ".join(parts))[:300]
+
+
+def _write_lines(request, invoice, calcs, user=None):
+    """Replace the invoice's current lines (old ones superseded, never deleted)."""
+    from .models import CentralInvoiceLine
+    now, user = timezone.now(), user or request.user
+    CentralInvoiceLine.objects.filter(invoice=invoice, superseded_at__isnull=True).update(
+        superseded_at=now, superseded_by=request.user)
+    for n, c in enumerate(calcs):
+        CentralInvoiceLine.objects.create(
+            invoice=invoice, item=c.item, version=c.version, unit=c.unit, full_packs=c.full_packs, partial=c.partial,
+            pack_size=c.pack_size, piece_kg=c.piece_kg, qty_kg=c.qty_kg, pieces=c.pieces, unit_price=c.unit_price,
+            pack_amount=c.pack_amount, computed_amount=c.amount, sort_order=n, created_by=user)
+
+
+def _check_item_writer(user, location):
+    from apps.warehouse import parts
+    if not parts.is_on("sale"):
+        raise BusinessError("«فروش به شعبه» هنوز روشن نشده است.")
+    if user_side(user) not in (CentralInvoice.Side.CENTRAL, CentralInvoice.Side.OWNER) or not can_act_for(user, location):
+        raise BusinessError("فاکتور کالا را فقط مدیر مرکزی (یا مالک) ثبت می‌کند.")
+
+
+@transaction.atomic
+def save_item_invoice(request, *, location, invoice=None, invoice_date, lines, typed_amount=None, external_ref="",
+                      note="") -> CentralInvoice:
+    """Create / correct an item invoice (central side or owner): lines + computed + final amount in ONE transaction.
+    Same side / window / status rules as save_invoice (_apply_invoice): central → «در انتظار تأیید شعبه», owner →
+    confirmed; a CONFIRMED one is changed by the central side only through propose_item_change."""
+    _check_item_writer(request.user, location)
+    if invoice is not None:
+        invoice = CentralInvoice.objects.select_for_update().get(pk=invoice.pk)
+        if not invoice.is_items:
+            raise BusinessError("این فاکتور کالا ندارد؛ با فرم معمولی اصلاح می‌شود.")
+    lock_location(location)
+    calcs = price_lines(invoice_date, lines, invoice)
+    computed = item_total(calcs)
+    final = final_amount(computed, typed_amount)
+    data = {"invoice_date": invoice_date, "category": CentralInvoice.Category.STORE, "description": item_description(calcs),
+            "amount": final, "note": (note or "").strip()[:500], "external_ref": (external_ref or "").strip()[:64]}
+    invoice, before, action = _apply_invoice(request, location=location, invoice=invoice, data=data,
+                                             fields=INVOICE_FIELDS, origin=CentralInvoice.Origin.ITEMS)
+    invoice.computed_amount = computed
+    invoice.save(update_fields=["computed_amount"])
+    _write_lines(request, invoice, calcs)
+    changed = "" if computed == final else (
+        f" (محاسبه‌شده {format_amount(computed)} ریال، تغییر دستی)" if computed is not None else " (بدون قیمت، مبلغ دستی)")
+    audit.log(request, action, obj=invoice, location=location, before=before, after=invoice.snapshot(),
+              summary=f"فاکتور کالا {format_amount(final)} ریال{changed} — {invoice.description} ({invoice.status_label})")
+    return invoice
+
+
+@transaction.atomic
+def propose_item_change(request, invoice, *, invoice_date, lines, typed_amount=None, external_ref=None, note=None):
+    """T-066 two-side edit for an ITEM invoice (central side): the proposal carries the proposed lines and both
+    amounts; the invoice keeps counting as it is until the branch (or the owner) approves (approve_change)."""
+    user = request.user
+    invoice = CentralInvoice.objects.select_for_update().get(pk=invoice.pk)
+    if not invoice.is_items:
+        raise BusinessError("این فاکتور کالا ندارد.")
+    _check_item_writer(user, invoice.location)
+    if not can_propose(user, invoice):
+        raise BusinessError("پیشنهاد اصلاح فقط برای فاکتور تأییدشده، از طرف مرکزی و در بازه‌ی مجاز ممکن است.")
+    _check_day(user, invoice.location, invoice_date)
+    calcs = price_lines(invoice_date, lines, invoice)
+    computed = item_total(calcs)
+    final = final_amount(computed, typed_amount)
+    values = {"invoice_date": invoice_date, "category": invoice.category, "description": item_description(calcs),
+              "amount": final, "note": invoice.note if note is None else note.strip()[:500],
+              "external_ref": invoice.external_ref if external_ref is None else external_ref.strip()[:64]}
+    rows = [c.as_json() for c in calcs]
+    if all(values[f] == getattr(invoice, f) for f in CentralInvoiceChange.FIELDS) and \
+            [_line_key(c.item.pk, c.full_packs, c.partial) for c in calcs] == \
+            [_line_key(l.item_id, l.full_packs, l.partial) for l in invoice.current_lines()]:
+        raise BusinessError("چیزی تغییر نکرده است.")
+    side = user_side(user)
+    _withdraw_own_open(request, invoice, side)
+    ch = CentralInvoiceChange.objects.create(invoice=invoice, side=side, created_by=user, lines_json=rows,
+                                             computed_amount=computed, **values)
+    audit.log(request, "central_invoice.change_request", obj=ch, location=invoice.location, before=invoice.snapshot(),
+              after=ch.snapshot(), summary=f"پیشنهاد اصلاح فاکتور کالا {format_amount(invoice.amount)} ← "
+                                           f"{format_amount(ch.amount)} ریال — منتظر تأیید {CentralInvoice.Side(ch.other_side).label}")
+    return ch
+
+
+def _line_key(item_id, full_packs, partial):
+    return (item_id, full_packs, None if not partial else partial.normalize())
+
+
+def check_item_record_edit(old, new, user=None):
+    """T-092: the ✎ editor on an ITEM invoice. Its lines are never edited there; only the owner may use it at all; after
+    «شروع رسمی» its amount is never changed there either (also not by the owner) — only through the item form."""
+    if not old.is_items:
+        return
+    if user is not None and not user.is_owner:
+        raise BusinessError(ITEMS_ONLY_MSG)
+    if official_start() and new.amount != old.amount:
+        raise BusinessError("بعد از «شروع رسمی» مبلغ فاکتور کالا دستی تغییر نمی‌کند؛ از «فروش به شعبه» کالا، بسته یا "
+                            "کیلو را اصلاح کنید.")
+
+
+def line_rows(invoice, user, lines=None):
+    """THE ONE visibility rule of item lines (server side): every viewer sees item, packs, partial, amount per pack and
+    the line total; ONLY the owner and the central side see the price per kg / per piece; the purchase price only the
+    owner and the central side; the screw only the owner (on «کالاها و قیمت‌ها», never here)."""
+    from apps.warehouse.models import Item
+    sees_price = bool(user.is_owner or user.acts_central)
+    out = []
+    for l in (lines if lines is not None else invoice.current_lines()):
+        row = {"name": l.item.name, "piece": l.unit == Item.Unit.PIECE, "full_packs": l.full_packs, "partial": l.partial,
+               "pack_size": l.pack_size, "qty_kg": l.qty_kg, "pieces": l.pieces, "pack_amount": l.pack_amount,
+               "amount": l.computed_amount}
+        if sees_price:
+            row["unit_price"] = l.unit_price
+            row["purchase"] = l.version.purchase_price if l.version_id else None
+        out.append(row)
+    return out
+
+
+def proposed_line_rows(change, user):
+    """The proposal's lines with the same visibility as line_rows (nothing stored: priced from the stored versions)."""
+    if change.lines_json is None:
+        return []
+    from apps.warehouse.models import Item
+
+    class _L:                                   # the attributes line_rows reads
+        def __init__(self, c):
+            self.item, self.unit, self.full_packs, self.partial = c.item, c.unit, c.full_packs, c.partial
+            self.pack_size, self.qty_kg, self.pieces, self.pack_amount = c.pack_size, c.qty_kg, c.pieces, c.pack_amount
+            self.computed_amount, self.unit_price, self.version = c.amount, c.unit_price, c.version
+            self.version_id = c.version.pk if c.version else None
+    try:
+        calcs = _lines_from_json(change.lines_json)
+    except BusinessError:
+        return []
+    return line_rows(change.invoice, user, [_L(c) for c in calcs])
+
+
+def with_proposed(changes, user):
+    """T-092: set `.proposed` (the proposed item lines, visibility of line_rows) on each change of an item invoice."""
+    for ch in changes:
+        if ch is not None and ch.lines_json is not None:
+            ch.proposed = proposed_line_rows(ch, user)
+    return changes

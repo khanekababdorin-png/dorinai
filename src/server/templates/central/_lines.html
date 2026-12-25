@@ -1,0 +1,15 @@
+{% load fa %}{# T-092 (owner, D-108): the item lines of an item invoice — rows from central.services.line_rows (server-side #}
+{# visibility: the price per kg / piece and the purchase price exist in a row ONLY for the owner and the central side). #}
+<ul class="wh-inv-lines" aria-label="کالاهای فاکتور">
+{% for l in lines %}
+  <li class="wh-inv-line">
+    <div class="sumline"><span class="sumline__label"><bdi>{{ l.name }}</bdi></span><span class="sumline__amt">{% if l.amount is None %}<span class="missing">بدون قیمت</span>{% else %}{{ l.amount|rial }}{% endif %}</span></div>
+    <p class="wh-inv-line__meta">
+      {% if l.full_packs %}{{ l.full_packs|fa }} بسته{% if l.pack_amount %} × {{ l.pack_amount|rial }} ریال{% endif %}{% endif %}
+      {% if l.partial %}{% if l.full_packs %} + {% endif %}بستهٔ ناقص {{ l.partial|kg }} {% if l.piece %}عدد{% else %}کیلو{% endif %}{% endif %}
+      {% if l.piece %}{% if l.pieces %} — جمع {{ l.pieces|fa }} عدد{% endif %}{% elif l.qty_kg %} — جمع {{ l.qty_kg|kg }} کیلو{% endif %}
+      {% if l.unit_price %}<span class="wh-inv-line__price">قیمت هر {% if l.piece %}عدد{% else %}کیلو{% endif %} {{ l.unit_price|rial }}{% if l.purchase %} — خرید {{ l.purchase|rial }}{% endif %}</span>{% endif %}
+    </p>
+  </li>
+{% endfor %}
+</ul>

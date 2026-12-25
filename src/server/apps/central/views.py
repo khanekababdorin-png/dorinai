@@ -53,6 +53,7 @@ def home(request):
     mine = {i.pk for i in awaiting}
     changes_mine = services.awaiting_changes(request.user, loc)     # T-066 (D-084): edit proposals for MY approval
     changes_other = [c for c in services.open_changes(loc) if c.pk not in {x.pk for x in changes_mine}]
+    services.with_proposed(changes_mine + changes_other, request.user)          # T-092: proposed item lines
     # T-065 (owner, D-081): ONE «منتظر تأیید» button (badge = len(awaiting)) opens the invoices to confirm / reject and,
     # read only, the other not-yet-confirmed ones; below it the CONFIRMED invoices as slim rows. Lists only, no figures.
     open_invoices = CentralInvoice.objects.filter(location=loc, is_void=False).exclude(
@@ -81,6 +82,12 @@ def home(request):
 def invoice_form(request, pk=None):
     loc = request.location
     inv = get_object_or_404(CentralInvoice, pk=pk, location=loc) if pk else None
+    if inv is not None and inv.is_items:
+        # T-092 (D-108): an item invoice is changed only on the central side with its lines («فروش به شعبه»); the
+        # branch confirms, asks for a correction, or proposes a void — exactly as for any invoice
+        messages.error(request, "فاکتور کالا را مرکزی با ردیف‌هایش اصلاح می‌کند؛ اگر درست نیست «درخواست اصلاح» یا "
+                                "«پیشنهاد ابطال» بزنید.")
+        return redirect("central:invoice_detail", location_code=loc.code, pk=inv.pk)
     propose = bool(inv and inv.status == CentralInvoice.Status.CONFIRMED and not request.user.is_owner)   # T-066
     if propose and not services.can_propose(request.user, inv):
         messages.error(request, "این فاکتور قابل پیشنهاد اصلاح نیست (باطل‌شده یا خارج از بازه‌ی مجاز).")
@@ -124,10 +131,16 @@ def invoice_detail(request, pk):
     loc = request.location
     inv = get_object_or_404(CentralInvoice.objects.select_related("created_by", "updated_by", "voided_by"), pk=pk, location=loc)
     change = services.open_change(inv)                                   # T-066 (D-084)
+    services.with_proposed([change], request.user)                       # T-092
+    items = inv.is_items                 # T-092: an item invoice is edited only on the central side (office pages)
     return render(request, "central/invoice_detail.html", {
-        "inv": inv, "can_edit": services.can_modify(request.user, inv) and (request.user.is_owner or inv.status != "confirmed"),
+        "inv": inv, "lines": services.line_rows(inv, request.user) if items else None, "is_items": items,
+        "edit_url": reverse("office:invoice_edit", args=[loc.code, inv.pk]) if items and request.user.is_owner else "",
+        "can_edit": services.can_modify(request.user, inv) and (request.user.is_owner or inv.status != "confirmed")
+        and (not items or request.user.is_owner),
         "can_void": services.can_modify(request.user, inv) and (request.user.is_owner or inv.status != "confirmed"),
-        "can_propose": services.can_propose(request.user, inv),
+        "can_propose": services.can_propose(request.user, inv) and not items,
+        "can_propose_void": services.can_propose(request.user, inv),
         "change": change, "can_review_change": bool(change and services.can_review_change(request.user, change)),
         "can_review": services.can_review(request.user, inv),
         "files": file_services.attachments_for(inv), "link": file_services.link_key(inv), "history": _history(inv)})

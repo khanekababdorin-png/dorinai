@@ -58,9 +58,81 @@ def home(request):
     return redirect("office:branch", code=first.code)
 
 
+# ------------------------------------------------------------------ T-092 (owner, D-108): «فروش به شعبه» (item invoice)
+
+def sale_on():
+    from apps.warehouse import parts
+    return parts.is_on("sale")
+
+
+def _sale_ctx(request, *, inv=None, post=None, error=""):
+    """The item form: catalog (price per kg / piece, pack, pack amount, purchase price — never the screw, yield,
+    additives or overhead; this page is central side / owner only), rows, «شروع رسمی». A line the invoice already has
+    keeps its own version's prices in the catalog, exactly as the server prices it (central.services.price_lines)."""
+    from apps.warehouse import pricing
+    from apps.warehouse.models import Item
+    day = inv.invoice_date if inv else timezone.localdate()
+    cat = {c["id"]: c for c in pricing.catalog(day, show_purchase=True)}
+    rows = []
+    if inv is not None:
+        for l in inv.current_lines().select_related("version"):
+            p = pricing.price_of(l.version, l.unit)
+            cat[l.item_id] = {"id": l.item_id, "name": l.item.name, "unit": l.unit, "piece": l.unit == Item.Unit.PIECE,
+                              "pack": str(l.pack_size.normalize()) if l.pack_size else "",
+                              "unit_price": l.unit_price or "", "pack_amount": l.pack_amount or "",
+                              "per_kg": p.per_kg or "",
+                              "purchase": l.version.purchase_price if l.version and l.version.purchase_price is not None else ""}
+            rows.append({"item": l.item_id, "packs": l.full_packs or "",
+                         "partial": format(l.partial.normalize(), "f") if l.partial else ""})
+    if post is not None:
+        items, packs, parts_ = post.getlist("item"), post.getlist("packs"), post.getlist("partial")
+        rows = [{"item": int(i) if (i or "").isdigit() else "", "packs": packs[n] if n < len(packs) else "",
+                 "partial": parts_[n] if n < len(parts_) else ""} for n, i in enumerate(items)
+                if (i or "").strip() or (n < len(packs) and packs[n].strip())]
+    while len(rows) < 3:
+        rows.append({"item": "", "packs": "", "partial": ""})
+    from apps.warehouse.services import official_start
+    return {"catalog": list(cat.values()), "rows": rows, "official": official_start(), "error": error,
+            "date": (post.get("invoice_date") if post is not None else None) or jalali.format_input(day),
+            "typed": post.get("final_amount", "") if post is not None else (
+                format_amount(inv.amount) if inv is not None and inv.amount_changed else ""),
+            "ref": post.get("external_ref", "") if post is not None else (inv.external_ref if inv else ""),
+            "note": post.get("note", "") if post is not None else (inv.note if inv else "")}
+
+
+def _sale_save(request, loc, inv=None, propose=False):
+    """POST of the item form → (invoice / proposal, None) or (None, error message). One transaction in the service."""
+    from apps.warehouse import pricing
+    from apps.warehouse.forms import parse_sale_post
+    try:
+        day, lines, typed, ref, note = parse_sale_post(request.POST)
+        if propose:
+            return services.propose_item_change(request, inv, invoice_date=day, lines=lines, typed_amount=typed,
+                                                external_ref=ref, note=note), None
+        return services.save_item_invoice(request, location=loc, invoice=inv, invoice_date=day, lines=lines,
+                                          typed_amount=typed, external_ref=ref, note=note), None
+    except (BusinessError, pricing.LineError) as e:
+        return None, str(e)
+
+
+def _sale_message(inv, loc):
+    extra = "" if inv.computed_amount == inv.amount else (
+        f" (محاسبه‌شده {format_amount(inv.computed_amount)} ریال)" if inv.computed_amount is not None else " (مبلغ دستی)")
+    tail = "و در حساب شعبه است." if inv.status == CentralInvoice.Status.CONFIRMED else f"و در انتظار تأیید شعبه {loc.name} است."
+    return f"فاکتور کالا {format_amount(inv.amount)} ریال{extra} ثبت شد {tail}"
+
+
 @central_office_required
 def branch(request, code):
     loc = _branch(code)
+    sale = sale_on()
+    if request.method == "POST" and request.POST.get("form") == "items" and sale:
+        inv, err = _sale_save(request, loc)
+        if inv is not None:
+            messages.success(request, _sale_message(inv, loc))
+            return redirect(_url(loc))
+        return _branch_page(request, loc, CentralInvoiceForm(initial={"invoice_date": timezone.localdate()}),
+                            _sale_ctx(request, post=request.POST, error=err))
     form = CentralInvoiceForm(request.POST or None, initial={"invoice_date": timezone.localdate()})
     if request.method == "POST" and form.is_valid():
         try:
@@ -71,7 +143,12 @@ def branch(request, code):
             messages.success(request, f"فاکتور {format_amount(inv.amount)} ریال برای شعبه {loc.name} ثبت شد و در "
                                       f"انتظار تأیید شعبه است.")
             return redirect(_url(loc))
-    own = CentralInvoice.objects.filter(location=loc, created_side=CentralInvoice.Side.CENTRAL).select_related("created_by")[:50]
+    return _branch_page(request, loc, form, _sale_ctx(request) if sale else None)
+
+
+def _branch_page(request, loc, form, sale_ctx):
+    from apps.core.deleted import hide_deleted      # T-092: an owner-deleted item invoice leaves every list
+    own = hide_deleted(CentralInvoice.objects.filter(location=loc, created_side=CentralInvoice.Side.CENTRAL)).select_related("created_by")[:50]
     for i in own:
         i.can_edit = services.can_modify(request.user, i) and i.status != CentralInvoice.Status.CONFIRMED
         i.can_propose = services.can_propose(request.user, i)               # T-066 (D-084)
@@ -82,16 +159,19 @@ def branch(request, code):
     for i in branch_made:
         i.can_propose = services.can_propose(request.user, i)
     mine = services.awaiting_changes(request.user, loc)
+    others = [c for c in services.open_changes(loc) if c.pk not in {x.pk for x in mine}]
+    services.with_proposed(mine + others, request.user)                    # T-092: proposed item lines
     return render(request, "central/office_branch.html", {
         "loc": loc, "form": form, "own": own, "awaiting": services.awaiting(request.user, loc),
         "changes_mine": mine, "branch_made": branch_made,
-        "changes_other": [c for c in services.open_changes(loc) if c.pk not in {x.pk for x in mine}],
+        "changes_other": others,
         # T-055 (owner; D-042 «central manager MAY see branch debt to central», PILOT D2): read-only, the ONE balance
         "balance": services.balance(loc),
         "rows": list(reversed(services.ledger(loc))),                       # T-089: the shared timeline
         # T-050 (owner): ALL tabs incl. «پرسنل مرکزی» (it was filtered out, so the owner had no way to central staff here)
         "office_tabs": [{"label": l, "url": u, "active": u == _url(loc)} for l, u, _ in office_tab_items()],
-        "window_hint": edit_window_message()})
+        "window_hint": edit_window_message(),
+        "sale": sale_ctx, "sale_action": _url(loc)})                     # T-092: «فروش به شعبه»
 
 
 def _invoice(code, pk):
@@ -108,9 +188,12 @@ def invoice_edit(request, code, pk):
     if propose and not services.can_propose(request.user, inv):
         messages.error(request, "این فاکتور قابل پیشنهاد اصلاح نیست (باطل‌شده یا خارج از بازه‌ی مجاز).")
         return redirect(_url(loc))
-    if not propose and (inv.created_side != CentralInvoice.Side.CENTRAL or not services.can_modify(request.user, inv)):
+    own_side = inv.created_side == CentralInvoice.Side.CENTRAL or (request.user.is_owner and inv.is_items)   # T-092
+    if not propose and (not own_side or not services.can_modify(request.user, inv)):
         messages.error(request, "این فاکتور قابل اصلاح نیست (باطل‌شده، ثبت‌شده توسط شعبه، یا خارج از بازه‌ی مجاز).")
         return redirect(_url(loc))
+    if inv.is_items:                             # T-092 (D-108): lines + amount together, never the amount alone
+        return _item_edit(request, loc, inv, propose)
     form = CentralInvoiceForm(request.POST or None, initial={k: getattr(inv, k) for k in services.CENTRAL_INVOICE_FIELDS})
     if request.method == "POST" and form.is_valid():
         try:
@@ -131,6 +214,25 @@ def invoice_edit(request, code, pk):
     return render(request, "central/office_form.html", {
         "form": form, "title": f"{'پیشنهاد اصلاح' if propose else 'اصلاح'} فاکتور مرکزی — شعبه {loc.name}",
         "back_url": _url(loc), "inv": inv, "history": history, "propose": propose})
+
+
+def _item_edit(request, loc, inv, propose):
+    if not sale_on():
+        messages.error(request, "«فروش به شعبه» هنوز روشن نشده است.")
+        return redirect(_url(loc))
+    err = ""
+    if request.method == "POST":
+        obj, err = _sale_save(request, loc, inv, propose=propose)
+        if obj is not None:
+            messages.success(request, "پیشنهاد اصلاح ثبت شد؛ تا تأیید شعبه، فاکتور با مقدار قبلی حساب می‌شود." if propose
+                             else _sale_message(obj, loc))
+            return redirect(_url(loc))
+    history = AuditLog.objects.filter(object_type="CentralInvoice", object_id=str(inv.pk)).select_related("actor")
+    return render(request, "central/office_item_form.html", {
+        "title": f"{'پیشنهاد اصلاح' if propose else 'اصلاح'} فاکتور کالا — شعبه {loc.name}", "back_url": _url(loc),
+        "inv": inv, "propose": propose, "history": history, "loc": loc,
+        "sale": _sale_ctx(request, inv=inv, post=request.POST if request.method == "POST" else None, error=err),
+        "sale_action": reverse("office:invoice_edit", args=[loc.code, inv.pk])})
 
 
 @central_office_required

@@ -1,25 +1,79 @@
 {% extends "base.html" %}
+{% load fa assets %}
 {% block title %}{{ item_name }} — کالاها و قیمت‌ها{% endblock %}
 {% block content %}
-{# T-091 (owner only): one item's form — empty and switched off. No price, weight or recipe is written anywhere. #}
-{% include "warehouse/_head.html" with title=item_name %}
-<section class="card" aria-label="مشخصات {{ item_name }}">
-  <fieldset class="wh-off"{% if not enter %} disabled{% endif %}>
-    <legend class="visually-hidden">مشخصات و قیمت {{ item_name }}</legend>
-    <div class="field"><span class="label" id="i-type">نوع قیمت</span>
-      <div class="wh-choice" role="radiogroup" aria-labelledby="i-type">
-        <label><input type="radio" name="price_type" value="fixed"> ثابت</label>
-        <label><input type="radio" name="price_type" value="daily"> روز</label></div></div>
+{# T-092 (owner only, D-108): one item. Every field may stay empty (saving is never blocked); the selling price is shown #}
+{# live and says which field is missing. A change of the price data = a NEW version from «از تاریخ»: it prices later #}
+{# invoices only, old invoices never change. No recipe, ingredient or real price is written in code. #}
+{% include "warehouse/_head.html" with title=item_name live=True %}
+<form method="post" class="form" novalidate data-wh-price{% if form.errors %} data-dirty{% endif %}>
+  {% csrf_token %}
+  {% for e in form.non_field_errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
+  <section class="card">
+    <h2>کالا</h2>
     <div class="wh-fields">
-      <div class="field"><label for="i-buy">قیمت خرید <small>(ریال)</small></label><input id="i-buy" type="text" inputmode="numeric" dir="ltr" autocomplete="off"></div>
-      <div class="field"><label for="i-yield">بازده از ۱۰۰ کیلو <small>(کیلو)</small></label><input id="i-yield" type="text" inputmode="decimal" dir="ltr" autocomplete="off"></div>
-      <div class="field"><label for="i-pack">وزن هر بسته <small>(کیلو)</small></label><input id="i-pack" type="text" inputmode="decimal" dir="ltr" autocomplete="off"></div>
-      <div class="field"><label for="i-add">هزینهٔ افزودنی‌ها <small>(ریال)</small></label><input id="i-add" type="text" inputmode="numeric" dir="ltr" autocomplete="off"></div>
-      <div class="field"><label for="i-share">سهم مرکزی</label><input id="i-share" type="text" inputmode="decimal" dir="ltr" autocomplete="off"></div>
-      <div class="field"><label for="i-screw">پیچ تنظیم</label><input id="i-screw" type="text" inputmode="decimal" dir="ltr" autocomplete="off"></div>
-      <div class="field"><label for="i-sell">قیمت فروش <small>(ریال)</small></label><input id="i-sell" type="text" inputmode="numeric" dir="ltr" autocomplete="off"></div>
+      {% include "accounts/_field.html" with field=form.name %}
+      {% include "accounts/_field.html" with field=form.unit %}
     </div>
-    <div class="form__actions"><button type="button" class="btn btn--primary wh-btn-off"{% if not enter %} disabled{% endif %}>ذخیره</button></div>
-  </fieldset>
+    <label class="check"><input type="checkbox" name="{{ form.is_active.html_name }}" value="on"{% if form.is_active.value %} checked{% endif %}> فعال (در فرم «فروش به شعبه» دیده می‌شود)</label>
+  </section>
+
+  <section class="card wh-pricebox" aria-live="polite">
+    <div class="wh-total"><span data-wh-price-label>قیمت فروش هر کیلو آماده</span>
+      <strong class="num" data-wh-price-out>{% if price.per_kg is not None %}{{ price.per_kg|rial }}{% else %}—{% endif %}</strong><small>ریال</small></div>
+    <p class="wh-piece-price" data-wh-piece-out{% if not item.is_piece %} hidden{% endif %}>قیمت هر عدد: <strong>{% if price.per_piece is not None %}{{ price.per_piece|rial }}{% else %}—{% endif %}</strong> ریال</p>
+    <p class="msg msg--warning" data-wh-missing{% if not price or not price.missing %} hidden{% endif %}>خالی است: {{ price.missing|join:"، " }}</p>
+  </section>
+
+  <section class="card">
+    <h2>قیمت</h2>
+    <div class="wh-fields">
+      {% include "accounts/_field.html" with field=form.price_type %}
+      {% include "accounts/_field.html" with field=form.purchase_price %}
+      {% include "accounts/_field.html" with field=form.yield_kg %}
+      {% include "accounts/_field.html" with field=form.additives_cost %}
+      {% include "accounts/_field.html" with field=form.overhead %}
+      {% include "accounts/_field.html" with field=form.screw_percent %}
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>بسته</h2>
+    <div class="wh-fields">
+      <div data-wh-kg-only>{% include "accounts/_field.html" with field=form.pack_kg %}</div>
+      <div data-wh-piece-only>{% include "accounts/_field.html" with field=form.pack_pieces %}</div>
+      <div data-wh-piece-only>{% include "accounts/_field.html" with field=form.piece_kg %}</div>
+    </div>
+    <p class="hint">وزن یا تعداد تازهٔ بسته فقط برای بسته‌های تازه است؛ فاکتورهای قبلی عوض نمی‌شوند.</p>
+  </section>
+
+  <section class="card">
+    <div class="wh-fields">
+      {% include "accounts/_field.html" with field=form.effective_date %}
+      {% include "accounts/_field.html" with field=form.note %}
+    </div>
+    <div class="form__actions form__actions--bar"><button type="submit" class="btn btn--primary">ذخیره</button></div>
+  </section>
+</form>
+
+{% if versions %}
+<section class="card" aria-labelledby="wh-ver">
+  <h2 id="wh-ver">نسخه‌های قیمت</h2>
+  <ol class="timeline" aria-label="نسخه‌ها، جدیدترین بالا">
+  {% for v in versions %}
+    <li class="tl{% if forloop.first %} tl--open{% endif %}"><details>
+      <summary><span class="tl__date">{% if v.effective_date %}از {{ v.effective_date|jdate }}{% else %}از ابتدا{% endif %}</span>
+        <span class="tl__what">{% if v.price_type %}{{ v.get_price_type_display }}{% else %}—{% endif %}</span>
+        <strong class="tl__amt num">{% if v.price.unit_price is not None %}{{ v.price.unit_price|rial }}{% else %}—{% endif %}</strong></summary>
+      <div class="tl__body">
+        <p>خرید {{ v.purchase_price|rial }} · آماده از ۱۰۰ کیلو {{ v.yield_kg|kg|default:"—" }} · افزودنی‌ها {{ v.additives_cost|rial }} · سهم مرکزی {{ v.overhead|rial }} · پیچ {{ v.screw_percent|kg|default:"—" }}٪</p>
+        <p>بسته: {% if item.is_piece %}{{ v.pack_pieces|fa|default:"—" }} عدد{% if v.piece_kg %} · هر عدد {{ v.piece_kg|kg }} کیلو{% endif %}{% else %}{{ v.pack_kg|kg|default:"—" }} کیلو{% endif %}</p>
+        {% if v.note %}<p><bdi>{{ v.note }}</bdi></p>{% endif %}
+        <p class="tl__by">{% if v.created_by %}{{ v.created_by.label }} — {% endif %}{{ v.created_at|jdatetime }}</p>
+      </div></details></li>
+  {% endfor %}
+  </ol>
 </section>
+{% endif %}
 {% endblock %}
+{% block extra_js %}<script src="{% asset 'js/warehouse.js' %}" defer></script>{% endblock %}

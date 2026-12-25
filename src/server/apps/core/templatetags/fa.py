@@ -95,6 +95,16 @@ def action_label(code):
 
 
 @register.filter
+def kg(value):
+    """T-092: a kg / piece quantity — «۱۰» / «۱٫۳» (no trailing zeros); empty for None."""
+    if value is None or value == "":
+        return ""
+    from decimal import Decimal
+    s = format(Decimal(str(value)).normalize(), "f")
+    return jalali.to_fa_digits(s).replace(".", "٫")
+
+
+@register.filter
 def days(value):
     """T-042: a day count with half days — «۲» / «۱٫۵»."""
     if value is None or value == "":

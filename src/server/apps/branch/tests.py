@@ -193,6 +193,8 @@ class FlowTests(TestCase):
         page = self.client.get("/", follow=True).content.decode()
         self.assertIn("فاکتورهای مرکزی", page)
         # (Superseded 1405/09/26 (2026-12-17), T-055 / D-042: «بدهی شعبه به مرکزی» is now shown to the central manager.)
+        # T-092 (owner, D-108): «فروش به شعبه» (central's item invoice form) is not branch sales — that label is removed first
+        page = page.replace("فروش به شعبه", "")
         for word in ("مانده", "فروش", "صندوق"):
             self.assertNotIn(word, page, word)
 

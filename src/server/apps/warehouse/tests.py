@@ -1,5 +1,7 @@
 """T-091 (owner): the «انبار» preview — look only. Who opens which page (server side, direct addresses), no server
-path accepts warehouse data, every number is a dash, every input is switched off, the window and the menu entry."""
+path accepts warehouse data, every number is a dash, every input is switched off, the window and the menu entry.
+T-092 (owner, D-108): the parts «items» (owner) and «sale» (central side) are ON; every other part stays as in T-091
+(apps/warehouse/tests_t092.py tests the two live parts)."""
 import re
 
 from django.test import TestCase
@@ -10,7 +12,9 @@ from apps.core.models import AuditLog, Location
 from . import access, parts
 
 PW = "Dorin-Test-Pass-91!"
-OWNER_ONLY = ["/warehouse/items/", "/warehouse/items/loin/", "/warehouse/compare/", "/warehouse/dishes/"]
+OWNER_ONLY = ["/warehouse/items/", "/warehouse/items/new/", "/warehouse/items/changed/", "/warehouse/compare/",
+              "/warehouse/dishes/"]
+LIVE = ("/warehouse/items/",)          # T-092: pages of a part that is ON (prefix)
 INPUT = re.compile(r"<(input|select|textarea|button)\b", re.I)
 DIGITS = re.compile(r"[0-9۰-۹]")
 
@@ -35,20 +39,27 @@ class Base(TestCase):
                 f"/warehouse/{code}/count/", f"/warehouse/{code}/waste/"]
 
     def everything(self):
-        urls = ["/warehouse/", "/warehouse/places/", *OWNER_ONLY]
+        from .models import Item
+        urls = ["/warehouse/", "/warehouse/places/", *OWNER_ONLY, f"/warehouse/items/{Item.objects.get(key='loin').pk}/"]
         for code in [self.kitchen.code, *self.br]:
             urls += self.place_pages(code)
         return urls
+
+    def switched_off(self):
+        """Pages of the parts still OFF (T-092: everything but «کالاها و قیمت‌ها»)."""
+        return [u for u in self.everything() if not u.startswith(LIVE)]
 
 
 class SwitchTests(Base):
     def test_every_part_is_off_and_nobody_may_enter(self):
         self.assertTrue(parts.PARTS)
-        self.assertFalse(any(parts.PARTS.values()))
+        self.assertEqual({k for k, v in parts.PARTS.items() if v}, {"items", "sale"})       # T-092
         for u in (self.owner, self.partner, self.central, self.acct, *self.mgr.values()):
             for part in parts.PARTS:
                 for place in [None, self.kitchen, *self.br.values()]:
-                    self.assertFalse(access.can_enter(u, part, place), (u.username, part))
+                    allowed = (part == "items" and u is self.owner) or (
+                        part == "sale" and place == self.kitchen and u in (self.owner, self.central))
+                    self.assertEqual(access.can_enter(u, part, place), allowed, (u.username, part, place))
 
     def test_items_are_names_only(self):
         self.assertEqual(len(parts.ITEMS), 12)
@@ -65,14 +76,15 @@ class OwnerTests(Base):
         for label in ("کالاها و قیمت‌ها", "موجودی", "مقایسهٔ شعبه‌ها", "آنالیز غذاها", "به‌زودی"):
             self.assertIn(label, page)
 
-    def test_item_form_has_every_field_switched_off(self):
+    def test_item_form_has_every_field(self):
+        from .models import Item
         self.login(self.owner)
-        page = self.client.get("/warehouse/items/breast-plain/").content.decode()
-        for label in ("نوع قیمت", "ثابت", "روز", "قیمت خرید", "بازده از ۱۰۰ کیلو", "وزن هر بسته", "هزینهٔ افزودنی‌ها",
-                      "سهم مرکزی", "پیچ تنظیم", "قیمت فروش"):
+        page = self.client.get(f"/warehouse/items/{Item.objects.get(key='breast-plain').pk}/").content.decode()
+        for label in ("نوع قیمت", "ثابت", "روز", "قیمت خرید", "کیلوی آماده از ۱۰۰ کیلو", "وزن هر بسته",
+                      "هزینهٔ افزودنی‌ها", "سهم هزینهٔ مرکزی", "پیچ تنظیم", "قیمت فروش"):
             self.assertIn(label, page)
-        self.assertIn('<fieldset class="wh-off" disabled>', page)
-        self.assertEqual(self.client.get("/warehouse/items/no-such-item/").status_code, 404)
+        self.assertNotIn('<fieldset class="wh-off" disabled>', page)                     # T-092: live
+        self.assertEqual(self.client.get("/warehouse/items/999999/").status_code, 404)
 
 
 class RefusedTests(Base):
@@ -99,7 +111,9 @@ class RefusedTests(Base):
         page = self.client.get("/warehouse/").content.decode()
         for label in ("خرید کالا", "فروش به شعبه", "موجودی سردخانه", "شمارش هفتگی", "ضایعات"):
             self.assertIn(label, page)
-        self.assertNotIn('href="/central-office/purchases/"', page.split("<main", 1)[1])   # shortcuts are off
+        main = page.split("<main", 1)[1]
+        self.assertNotIn('href="/central-office/purchases/"', main)          # «خرید کالا» still off
+        self.assertIn('href="/central-office/"', main)                       # T-092: «فروش به شعبه» is on
         for code in self.br:
             for url in self.place_pages(code):
                 self.assertEqual(self.client.get(url).status_code, 404, url)
@@ -131,7 +145,7 @@ class RefusedTests(Base):
         before = AuditLog.objects.exclude(action__startswith="auth.").count()
         for u in (self.owner, self.partner, self.central, self.acct, *self.mgr.values()):
             self.login(u)
-            for url in self.everything():
+            for url in self.switched_off():
                 r = self.client.post(url, {"item": "fish", "amount": "5", "reason": "آزمون"})
                 self.assertIn(r.status_code, (403, 404), (u.username, url))
         self.assertEqual(AuditLog.objects.exclude(action__startswith="auth.").count(), before)
@@ -140,7 +154,7 @@ class RefusedTests(Base):
 class LookTests(Base):
     def test_pages_show_dashes_and_every_control_is_off(self):
         self.login(self.owner)
-        for url in self.everything():
+        for url in self.switched_off():
             page = self.client.get(url).content.decode()
             main = page.split("<main", 1)[1].split("</main>", 1)[0]
             self.assertNotIn('method="post"', main, url)

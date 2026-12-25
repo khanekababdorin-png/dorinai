@@ -8,14 +8,14 @@ service function and POST handler in the same task). While a part is False:
   * every non-GET request to that part's pages is refused on the server (views.warehouse_view)."""
 
 PARTS = {
-    "items": False,      # کالاها و قیمت‌ها (owner only)
+    "items": True,       # کالاها و قیمت‌ها (owner only) — T-092 (D-108): ON (stage 1)
     "stock": False,      # موجودی (central and each branch) + each item's history
     "count": False,      # شمارش هفتگی
     "waste": False,      # ضایعات
     "compare": False,    # مقایسه‌ی شعبه‌ها (owner only)
     "dishes": False,     # آنالیز غذاها (owner only)
     "purchase": False,   # central shortcut «خرید کالا» → the existing central purchase page (office:purchases)
-    "sale": False,       # central shortcut «فروش به شعبه» → the existing branch invoice page (office:branch)
+    "sale": True,        # central shortcut «فروش به شعبه» → the existing branch invoice page (office:branch) — T-092: ON
 }
 
 
@@ -44,4 +44,14 @@ ITEM_NAMES = dict(ITEMS)
 
 
 def item_list():
-    return [{"key": k, "name": n} for k, n in ITEMS]
+    """The items of the (still switched-off) stock / count / waste preview pages. T-092: read from the owner's item
+    list (warehouse.models.Item, active ones) — the names above are only the starting data (migration 0002)."""
+    from .models import Item
+    rows = [{"key": i.key, "name": i.name} for i in Item.objects.filter(is_active=True).order_by("sort_order", "id")]
+    return rows or [{"key": k, "name": n} for k, n in ITEMS]
+
+
+def item_name(key):
+    from .models import Item
+    it = Item.objects.filter(key=key).first()
+    return it.name if it else ITEM_NAMES.get(key)

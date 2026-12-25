@@ -1,6 +1,6 @@
 # Warehouse «انبار» — architecture
 
-Owner decisions: D-107 (T-091, preview, look only) and D-108 (T-092, stage 1). No recipe, ingredient or real price is
+Owner decisions: D-107 (T-091, preview, look only), D-108 (T-092, stage 1) and D-110 (T-093a, stage 2 first half). No recipe, ingredient or real price is
 written in this file, in code, tests or logs: the owner enters every price himself on «کالاها و قیمت‌ها».
 
 ## 1. Parts
@@ -14,7 +14,10 @@ written in this file, in code, tests or logs: the owner enters every price himse
 | Price rule | selling price, line amounts, rounding | `apps/warehouse/pricing.py` | [DONE-REVIEW] T-092 |
 | «شروع رسمی» | owner switch: no typed amount any more | `warehouse.WarehouseSetting` (`services.set_official_start`) | [DONE-REVIEW] T-092, off |
 | Sale to a branch | item invoice | `central.CentralInvoice` (origin `items`) + `central.CentralInvoiceLine`; `central.services.save_item_invoice` / `propose_item_change` | [DONE-REVIEW] T-092 |
-| Stock, count, waste, compare, dishes, purchase | preview pages only | `apps/warehouse/views.py` | [PROPOSED] stages 2–3 |
+| Groups, buying unit, «second output», additives | `Item.group` (cold / additive), `buy_unit`, `second_output`; `VersionAdditive` (owner only) | `warehouse.models`, `services.save_item` / `add_version` | [DONE-REVIEW] T-093a |
+| Purchase price + additives cost | the ONE calculation for page and stored line | `warehouse.pricing.inputs_for` / `latest_purchase` / `beyond_lock` | [DONE-REVIEW] T-093a |
+| «ثبت خرید» (central purchase by item) | `Purchase` (one supplier invoice entry) + `PurchaseLine` + `PurchaseDraft` | `warehouse.purchases`; pages `office:purchases` / `goods_edit` / `goods_void` / `goods_calc`; owner `warehouse:pending` | [DONE-REVIEW] T-093a |
+| Stock, count, waste, compare, dishes | preview pages only | `apps/warehouse/views.py` | [PROPOSED] T-093b and stage 3 |
 
 ## 2. Stages
 
@@ -69,3 +72,42 @@ for a correction or proposes a void exactly as for any invoice; it does not edit
 
 **For stages 2 and 3.** Live lines = `CentralInvoiceLine.live()`: current lines of a confirmed, not-void invoice.
 Each line has item, version, unit, full packs, partial, pack size, total kg / pieces.
+
+## 4. Rules of stage 2, first half (T-093a, D-110)
+
+**Items.** Every item has a group — «سردخانه» (the 12 starting items) or «افزودنی» — and a buying unit. Only cold items
+appear in «فروش به شعبه», branch pages and cold-storage lists. The owner defines additives on «کالاها و قیمت‌ها» (name,
+buying unit, starting price); no additive is created by code. A cold item may have a «second output» (another cold
+item, one level), set by the owner.
+
+**Additive rows (owner only).** Per price version: additive + amount for 100 kg bought; no price typed — each row uses
+the additive's latest purchase price (else its starting price). The sum replaces the typed additives cost; no rows =
+the typed cost. A row without any price names the additive on the owner's page only (everyone else: «قیمت افزودنی‌ها»)
+and never blocks. Nothing about the rows is sent to anyone but the owner; the log writes «تغییر کرد» only.
+
+**Purchase price** (`pricing.inputs_for`). «ثابت»: the owner's price. «روز» (or no type) and additives: the
+quantity-weighted average of the latest purchase day on or before the day, else the owner's starting price; purchases are
+read independently of versions. Each branch invoice line stores the purchase price and additives cost it used; a kept
+line keeps them on edit; migration `central/0012` copied the version values into existing lines.
+
+**«ثبت خرید».** Central manager (or owner, or a partner on the central pages — same writers as T-075) on «خرید مرکزی»:
+supplier (central accounts), date, rows (item / new name, quantity in the buying unit, price). One purchase = ONE
+supplier invoice entry through `save_entry` in the same transaction; NO payment. «ثابت» with the owner's price: not
+editable; without it: typed + a notice for the owner. A new name counts in the debt and waits for the owner (connect /
+define). Packs: ready kg = raw × yield ÷ 100 → full packs + one partial pack (pieces from the usual piece weight); the
+correction is kept beside the computed count; no yield = typed or empty. «Second output»: raw kg to the other item,
+same raw price, money on the parent row, own yield and packs. The live numbers come from `goods_calc` = the same
+`plan()` as the save (never the yield). The owner sees the average real yield from corrected counts with one tap to use
+it from a date. The old amount-only form stays, folded.
+
+**25 % lock.** A typed «روز» / additive price more than 25 % away from the latest purchase day (or the starting price) is
+refused for the central side: correct it or «فرستادن برای مالک» (`PurchaseDraft`, not in any debt); the owner approves
+(recorded then, marked special) or rejects. No earlier price = no check; an edited purchase is left out of its own
+comparison.
+
+**Goods and debt together.** Create / edit / void / owner full delete + restore (`owner.delete`) handle the entry and
+its rows together (rows have no state of their own). `save_entry`, `void_entry`, the ✎ editor, the T-075 pages, the
+owner ledger pages and the counterparty full delete refuse or lead to the purchase page. «شروع رسمی» untouched.
+
+**For T-093b (stock).** Live rows = `PurchaseLine.live()`: item, quantity bought, raw kg to this product, ready kg,
+computed and real packs / pieces, date (entry date).

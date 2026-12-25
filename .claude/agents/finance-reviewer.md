@@ -254,6 +254,29 @@ Check the diff for:
      the amount (or the reverse), or deletes a line = BLOCKER. Visibility on the server (`central.services.line_rows`,
      office catalog): a branch never receives the price per kg / piece; the central side never the screw (nor yield,
      additives, overhead) = else BLOCKER.
+   T-093a (owner, D-110) — central purchases by item («ثبت خرید», `apps/warehouse/purchases.py`):
+     (a) ONE purchase = exactly ONE supplier invoice entry (`parties.CounterpartyEntry` kind invoice, CENTRAL account),
+     written through `parties.services.save_entry(goods=True)` / `void_entry(goods=True)` in the same transaction as the
+     rows; entry amount = Σ parent rows («second output» rows amount 0). A second entry, an amount not equal to the rows,
+     or rows written outside that transaction = BLOCKER.
+     (b) NO payment from the purchase form: no CentralPayment, PAYMENT entry, expense or barat is created there; payments
+     stay on their existing paths (Fatemi's expense form with the central counterparty, POS rows) = else BLOCKER.
+     (c) Latest price rule — `warehouse.pricing.inputs_for` is the ONE place: «ثابت» = the owner's version price;
+     «روز» / additives = quantity-weighted average of the latest live purchase day ≤ the day, else the owner's starting
+     price; a new owner version never brings back an old purchase price. Each `CentralInvoiceLine` stores
+     `purchase_price_used` / `additives_cost_used`; an edit keeps them for kept items; page price and stored price from
+     the same call. A second price path or an old invoice that changes = BLOCKER.
+     (d) 25 % lock (`warehouse.pricing.beyond_lock`, fixed in code): a typed «روز» / additive price more than 25 % away
+     from the reference is refused for the central side (nothing saved); owner may save (marked `special_price`); no
+     reference = no check; an edited purchase left out of its own comparison; a `PurchaseDraft` is never in a debt until
+     the owner approves. A setting or a bypass for non-owners = BLOCKER.
+     (e) Additives owner-only: `VersionAdditive` rows and their sum never reach the central manager, branches, partner or
+     accountant (catalog, `line_rows`, preview JSON, entry description, templates); logs write only «changed» for the
+     rows and no additive name = else BLOCKER.
+     (f) Goods and debt always together: create / edit / void / owner full delete + restore change entry and rows in one
+     transaction; every other path that could change only the amount of a goods entry (save_entry, void_entry, ✎
+     editor, T-075 pages, owner ledger pages, counterparty full delete) refuses or redirects to the purchase page = else
+     BLOCKER.
 7. Also: money as float (must be integer rial), calculations in views/templates, missing data shown as 0 instead of
    «داده ثبت نشده» / «ناقص», business rules changed without a D-entry, new tests missing for changed behaviour.
 

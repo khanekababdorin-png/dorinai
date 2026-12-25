@@ -759,3 +759,34 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   history or other branch's payment; an unticked amount never reaches the page (server). The figure is the one
   counterparty balance (`parties.services.account`), equal to the owner's and central's. Paying more than the shown
   debt → a neutral note, saving allowed; no note for an unticked counterparty. No money calculation changed.
+* [DONE-REVIEW] (owner 1405/10/04 (2026-12-25), D-110, T-093a) **Warehouse stage 2, first half: central purchases by
+  item.** (A) Every item has a group — «سردخانه» (the 12 existing items) or «افزودنی» (more groups later) — and a buying
+  unit; additives never appear in «فروش به شعبه», branch pages or cold-storage lists. The owner defines additives on
+  «کالاها و قیمت‌ها» (name, buying unit, starting price); none is created by Claude. In each cold item, OWNER ONLY, a list
+  of additives (additive + amount for 100 kg bought, no price typed): each row takes the additive's latest purchase
+  price (or the starting price until the first purchase); the sum replaces the single additives cost; no rows = the
+  typed cost; a row without any price is named (owner only) and never blocks. The list, its amounts and sum are never
+  sent to the central manager, branches, partners or accountant; the log writes only «changed» for the rows; no additive
+  name or amount in code, tests, docs or logs. Everything versioned with an effective date. (B) «ثبت خرید» for the
+  central manager (and the owner): supplier (central counterparties), date, rows (item, quantity in its buying unit,
+  price), total computed, frequent items first; **no payment field, never a payment** (payments stay exactly as today).
+  One purchase = exactly ONE supplier invoice entry through the existing `save_entry`, in the same transaction; it is
+  the only record of the debt; amount = Σ rows. «ثابت»: the owner's price, visible, not editable (not defined → typed +
+  notice to the owner); «روز» and additives: typed on each invoice. An item not in the list: name typed, counts in the
+  debt, waits for the owner (define / connect), never blocks. Ready packs from the owner's yield and the day's pack size
+  (full packs + one partial pack with its real weight; pieces from the usual piece weight), shown live, correctable, both
+  numbers kept; no yield / piece weight → typed, never blocks; the owner sees the average real yield from corrections
+  and uses it as the new yield from a date with one tap. «Second output» (owner's general link, e.g. raw breast → plain
+  breast): one extra field for the raw kg going to the second item (empty = 0), one raw price, each product its own
+  yield, additives and packs. Latest purchase price: «روز» items and additives = quantity-weighted average of the latest
+  purchase day on or before the invoice day, else the starting price; «ثابت» = always the owner's price; a new owner
+  version never brings back an old purchase price; a new price affects later branch invoices only; each branch invoice
+  line stores the purchase price and additives cost it used (also when edited); page and stored price from the same
+  calculation. **25 % lock** (fixed in code): a «روز» / additive price more than 25 % from the last purchase day (or the
+  starting price) cannot be saved by the central manager — correct it or send it to the owner (not in any debt until
+  approved); the owner may approve a real special price; no earlier price = no check; an edited purchase is left out of
+  its own comparison. The old amount-only form stays, folded. (C) Create, edit, void and the owner's full delete with
+  restore change goods and debt together in one transaction; the central manager edits own purchases (edit log owner
+  only), the owner any day; no other path may change only the amount of a goods-purchase entry (✎, void_entry, T-075
+  edit / void pages, full delete of a counterparty refuse or lead to the purchase page); a late or changed purchase
+  corrects the following days on read. «شروع رسمی» untouched. Version label stays 1.8.

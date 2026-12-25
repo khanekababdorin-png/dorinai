@@ -27,6 +27,8 @@ COLUMNS = {
                    "quantity": "تعداد کالا", "service": "جمع سرویس", "tax": "جمع مالیات", "discount": "جمع تخفیف",
                    "club_credit": "اعتبار مصرفی باشگاه", "total": "جمع کل"},
 }
+# T-093b: the real export of the invoice layout writes these three titles with «جمع»
+ALSO = {Layout.INVOICE: {"discount": "جمع تخفیف", "service": "جمع سرویس", "tax": "جمع مالیات"}}
 OPTIONAL = {"daily_no", "group", "note", "club_credit"}
 MONEY = ("unit_price", "amount", "discount", "service", "tax", "club_credit", "total")
 LENGTHS = {"code": 40, "name": 200, "group": 200, "invoice_no": 40, "daily_no": 40, "note": 500}
@@ -59,6 +61,7 @@ def _find_header(rows):
             seen.setdefault(norm(text), col)
         for layout, cols in COLUMNS.items():
             found = {f: seen[norm(h)] for f, h in cols.items() if norm(h) in seen}
+            found.update({f: seen[norm(h)] for f, h in ALSO.get(layout, {}).items() if f not in found and norm(h) in seen})
             if all(f in found or f in OPTIONAL for f in cols):
                 return i, layout, found
     return None

@@ -131,6 +131,11 @@ class ReaderTests(TestCase):
             self.assertEqual((r["code"], r["invoice_no"], r["unit_price"], r["tax"], r["total"]), ("102", "1", 500_000, 50_000, 550_000))
             self.assertEqual([r["is_free"] for r in p.rows], [False, False, False, True])
 
+    def test_invoice_layout_with_the_titles_of_the_real_export(self):
+        real = {"مخلفات/توضیحات": "مخلفات / توضیحات", "تخفیف": "جمع تخفیف", "سرویس": "جمع سرویس", "مالیات": "جمع مالیات"}
+        p = self.parse(book([[real.get(h, h) for h in INV_HEAD], *BASIC]))
+        self.assertEqual((p.layout, p.total, sum(r["tax"] for r in p.rows)), (Layout.INVOICE, BASIC_TOTAL, 50_000))
+
     def test_items_layout(self):
         p = self.parse(items_book(("7", "کالای هفت", 300_000, 4), ("8", "پرسنل", 0, 2)))
         self.assertEqual((p.layout, len(p.rows), p.invoice_count, p.total), (Layout.ITEMS, 2, None, 1_200_000))

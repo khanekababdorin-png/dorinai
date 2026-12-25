@@ -364,7 +364,14 @@ def purchases(request):
     from apps.parties import services as parties
     from apps.parties.forms import CentralPurchaseForm
     is_return_post = request.method == "POST" and request.POST.get("form") == "return"
-    form = CentralPurchaseForm(None if is_return_post else (request.POST or None),
+    is_goods_post = request.method == "POST" and request.POST.get("form") == "goods"     # T-093a «ثبت خرید»
+    goods_ctx = None
+    if is_goods_post:
+        saved, goods_ctx = _goods_post(request)
+        if saved is not None:
+            _goods_saved_message(request, saved)
+            return redirect("office:purchases")
+    form = CentralPurchaseForm(None if (is_return_post or is_goods_post) else (request.POST or None),
                                accounts=parties.central_purchase_accounts(),
                                initial={"entry_date": timezone.localdate(), "client_token": uuid.uuid4().hex})
     ret_form = _return_form(request, parties, None if not is_return_post else request.POST)
@@ -376,17 +383,22 @@ def purchases(request):
                                       f"(پرداخت نیست؛ کارت و صندوق تغییری نکرد).")
             return redirect("office:purchases")
     similar_msg = ""
-    if request.method == "POST" and not is_return_post and form.is_valid():
+    if request.method == "POST" and not is_return_post and not is_goods_post and form.is_valid():
         e, similar_msg = _purchase_save(request, form)
         if e is not None:
             messages.success(request, f"فاکتور خرید {format_amount(e.amount)} ریال از «{e.account.counterparty.name}» "
                                       f"({jalali.format_date(e.entry_date)}) ثبت شد؛ بدهی مرکزی به او همین مقدار زیاد شد.")
             return redirect("office:purchases")
     rows = list(parties.central_purchases())
+    from apps.warehouse.models import Purchase
+    goods = dict(Purchase.objects.filter(entry__in=[r.pk for r in rows]).values_list("entry_id", "pk"))
     for r in rows:
         r.can_edit = not r.is_void and parties.can_write_central_purchase(request.user, r)
+        r.goods_id = goods.get(r.pk)
     today = timezone.localdate()
     return render(request, "central/purchases.html", {
+        "g": goods_ctx or _goods_ctx(request),
+        "amount_open": request.method == "POST" and not is_return_post and not is_goods_post,
         "form": form, "ret_form": ret_form, "ret_open": is_return_post,
         "rows": rows, "similar_msg": similar_msg, "window_hint": edit_window_message(),
         "supplier_debts": parties.central_supplier_debts(today), "day": today,
@@ -450,6 +462,8 @@ def purchase_edit(request, pk):
     except BusinessError as err:
         messages.error(request, str(err))
         return redirect("office:purchases")
+    if parties.is_goods_entry(e):                    # T-093a: a goods purchase has its own page
+        return redirect("office:goods_edit", e.goods.pk)
     if e.is_return:                                  # T-088: «مرجوعی بار» — same edit rules, its own form
         form = _return_form(request, parties, request.POST or None, entry=e)
         if request.method == "POST" and form.is_valid() and _return_save(request, form, entry=e) is not None:
@@ -482,6 +496,8 @@ def purchase_void(request, pk):
     except BusinessError as err:
         messages.error(request, str(err))
         return redirect("office:purchases")
+    if parties.is_goods_entry(e):                    # T-093a
+        return redirect("office:goods_void", e.goods.pk)
     form = VoidForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         try:
@@ -496,3 +512,185 @@ def purchase_void(request, pk):
         "form": form, "title": "ابطال مرجوعی بار" if e.is_return else "ابطال فاکتور خرید مرکزی",
         "back_url": reverse("office:purchases"),
         "what": f"{e.account.counterparty.name} — {format_amount(e.amount)} ریال — {jalali.format_date(e.entry_date)}"})
+
+
+# ------------------------------------------------------------------ T-093a (owner): «ثبت خرید» — central purchases by item
+
+def _goods_rows_from_post(post):
+    from apps.warehouse.forms import ROW_KEYS
+    cols = {k: post.getlist(k) for k in ROW_KEYS}
+    n = max([len(v) for v in cols.values()] + [0])
+    rows = [{k[2:]: (cols[k][i] if i < len(cols[k]) else "") for k in ROW_KEYS} for i in range(n)]
+    return [r for r in rows if any((v or "").strip() for v in r.values())]
+
+
+def _q(x):
+    return "" if x is None else format(x.normalize(), "f")
+
+
+def _goods_rows_from_purchase(p):
+    rows = []
+    lines = list(p.current_lines())
+    children = {l.parent_id: l for l in lines if l.parent_id}
+    for l in lines:
+        if l.parent_id:
+            continue
+        ch = children.get(l.pk)
+        rows.append({
+            "item": str(l.item_id) if l.item_id else "new", "name": l.typed_name, "qty": _q(l.qty),
+            "price": str(l.price) if l.price_kind == "typed" else "", "second": _q(ch.qty) if ch else "",
+            "rfull": str(l.real_full_packs) if l.is_corrected and l.real_full_packs is not None else "",
+            "rpart": _q(l.real_partial) if l.is_corrected else "",
+            "srfull": str(ch.real_full_packs) if ch and ch.is_corrected and ch.real_full_packs is not None else "",
+            "srpart": _q(ch.real_partial) if ch and ch.is_corrected else ""})
+    return rows
+
+
+def _goods_ctx(request, *, purchase=None, post=None, error="", locks=None, similar=""):
+    import uuid
+    from apps.parties import services as parties
+    from apps.warehouse import purchases as wp
+    if post is not None:
+        rows = _goods_rows_from_post(post)
+        date, acc, ref = post.get("purchase_date", ""), post.get("account", ""), post.get("external_ref", "")
+        token, message = post.get("client_token") or uuid.uuid4().hex, post.get("message", "")
+    elif purchase is not None:
+        rows = _goods_rows_from_purchase(purchase)
+        date, acc, ref = jalali.format_input(purchase.entry.entry_date), str(purchase.entry.account_id), purchase.entry.external_ref
+        token, message = "", ""
+    else:
+        rows, date, acc, ref, token, message = [], jalali.format_input(timezone.localdate()), "", "", uuid.uuid4().hex, ""
+    try:
+        day = jalali.parse(date)
+    except ValueError:
+        day = timezone.localdate()
+    blank = {"item": "", "name": "", "qty": "", "price": "", "second": "", "rfull": "", "rpart": "", "srfull": "", "srpart": ""}
+    rows = rows + [dict(blank) for _ in range(max(3 - len(rows), 1))]
+    return {"date": date, "account": acc, "ref": ref, "token": token, "message": message, "rows": rows,
+            "catalog": wp.form_catalog(day), "accounts": parties.central_purchase_accounts(),
+            "error": error, "locks": locks or [], "similar": similar, "purchase": purchase,
+            "calc_url": reverse("office:goods_calc"), "is_owner": request.user.is_owner}
+
+
+def _goods_post(request, purchase=None):
+    """Shared POST of «ثبت خرید» (new / edit). Returns (saved purchase or draft, ctx). Actions: save (default),
+    send (to the owner, after the 25 % lock refused the save)."""
+    from apps.parties import services as parties
+    from apps.parties.models import PartyAccount
+    from apps.warehouse import pricing, purchases as wp
+    from apps.warehouse.forms import parse_purchase_post
+    post = request.POST
+    try:
+        day, acc_id, rows, ref, message = parse_purchase_post(post, need_account=purchase is None)
+    except pricing.LineError as e:
+        return None, _goods_ctx(request, purchase=purchase, post=post, error=str(e))
+    acc = purchase.entry.account if purchase is not None else (
+        parties.central_purchase_accounts().filter(pk=acc_id).first() if acc_id else None)
+    if acc is None:
+        return None, _goods_ctx(request, purchase=purchase, post=post, error="تأمین‌کننده را از فهرست انتخاب کنید.")
+    token = (post.get("client_token") or None) if purchase is None else None
+    try:
+        if post.get("action") == "send":
+            return wp.send_to_owner(request, account=acc, day=day, rows=rows, external_ref=ref, message=message,
+                                    edit_of=purchase, client_token=token), None
+        if purchase is None and not post.get("confirm_similar") and not parties.already_saved(token):
+            planned, errors, locks = wp.plan(day, rows, user=request.user)
+            total = wp.total_of(planned) if not errors and not locks else None
+            if total:
+                msg = parties.similar_purchase_message(parties.similar_purchases(acc, day, total), day)
+                if msg:
+                    return None, _goods_ctx(request, post=post, similar=msg)
+        return wp.save_purchase(request, account=acc, purchase=purchase, day=day, rows=rows, external_ref=ref,
+                                client_token=token), None
+    except wp.PriceLocked as e:
+        return None, _goods_ctx(request, purchase=purchase, post=post, locks=e.lock_messages)
+    except BusinessError as e:
+        return None, _goods_ctx(request, purchase=purchase, post=post, error=str(e))
+
+
+def _goods_saved_message(request, obj, edited=False):
+    from apps.warehouse.models import PurchaseDraft
+    if isinstance(obj, PurchaseDraft):
+        messages.warning(request, "برای مالک فرستاده شد. تا مالک تأیید نکند، این خرید در بدهی و موجودی حساب نمی‌شود.")
+        return
+    e = obj.entry
+    messages.success(request, (f"خرید اصلاح شد: {format_amount(e.amount)} ریال؛ بدهی مرکزی به «{e.account.counterparty.name}» "
+                               f"همراه با کالاها اصلاح شد (مقدار قبلی در سوابق ماند).") if edited else
+                     (f"خرید {format_amount(e.amount)} ریال از «{e.account.counterparty.name}» ({jalali.format_date(e.entry_date)}) "
+                      f"ثبت شد؛ بدهی مرکزی به او همین مقدار زیاد شد. هیچ پرداختی ثبت نشد."))
+    if any(l.owner_price_missing for l in obj.current_lines()):
+        messages.warning(request, "قیمت ثابت یکی از کالاها را مالک هنوز تعیین نکرده؛ قیمت تایپ‌شده ثبت شد و مالک آن را می‌بیند.")
+
+
+def _goods_purchase(request, pk):
+    from apps.warehouse import purchases as wp
+    from apps.warehouse.models import Purchase
+    p = get_object_or_404(Purchase.objects.select_related("entry__account__counterparty", "entry__created_by"), pk=pk)
+    if p.entry.is_void or not wp.can_write(request.user, p):
+        raise BusinessError("این خرید قابل اصلاح یا ابطال نیست (باطل‌شده، ثبت مالک، یا خارج از بازه‌ی مجاز).")
+    return p
+
+
+@central_office_required
+def goods_edit(request, pk):
+    """T-093a: correct a goods purchase — rows and the ONE supplier invoice together. The central side: its own, in
+    the window; the owner: any day. The edit log is shown to the owner only."""
+    try:
+        p = _goods_purchase(request, pk)
+    except BusinessError as err:
+        messages.error(request, str(err))
+        return redirect("office:purchases")
+    ctx = None
+    if request.method == "POST":
+        saved, ctx = _goods_post(request, purchase=p)
+        if saved is not None:
+            _goods_saved_message(request, saved, edited=True)
+            return redirect("office:purchases")
+    history = (AuditLog.objects.filter(object_type__in=["Purchase", "CounterpartyEntry"],
+                                       object_id__in=[str(p.pk), str(p.entry_id)]).select_related("actor")
+               .order_by("-id")) if request.user.is_owner else []
+    return render(request, "central/goods_edit.html", {
+        "g": ctx or _goods_ctx(request, purchase=p), "p": p, "history": history,
+        "back_url": reverse("office:purchases"), "window_hint": edit_window_message()})
+
+
+@central_office_required
+def goods_void(request, pk):
+    from apps.warehouse import purchases as wp
+    try:
+        p = _goods_purchase(request, pk)
+    except BusinessError as err:
+        messages.error(request, str(err))
+        return redirect("office:purchases")
+    form = VoidForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        try:
+            wp.void_purchase(request, p, form.cleaned_data["reason"])
+        except BusinessError as err:
+            messages.error(request, str(err))
+        else:
+            messages.success(request, "خرید باطل شد؛ کالاها و بدهی مرکزی با هم برگشت (سابقه باقی است).")
+        return redirect("office:purchases")
+    return render(request, "branch/void_confirm.html", {
+        "form": form, "title": "ابطال خرید کالا", "back_url": reverse("office:purchases"),
+        "what": f"{p.entry.account.counterparty.name} — {format_amount(p.entry.amount)} ریال — {jalali.format_date(p.entry.entry_date)}"})
+
+
+@central_office_required
+def goods_calc(request):
+    """T-093a: the live numbers of «ثبت خرید» (GET, read only): warehouse.purchases.preview_json — the SAME plan() as
+    the save. Never the yield or any additive data."""
+    from django.http import JsonResponse
+    from apps.warehouse import pricing, purchases as wp
+    from apps.warehouse.forms import parse_purchase_post
+    from apps.warehouse.models import Purchase
+    purchase = None
+    if (request.GET.get("purchase") or "").isdigit():
+        purchase = Purchase.objects.filter(pk=int(request.GET["purchase"])).select_related("entry").first()
+        if purchase is None or not wp.can_write(request.user, purchase):
+            raise Http404
+    try:
+        day, _acc, rows, _ref, _msg = parse_purchase_post(request.GET, need_account=False)
+    except pricing.LineError as e:
+        return JsonResponse({"rows": [], "total": None, "errors": [str(e)], "locks": []})
+    return JsonResponse(wp.preview_json(day, rows, user=request.user, purchase=purchase))

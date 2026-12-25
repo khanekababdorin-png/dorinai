@@ -9,6 +9,10 @@ urlpatterns = [
     path("purchases/", v.purchases, name="purchases"),
     path("purchases/<int:pk>/edit/", v.purchase_edit, name="purchase_edit"),
     path("purchases/<int:pk>/void/", v.purchase_void, name="purchase_void"),
+    # T-093a (owner): «ثبت خرید» — goods purchases (the form itself is on «purchases/»)
+    path("purchases/goods/calc/", v.goods_calc, name="goods_calc"),
+    path("purchases/goods/<int:pk>/edit/", v.goods_edit, name="goods_edit"),
+    path("purchases/goods/<int:pk>/void/", v.goods_void, name="goods_void"),
     path("<slug:code>/", v.branch, name="branch"),
     path("<slug:code>/invoices/<int:pk>/edit/", v.invoice_edit, name="invoice_edit"),
     path("<slug:code>/invoices/<int:pk>/void/", v.invoice_void, name="invoice_void"),

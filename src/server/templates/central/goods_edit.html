@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% load fa assets %}
+{% block title %}اصلاح خرید — {{ p.entry.account.counterparty.name }}{% endblock %}
+{% block content %}
+<div class="page-head"><h1>اصلاح خرید — <bdi>{{ p.entry.account.counterparty.name }}</bdi></h1>{% include "branch/_back.html" with url=back_url %}</div>
+{# T-093a: rows and the ONE supplier invoice are corrected together; the old values stay in the history (owner only) #}
+<section class="card box">
+  <p class="hint">تأمین‌کننده عوض نمی‌شود؛ برای تأمین‌کننده‌ی دیگر این خرید را باطل و دوباره ثبت کنید. {{ window_hint }}</p>
+  {% url 'office:goods_edit' p.pk as goods_action %}{% include "central/_goods_form.html" with g=g action=goods_action %}
+</section>
+{% if history %}{% include "branch/_history.html" %}{% endif %}
+{% endblock %}
+{% block extra_js %}<script src="{% asset 'js/purchase.js' %}" defer></script>{% endblock %}

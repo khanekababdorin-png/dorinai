@@ -1,0 +1,77 @@
+{% load fa %}{# T-093a (owner): «ثبت خرید» — supplier, date, rows (item, quantity in its buying unit, price). The total, the #}
+{# owner's fixed price and the ready packs are shown live from office:goods_calc (the SAME calculation as the save). #}
+{# NO payment field: a purchase is only the supplier invoice (central's debt), never a payment. Needs `g`, `action`. #}
+{{ g.catalog|json_script:"gp-catalog" }}
+<form method="post" action="{{ action }}" class="form gp" novalidate data-gp data-calc="{{ g.calc_url }}"{% if g.purchase %} data-purchase="{{ g.purchase.pk }}"{% endif %}{% if g.error or g.locks or g.similar %} data-dirty{% endif %}>
+  {% csrf_token %}<input type="hidden" name="form" value="goods">
+  {% if g.token %}<input type="hidden" name="client_token" value="{{ g.token }}">{% endif %}
+  {% if g.error %}<div class="msg msg--error" role="alert">{{ g.error }}</div>{% endif %}
+  {% if g.locks %}<div class="msg msg--error gp-lock" role="alert">
+    <strong>این قیمت ثبت نمی‌شود.</strong>
+    <ul>{% for m in g.locks %}<li>{{ m }}</li>{% endfor %}</ul>
+    <p>قیمت را اصلاح کنید، یا اگر قیمت واقعاً همین است، برای مالک بفرستید (تا تأیید مالک در بدهی حساب نمی‌شود).</p>
+    <div class="field"><label for="gp-msg">پیام برای مالک (اختیاری)</label><input id="gp-msg" name="message" type="text" maxlength="300" autocomplete="off" value="{{ g.message }}"></div>
+    <button type="submit" name="action" value="send" class="btn btn--ghost">فرستادن برای مالک</button>
+  </div>{% endif %}
+  {% if g.similar %}<div class="msg msg--warning" role="alert">{{ g.similar }} آیا این خرید تکراری نیست؟
+    <div class="btn-row"><button type="submit" name="confirm_similar" value="1" class="btn btn--primary btn--sm">باز هم ثبت شود</button>
+    <a class="btn btn--ghost btn--sm" href="{% url 'office:purchases' %}">انصراف</a></div></div>{% endif %}
+
+  <div class="wh-fields">
+    {% if g.purchase %}<div class="field"><label>تأمین‌کننده</label><p class="gp-fixed"><bdi>{{ g.purchase.entry.account.counterparty.name }}</bdi></p></div>
+    {% else %}<div class="field"><label for="gp-account">تأمین‌کننده</label>
+      <select id="gp-account" name="account" required><option value="">انتخاب کنید</option>
+        {% for a in g.accounts %}<option value="{{ a.pk }}"{% if g.account == a.pk|stringformat:"s" %} selected{% endif %}>{{ a.counterparty.name }}</option>{% endfor %}
+      </select></div>{% endif %}
+    <div class="field"><label for="gp-date">تاریخ خرید</label>
+      <input id="gp-date" name="purchase_date" type="text" class="jdate" dir="ltr" autocomplete="off" readonly value="{{ g.date }}"></div>
+  </div>
+
+  <ol class="gp-rows" data-gp-rows>
+  {% for r in g.rows %}
+    <li class="gp-row" data-gp-row>
+      <div class="field gp-row__item"><label for="gp-item-{{ forloop.counter }}">کالا</label>
+        <select id="gp-item-{{ forloop.counter }}" name="g_item" data-no-choice data-gp-item>
+          <option value="">— انتخاب کالا —</option>
+          {% for c in g.catalog %}<option value="{{ c.id }}"{% if r.item == c.id|stringformat:"s" %} selected{% endif %}>{{ c.name }}</option>{% endfor %}
+          <option value="new"{% if r.item == "new" %} selected{% endif %}>کالای دیگر (نام را بنویسید)</option>
+        </select></div>
+      <div class="field gp-row__name" data-gp-name-box{% if r.item != "new" %} hidden{% endif %}><label for="gp-name-{{ forloop.counter }}">نام کالا</label>
+        <input id="gp-name-{{ forloop.counter }}" name="g_name" type="text" maxlength="100" autocomplete="off" value="{{ r.name }}"></div>
+      <div class="gp-row__qty">
+        <div class="field"><label for="gp-qty-{{ forloop.counter }}">مقدار <small data-gp-unit></small></label>
+          <input id="gp-qty-{{ forloop.counter }}" name="g_qty" type="text" inputmode="decimal" dir="ltr" autocomplete="off" value="{{ r.qty }}"></div>
+        <div class="field"><label for="gp-price-{{ forloop.counter }}">قیمت هر <span data-gp-unit2>واحد</span> (ریال)</label>
+          <input id="gp-price-{{ forloop.counter }}" name="g_price" type="text" inputmode="numeric" dir="ltr" class="amount" autocomplete="off" value="{{ r.price }}" data-gp-price>
+          <p class="gp-owner-price" data-gp-owner hidden></p></div>
+      </div>
+      <div class="field gp-row__second" data-gp-second-box hidden><label for="gp-second-{{ forloop.counter }}"><span data-gp-second-name></span> <small>(کیلوی خام از همین خرید)</small></label>
+        <input id="gp-second-{{ forloop.counter }}" name="g_second" type="text" inputmode="decimal" dir="ltr" autocomplete="off" placeholder="۰" value="{{ r.second }}"></div>
+      <div class="gp-row__out" aria-live="polite">
+        <p class="gp-count" data-gp-count></p>
+        <p class="gp-count" data-gp-scount hidden></p>
+        <p class="gp-amount" data-gp-amount></p>
+        <p class="msg msg--error gp-rowlock" data-gp-lock hidden></p>
+      </div>
+      <details class="fold gp-fix" data-gp-fix{% if r.rfull or r.rpart or r.srfull or r.srpart %} open{% endif %} hidden><summary>شمارش واقعی فرق دارد؟</summary>
+        <div class="gp-row__qty">
+          <div class="field"><label for="gp-rf-{{ forloop.counter }}">بستهٔ کامل</label><input id="gp-rf-{{ forloop.counter }}" name="g_rfull" type="text" inputmode="numeric" dir="ltr" autocomplete="off" value="{{ r.rfull }}" data-gp-rf></div>
+          <div class="field"><label for="gp-rp-{{ forloop.counter }}">ناقص <small data-gp-punit>(کیلو)</small></label><input id="gp-rp-{{ forloop.counter }}" name="g_rpart" type="text" inputmode="decimal" dir="ltr" autocomplete="off" value="{{ r.rpart }}" data-gp-rp></div>
+        </div>
+        <div class="gp-row__qty" data-gp-sfix hidden>
+          <div class="field"><label for="gp-srf-{{ forloop.counter }}"><span data-gp-second-name2></span>: بستهٔ کامل</label><input id="gp-srf-{{ forloop.counter }}" name="g_srfull" type="text" inputmode="numeric" dir="ltr" autocomplete="off" value="{{ r.srfull }}"></div>
+          <div class="field"><label for="gp-srp-{{ forloop.counter }}">ناقص</label><input id="gp-srp-{{ forloop.counter }}" name="g_srpart" type="text" inputmode="decimal" dir="ltr" autocomplete="off" value="{{ r.srpart }}"></div>
+        </div>
+        <p class="hint">خالی = همان شمارش محاسبه‌شده. هر دو عدد (محاسبه‌شده و واقعی) نگه داشته می‌شود.</p>
+      </details>
+    </li>
+  {% endfor %}
+  </ol>
+  <button type="button" class="btn btn--ghost wh-add" data-gp-add>+ کالای دیگر</button>
+  <div class="wh-total"><span>جمع خرید</span><strong class="num" data-gp-total>—</strong><small>ریال</small></div>
+  <details class="fold"><summary>شماره‌ی فاکتور (اختیاری)</summary>
+    <div class="field"><label for="gp-ref">شماره‌ی فاکتور</label><input id="gp-ref" name="external_ref" type="text" dir="ltr" autocomplete="off" maxlength="60" value="{{ g.ref }}"></div>
+  </details>
+  <p class="hint">فقط فاکتور خرید است: بدهی مرکزی به همین تأمین‌کننده یک بار به اندازه‌ی جمع زیاد می‌شود. پرداخت از این فرم ثبت نمی‌شود.</p>
+  {% if not g.similar %}<div class="form__actions form__actions--bar"><button type="submit" name="action" value="save" class="btn btn--primary">{% if g.purchase %}ذخیره‌ی اصلاح{% else %}ثبت خرید{% endif %}</button></div>{% endif %}
+</form>

@@ -1623,3 +1623,34 @@ fieldset.wh-off:disabled input, fieldset.wh-off:disabled select, fieldset.wh-off
 .ticks__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px 18px; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
 .ticks__list label { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: var(--t-min); font-weight: 600; cursor: pointer; }
 .ticks__list input { width: 22px; height: 22px; flex: none; }
+
+/* ==== T-093a (owner): «ثبت خرید» (central purchases by item) + the owner's additives / waiting list ==== */
+.gp-rows { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 10px; }
+.gp-row { border: 1px solid var(--line); border-inline-start: 6px solid var(--gold); border-radius: 12px;
+  padding: 10px 12px 6px; background: #fff; }
+.gp-row[hidden], [data-gp-name-box][hidden], [data-gp-second-box][hidden], [data-gp-fix][hidden],
+[data-gp-sfix][hidden], [data-gp-owner][hidden], [data-gp-lock][hidden], [data-gp-scount][hidden] { display: none !important; }
+.gp-row .field { margin-bottom: 8px; }
+.gp-row select, .gp-row input { width: 100%; }
+.gp-row__qty { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 10px; }
+.gp-row__out { min-height: 1.5em; }
+.gp-count, .gp-amount { margin: 0 0 4px; font-weight: 700; }
+.gp-count { color: var(--ink-2); }
+.gp-amount { color: var(--ruby-800); }
+.gp-owner-price { margin: 4px 0 0; font-weight: 700; color: var(--gold-dark); }
+.gp-row input.is-fixed { background: var(--gold-soft); border-style: dashed; color: var(--ink-1, #1d1d1d); }
+.gp-fixed { margin: 6px 0 0; font-weight: 800; font-size: var(--t-big, 1.15rem); }
+.gp-fix { margin: 4px 0 8px; }
+.gp-lock ul { margin: 6px 0; padding-inline-start: 20px; }
+.gp-lock .field { margin: 8px 0; }
+.gp-rowlock { margin: 4px 0; }
+.wh-add-rows { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 8px; }
+.wh-add-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 0 10px; align-items: end; }
+.wh-add-row .field { margin-bottom: 0; }
+.wh-add-row select, .wh-add-row input { width: 100%; }
+.wh-wait { list-style: none; margin: 0; padding: 0; }
+.wh-wait > li { border-bottom: 1px dashed var(--line); padding: 10px 0; }
+.wh-wait > li:last-child { border-bottom: 0; }
+.wh-wait form { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin-top: 8px; }
+.wh-wait form select, .wh-wait form input { min-width: min(100%, 14rem); }
+@media (max-width: 480px) { .wh-add-row { grid-template-columns: 1fr; } }

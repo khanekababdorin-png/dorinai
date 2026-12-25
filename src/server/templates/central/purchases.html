@@ -1,12 +1,19 @@
 {% extends "base.html" %}
-{% load fa %}
+{% load fa assets %}
 {% block title %}خرید مرکزی{% endblock %}
 {% block content %}
 {% if user.is_owner %}<nav class="nav nav--tabs" aria-label="داشبورد مرکزی">{% for t in office_tabs %}<a href="{{ t.url }}"{% if t.active %} class="is-active" aria-current="page"{% endif %}>{{ t.label }}</a>{% endfor %}</nav>{% endif %}
-<div class="page-head"><h1>خرید مرکزی — فاکتورهای ورودی</h1></div>
-{# T-075 (owner): supplier (central only) + invoice date + amount; ONE record (the same one the owner uses) #}
-<section class="card box">
-  <h2 class="box__title">ثبت فاکتور خرید</h2>
+<div class="page-head"><h1>خرید مرکزی</h1></div>
+{# T-093a (owner): «ثبت خرید» by item — the main form; ONE supplier invoice per purchase, never a payment #}
+<section class="card box" id="goods">
+  <h2 class="box__title">ثبت خرید</h2>
+  {% url 'office:purchases' as goods_action %}{% include "central/_goods_form.html" with action=goods_action %}
+</section>
+
+{# T-075 (owner): supplier (central only) + invoice date + amount; ONE record (the same one the owner uses). #}
+{# T-093a: kept, folded — for supplier invoices without items #}
+<details class="card box entry-form" id="amount-only"{% if amount_open %} open{% endif %}>
+  <summary class="box__title">فاکتور بدون کالا <small class="muted">(فقط مبلغ)</small></summary>
   <form method="post" class="form narrow" novalidate{% if form.errors or similar_msg %} data-dirty{% endif %}>
     {% csrf_token %}
     {% for e in form.non_field_errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
@@ -20,7 +27,7 @@
     <p class="hint">فقط تأمین‌کنندگان مرکزی در فهرست‌اند. با ذخیره، بدهی مرکزی به همان تأمین‌کننده یک بار به اندازه‌ی مبلغ زیاد می‌شود. {{ window_hint }}</p>
     {% if not similar_msg %}<div class="form__actions form__actions--bar"><button type="submit" class="btn btn--primary">ثبت فاکتور خرید</button></div>{% endif %}
   </form>
-</section>
+</details>
 
 {# T-088 (owner): «مرجوعی بار» — goods central hands back to its supplier; lowers central's debt, NOT a payment #}
 <details class="card box entry-form" id="supplier-return"{% if ret_open %} open{% endif %}>
@@ -48,12 +55,14 @@
   <h2>فاکتورهای خرید و مرجوعی‌های ثبت‌شده</h2>
   <ul class="file-list">
   {% for r in rows %}<li class="file-item{% if r.is_void %} is-void{% endif %}">
-    <span class="file-item__name">{% if r.is_return %}<span class="pill pill--good">مرجوعی</span> {% endif %}<strong><bdi>{{ r.account.counterparty.name }}</bdi></strong> — <strong>{% if r.is_return %}−{% endif %}{{ r.amount|rial }}</strong> ریال — {{ r.entry_date|jdate }}{% if r.is_void %} <span class="pill pill--bad">باطل‌شده</span>{% endif %}
+    <span class="file-item__name">{% if r.is_return %}<span class="pill pill--good">مرجوعی</span> {% elif r.goods_id %}<span class="pill">کالا</span> {% endif %}<strong><bdi>{{ r.account.counterparty.name }}</bdi></strong> — <strong>{% if r.is_return %}−{% endif %}{{ r.amount|rial }}</strong> ریال — {{ r.entry_date|jdate }}{% if r.is_void %} <span class="pill pill--bad">باطل‌شده</span>{% endif %}
       {% if r.is_return %}<small class="muted">{% if r.weight_kg is not None %}{{ r.weight_kg.normalize }} کیلوگرم{% endif %}{% if r.return_of %}{% if r.weight_kg is not None %} — {% endif %}مربوط به بار {{ r.return_of.entry_date|jdate }}{% if r.return_of.is_void %} (باطل‌شده){% endif %}{% endif %}{% if r.description %} — <bdi>{{ r.description }}</bdi>{% endif %}</small>{% endif %}</span>
     <span class="file-item__meta muted">ثبت: <bdi>{{ r.created_by.label|default:r.created_by.username }}</bdi> — {{ r.created_at|jdatetime }}{% if r.updated_at %} — اصلاح: {{ r.updated_at|jdatetime }}{% endif %}{% if r.is_void %} — دلیل ابطال: <bdi>{{ r.void_reason }}</bdi>{% endif %}</span>
-    {% if r.can_edit %}<span class="btn-row"><a class="btn btn--ghost btn--sm" href="{% url 'office:purchase_edit' r.pk %}">اصلاح</a>
-      <a class="btn btn--ghost btn--sm link--danger" href="{% url 'office:purchase_void' r.pk %}">ابطال</a></span>{% endif %}
+    {% if r.can_edit %}<span class="btn-row">{% if r.goods_id %}<a class="btn btn--ghost btn--sm" href="{% url 'office:goods_edit' r.goods_id %}">اصلاح</a>
+      <a class="btn btn--ghost btn--sm link--danger" href="{% url 'office:goods_void' r.goods_id %}">ابطال</a>{% else %}<a class="btn btn--ghost btn--sm" href="{% url 'office:purchase_edit' r.pk %}">اصلاح</a>
+      <a class="btn btn--ghost btn--sm link--danger" href="{% url 'office:purchase_void' r.pk %}">ابطال</a>{% endif %}</span>{% endif %}{% if r.goods_id %}{% owner_delete r %}{% endif %}
   </li>{% empty %}<li class="muted">فاکتور خرید یا مرجوعی ثبت نشده است.</li>{% endfor %}
   </ul>
 </section>
 {% endblock %}
+{% block extra_js %}<script src="{% asset 'js/purchase.js' %}" defer></script>{% endblock %}

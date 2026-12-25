@@ -27,7 +27,7 @@ from apps.core.deleted import hide_deleted
 from apps.core.models import AuditLog, Location
 from apps.core.nexturl import follow_next
 from apps.core.money import format_amount
-from . import guess, services
+from . import services
 from .forms import (CentralOpeningForm, SupplierPaymentForm, ExitForm, OpeningForm, PersonForm, RealBalanceForm, ReasonForm,
                     SourceAddForm, SourceExitTitlesForm, SourceRenameForm)
 from .models import SourceExit
@@ -99,7 +99,7 @@ def sources_home(request):
         "exits_any": services.exit_scope(request.user) != frozenset(),
         "exits_label": services.exits_total_label(request.user),
         "exits_day_total": services.hidden_exits_total(request.user, day_exits),
-        "fee_limit": services.SHAPARAK_FEE_LIMIT_PER_DAY, "expenses": expenses,
+        "expenses": expenses,
         "summary": branch_services.day_summary(loc, day)})
 
 
@@ -216,8 +216,11 @@ def exit_void(request, pk):
         "back_url": back})
 
 
-# ------------------------------------------------------------------ «پوزهای X» (manager: own branch; owner: all)
+# ------------------------------------------------------------------ «پوزهای X»: OWNER ONLY (T-093c, owner, D-111)
+# Managers and partners are refused here, also by direct address. They keep choosing an existing «پوز X» in the cash
+# report and in payments; that reads PersonAccount directly and does not pass through these pages.
 
+@owner_required
 @branch_access()
 def persons(request):
     loc = request.location
@@ -232,6 +235,7 @@ def _person_has_history(person):
             or CentralPayment.objects.filter(person=person).exists())
 
 
+@owner_required
 @branch_access(write=True)
 def person_form(request, pk=None):
     loc = request.location
@@ -264,6 +268,7 @@ def person_form(request, pk=None):
     return render(request, "finance/person_form.html", {"form": form, "person": person})
 
 
+@owner_required
 @branch_access(write=True)
 @require_POST
 def person_toggle(request, pk):
@@ -480,8 +485,7 @@ def _render_card(request, source, day, post=None, errors=None, open_form="", dup
         "exit_titles": services.exit_titles(loc, source=source, user=request.user) if edit_day else [],   # T-074
         **(_staff_context(loc, day) if edit_day and source.is_active else {}),
         "pay_form": pay_form, "post": post or {}, "errors": errors or {}, "open_form": open_form,
-        "real_obj": services.current_real(source, day), "duplicates": duplicates or [],
-        "guess": guess.card_guess(source, day, ledger, user=request.user)})                      # T-066 (D-083): hint only, above the threshold
+        "real_obj": services.current_real(source, day), "duplicates": duplicates or []})
 
 
 def _staff_context(loc, day):

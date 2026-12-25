@@ -56,8 +56,7 @@ class PartyList:
 
 
 def build(user, *, day: date | None = None, now: datetime | None = None) -> dict:
-    from apps.branch.cash import CashWindow, day_total, past_days
-    from apps.finance.guess import HISTORY_DAYS as GUESS_DAYS      # = page_window's range (smart guess, month strip)
+    from apps.branch.cash import STRIP_DAYS, CashWindow, day_total, past_days
     from apps.central.services import branches_debt
     from apps.finance.services import home_exits
     from apps.parties.services import branch_supplier_debts, central_supplier_debts, largest_debt_first
@@ -74,7 +73,7 @@ def build(user, *, day: date | None = None, now: datetime | None = None) -> dict
     # one cash window per branch: the sales history, and (owner / partner) the month strip of the card warnings
     # T-085: for the owner / partner the same window also covers the contest, the charts and the targets' history
     rng = _part2_range(user, locs, day, today)
-    windows = {loc.pk: (CashWindow(loc, min(day - timedelta(days=GUESS_DAYS * 2), rng["first"].get(loc.pk, day)), day) if boss
+    windows = {loc.pk: (CashWindow(loc, min(day - timedelta(days=STRIP_DAYS), rng["first"].get(loc.pk, day)), day) if boss
                         else CashWindow(loc, min(day - timedelta(days=HISTORY_DAYS - 1), rng["first"].get(loc.pk, day)),
                                         max(day, rng["last"])))
                for loc in locs}
@@ -108,7 +107,6 @@ def build(user, *, day: date | None = None, now: datetime | None = None) -> dict
         ledgers = {loc.pk: ledgers_for(card_sources(loc)) for loc in locs}
         ctx["mtd_rows"] = [(loc, month_to_date(loc, day, ledgers[loc.pk], windows[loc.pk])) for loc in locs]
         ctx["card_alerts"] = card_mtd_alerts(ctx["mtd_rows"])
-        ctx["_ledgers"] = ledgers
 
     if boss:                                            # T-087 (D-102): owner + partners only; managers never
         from apps.branch.expense_flags import week_flags
@@ -117,8 +115,7 @@ def build(user, *, day: date | None = None, now: datetime | None = None) -> dict
     ctx.update(_part2(user, locs, day, today, windows, rng))           # T-085: contest / targets, charts, central expenses
 
     if user.is_owner:
-        ctx.update(_owner_extras(day, locs, windows, ctx.pop("_ledgers", {})))
-    ctx.pop("_ledgers", None)
+        ctx.update(_owner_extras(day, locs))
     return ctx
 
 
@@ -292,12 +289,11 @@ def central_costs(day, locs) -> list:
     return out
 
 
-def _owner_extras(day, locs, windows, ledgers) -> dict:
+def _owner_extras(day, locs) -> dict:
     """The owner only: «منتظر شما» (everything that waits for an owner action) and the closed «سایر» part (old
     dashboard items that have no window yet — nothing is lost)."""
     from apps.branch import services as branch
     from apps.central.services import pending_changes, pending_invoices
-    from apps.finance.guess import branch_hints
     from apps.personnel.services import pending_bonuses
     from apps.sitefeed.services import unseen_count
 
@@ -312,6 +308,4 @@ def _owner_extras(day, locs, windows, ledgers) -> dict:
     waiting["invoice_count"] = len(waiting["invoices"]) + len(waiting["changes"])     # a count of items, not money
     return {
         "waiting": waiting,
-        "expenses": [(loc, branch.day_summary(loc, day)) for loc in locs],
-        "guess_hints": [h for loc in locs for h in branch_hints(loc, day, ledgers.get(loc.pk), windows[loc.pk])],
-    }
+        "expenses": [(loc, branch.day_summary(loc, day)) for loc in locs],    }

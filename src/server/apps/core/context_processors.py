@@ -206,7 +206,7 @@ def owner_groups(section=None, cache=None):
                              ("فایل‌ها", reverse("owner:files"), ("owner:files", "files:"))]),
         ("مسابقه", [("مسابقه", reverse("home:contest"), ("home:contest",))]),          # T-085 (D-100)
         ("تنظیمات", [("کاربران و آنلاین‌ها", reverse("accounts:user_list"), ("accounts:user",)),
-                     ("سقف کسری روزانه", reverse("owner:allowances"), ("owner:allowances",)),     # T-060 (D-074)
+                     ("حد هشدار کسری", reverse("owner:allowances"), ("owner:allowances",)),     # T-060 (D-074)
                      ("سایت", reverse("website:home"), ("website:",)),
                      ("سوابق عملیات", reverse("owner:audit_log"), ("owner:audit_log", "owner:record")),
                      ("تغییر رمز", reverse("accounts:password_change"), ("accounts:password",))]),

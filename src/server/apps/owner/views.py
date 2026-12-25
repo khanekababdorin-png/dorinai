@@ -45,7 +45,7 @@ def shortage_seen(request, pk):
 
 @owner_required
 def allowances(request):
-    """T-060 (owner, D-074): «سقف کسری روزانه» — every card / POS and each branch's cash; entered and shown in TOMAN,
+    """T-060 (owner, D-074): «حد هشدار کسری» — every card / POS and each branch's cash; entered and shown in TOMAN,
     stored in rial (× 10). Owner only (managers and partners: owner_required refuses). Saves only changed values."""
     from apps.core.money import parse_amount
     from apps.finance.cards import card_sources
@@ -86,7 +86,7 @@ def allowances(request):
                 messages.error(request, f"{e} چیزی ذخیره نشد.")
             else:
                 if changed:
-                    messages.success(request, f"{changed} سقف کسری ذخیره شد و از همین حالا اعمال می‌شود.")
+                    messages.success(request, f"{changed} حد هشدار کسری ذخیره شد و از همین حالا اعمال می‌شود.")
                 else:
                     messages.info(request, "تغییری برای ذخیره نبود.")
                 return redirect("owner:allowances")

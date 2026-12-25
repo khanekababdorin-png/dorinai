@@ -520,8 +520,8 @@ def default_allowance() -> int:
 
 
 def daily_allowance(location, source=None) -> int:
-    """T-060 (owner, D-074): THE ONE daily shortage allowance (rial) of a card / POS (`source`) or of the branch's cash
-    report (`source` None): the owner's «سقف کسری روزانه» value, else default_allowance()."""
+    """T-060 (owner, D-074): THE ONE daily shortage alert limit (rial) of a card / POS (`source`) or of the branch's cash
+    report (`source` None): the owner's «حد هشدار کسری» value, else default_allowance()."""
     from .models import ShortageAllowance
     q = ShortageAllowance.objects.filter(source=source) if source is not None else \
         ShortageAllowance.objects.filter(location=location, source__isnull=True)
@@ -542,12 +542,12 @@ def set_allowance(request, location, source, amount):
     from .models import ShortageAllowance
     _owner_only(request)
     if amount is None or amount < 0:
-        raise BusinessError("سقف کسری باید عدد صحیح و منفی‌نبودن باشد.")
+        raise BusinessError("حد هشدار کسری باید عدد صحیح و منفی‌نبودن باشد.")
     if source is not None and source.location_id != location.pk:
         raise BusinessError("این کارت مال این شعبه نیست.")
     from apps.finance.services import card_shortage_applies       # local import: finance imports this module
     if source is not None and not card_shortage_applies(source):   # T-061 (D-077): cash = cash report only
-        raise BusinessError("«کارت نقدی» پول نقد است و سقف کسری کارت ندارد؛ کسری نقد فقط در گزارش صندوق است.")
+        raise BusinessError("«کارت نقدی» پول نقد است و حد هشدار کارت ندارد؛ کسری نقد فقط در گزارش صندوق است.")
     q = ShortageAllowance.objects.select_for_update()
     a = (q.filter(source=source) if source is not None else q.filter(location=location, source__isnull=True)).first()
     old = a.amount if a is not None else default_allowance()
@@ -562,7 +562,7 @@ def set_allowance(request, location, source, amount):
         a.save(update_fields=["amount", "updated_by", "updated_at"])
     what = f"کارت «{source.card_label}»" if source is not None else "صندوق"
     audit.log(request, "allowance.set", obj=a, location=location, before=before, after=a.snapshot(),
-              summary=f"سقف کسری روزانه‌ی {what} شعبه {location.name}: {format_amount(old)} ← "
+              summary=f"حد هشدار کسری روزانه‌ی {what} شعبه {location.name}: {format_amount(old)} ← "
                       f"{format_amount(amount)} ریال")
     return True
 
@@ -579,7 +579,8 @@ def day_shortage(location, day):
 
 
 def shortage_alert_due(amount, location=None) -> bool:
-    """A cash shortage above the branch's threshold (up to it is acceptable, no alert). T-060: per branch (D-074)."""
+    """Does a cash shortage raise the owner's ALERT (amount above the branch's alert limit, D-074)? The limit only says
+    when the alert comes; every shortage, however small, is shown in red on the pages (T-093c, D-111)."""
     return amount is not None and amount > shortage_threshold(location)
 
 
@@ -642,8 +643,8 @@ def shortage_warning(location, day):
     sh = day_shortage(location, day)
     if not shortage_alert_due(sh, location):
         return ""
-    return (f"هشدار کسری صندوق: کسری {jalali.format_date(day)} {format_amount(sh)} ریال است (بیشتر از "
-            f"{format_amount(shortage_threshold(location))} ریال مجاز). گزارش ذخیره شد و به مالک اطلاع داده شد.")
+    return (f"هشدار کسری صندوق: کسری {jalali.format_date(day)} {format_amount(sh)} ریال است. "
+            "گزارش ذخیره شد و به مالک اطلاع داده شد.")
 
 
 # ------------------------------------------------------------------ T-060: month-to-date strip (owner, D-072)

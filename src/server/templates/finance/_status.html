@@ -1,8 +1,8 @@
 {% load fa %}{# one source's real-balance status; r = SourceStatus #}
 {% if r.real is None %}<span class="missing">موجودی واقعی ثبت نشده</span>
 {% else %}
-  <span class="pill {% if r.status == 'ok' %}pill--good{% elif r.status == 'fee' %}pill--warn{% elif r.status == 'mismatch' %}pill--bad{% else %}pill--muted{% endif %}">{{ r.status_label }}</span>
-  {% if r.status == 'fee' or r.status == 'mismatch' %}<div class="muted small">کسری جدید: {{ r.shortfall|rial }} ریال{% if r.is_pos %} (سقف کارمزد: {{ r.fee_allowance|rial }}){% endif %}</div>
+  <span class="pill {% if r.status == 'ok' %}pill--good{% elif r.status == 'fee' or r.status == 'mismatch' %}pill--bad{% else %}pill--muted{% endif %}">{{ r.status_label }}</span>
+  {% if r.status == 'fee' or r.status == 'mismatch' %}<div class="small is-bad">کسری جدید: {{ r.shortfall|rial }} ریال</div>
   {% elif r.status == 'surplus' %}<div class="muted small">اضافه: {{ r.new_diff|rial }} ریال</div>{% endif %}
   {% if r.is_pos and r.diff != r.new_diff %}<div class="muted small">اختلاف تجمعی: {{ r.diff|rial }}</div>{% endif %}
 {% endif %}

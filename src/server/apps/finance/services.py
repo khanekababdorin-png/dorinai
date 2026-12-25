@@ -14,8 +14,9 @@ Counted from the opening's start date up to the day asked for. Every transaction
 
 Shaparak fee (POS sources, owner decision 1405/09/21): the fee is never recorded automatically. The day's NEW
 difference is (today's difference − the difference on the last earlier day with a recorded real balance). A new
-shortfall up to 1,500,000 rial (150,000 toman) per elapsed day is «کسری احتمالی کارمزد شاپرک»; more is a mismatch.
-For non-POS sources any shortfall is a mismatch. A surplus is shown as «اضافه».
+shortfall up to 1,500,000 rial (150,000 toman) per elapsed day keeps the internal status "fee"; more is a mismatch.
+For non-POS sources any shortfall is a mismatch. A surplus is shown as «اضافه». T-093c (owner, D-111): on the page
+EVERY shortfall is a plain red «کسری»; no text calls a part of it expected, allowed or normal.
 """
 from dataclasses import dataclass, field
 from datetime import date, timedelta
@@ -283,7 +284,7 @@ class SourceStatus:
     @property
     def status_label(self):
         return {"no_real": "موجودی واقعی ثبت نشده", "ok": "برابر", "surplus": "اضافه موجودی",
-                "fee": "کسری احتمالی کارمزد شاپرک", "mismatch": "هشدار مغایرت"}[self.status]
+                "fee": "کسری", "mismatch": "هشدار مغایرت"}[self.status]
 
     @property
     def shortfall(self):
@@ -1084,6 +1085,6 @@ def card_mtd_warning(source, day):
     if not c.over:
         return ""
     return (f"هشدار کسری کارت: کسری تجمعی «{source.card_label}» از اول ماه تا {jalali.format_date(day)} "
-            f"{format_amount(c.shortage)} ریال است (بیشتر از {format_amount(c.allowed)} ریال مجاز تا امروز ماه). "
+            f"{format_amount(c.shortage)} ریال است. "
             "ذخیره شد و مالک در داشبورد می‌بیند.")
 

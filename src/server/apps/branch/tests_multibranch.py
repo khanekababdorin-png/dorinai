@@ -89,9 +89,10 @@ class MultiBranchTests(Base):
 
     def test_every_branch_page_works_and_access_is_separate(self):
         pages = ["", "expenses/", "expenses/new/", "closings/", "closings/new/?shift=1", "receivables/", "sources/",
-                 "pos-x/", "central/", "central/returns/new/", "files/", "suppliers/"]
+                 "central/", "central/returns/new/", "files/", "suppliers/"]
         for user, code in ((self.shahrara_mgr, "shahrara"), (self.fatemi_mgr, "fatemi")):
             self.login(user)
+            self.assertEqual(self.client.get(f"/branch/{code}/pos-x/").status_code, 403, code)     # T-093c: owner only
             for p in pages:
                 self.assertEqual(self.client.get(f"/branch/{code}/{p}").status_code, 200, (code, p))
             for other in ({"shahin", "shahrara", "fatemi"} - {code}):

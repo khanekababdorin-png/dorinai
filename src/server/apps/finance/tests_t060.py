@@ -97,13 +97,13 @@ class CardMonthToDateTests(MtdBase):
         self.assertIn('id="h-alarm"', page)                  # T-084: the home card-warning window
         self.assertEqual(page.count("mtd__cell--bad"), len(BRANCHES))
 
-    def test_within_allowance_green_and_surplus_never_alerts(self):
+    def test_within_limit_no_alert_and_surplus_never_alerts(self):
         src = self.card("fatemi")
         msgs = self.real("fatemi", src, M3, OPENING - 4_500_000, user=self.partner)   # exactly 1,500,000 × 3: allowed
         self.assertFalse(any("هشدار کسری کارت" in m for m in msgs), msgs)
         page = self.client.get(f"/branch/fatemi/cards/{src.pk}/?date={jalali.format_input(M3)}").content.decode()
         self.assertNotIn("mtd__cell", page)              # T-089 (owner): strip only on the owner / partner home
-        self.assertFalse(services.card_month_to_date(src, M3).over)          # within the allowance: green, no alert
+        self.assertFalse(services.card_month_to_date(src, M3).over)          # within the alert limit: no alert (but red: tests_t093c)
         msgs = self.real("fatemi", src, M3, OPENING + 50_000_000, user=self.partner)   # surplus
         self.assertFalse(any("هشدار کسری کارت" in m for m in msgs), msgs)
         self.assertFalse(services.card_month_to_date(src, M3).over)

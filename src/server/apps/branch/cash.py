@@ -641,11 +641,13 @@ class CashWindow:
         return self._figs[c.pk]
 
 
+STRIP_DAYS = 31        # the month strip starts on the 1st of the Jalali month: at most 30 days before the shown day
+
+
 def page_window(loc, day, upto=None, past=45):
-    """T-071: ONE CashWindow for a page that shows `day` (month strip from the 1st, smart guess 60 days back) and,
-    on the cash report, the past-days list ending at `upto` (`past` days)."""
-    from apps.finance.guess import HISTORY_DAYS                     # local import: finance imports branch
-    first, last = day - timedelta(days=HISTORY_DAYS * 2), day
+    """T-071: ONE CashWindow for a page that shows `day` (month strip: from the 1st of the month) and, on the cash
+    report, the past-days list ending at `upto` (`past` days)."""
+    first, last = day - timedelta(days=STRIP_DAYS), day
     if upto is not None:
         first, last = min(first, upto - timedelta(days=past - 1)), max(last, upto)
     return CashWindow(loc, first, last)

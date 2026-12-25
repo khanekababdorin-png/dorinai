@@ -105,7 +105,7 @@ def _render_cash(request, day, post=None, errors=None):
     past = max(45, (upto - day).days + 15) if upto >= day else 45
     rc, rp = cash.day_entries(loc, day)
     mark, changed_after = cash.final_mark(loc, day)
-    window = cash.page_window(loc, day, upto, past=past)   # T-071: the past-days list and guess read once
+    window = cash.page_window(loc, day, upto, past=past)   # T-071: the past-days list read once
     grid = cash.cash_grid(loc, day, post=post, errors=errors)
     _central_debts_on_grid(request.user, loc, grid)                  # T-092b
     editing = set()
@@ -121,7 +121,6 @@ def _render_cash(request, day, post=None, errors=None):
         "days": cash.past_days(loc, upto, n=past, window=window), "upto": upto, "upto_is_today": upto == today,
         "older": upto - timedelta(days=past),
         "can_edit_day": request.can_write and services.can_edit_day(request.user, loc, day),
-        "guess": _cash_guess(loc, day, window),                       # T-066 (D-083): hint only, above the threshold
         "moves": _cash_moves(grid),                                   # T-066 (D-086): day tools
         "cleared": services.cleared_closings(loc, day) if not grid.closings else [],
         "charcoal": _charcoal_cells(loc, day, post, errors),           # T-068 (D-089): kilograms, never money
@@ -183,25 +182,17 @@ def _cash_moves(grid):
     return out
 
 
-def _cash_guess(loc, day, window=None):
-    from apps.finance.guess import cash_guess                       # local import: finance imports branch
-    return cash_guess(loc, day, window)
-
-
 def _partner_report(loc, day):
-    """T-066 (owner, D-083): the branch's shortage report + smart-guess hints, shown on the branch dashboard to a
-    PARTNER only (the owner has them on the owner dashboard; managers do not see this box). Read only."""
+    """T-066, T-093c (owner, D-111): the branch's shortages, shown on the branch dashboard to a PARTNER only (the owner
+    has them on the owner dashboard; managers do not see this box). EVERY shortage, however small. Read only."""
     from apps.finance.cards import card_sources
-    from apps.finance.guess import branch_hints
-    from apps.finance.services import card_mtd_alerts, ledgers_for, month_to_date
+    from apps.finance.services import card_shortage_applies, ledgers_for, month_to_date
     from .cash import page_window
-    ledgers = ledgers_for(card_sources(loc))          # T-071: the branch's cards / reports read once (strip + hints)
-    window = page_window(loc, day)
-    cells = month_to_date(loc, day, ledgers, window)
-    sh = services.day_shortage(loc, day)
-    return {"card_alerts": [c for _, c in card_mtd_alerts([(loc, cells)])],
-            "cash_shortage": sh if services.shortage_alert_due(sh, loc) else None,
-            "cash_allowed": services.shortage_threshold(loc), "hints": branch_hints(loc, day, ledgers, window), "day": day}
+    ledgers = ledgers_for(card_sources(loc))          # T-071: the branch's cards / reports read once
+    cells = month_to_date(loc, day, ledgers, page_window(loc, day))
+    return {"card_shortages": [c for c in cells if c.source is not None and card_shortage_applies(c.source)
+                               and c.shortage],
+            "cash_shortage": services.day_shortage(loc, day), "day": day}
 
 
 @branch_access()

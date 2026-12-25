@@ -455,8 +455,9 @@ class CashShortageAlert(models.Model):
 
 
 class ShortageAllowance(models.Model):
-    """T-060 (owner, D-074): the DAILY shortage allowance (rial) of one card / POS (`source` set) or of a branch's cash
-    report (`source` empty). Set only by the owner on «سقف کسری روزانه» (branch.services.set_allowance, audited with
+    """T-060 (owner, D-074): the DAILY shortage ALERT LIMIT (rial) of one card / POS (`source` set) or of a branch's cash
+    report (`source` empty) — it only says when the alert comes, never that a shortage is acceptable (T-093c, D-111).
+    Set only by the owner on «حد هشدار کسری» (branch.services.set_allowance, audited with
     old / new). No row = settings.CASH_SHORTAGE_ALERT_RIAL. One live row per card / per branch cash; a change updates
     the row in place (the history is the AuditLog). Never deleted."""
     location = models.ForeignKey(Location, on_delete=models.PROTECT, related_name="shortage_allowances")

@@ -69,7 +69,7 @@
       <td data-label="پرداخت به تأمین‌کننده" class="num-col">{{ b.data.supplier|rial }}</td>
       <td data-label="موجودی محاسباتی" class="num-col">{{ b.data.computed|rial }}</td>
       <td data-label="موجودی واقعی" class="num-col">{% if b.data.real is not None %}{{ b.data.real|rial }}{% else %}<span class="missing">ناقص</span>{% endif %}</td>
-      <td data-label="هشدارها">{% if b.data.warnings %}{% for r in b.data.warnings %}<div><span class="pill {% if r.status == 'fee' %}pill--warn{% else %}pill--bad{% endif %}">{{ r.source.name }}: {{ r.status_label }}</span></div>{% endfor %}{% else %}<span class="muted">—</span>{% endif %}</td>
+      <td data-label="هشدارها">{% if b.data.warnings %}{% for r in b.data.warnings %}<div><span class="pill pill--bad">{{ r.source.name }}: {{ r.status_label }}</span></div>{% endfor %}{% else %}<span class="muted">—</span>{% endif %}</td>
       {% else %}<td colspan="7" data-label="وضعیت"><span class="missing">داشبورد این شعبه هنوز فعال نیست</span></td>{% endif %}
     </tr>{% endfor %}
     </tbody>

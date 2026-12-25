@@ -4,8 +4,7 @@
     deleted; owner only.
 (2) D-084: an edit of a CONFIRMED central invoice by either side is a proposal; the invoice keeps counting with its
     confirmed values until the other side (or the owner) approves; reject keeps it; owner edit / void end the proposal.
-(3) D-083: smart guess — only above the owner's threshold; ONE entered amount (zero / swapped digits) explains the
-    difference allowing for the normal one; hint on the entry page, owner dashboard, partner's branch dashboard."""
+(3) D-083 (smart guess) was removed by the owner in T-093c (D-111); its tests went with it (see tests_t093c.py)."""
 from datetime import timedelta
 
 from django.utils import timezone
@@ -16,7 +15,7 @@ from apps.central.tests_t012 import Base as CentralBase
 from apps.core import jalali
 from apps.core.models import AuditLog
 from apps.parties.tests_t013_flow import BRANCHES, req
-from . import guess, services
+from . import services
 from .models import SourceOpening
 from .tests_t060 import M1, M3, OPENING, MtdBase
 
@@ -85,64 +84,6 @@ class CardResetTests(MtdBase):
         self.login(self.owner)
         page = self.client.get(f"/owner/?date={jalali.format_input(M3)}").content.decode()
         self.assertIn(self.url(src), page)
-
-
-# ------------------------------------------------------------------ (3) smart guess
-
-class GuessUnitTests(MtdBase):
-    def test_variants(self):
-        v = guess.variants(2_000_000)
-        self.assertIn(20_000_000, v)                    # missing zero / toman instead of rial
-        self.assertIn(200_000, v)                       # extra zero
-        self.assertIn(1_250_000, guess.variants(1_520_000) | guess.variants(1_205_000))   # swapped digits
-        self.assertNotIn(2_000_000, v)
-
-    def test_search_one_amount_allowing_normal_fee(self):
-        # owner example: cash shortage 18,110,000 toman = 181,100,000 rial; a POS row (sign +) of 20,000,000 toman
-        # typed as 2,000,000 toman (20,000,000 rial); the remaining 110,000 toman ≈ the normal 100,000 toman
-        hit = guess._search(-181_100_000, -1_000_000, [("پوز ملت", 20_000_000, 1), ("هزینه نان", 300_000, 1)])
-        self.assertIsNotNone(hit)
-        self.assertEqual(hit[1:3], (20_000_000, 200_000_000))
-        self.assertIsNone(guess._search(-181_100_000, 0, [("هزینه نان", 300_000, 1)]))         # nothing explains it
-        self.assertIsNone(guess._search(-18_000_000, 0, [("الف", 2_000_000, 1), ("ب", 20_000_000, -1)]))  # two: none
-
-
-class CardGuessTests(MtdBase):
-    def setUp(self):
-        super().setUp()
-        self.code = "shahrara"
-        self.src = self.card(self.code)
-        self.login(self.mgr[self.code])
-        r = self.client.post(f"/branch/{self.code}/cards/{self.src.pk}/save/",
-                             {"action": "expense", "date": jalali.format_input(M2), "category": "",
-                              "description": "خرید آزمون", "amount": "20,000,000"})     # true amount 2,000,000
-        self.assertEqual(r.status_code, 302)
-        self.real(self.code, self.src, M3, OPENING - 2_000_000)
-
-    def test_hint_on_card_page_owner_and_partner_not_manager_dashboard(self):
-        h = guess.card_guess(self.src, M3)
-        self.assertIsNotNone(h)
-        self.assertEqual((h.wrong, h.right), (20_000_000, 2_000_000))
-        d = jalali.format_input(M3)
-        page = self.client.get(f"/branch/{self.code}/cards/{self.src.pk}/?date={d}").content.decode()
-        self.assertIn("حدس هوشمند", page)                                         # manager: on the entry page
-        self.assertIn("۲۰٬۰۰۰٬۰۰۰", page)
-        dash = self.client.get(f"/branch/{self.code}/?date={d}").content.decode()
-        self.assertNotIn("گزارش کسری و حدس هوشمند", dash)                          # manager dashboard: no report
-        self.login(self.partner)
-        dash = self.client.get(f"/branch/{self.code}/?date={d}").content.decode()
-        self.assertIn("گزارش کسری و حدس هوشمند", dash)
-        self.assertIn("خرید آزمون", dash)
-        self.login(self.owner)
-        self.assertIn("حدس هوشمند برای اختلاف‌های بزرگ", self.client.get(f"/owner/?date={d}").content.decode())
-
-    def test_no_hint_below_threshold_and_figures_unchanged(self):
-        before = services.computed_balance(self.src, M3)
-        self.assertIsNotNone(guess.card_guess(self.src, M3))
-        self.assertEqual(services.computed_balance(self.src, M3), before)          # read only
-        other = self.card("fatemi")
-        self.real("fatemi", other, M3, OPENING - 1_000)                            # tiny shortage, below allowance
-        self.assertIsNone(guess.card_guess(other, M3))
 
 
 # ------------------------------------------------------------------ (2) edit requests of a confirmed invoice

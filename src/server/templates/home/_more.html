@@ -1,7 +1,7 @@
 {% load fa %}{# T-084 (owner, answer «یک بخش بسته سایر»): items of the former dashboard that have no window yet — closed, #}
 {# one tap opens it; nothing is lost. T-085: the central expenses moved to their own window. #}
 <details class="more-fold" id="more">
-  <summary>سایر <small>هزینه‌ی روزانه، کسر و اضافه‌ی تجمعی ماه، حدس هوشمند، آمار سایت</small></summary>
+  <summary>سایر <small>هزینه‌ی روزانه، کسر و اضافه‌ی تجمعی ماه، آمار سایت</small></summary>
   <div class="more-fold__body">
     <section class="card" aria-labelledby="m-exp">
       <h2 id="m-exp">هزینه‌های {{ day|jdate:"weekday" }}</h2>
@@ -10,19 +10,11 @@
     </section>
     {% if mtd_rows %}{# T-060 (owner, D-072): month-to-date strip, one row per branch (read only) #}
     <div class="card"><section class="mtd mtd--owner" aria-label="کسر و اضافه‌ی تجمعی از اول ماه">
-      <div class="mtd__head">کسر / اضافه‌ی تجمعی از اول ماه تا {{ day|jdate }} <small class="muted">(ریال)</small>، <a href="{% url 'owner:allowances' %}">سقف کسری روزانه</a></div>
+      <div class="mtd__head">کسر / اضافه‌ی تجمعی از اول ماه تا {{ day|jdate }} <small class="muted">(ریال)</small>، <a href="{% url 'owner:allowances' %}">حد هشدار کسری</a></div>
       <div class="mtd__scroll"><table class="mtd__table"><tbody>
         {% for loc, cells in mtd_rows %}<tr><th scope="row" class="mtd__branch">شعبه {{ loc.name }}</th>{% for c in cells %}{% include "finance/_mtd_cell.html" with label=True %}{% endfor %}</tr>{% endfor %}
       </tbody></table></div>
     </section></div>
-    {% endif %}
-    {% if guess_hints %}{# T-066 (owner, D-083): smart guess for a difference above the owner's threshold — hint only #}
-    <section class="card" aria-label="حدس هوشمند">
-      <h2>حدس هوشمند برای اختلاف‌های بزرگ ({{ guess_hints|length|fa }})</h2>
-      <ul class="guess-list">{% for h in guess_hints %}
-        <li class="guess-hint"><span class="guess-hint__title">شعبه {{ h.location.name }} — {% if h.source %}<a href="{% url 'finance:card' h.location.code h.source.pk %}?date={{ h.day|jinput }}#card">کارت «<bdi>{{ h.source.card_label }}</bdi>»</a>{% else %}<a href="{% url 'branch:cash' h.location.code %}?date={{ h.day|jinput }}#cash">گزارش صندوق</a>{% endif %}</span>{{ h.text }}</li>
-      {% endfor %}</ul>
-    </section>
     {% endif %}
     {# T-081 (owner, D-098): the site section is loaded AFTER the page opened (app.js), so the website never slows it #}
     <section class="card" id="site" aria-label="سایت">

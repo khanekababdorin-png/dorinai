@@ -192,9 +192,10 @@ class CashPickerTests(T049Base):
         acc = parties.supplier_accounts(cp, loc)[0]
         pa = PersonAccount.objects.filter(location=loc, account=acc).first()
         if pa is None:
-            self.login(self.mgr[loc.code])
+            self.login(self.owner)                                  # T-093c (D-111): «پوزهای X» = owner only
             self.client.post(f"/branch/{loc.code}/pos-x/new/", {"account": str(acc.pk), "pos_name": ""})
             pa = PersonAccount.objects.get(location=loc, account=acc)
+            self.login(self.mgr[loc.code])
         return cp, pa
 
     def post_grid(self, loc, values):

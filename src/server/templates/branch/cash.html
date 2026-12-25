@@ -17,9 +17,7 @@
   {% if final %}<div class="head-tools"><span class="pill {% if changed_after_final %}pill--warn{% else %}pill--good{% endif %}" title="فقط نمایشی؛ قفل نمی‌کند">ثبت نهایی{% if changed_after_final %} — بعد از آن ویرایش شده{% endif %}</span>
       <small class="muted">{{ final.actor.label|default:final.actor_username }} · {{ final.created_at|jdatetime }}</small></div>{% endif %}
   {% for e in grid.errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
-  {% if guess %}{# T-066 (owner, D-083): hint only — never blocks, never changes a figure #}
-  <div class="msg msg--warning guess-hint" role="status"><span class="guess-hint__title">حدس هوشمند</span>{{ guess.text }}</div>
-  {% endif %}
+  {# T-093c (owner, D-111): no guess box any more — a shortage is only shown as it is, in red #}
   {# T-052 (owner): no extra notes — the column head already says «(خودکار)» #}
   {# T-077 (D-097): the accountant (view only) gets the same table without a save form #}
   {% if user.is_accountant %}<div class="form">{% else %}<form method="post" action="{% url 'branch:cash_save' request.location.code %}" class="form" novalidate data-no-date-banner>

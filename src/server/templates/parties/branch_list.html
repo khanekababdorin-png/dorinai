@@ -3,17 +3,17 @@
 {% block title %}تأمین‌کنندگان شعبه{% endblock %}
 {% block content %}
 <div class="page-head"><h1>طرف‌حساب‌ها — شعبه {{ request.location.name }}</h1>
-  <div class="btn-row">
-    {% if user.is_owner %}<a class="btn btn--primary" href="{% url 'parties:supplier_new' request.location.code %}">+ طرف حساب جدید</a>{% endif %}
-    {% if not user.is_accountant %}<a class="btn btn--ghost btn--sm" href="{% url 'finance:persons' request.location.code %}">پوزهای X</a>{% endif %}
-  </div></div>
-{# T-075 (owner): first view = name (bold) + balance with this branch (bold, labelled); tap the name for details and history #}
-<section class="card box party-box">
-  <h2 class="box__title">طرف‌حساب‌های شعبه {{ request.location.name }}</h2>
-  <ul class="party-list">
-    {% for a in active %}<li><a href="{% url 'parties:supplier' request.location.code a.acc.pk %}">
+  {% if user.is_owner %}<div class="btn-row">
+    <a class="btn btn--primary" href="{% url 'parties:supplier_new' request.location.code %}">+ طرف حساب جدید</a>
+    <a class="btn btn--ghost btn--sm" href="{% url 'finance:persons' request.location.code %}">پوزهای X</a>
+  </div>{% endif %}</div>
+{# T-093c (owner): the title once; every tile the same size — name, amount on ONE line, state on its own fixed line #}
+<section class="card party-box" aria-label="فهرست طرف‌حساب‌ها">
+  <ul class="party-list party-list--eq">
+    {% for a in active %}<li><a href="{% url 'parties:supplier' request.location.code a.acc.pk %}" class="{% if a.balance is None %}is-missing{% elif a.balance > 0 %}is-owe{% elif a.balance < 0 %}is-due{% endif %}">
       <span class="party-list__name"><bdi>{{ a.acc.counterparty.name }}</bdi></span>
-      <span class="party-list__bals">{% include "parties/_bal.html" with a=a side="با شعبه "|add:request.location.name %}</span></a></li>
+      <span class="party-tile__amt">{% if a.balance is None %}—{% else %}{{ a.balance_abs|rial }}{% endif %}</span>
+      <span class="party-tile__state">{% if a.balance is None %}افتتاحیه ثبت نشده{% elif a.balance %}{{ a.acc.side_name }} {{ a.balance_short }}{% else %}تسویه{% endif %}</span></a></li>
     {% empty %}<li class="name-list__empty muted">حساب تأمین‌کننده‌ای برای این شعبه باز نشده است.</li>{% endfor %}
   </ul>
 </section>

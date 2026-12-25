@@ -175,7 +175,9 @@ class RealBalanceAndFeeTests(Base):
         self.assertEqual((pm.status, pm.shortfall), ("mismatch", 1500001))
         self.assertEqual(Expense.objects.count() + SourceExit.objects.count(), 0)   # never booked automatically
         page = self.client.get("/branch/shahin/sources/").content.decode()
-        self.assertIn("کسری احتمالی کارمزد شاپرک", page)
+        self.assertNotIn("کارمزد شاپرک", page)                      # T-093c (D-111): no shortage is called expected
+        self.assertIn('<span class="pill pill--bad">کسری</span>', page)
+        self.assertNotIn("pill--warn\">کسری", page)
         self.assertIn("هشدار مغایرت", page)
 
     def test_fee_is_judged_per_day_not_cumulatively(self):
@@ -304,11 +306,14 @@ class CentralOpeningTests(Base):
 
 
 class PosXManagementTests(Base):
-    def test_manager_manages_own_pos_x(self):
+    def test_owner_manages_pos_x_of_a_branch(self):
         from apps.parties.models import Counterparty
         from apps.parties.models import PartyAccount
         cp = Counterparty.objects.create(name="آقای رضایی")         # counterparties are defined by the owner
         acc = PartyAccount.objects.create(counterparty=cp, location=None)
+        r = self.client.post("/branch/shahin/pos-x/new/", {"pos_name": "پوز ملت رضایی", "account": acc.pk})
+        self.assertEqual(r.status_code, 403)                        # T-093c (D-111): the branch manager is refused
+        self.login(self.owner)
         r = self.client.post("/branch/shahin/pos-x/new/", {"pos_name": "پوز ملت رضایی", "account": acc.pk})
         self.assertEqual(r.status_code, 302)
         p = PersonAccount.objects.get(name="آقای رضایی")
@@ -329,7 +334,9 @@ class PosXManagementTests(Base):
         from apps.parties import services as party_services
         party_services.create_barat(type("R", (), {"user": self.mgr, "META": {}})(), location=self.shahin, day=self.today,
                                     source_key=key, amount=100000, client_token="t")
+        self.login(self.owner)                                      # T-093c (D-111): owner only
         self.client.post(f"/branch/shahin/pos-x/{arash.pk}/toggle/")
+        self.login(self.mgr)
         self.assertNotIn(key, [s.key for s in central_services.sources_for_day(self.shahin, self.today)])
         r = self.client.post(f"/branch/shahin/central/payments/new/?date={self.today_s}",
                              {"date": self.today_s, "pay_source": [key], "pay_amount": ["100000"], "pay_note": [""]})
@@ -343,8 +350,8 @@ class PosXManagementTests(Base):
     def test_access_isolation(self):
         p = shahin_person("آقای قاسمی")
         self.login(self.other)
-        self.assertEqual(self.client.get("/branch/shahin/pos-x/").status_code, 404)
-        self.assertEqual(self.client.post(f"/branch/shahin/pos-x/{p.pk}/toggle/").status_code, 404)
+        self.assertEqual(self.client.get("/branch/shahin/pos-x/").status_code, 403)       # T-093c: not the owner
+        self.assertEqual(self.client.post(f"/branch/shahin/pos-x/{p.pk}/toggle/").status_code, 403)
         self.assertEqual(self.client.get("/branch/shahin/sources/").status_code, 404)
         self.assertEqual(self.client.get("/owner/sources/").status_code, 403)
         cm = User.objects.create_user("t_cm", password=PW, role=Role.CENTRAL_MANAGER)
@@ -365,6 +372,6 @@ class PosXManagementTests(Base):
         self.real("pos_eo", 9_000_000)
         self.login(self.owner)
         page = self.client.get("/owner/sources/").content.decode()
-        for text in ("مقایسه‌ی شعب", "پوز EO", "منبع نقدی", "موجودی محاسباتی", "کسری احتمالی کارمزد شاپرک", "جمع کل منابع"):
+        for text in ("مقایسه‌ی شعب", "پوز EO", "منبع نقدی", "موجودی محاسباتی", "پوز EO: کسری", "جمع کل منابع"):
             self.assertIn(text, page)
         self.assertContains(self.client.get("/branch/shahin/sources/"), "موجودی محاسباتی")   # T-007: sources on tab 2

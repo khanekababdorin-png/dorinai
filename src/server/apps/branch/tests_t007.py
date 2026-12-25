@@ -64,7 +64,7 @@ class BranchTabsTests(TestCase):
         # pages reached from a tab keep that tab active (existing URLs still work)
         for url, title in (("/branch/fatemi/", "گزارش صندوق"), ("/branch/fatemi/closings/", "گزارش صندوق"),
                            ("/branch/fatemi/expenses/", "کارت‌ها"),
-                           ("/branch/fatemi/pos-x/", "بیشتر"), ("/branch/fatemi/suppliers/", "بیشتر"),
+                           ("/branch/fatemi/suppliers/", "بیشتر"),
                            ("/branch/fatemi/personnel/", "بیشتر"), ("/branch/fatemi/files/", "بیشتر")):
             r = self.client.get(url)
             self.assertEqual(r.status_code, 200, url)

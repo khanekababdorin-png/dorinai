@@ -47,12 +47,12 @@
 {% endif %}
 {% if waiting.shortages %}{# T-054 (owner, D-065): cash shortage above the branch's daily allowance — until «دیدم» #}
 <section class="sheet" id="cash-shortages" aria-labelledby="cash-shortages-t">
-  <header class="sheet__head"><h2 id="cash-shortages-t">کسری روزانه‌ی صندوق، بیشتر از سقف شعبه ({{ waiting.shortages|length|fa }})</h2><a class="sheet__close" href="#top" data-close>بستن</a></header>
+  <header class="sheet__head"><h2 id="cash-shortages-t">هشدار کسری روزانه‌ی صندوق ({{ waiting.shortages|length|fa }})</h2><a class="sheet__close" href="#top" data-close>بستن</a></header>
   <div class="sheet__body">
   <ul class="entry-list">
     {% for a in waiting.shortages %}<li class="entry-row">
       <span class="entry-row__title">شعبه {{ a.location.name }} — {% if a.source %}<a href="{% url 'finance:card' a.location.code a.source.pk %}?date={{ a.business_date|jinput }}#card">کارت «{{ a.source.card_label }}» — {{ a.business_date|jdate }}</a>{% else %}<a href="{% url 'branch:cash' a.location.code %}?date={{ a.business_date|jinput }}#cash">صندوق — {{ a.business_date|jdate }}</a>{% endif %}{% if a.seen_amount is not None %} <small class="muted">(بعد از دیدن تغییر کرده)</small>{% endif %}</span>
-      <span class="entry-row__amt num-col shortage-alerts__amt">کسری {{ a.amount|rial }} <small class="muted">/ مجاز {{ a.allowed|rial }}</small>{% if a.incomplete %} <small class="pill pill--warn" title="فقط یک شیفت ثبت شده یا گزارش خودکار است">ناقص</small>{% endif %}</span>
+      <span class="entry-row__amt num-col shortage-alerts__amt">کسری {{ a.amount|rial }}{% if a.incomplete %} <small class="pill pill--warn" title="فقط یک شیفت ثبت شده یا گزارش خودکار است">ناقص</small>{% endif %}</span>
       <span class="entry-row__act"><form method="post" action="{% url 'owner:shortage_seen' a.pk %}" class="inline">{% csrf_token %}<button type="submit" class="btn btn--ghost btn--sm">دیدم</button></form></span>
     </li>{% endfor %}
   </ul>

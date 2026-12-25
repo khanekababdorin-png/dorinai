@@ -2,7 +2,7 @@
 <article class="win win--alarm" aria-labelledby="h-alarm" role="alert">
   <span class="win__tab">از اول ماه تا {{ day|jshort:"noweek" }}</span>
   <a class="win__open" href="#alarm-sheet" data-sheet="alarm-sheet"><span class="visually-hidden">جزئیات کسری کارت‌ها</span></a>
-  <div class="win__head"><h2 id="h-alarm">کسری {{ card_alerts|length|fa }} کارت از حد مجاز گذشت</h2>{% include "home/_art.html" with art="warn" %}</div>
+  <div class="win__head"><h2 id="h-alarm">کسری {{ card_alerts|length|fa }} کارت از حد هشدار گذشت</h2>{% include "home/_art.html" with art="warn" %}</div>
   <div class="rule"></div>
   <ul class="rows">
     {% for loc, c in card_alerts %}<li><div class="row"><span><bdi>{{ c.label }}</bdi><small>شعبه {{ loc.name }}</small></span><b>{{ c.shortage|rial }} <small>ریال</small></b></div></li>{% endfor %}

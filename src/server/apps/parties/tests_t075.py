@@ -58,7 +58,7 @@ class ListTests(Base):
             self.login(self.mgr[code])
             page = self.client.get(f"/branch/{code}/suppliers/").content.decode()
             self.assertIn(f"لبنیات {code}", page)
-            self.assertIn(f"با شعبه {loc.name}", page)
+            self.assertIn(f"طرف‌حساب‌ها — شعبه {loc.name}", page)                # T-093c: the title once, tiles without it
             self.assertNotIn(f"قدیمی {code}", page)                            # deactivated: owner only
             self.assertNotIn("ظروف X", page)                                   # central accounts never
             self.login(self.owner)

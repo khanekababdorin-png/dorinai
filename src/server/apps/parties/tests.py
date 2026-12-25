@@ -398,7 +398,7 @@ class AccessTests(Base):
     def test_closing_and_pos_pages_show_no_central_figures(self):
         self.closing(1)
         self.opening(amount=1_000_000)
-        for url in ("/branch/shahin/pos-x/", "/branch/shahin/", "/branch/shahin/closings/new/?shift=2", "/branch/shahin/pos-x/new/"):
+        for url in ("/branch/shahin/", "/branch/shahin/closings/new/?shift=2"):     # T-093c: «پوزهای X» = owner only
             page = self.client.get(url).content.decode()
             for secret in ("مبلغ افتتاحیه", "گردش حساب", "دُرین به تأمین‌کننده", "/owner/parties"):
                 self.assertNotIn(secret, page, (url, secret))
@@ -406,10 +406,13 @@ class AccessTests(Base):
     def test_pos_x_account_locked_after_history(self):
         nouri = Counterparty.objects.create(name="آقای نوری")
         na = PartyAccount.objects.create(counterparty=nouri, location=None)
+        self.login(self.owner)                                       # T-093c (D-111): owner only
         self.assertEqual(self.client.post("/branch/shahin/pos-x/new/", {"account": na.pk, "pos_name": ""}).status_code, 302)
         r = self.client.post("/branch/shahin/pos-x/new/", {"account": na.pk, "pos_name": "پوز دوم"})
         self.assertContains(r, "قبلاً پوز X ثبت شده")
+        self.login(self.mgr)
         self.closing(1)
+        self.login(self.owner)
         p = shahin_person("آقای قاسمی")
         self.client.post(f"/branch/shahin/pos-x/{p.pk}/edit/", {"account": na.pk, "pos_name": "پوز ملت"})
         p.refresh_from_db()

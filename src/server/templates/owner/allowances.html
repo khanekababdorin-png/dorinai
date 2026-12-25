@@ -1,11 +1,11 @@
 {% extends "base.html" %}
 {% load fa %}
-{% block title %}سقف کسری روزانه{% endblock %}
+{% block title %}حد هشدار کسری{% endblock %}
 {% block content %}
 {# T-060 (owner, D-074): owner only. Shown / entered in TOMAN, stored in rial (× 10). Applies at once; every change is #}
 {# in «سوابق عملیات» (who / when / old / new). Cards: allowed month-to-date shortage = this × day of the month.       #}
-<div class="page-head"><h1>سقف کسری روزانه</h1></div>
-<p class="muted">مبلغ‌ها به <strong>تومان</strong>. کارت‌ها: کسری مجاز تجمعی = سقف روزانه × روز ماه (مثلاً روز ۵ = ۵ برابر). صندوق: همان قانون روزانه. اگر چیزی تعیین نشود، پیش‌فرض {{ default_toman|rial }} تومان است. تغییر از همین حالا اعمال می‌شود و در سوابق عملیات ثبت می‌شود.</p>
+<div class="page-head"><h1>حد هشدار کسری</h1></div>
+<p class="muted">هر کسری، هر قدر کم، همیشه با رنگ قرمز دیده می‌شود. این عددها فقط می‌گویند هشدار داشبورد از چه مبلغی بیاید. مبلغ‌ها به <strong>تومان</strong>. کارت‌ها: حد هشدار = عدد روزانه × روز ماه (مثلاً روز ۵ = ۵ برابر). صندوق: همان عدد روزانه. اگر چیزی تعیین نشود، پیش‌فرض {{ default_toman|rial }} تومان است. تغییر از همین حالا اعمال می‌شود و در سوابق عملیات ثبت می‌شود.</p>
 <form method="post" class="form" novalidate>
   {% csrf_token %}
   {% for b in branches %}

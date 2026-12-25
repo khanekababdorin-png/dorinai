@@ -83,13 +83,15 @@ class Base(TestCase):
         return f.source, f
 
     def ghasemi_pos(self, loc):
-        """«پوز قاسمی» of the branch; created through the branch page «پوزهای X» when the branch has none."""
+        """«پوز قاسمی» of the branch; created by the OWNER (T-093c, D-111) on «پوزهای X» when the branch has none. The
+        client is signed in as the branch manager again afterwards (as before T-093c)."""
         pa = PersonAccount.objects.filter(location=loc, account=self.gc).first()
         if pa is None:
-            self.login(self.mgr[loc.code])
+            self.login(self.owner)
             r = self.client.post(f"/branch/{loc.code}/pos-x/new/", {"account": str(self.gc.pk), "pos_name": ""})
             self.assertEqual(r.status_code, 302, r.content.decode()[:500])
             pa = PersonAccount.objects.get(location=loc, account=self.gc)
+            self.login(self.mgr[loc.code])
         return pa
 
     def save_closing(self, loc, person):

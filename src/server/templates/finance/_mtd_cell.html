@@ -1,4 +1,4 @@
-{% load fa %}{# T-063 (owner): the allowed total («مجاز») is not shown in the strip; the colour (over / within the allowance) is unchanged; T-066 (D-085): colour for owner + partners only #}<td class="mtd__cell{% if c.source and c.total is not None and user.sees_shortage_alerts %}{% if c.over %} mtd__cell--bad{% else %} mtd__cell--good{% endif %}{% endif %}">
+{% load fa %}{# T-093c (owner, D-111): EVERY shortage is red, however small, for every role (the alert limit never colours it); green = equal / surplus of a card, owner + partners only (D-085) #}<td class="mtd__cell{% if c.total is not None %}{% if c.total < 0 %} mtd__cell--bad{% elif c.source and user.sees_shortage_alerts %} mtd__cell--good{% endif %}{% endif %}">
   {% if label %}<span class="mtd__label">{{ c.label }}</span>{% endif %}
   <span class="mtd__amt">{{ c.total|signed_rial }}</span>
   {% if c.missing %}<small class="mtd__note mtd__miss">{{ c.missing|fa }} روز ثبت نشده</small>{% endif %}

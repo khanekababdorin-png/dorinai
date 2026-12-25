@@ -28,10 +28,11 @@ class CashGroupTests(Base):
         acc = parties.supplier_accounts(cp, loc)[0]
         pa = PersonAccount.objects.filter(location=loc, account=acc).first()
         if pa is None:
-            self.login(self.mgr[loc.code])
+            self.login(self.owner)                                  # T-093c (D-111): «پوزهای X» = owner only
             r = self.client.post(f"/branch/{loc.code}/pos-x/new/", {"account": str(acc.pk), "pos_name": ""})
             self.assertEqual(r.status_code, 302, r.content.decode()[:500])
             pa = PersonAccount.objects.get(location=loc, account=acc)
+            self.login(self.mgr[loc.code])
         return pa
 
     def test_two_groups_only_rows_with_amount_shown_every_branch(self):

@@ -11,7 +11,7 @@ ACTION_LABELS = {
     "closing.restore": "بازگردانی گزارش صندوق",
     "closing.override": "مقدار مالک برای عدد محاسبه‌ای",
     "shortage.seen": "دیدن کسری صندوق توسط مالک",          # T-054 (D-065)
-    "allowance.set": "تغییر سقف کسری روزانه (مالک)",       # T-060 (D-074)
+    "allowance.set": "تغییر حد هشدار کسری (مالک)",       # T-060 (D-074)
     "closing.override_clear": "برداشتن مقدار مالک",
     "central_invoice.confirm": "تأیید فاکتور مرکزی",
     "central_invoice.reject": "درخواست اصلاح فاکتور مرکزی",

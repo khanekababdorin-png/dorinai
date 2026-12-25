@@ -33,7 +33,7 @@
   <h2 id="wh-off-h">شروع رسمی</h2>
   <p class="wh-official__state"><span class="pill {% if official %}pill--good{% else %}pill--muted{% endif %}">{% if official %}روشن{% else %}خاموش{% endif %}</span>
     {% if setting.changed_at %}<small class="muted">{{ setting.changed_by.label }} — {{ setting.changed_at|jdatetime }}</small>{% endif %}</p>
-  <p class="hint">{% if official %}هیچ‌کس (حتی مالک) مبلغ فاکتور کالا را دستی نمی‌نویسد؛ اشتباه فقط با کالا، بسته یا کیلو اصلاح می‌شود.{% else %}مدیر مرکزی هنوز می‌تواند مبلغ نهایی فاکتور کالا را تغییر دهد.{% endif %}</p>
+  <p class="hint">{% if official %}مبلغ فاکتور کالا دستی نوشته نمی‌شود؛ اشتباه فقط با کالا، بسته یا کیلو اصلاح می‌شود.{% else %}مدیر مرکزی هنوز می‌تواند مبلغ نهایی فاکتور کالا را تغییر دهد.{% endif %}</p>
   <form method="post" class="form" novalidate>
     {% csrf_token %}
     {% if official %}<input type="hidden" name="on" value="">

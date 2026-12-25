@@ -290,6 +290,17 @@ Check the diff for:
      `home/services.py` — only the NUMBER of missing nights). Later the warehouse may read `salesfiles.services.night_rows`.
      (d) Never counted twice: one live file per branch + period (constraint); the same night replaces; a month file is
      never added to the night files (`salesfiles.analysis.sources` is the ONE place) = else BLOCKER.
+   T-093b (owner, D-112) — stock of central (`apps/warehouse/stock.py`, the ONE calculation):
+     (a) Stock is READ (purchase lines, current invoice lines of every not-void invoice, returns with an item, waste, counts);
+     a stored stock figure, a copied movement table or a second calculation in a view/template = BLOCKER.
+     (b) Stock never writes or reads money: a count, waste or «شروع از این موجودی» that creates / changes a debt, payment
+     or invoice = BLOCKER. A return's debt effect must not depend on its item (`stock_item` / `stock_qty`).
+     (c) A count is the base of the next days (end of its day); its shortage/surplus is measured once and a typed count is
+     never rewritten by the program. No count = «داده ثبت نشده», a move without an amount = «ناقص»; 0 or a guess = BLOCKER.
+     (d) Owner's delete / restore of a purchase, an item invoice or a return moves goods and debt together; two live counts
+     of one item + day are impossible.
+     (e) Access: branches never see central's stock; partner and accountant look only; «شروع» and delete are owner only;
+     yield, additives, overhead share and the adjusting percent never appear on these pages. Branch parts stay preview.
 7. Also: money as float (must be integer rial), calculations in views/templates, missing data shown as 0 instead of
    «داده ثبت نشده» / «ناقص», business rules changed without a D-entry, new tests missing for changed behaviour.
 

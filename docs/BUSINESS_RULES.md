@@ -807,3 +807,18 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   nothing. Missing nights from 1405/10/01 (2026-12-22) = a neutral reminder. The rows have NO effect on stock, cash, cards or any account; a month
   file is for monthly analysis only and is never added to night files. «تحلیل فروش»: owner and partners; a branch manager
   sees only the files of the own branch. Original files: private folder, in the nightly backup, copied once each.
+
+* [DONE-REVIEW] (1405/10/05 (2026-12-26), D-112, T-093b) **Stock, count and waste of central** (cold items only; branches stay preview).
+  Stock at the end of a day = the latest real count or the owner's «شروع از این موجودی» (whichever is later) + ready goods of
+  purchases − goods of every not-void item invoice (pending and sent-back too: «در راه») − returns with an item − waste of
+  the days after it. A count is the stock at the END of its day. No count yet = «داده ثبت نشده»; a purchase or return
+  without a known amount = «ناقص» until the next count; never zero or a guess. Packs of different sizes are kept apart.
+  «کسری / اضافه» = counted − computed without that count, measured once; the first count has none. Typed counts never
+  change; late or corrected entries change the later figures by themselves. An empty item is not counted;
+  a half-filled one is kept as typed but «ناقص» (no base, no shortage) until the empty field is filled.
+  Counts, waste and starts never create or change money. «مرجوعی بار»: the debt goes down exactly as before; with an item
+  and its weight the stock goes down too. Deleting or restoring a purchase, an item invoice or a return moves goods and
+  debt together. Owner: everything, any day, «شروع» + undo, full delete + restore. Central manager: enters and corrects
+  central's own counts and waste (not the owner's) in the same window as its purchases; never sees yield, additives,
+  overhead share or the adjusting percent here. Partner: looks only; accountant: only the stock and item pages. Branch
+  managers: 404. A last count older than 7 days = a neutral reminder.

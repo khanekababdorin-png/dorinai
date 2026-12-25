@@ -1,13 +1,13 @@
 # Warehouse «انبار» — architecture
 
-Owner decisions: D-107 (T-091, preview, look only), D-108 (T-092, stage 1) and D-110 (T-093a, stage 2 first half). No recipe, ingredient or real price is
+Owner decisions: D-107 (T-091, preview, look only), D-108 (T-092, stage 1), D-110 (T-093a, stage 2 first half) and D-112 (T-093b, stage 2 second half). No recipe, ingredient or real price is
 written in this file, in code, tests or logs: the owner enters every price himself on «کالاها و قیمت‌ها».
 
 ## 1. Parts
 
 | Part | What | Where | State |
 |---|---|---|---|
-| Switches | one switch per part | `apps/warehouse/parts.py` `PARTS` | `items`, `sale` ON (T-092); others off |
+| Switches | one switch per part | `apps/warehouse/parts.py` `PARTS` | `items`, `sale` ON (T-092); `purchase` ON, `stock` / `count` / `waste` ON for central only (T-093b); others off |
 | Access | who opens / who may enter | `apps/warehouse/access.py` (`can_open`, `can_enter`) | one rule, server side, else 404 |
 | Items | goods, unit kg / piece, active | `warehouse.Item` | [DONE-REVIEW] T-092 |
 | Price versions | price data from an effective date | `warehouse.ItemVersion` | [DONE-REVIEW] T-092 |
@@ -17,12 +17,13 @@ written in this file, in code, tests or logs: the owner enters every price himse
 | Groups, buying unit, «second output», additives | `Item.group` (cold / additive), `buy_unit`, `second_output`; `VersionAdditive` (owner only) | `warehouse.models`, `services.save_item` / `add_version` | [DONE-REVIEW] T-093a |
 | Purchase price + additives cost | the ONE calculation for page and stored line | `warehouse.pricing.inputs_for` / `latest_purchase` / `beyond_lock` | [DONE-REVIEW] T-093a |
 | «ثبت خرید» (central purchase by item) | `Purchase` (one supplier invoice entry) + `PurchaseLine` + `PurchaseDraft` | `warehouse.purchases`; pages `office:purchases` / `goods_edit` / `goods_void` / `goods_calc`; owner `warehouse:pending` | [DONE-REVIEW] T-093a |
-| Stock, count, waste, compare, dishes | preview pages only | `apps/warehouse/views.py` | [PROPOSED] T-093b and stage 3 |
+| Stock, count, waste of CENTRAL | read from the records, nothing stored | `apps/warehouse/stock.py`, `stock_views.py`; `StockCount`, `StockWaste`, `StockStart` | [DONE-REVIEW] T-093b |
+| Branch stock / count / waste, compare, dishes | preview pages only | `apps/warehouse/views.py` | [PROPOSED] stage 3 |
 
 ## 2. Stages
 
 1. **Stage 1 (T-092)** — items, prices, item invoices. No stock.
-2. **Stage 2 [PROPOSED]** — central purchase («خرید کالا») and central stock. Reads the item lines of stage 1.
+2. **Stage 2 (T-093a, T-093b)** — central purchase («خرید کالا») and central stock. Reads the item lines of stage 1.
 3. **Stage 3 [PROPOSED]** — branch stock, weekly count, waste, the sales file. Reads the same lines.
 
 Every later stage switches on only its own part in `PARTS`, with its own model, migration, service, POST handler and
@@ -111,3 +112,20 @@ owner ledger pages and the counterparty full delete refuse or lead to the purcha
 
 **For T-093b (stock).** Live rows = `PurchaseLine.live()`: item, quantity bought, raw kg to this product, ready kg,
 computed and real packs / pieces, date (entry date).
+
+## 5. Rules of stage 2, second half (T-093b, D-112)
+
+Business rules: docs/BUSINESS_RULES.md D-112. How it is built:
+
+* **Moves** (`stock.load`): `PurchaseLine.live()` by entry date (real packs, else computed; the second output is a move of its
+  own item); current `CentralInvoiceLine` rows of every not-void invoice, whatever its state; live supplier returns with
+  `stock_item`; live `StockWaste`. No table of movements exists, so void / delete / restore need no extra step.
+* **Amount** (`Qty`): packs per size + one partial pool. Signs are added first and settled once at the end, so the order of
+  the entries never matters; packs are never negative, only the total can be.
+* **Base** (`ItemStock._base`): the latest live count after the current start, else the start. Records of the base's own day
+  are inside it. A start on a day wins over a count of the same day.
+* **`StockCount`**: one live row per item and day (constraint); raw fields as typed (`packs` = `[[size, number | null], …]`,
+  `partial`); a second save corrects the row, before / after in the log.
+* **`StockStart`**: one current row per item (constraint); a new start supersedes the old one; `batch` groups a start of the
+  whole place; undo writes the previous start again (T-089 pattern).
+* **Stage 3** (branches): set the switch per place; moves of a branch = confirmed invoice lines in, the sales file out.

@@ -877,8 +877,9 @@ def delete_source(request, *, source, reason):
 
 # ------------------------------------------------------------------ T-029: one card for one day (paper form card-*.jpg)
 
-INFLOW_LABELS = {PaymentSource.Kind.POS: "گزارش آخر شب پوز", PaymentSource.Kind.DEPOSIT: "مجموع واریزی",
-                 PaymentSource.Kind.CASH: "نقد صندوق"}
+# T-090 (owner): the card summary's inflow line says what it is for that card (display only)
+INFLOW_LABELS = {PaymentSource.Kind.POS: "گزارش پوز", PaymentSource.Kind.DEPOSIT: "واریزی",
+                 PaymentSource.Kind.CASH: "نقدی"}
 
 
 @dataclass
@@ -922,8 +923,16 @@ class CardDay:
     def base_label(self):
         if self.base_kind == "carried":
             return f"آخرین موجودی واقعی ({jalali.format_date(self.base_day)}) + گردش روزهای بعد"
-        return {"real": "موجودی واقعی دیشب کارت", "opening": "موجودی شروع (پایان دیروز)",
+        return {"real": "موجودی واقعی دیشب", "opening": "موجودی شروع (پایان دیروز)",
                 "computed": "موجودی دیشب (محاسبه‌ی سیستم)"}[self.base_kind]
+
+    def outflow_for(self, user) -> int:
+        """T-090 (owner) — «مجموع خرج‌کرد» of the card summary AS `user` MAY SEE IT: expenses + supplier payments + the
+        exits, except for a user who sees no exit at all (manager «هیچ», central manager): expenses + supplier payments
+        only. Display only — `computed` (موجودی حقیقی) and `diff` always subtract every exit."""
+        if exit_scope(user) is None or shows_exits_total(user):
+            return self.outflow
+        return self.expenses + self.supplier
 
 
 def card_day(source, day: date, ledger: SourceLedger | None = None) -> CardDay:

@@ -173,7 +173,7 @@ managers refused; used by `can_edit_day`, `check_edit_day`, central `_check_day`
 and the day pages. **«پرداختی وجه مانده» without a «وجه مانده»** (T-040) → `PaymentLine(None, amount, name)` →
 `save_closing` makes a `Receivable(origin=legacy, auto_from_payment=True)`; `open_receivables` skips those.
 
-**Hard delete of an expense** (T-037, D-047, «for now») → `branch.services.hard_delete_expense` (preview:
+(Superseded 1405/10/04 (2026-12-25), T-090 / D-106: the hard delete and `can_hard_delete_expense` / `deletable` are removed — see «Owner delete» in §11.) **Hard delete of an expense** (T-037, D-047, «for now») → `branch.services.hard_delete_expense` (preview:
 `expense_delete_preview`): owner or the branch's manager; linked central payments and barats go with it; audit
 `expense.hard_delete`. Who/which date (T-038, D-048) → `branch.services.can_hard_delete_expense`: owner any date,
 manager only today / yesterday (Asia/Tehran), blocking (T-042 pilot: any past day, future = owner only); template filter `deletable` hides the 🗑. Three shift columns
@@ -285,7 +285,7 @@ not settled → its settlement, split above the remaining; «تسویه حقوق
 settled → `MonthSalary.settled`; 5-day advance warning → `low_advance_warning` (block after the pilot); half days and
 leave deduction → `month_salary` / `half_day_pay`; missing attendance = full month. **Manager ✎ edit / delete**
 (T-042) → `owner.record_edit.can_edit_record` (`/record/<key>/<pk>/`; owner keeps `/owner/record/…`), expense hard
-delete date → `branch.services.can_hard_delete_expense`. Owner ✎ on a central payment (T-043) →
+delete date → `branch.services.can_hard_delete_expense` (removed in T-090 / D-106: owner-only «حذف مالک», `owner.delete`). Owner ✎ on a central payment (T-043) →
 `central.services.check_payment_caps` (same cap as creating). Pilot relaxations checklist → `docs/PILOT_RELAXATIONS.md`.
 **UI pattern** (T-047, D-056): entity lists = `.name-list` (one large row, name only → the item's window); the window
 starts with `.actions-panel` (each `<details class="act">` opens its form in place; other actions in `.act-links`),
@@ -392,6 +392,8 @@ openings. Refused in production and for any DB outside `data/dev/`. Take a backu
 | Card day (base, inflow, outflow, computed, real, diff) | `finance.services.card_day`; past days `card_balance` (T-089, D-105: a day continues from the LAST real balance — `expected_balance` / `last_real_balance`, `SourceLedger.expected`) |
 | Owner «شروع از این موجودی» for every account (T-089, D-105) | `owner.restart.start_preview` / `start_from_balance` / `undo_restart`; employee `personnel.services.set_opening` / `employee_balance` |
 | Owner bulk clear of unconfirmed central invoices (T-089, D-105) | `central.services.bulk_clear` / `undo_bulk_clear` |
+| Owner delete «حذف مالک» of an expense / exit / card supplier payment + restore (T-090, D-106; owner only, void + hide, linked records with it) | `owner.delete.can_delete` / `delete_record` / `restore` / `linked`; lists `core.deleted.hide_deleted` (never inside a total) |
+| Card summary order and «مجموع خرج‌کرد» as the user may see it (T-090, D-106) | `finance.services.CardDay.outflow_for`, `INFLOW_LABELS`, `base_label` (template `finance/card.html` `#summary`) |
 | One minimum text size and the shared look (T-089) | `static/css/app.css` `--t-min` + the T-089 design layer; rules in `docs/architecture/ui-redesign-v2.md` |
 | Many days of cards / cash reports on one page (T-071, D-090) | `finance.services.SourceLedger` / `ledgers_for`; cash `branch.cash.CashWindow` / `page_window` (same formula `branch.services.figures_from` as `closing_figures`) |
 | «مصرف ذغال» unit (kg / حلب = 3.5 kg, stored in kg, 2 decimals) (T-072, D-091) | `branch.services.charcoal_from_post` / `to_kg` / `CHARCOAL_UNITS`; the sum rule stays `charcoal_complete` |

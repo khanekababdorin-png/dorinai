@@ -138,7 +138,7 @@
         <div><dt>تاریخ</dt><dd>{{ x.expense_date|jdate }}</dd></div>
         <div><dt>منبع</dt><dd>{{ x.payment_source.name }}{% if x.location_id != e.location_id %} (شعبه {{ x.location.name }}){% endif %}</dd></div>
         {% if x.salary_jyear %}<div><dt>ماه حقوق</dt><dd>{{ x.salary_jyear|fa }}/{{ x.salary_jmonth|fa }}</dd></div>{% endif %}
-        <div><dt>شرح</dt><dd><bdi>{{ x.description }}</bdi>{% owner_pencil x %}</dd></div></dl>
+        <div><dt>شرح</dt><dd><bdi>{{ x.description }}</bdi>{% owner_pencil x %}{% owner_delete x %}</dd></div></dl>
         {% for y in x.split_partners %}<p class="muted">بخش دیگرِ همین پرداخت: {{ y.staff_kind_label }} {{ y.amount|rial }}{% if y.salary_jyear %} (ماه حقوق {{ y.salary_jyear|fa }}/{{ y.salary_jmonth|fa }}){% endif %}</p>{% endfor %}</div></details></li>
     {% empty %}<li class="pline pline--empty"><span class="pline__t">پرداخت این ماه</span><b class="pline__v muted">ثبت نشده</b></li>{% endfor %}
     {# the salary remaining — the one figure the manager needs most #}
@@ -171,7 +171,7 @@
       <td data-label="نوع">{{ x.staff_kind_label }}{% if x.salary_jyear %} (ماه حقوق {{ x.salary_jyear|fa }}/{{ x.salary_jmonth|fa }}){% endif %}{% if x.is_void %} <span class="pill pill--bad">باطل‌شده</span>{% endif %}</td>
       <td data-label="شرح"><bdi>{{ x.description }}</bdi>{% for y in x.split_partners %}<div>بخشی از یک پرداخت؛ بخش دیگر: {{ y.staff_kind_label }} {{ y.amount|rial }}</div>{% endfor %}</td>
       <td data-label="منبع">{{ x.payment_source.name }}{% if x.location_id != e.location_id %} (شعبه {{ x.location.name }}){% endif %}</td>
-      <td data-label="مبلغ" class="num-col">{{ x.amount|rial }}{% owner_pencil x %}</td>
+      <td data-label="مبلغ" class="num-col">{{ x.amount|rial }}{% owner_pencil x %}{% owner_delete x %}</td>
     </tr>{% empty %}<tr><td colspan="5" class="empty-row">هنوز پرداختی ثبت نشده است.</td></tr>{% endfor %}
     </tbody>
   </table></div>

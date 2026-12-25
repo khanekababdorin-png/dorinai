@@ -5,6 +5,8 @@ ACTION_LABELS = {
     "owner.record_edit": "ویرایش مالک (✎)",
     "owner.record_delete": "حذف نرم توسط مالک",
     "owner.record_restore": "بازگردانی توسط مالک",
+    "owner.delete": "حذف مالک (با امکان برگشت)",          # T-090 (D-106)
+    "owner.restore": "برگشت حذف مالک",
     "closing.void": "حذف نرم گزارش صندوق",
     "closing.restore": "بازگردانی گزارش صندوق",
     "closing.override": "مقدار مالک برای عدد محاسبه‌ای",

@@ -17,6 +17,8 @@
         {% else %}<p><a href="{% url 'central:payment_detail' code r.obj.pk %}">جزئیات پرداخت</a></p>{% endif %}
         {% if r.before_opening %}<p>پیش از مانده افتتاحیه — داخل آن حساب شده</p>{% endif %}
         {% if not r.unconfirmed and not r.obj.is_void and not r.before_opening %}<p class="tl__by">مانده بعد از آن: {{ r.running|rial }}</p>{% endif %}
+        {# T-090 (D-106): the owner deletes the card record behind the row (a card payment to central = its expense) #}
+        {% if r.kind == "payment" and r.obj.auto_expense %}{% owner_delete r.obj.expense as del %}{% else %}{% owner_delete r.obj as del %}{% endif %}{% if del %}<p class="tl__del">{{ del }}</p>{% endif %}
       </div>
     </details>
   </li>

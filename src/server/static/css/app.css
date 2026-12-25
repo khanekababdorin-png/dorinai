@@ -1483,3 +1483,21 @@ label, dt, th, .lrow__main, .entry-row__title, .party-list__name { font-weight: 
   .sumbox__amt, .emp-top__amt { font-size: 1.5rem; }
   .tl__what { flex-basis: 100%; order: 3; }
 }
+
+/* ---- T-090 (owner): card summary in a fixed order, the owner's delete, deleted list ---- */
+.cardsum .sumline--calc { border-top: 2px solid var(--gold-soft); }
+.cardsum .sumline--diff { border-bottom: 0; }
+.cardsum .sumline--diff.is-bad .sumline__amt, .cardsum .sumline--diff.is-bad .sumline__label { color: var(--bad); }
+.cardsum .sumline--diff.is-good .sumline__amt, .cardsum .sumline--diff.is-good .sumline__label { color: var(--good); }
+.del-btn { display: inline-flex; align-items: center; justify-content: center; min-width: var(--tap); min-height: var(--tap);
+  margin-inline-start: 4px; border-radius: 8px; text-decoration: none; font-size: var(--t-min); color: var(--bad); }
+.del-btn:hover, .del-btn:focus-visible { background: rgba(0,0,0,.08); }
+.tl__del { margin: 6px 0 0; }
+.del-confirm__amt { font-size: var(--t-amount); font-weight: 800; }
+.del-list { list-style: none; margin: 0; padding: 0; }
+.del-list__row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 12px 2px;
+  border-bottom: 1px solid var(--line); }
+.del-list__text { flex: 1 1 18em; font-weight: 700; }
+.del-list__meta { flex: 1 1 12em; color: var(--ink-2); }
+.del-list__act { margin: 0; }
+.del-list__row.is-restored .del-list__text { color: var(--ink-2); }

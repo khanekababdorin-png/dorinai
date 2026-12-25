@@ -43,7 +43,6 @@ class Entry:
     badge: str = ""
     edit_url: str = ""
     void_url: str = ""
-    delete_url: str = ""  # T-037: hard delete (confirm page) — expenses only
     owner_key: str = ""   # owner pencil (record_edit key)
     obj: object = None
     by: str = ""          # T-036: who recorded it (shown on every row)
@@ -73,8 +72,7 @@ def entries(location, source, day, back, user=None):
         b = barats.get(e.pk)
         if b is not None:      # «پرداخت به تأمین‌کننده‌ی مرکزی»: expense + barat = one document, edited on the barat
             out.append(Entry("expense", e.category or "پرداخت به تأمین‌کننده", e.description, e.amount, e.source_note,
-                             badge="تسویه مرکزی", obj=e,   # T-038: barat page removed; 🗑 deletes the whole document
-                             delete_url=_with_next(reverse("branch:expense_delete", args=[code, e.pk]), back),
+                             badge="تسویه مرکزی", obj=e,   # T-090: the owner's 🗑 deletes the whole document
                              by=e.created_by.label))
             continue
         central_staff = e.employee_id is not None and e.employee.is_central     # T-049 (D-058)
@@ -84,7 +82,6 @@ def entries(location, source, day, back, user=None):
                                                                      if central_staff else ""),
                          edit_url=_with_next(reverse("branch:expense_edit", args=[code, e.pk]), back),
                          void_url=_with_next(reverse("branch:expense_void", args=[code, e.pk]), back),
-                         delete_url=_with_next(reverse("branch:expense_delete", args=[code, e.pk]), back),
                          owner_key="expense", obj=e, by=e.created_by.label))
     day_exits = SourceExit.objects.filter(source=source, exit_date=day, is_void=False)
     for x in (services.visible_exits(user, day_exits).select_related("created_by", "review").order_by("id")):

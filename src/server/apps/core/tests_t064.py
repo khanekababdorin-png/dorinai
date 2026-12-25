@@ -48,8 +48,9 @@ class CardRowTests(MtdBase):
                 self.assertEqual(row.count("✎"), 1, user.username)        # one pencil only
                 self.assertNotIn('class="pencil"', row, user.username)
                 amt = row.split('class="entry-row__amt', 1)[1]
-                self.assertIn("🗑", amt, user.username)                     # bin under the amount
-                self.assertIn('class="entry-row__del"', amt, user.username)
+                # T-090 (D-106): the bin under the amount = the owner's «حذف مالک»; a manager has none
+                self.assertEqual("🗑" in amt, user == self.owner, user.username)
+                self.assertEqual('class="del-btn"' in amt, user == self.owner, user.username)
                 # RTL order: title (right), ✎, amount (far left)
                 self.assertLess(row.index("entry-row__title"), row.index("entry-row__act"))
                 self.assertLess(row.index("entry-row__act"), row.index("entry-row__amt"))
@@ -119,6 +120,11 @@ class ReturnToSamePlaceTests(MtdBase):
                           "description": DESC, "amount": "500000"})
         e = Expense.objects.filter(payment_source=src, description=DESC).latest("id")
         back = f"/branch/{code}/cards/{src.pk}/?date={jalali.format_input(today)}"
-        r = self.client.post(f"/branch/{code}/expenses/{e.pk}/delete/?next={back}", {"confirm": "1", "reason": "آزمون"})
+        # T-090 (D-106): the delete is the owner's «حذف مالک»; managers are refused
+        self.assertEqual(self.client.post(f"/branch/{code}/expenses/{e.pk}/delete/?next={back}",
+                                          {"confirm": "1"}).status_code, 403)
+        self.login(self.owner)
+        from urllib.parse import quote
+        r = self.client.post(f"/owner/delete/expense/{e.pk}/?next={quote(back)}", {"confirm": "1"})
         self.assertEqual(r.status_code, 302)
         self.assertEqual(unquote(r["Location"]), back)

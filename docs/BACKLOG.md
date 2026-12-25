@@ -25,6 +25,7 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 
 ## 2. Owner checks (phone 390px / desktop)
 
+- [ ] T-090 (version 1.8): phone + desktop look of the card summary (every card), the 🗑 on card rows / expense list / exits windows / salary window / timelines, the confirm page, «بیشتر» → «حذف‌شده‌ها» and «نظرات مشتریان», the home window «نظرات مشتریان».
 - [ ] T-089 (version 1.7): phone (iPhone Safari) + desktop look of every changed page — cash report, cards («همه‌ی روزها», real-balance line), employee window, counterparty and «حساب با مرکزی» timelines, owner home exits rows, «شروع از این موجودی», «پاک کردن فاکتورهای تأییدنشده»; 16px text everywhere. Not checked in a browser by Claude Code (dev-DB migration was blocked by the permission check).
 - [ ] T-089: on the server, after the update, run the read-only checks in the T-089 task file §10, then use «شروع از این موجودی» where needed (nothing starts by itself).
 
@@ -139,6 +140,7 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [ ] **proposed** — PROJECT_MASTER long-term items (STATUS §19 [PROPOSED]): owner dashboard with profit/liquidity, inventory, Sepidz import, POS, HR, CRM, offline mode, Python 3.15 dependency check.
 
 ## 6. Done (ticked)
+- [x] 1405/10/04 (2026-12-25) T-090 — owner-only «حذف مالک» with restore (replaces the T-037 hard delete, D-106), card summary in a fixed order, «نظرات مشتریان» in «بیشتر» and on the owner home; version 1.8 (`v1.8`).
 - [x] 1405/10/03 (2026-12-24) T-089 — access (partner exit form, person-per-source exit block), real balance = new base (D-105, replaces D-063), «شروع از این موجودی» for every account incl. employees, bulk clear of unconfirmed central invoices, branch / owner page changes, 16px minimum text + design layer, cleanup; version 1.7 (`v1.7`).
 - [x] 1405/10/03 (2026-12-24) T-088 — fixes after v1.6 (D-104): home windows open on every phone (no dark empty tap), worker renewed per release, preview «بازگشت به برنامه», site section button or one sentence, counterparty list scrolls in its window, daily «month beside last month» chart removed, «مرجوعی بار» (central → supplier); version 1.6.1.
 - [x] 1405/10/02 (2026-12-23) T-084 — new home page part 1 (owner, partner, branch managers): sales / Central account / counterparties / exits / card-warning windows, 15:00 rule, «منتظر شما», closed «سایر», partner letter in the user form; cash report «+» column (D-099).

@@ -23,6 +23,7 @@ from apps.branch.models import Expense, PaymentSource, PersonAccount
 from apps.branch.services import BusinessError, can_edit_day
 from apps.central import services as central_services
 from apps.core import audit, jalali
+from apps.core.deleted import hide_deleted
 from apps.core.models import AuditLog, Location
 from apps.core.nexturl import follow_next
 from apps.core.money import format_amount
@@ -65,13 +66,14 @@ def sources_home(request):
     data = services.branch_sources(loc, day)
     day_exits = SourceExit.objects.filter(location=loc, exit_date=day)
     # T-074 (D-093): only the exits this user may see one by one; the rest as ONE total «خروج درین» (or nothing)
-    exits = services.visible_exits(request.user, day_exits).select_related("source", "created_by")
+    # T-090: the owner's deletes leave the LIST only; the «خروج درین» total below keeps filtering is_void
+    exits = services.visible_exits(request.user, hide_deleted(day_exits)).select_related("source", "created_by")
     totals = {}
     if services.shows_exits_total(request.user):
         for r in data.rows:
             totals[r.source.pk] = services.hidden_exits_total(request.user, day_exits.filter(source=r.source))
-    expenses = branch_services.with_central_used(
-        Expense.objects.filter(location=loc, expense_date=day).select_related("payment_source", "created_by"))
+    expenses = branch_services.with_central_used(hide_deleted(
+        Expense.objects.filter(location=loc, expense_date=day)).select_related("payment_source", "created_by"))
     edit_day = can_edit_day(request.user, loc, day)
     # T-008: each active source card has its OWN expense form with the source pre-set (hidden field). It posts to the
     # same expense_create view (same ExpenseForm validation: only this branch's active sources; same owner review).
@@ -466,10 +468,12 @@ def _render_card(request, source, day, post=None, errors=None, open_form="", dup
     all_cards = cards.card_sources(loc)
     ledgers = services.ledgers_for(all_cards)      # T-071: every card of the branch read once for this page
     ledger = ledgers.get(source.pk) or services.SourceLedger(source)
+    fig = services.card_day(source, day, ledger)
     return render(request, "finance/card.html", {
-        "source": source, "cards": all_cards, "day": day, "is_today": day >= today,
+        "outflow": fig.outflow_for(request.user),        # T-090: no hidden exit amount for a user who sees none
+        "source": source, "cards": all_cards, "day": day, "is_today": day >= today, "back": back,
         "prev_day": day - timedelta(days=1), "next_day": day + timedelta(days=1),
-        "fig": services.card_day(source, day, ledger), "entries": cards.entries(loc, source, day, back, user=request.user),
+        "fig": fig, "entries": cards.entries(loc, source, day, back, user=request.user),
         "past": cards.past_days(source, day, ledger=ledger, today=today), "can_edit_day": edit_day,
         "exit_titles": services.exit_titles(loc, source=source, user=request.user) if edit_day else [],   # T-074
         **(_staff_context(loc, day) if edit_day and source.is_active else {}),

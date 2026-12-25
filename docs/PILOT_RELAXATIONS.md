@@ -11,7 +11,7 @@ D-NNN)`).
 
 Main switch: `settings.PILOT_SOFT_RULES` (env `DORIN_PILOT_SOFT_RULES`, default on; tests run with it off). Off =
 every rule that calls `branch.services.soft()` blocks managers again, the normal edit window comes back
-(`can_edit_day` / `in_edit_window`) and the D-048 expense-delete limit returns (`can_hard_delete_expense`). The owner
+(`can_edit_day` / `in_edit_window`) and the D-048 expense-delete limit returns (`can_hard_delete_expense`) (Superseded 1405/10/04 (2026-12-25), D-106: that function is removed — see A2 / A9). The owner
 is never blocked by `soft()` (D-040). Items marked «separate» are NOT covered by the switch and need their own change.
 
 ## A. Who may edit / delete what
@@ -19,7 +19,7 @@ is never blocked by `soft()` (D-040). Items marked «separate» are NOT covered 
 | # | Relaxation (now) | Since | Code | After the pilot (proposal, owner decides) | Switch |
 |---|---|---|---|---|---|
 | A1 | Branch manager may create / edit / void records of **any past day** of the own branch (normal rule: today + `BRANCH_EDIT_WINDOW_DAYS` earlier, + backfill period) | T-024 / D-040 | `branch.services.can_edit_day`, `check_edit_day` (warning), central `can_edit_invoice_day` | back to today + 1 day | main switch |
-| A2 | Branch manager may **hard-delete an expense of any past day** (D-048 limit today / yesterday removed) | T-042 / D-051(e) | `branch.services.can_hard_delete_expense` | today / yesterday (D-048) or owner only | main switch |
+| A2 | (Restricted 1405/10/04 (2026-12-25), D-106 / T-090: **no longer relaxed** — the expense hard delete is removed; the owner's «حذف مالک» (`owner.delete`) is owner only, managers keep «ابطال».) Branch manager may **hard-delete an expense of any past day** (D-048 limit today / yesterday removed) | T-042 / D-051(e) | `branch.services.can_hard_delete_expense` | today / yesterday (D-048) or owner only | main switch |
 | A3 | Branch manager may **void (and restore) a whole cash report** of any past day | T-042 / D-051(e) | `branch.services.void_closing` / `restore_closing` (`_owner_or_branch_writer`) | owner only | permission: separate; day range: main switch (`can_edit_day`) |
 | A4 | Branch manager has the **generic ✎ editor** (edit every stored field, soft delete) on own-branch records: expenses, cash reports and their rows, receivables, exits, real balances, employees, attendance, files, the branch's own central invoices / returns | T-042 / D-051(e) | `owner.record_edit.can_edit_record` / `MANAGER_KEYS`, route `/record/<key>/<pk>/` | owner only, or a shorter list | permission: separate; day range: main switch (`can_edit_day`) |
 | A5 | (Restricted 1405/10/02 (2026-12-23), D-093 / T-074: **no longer relaxed** — salary = owner only, also through ✎ and the person form; a manager enters only the first salary of a new person; `personnel.services.can_change_salary`.) Through ✎ the branch manager can **change an employee's monthly salary** (and every other employee field) | T-042 | same as A4 (`employee` in `MANAGER_KEYS`) | owner only for `monthly_salary` | separate |
@@ -27,7 +27,7 @@ is never blocked by `soft()` (D-040). Items marked «separate» are NOT covered 
 | A6b | **Editing or voiding an old staff payment can reopen a month already settled** (its remaining changes; a warning is shown on that month, and new payments then go against it again) — for the owner and, through ✎ / expense edit, the branch manager | T-042 / D-051 | `personnel.services.month_salary` (`settled`, warning after «کامل»), `open_previous_month`, `link_expense`, `plan_staff_payment` | lock a settled month (edits only by the owner) | separate |
 | A7 | **Owner ✎ edits ALL stored fields** of every registered record; delete reason optional (filled automatically) | T-024 #14, #15 / D-040 | `owner.record_edit` | keep for the owner (owner decision) | — |
 | A8 | Owner counterparty actions without a reason (reason filled automatically) | T-024 #15 | `parties` views / services | reason required | separate |
-| A9 | **Expense hard delete at all** (exception to «records are never deleted»; linked central payments / barats go with it) | T-037 / D-047(d) «for now» | `branch.services.hard_delete_expense` | void only | separate |
+| A9 | (Restricted 1405/10/04 (2026-12-25), D-106 / T-090: **no longer a hard delete** — the owner's delete voids + hides, keeps the rows and can be restored.) **Expense hard delete at all** (exception to «records are never deleted»; linked central payments / barats go with it) | T-037 / D-047(d) «for now» | `branch.services.hard_delete_expense` | void only | separate |
 | A10 | **Personnel saved with missing data**: only name (+ national ID for «ایرانی»; «اتباع»: name only); no hire date / salary = pay not computed («ناقص» + warning), «اطلاعات ناقص» badge | T-049 / D-058 | `personnel.services.clean_employee_data`, `month_salary` (`pay_missing`) | owner decides which fields are required again | separate |
 
 ## B. Warnings instead of blocks (record is saved)

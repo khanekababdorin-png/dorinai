@@ -12,6 +12,7 @@ from django.views.decorators.http import require_POST
 
 from apps.accounts.permissions import branch_access
 from apps.core import audit, jalali
+from apps.core.deleted import hide_deleted
 from apps.core.models import AuditLog
 from apps.core.nexturl import follow_next
 from apps.core.money import format_amount, parse_amount
@@ -283,11 +284,14 @@ def cash_day_tools(request):
 def expense_list(request):
     loc = request.location
     day = _day_from_query(request)
-    expenses = services.with_central_used(
-        Expense.objects.filter(location=loc, expense_date=day).select_related("payment_source", "created_by"))
+    day_qs = Expense.objects.filter(location=loc, expense_date=day)
+    every = services.with_central_used(day_qs.select_related("payment_source", "created_by"))
+    # T-090: the owner's deletes leave the LIST only; the per-source totals below read every row (is_void filter)
+    shown = set(hide_deleted(day_qs).values_list("pk", flat=True))
+    expenses = [e for e in every if e.pk in shown]
     # Per-source totals leave out the part paid to the central office (owner decision 1405/09/21).
     by_source = {}
-    for e in expenses:
+    for e in every:
         if e.is_void:
             continue
         key = (e.payment_source.sort_order, e.payment_source.name)
@@ -422,26 +426,16 @@ def expense_void(request, pk):
 @follow_next
 @branch_access(write=True)
 def expense_delete(request, pk):
-    """T-037 (owner, D-047): delete an expense FOR GOOD (owner or this branch's manager), after a confirm page that
-    lists the linked central payments / barats that go with it. One audit entry; balances follow on read."""
-    loc = request.location
+    """T-037 old link. (Superseded 1405/10/04 (2026-12-25), T-090 / D-106: no hard delete any more — the owner goes to
+    «حذف مالک» (owner:record_delete); everyone else is refused, also on a POST.)"""
+    from django.core.exceptions import PermissionDenied
+    from django.urls import reverse
+    from urllib.parse import quote
     e = _own_expense(request, pk)
-    back = f"{_url('branch:expense_list', loc)}?date={jalali.format_input(e.expense_date)}"
-    if not services.can_hard_delete_expense(request.user, loc, e.expense_date):     # T-038 (D-048)
-        messages.error(request, services.expense_delete_message())
-        return redirect(back)
-    if request.method == "POST" and request.POST.get("confirm") == "1":
-        amount, desc = e.amount, e.description
-        try:
-            services.hard_delete_expense(request, e, request.POST.get("reason", ""))
-        except services.BusinessError as err:
-            messages.error(request, str(err))
-            return redirect(back)
-        messages.success(request, f"هزینه‌ی {format_amount(amount)} ریال («{desc}») به‌طور کامل حذف شد؛ "
-                                  "موجودی‌ها دوباره حساب شدند.")
-        return redirect(back)
-    return render(request, "branch/expense_delete.html", {
-        "e": e, "preview": services.expense_delete_preview(e), "back_url": back})
+    if not request.user.is_owner:
+        raise PermissionDenied
+    back = f"{_url('branch:expense_list', request.location)}?date={jalali.format_input(e.expense_date)}"
+    return redirect(reverse("owner:record_delete", args=["expense", e.pk]) + "?next=" + quote(back))
 
 
 # ------------------------------------------------------------------ cash closing

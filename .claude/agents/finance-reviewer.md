@@ -218,6 +218,23 @@ Check the diff for:
      (c) Bulk clear (`central.services.bulk_clear` / `undo_bulk_clear`): owner only; only NON-confirmed invoices of
      ONE branch; voided with a reason + audit (each + batch), undo restores exactly that batch once. Touching a
      confirmed invoice, deleting a row, or any change of `central.services.balance` = BLOCKER.
+   - **T-090 (owner, D-106) — «حذف مالک» (owner delete) + card summary**:
+     (a) ONE place: `apps/owner/delete.py` (`can_delete` / `delete_record` / `restore`). OWNER ONLY on every path (view
+     `owner_required` AND the service; the old `branch:expense_delete` link and the owner's ✎ «حذف» route to it; a
+     manager / partner / central manager / accountant can never reach it). Only a live expense, exit or card supplier
+     payment (CounterpartyEntry payment with a source). It VOIDS (never `.delete()`) the record AND everything linked —
+     for an expense: every central payment made from or with it, their barats, the other row of a split staff payment
+     (`linked`) — in ONE transaction, writes one `core.DeletedRecord` per record (same batch, hides it from lists via
+     `core.deleted.hide_deleted`) and one AuditLog «owner.delete» per record (before / after). Restore un-voids exactly
+     that batch once (AuditLog «owner.restore») and re-runs `central.services.check_payment_caps`. A half delete (one
+     side voided, the linked side live), a row erased, a non-owner path, a list that still shows a deleted record, a
+     `hide_deleted` used inside a TOTAL (totals must keep filtering `is_void` only), or a write to `SourceRealBalance`
+     = BLOCKER. Real balances typed by people never change; later days follow on read (D-105).
+     (b) Card summary (`finance/card.html`, `CardDay.outflow_for`): display only, fixed order (مجموع خرج‌کرد, موجودی
+     واقعی دیشب = `card_day` base with its honest `base_label`, inflow, موجودی حقیقی, موجودی واقعی, کسر و اضافه). A user
+     who sees no exit (`exit_scope` empty and not `shows_exits_total`) gets expenses + supplier payments only; the page
+     must not carry any exit row, name or the exits amount for them. A second calculation or a figure that differs
+     from `card_day` = BLOCKER.
 7. Also: money as float (must be integer rial), calculations in views/templates, missing data shown as 0 instead of
    «داده ثبت نشده» / «ناقص», business rules changed without a D-entry, new tests missing for changed behaviour.
 

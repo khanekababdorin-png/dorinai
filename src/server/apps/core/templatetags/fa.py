@@ -120,3 +120,22 @@ def owner_pencil(context, obj, title="ویرایش / حذف"):
     url = reverse("owner:record_edit" if user.is_owner else "record_edit", args=[key, obj.pk])
     return format_html('<a class="pencil" href="{}?next={}" title="{}" aria-label="{}">✎</a>',
                        url, request.get_full_path(), title, title)
+
+
+@register.simple_tag(takes_context=True)
+def owner_delete(context, obj, back=""):
+    """T-090 (owner, D-106): the owner's «🗑 حذف» on an expense / exit / card supplier payment (any date). Nothing for
+    anyone else (the server refuses them too: owner.delete.can_delete)."""
+    from urllib.parse import quote
+    from django.urls import reverse
+    from django.utils.html import format_html
+    request = context.get("request")
+    user = getattr(request, "user", None)
+    from apps.owner.delete import can_delete, describe, key_for
+    if request is None or not can_delete(user, obj):
+        return ""
+    url = reverse("owner:record_delete", args=[key_for(obj), obj.pk])
+    d = describe(obj)
+    label = f"حذف {d['kind']} {d['text']}"
+    return format_html('<a class="del-btn" href="{}?next={}" title="{}" aria-label="{}">🗑</a>',
+                       url, quote(back or request.get_full_path()), label, label)

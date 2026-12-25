@@ -109,25 +109,25 @@
           {% if x.review %}<span class="pill pill--{{ x.review_kind }}">{{ x.review }}</span>{% endif %}
           {% if x.by %}<small class="entry-row__by muted" title="ثبت‌کننده">{{ x.by }}</small>{% endif %}</span>
         <span class="entry-row__act">{% if can_edit_day and x.edit_url %}<a class="icon-btn" href="{{ x.edit_url }}" title="ویرایش" aria-label="ویرایش {{ x.subject|default:x.category }}">✎</a>{% else %}{% owner_pencil x.obj %}{% endif %}</span>
-        <span class="entry-row__amt num-col">{{ x.amount|rial }}{% if can_edit_day and x.delete_url and x.obj.expense_date|deletable:request %}<a class="entry-row__del" href="{{ x.delete_url }}" title="حذف کامل" aria-label="حذف کامل {{ x.subject|default:x.category }}">🗑</a>{% endif %}</span>
+        <span class="entry-row__amt num-col">{{ x.amount|rial }}{% owner_delete x.obj back %}</span>{# T-090: owner only, any date #}
       </li>
     {% empty %}<li class="empty-row muted">برای این روز خرج‌کردی ثبت نشده است.</li>{% endfor %}
     </ul>
   </div>
 
-  <div class="box__part box__part--sum" id="summary">
-    {# T-089 (owner): two slim lines of the same size — computed balance, real balance (amount on the same line); the #}
-    {# day's surplus / shortage right under the real balance in green / red; the correction form opens with ✎ #}
-    <div class="sumline">
-      <span class="sumline__label">موجودی حقیقی <small>(محاسبه‌ی سیستم)</small></span>
-      <span class="sumline__amt num">{{ fig.computed|rial }}</span>
-    </div>
+  <div class="box__part box__part--sum cardsum" id="summary">
+    {# T-090 (owner): ONE summary at the bottom of the card, always in this order (display only — card_day): #}
+    {# 1 مجموع خرج‌کرد · 2 موجودی واقعی دیشب (D-105 base, honest label) · 3 inflow of the cash report (label per card) · #}
+    {# 4 موجودی حقیقی · 5 موجودی واقعی (editable) · 6 کسر و اضافه. Replaces the T-089 lines and the «جزئیات» fold. #}
+    {# `outflow` = fig.outflow_for(user): a user who sees no exit gets expenses only (exits still in 4 and 6). #}
+    <div class="sumline"><span class="sumline__label">مجموع خرج‌کرد</span><span class="sumline__amt num">{{ outflow|rial }}</span></div>
+    <div class="sumline"><span class="sumline__label">{{ fig.base_label }}</span><span class="sumline__amt num">{{ fig.base|rial }}</span></div>
+    <div class="sumline"><span class="sumline__label">{{ fig.inflow_label }}</span><span class="sumline__amt num">{{ fig.inflow|rial }}</span></div>
+    <div class="sumline sumline--calc"><span class="sumline__label">موجودی حقیقی</span><span class="sumline__amt num">{{ fig.computed|rial }}</span></div>
     <div class="sumline sumline--real">
       <span class="sumline__label">موجودی واقعی</span>
       <span class="sumline__amt num">{% if fig.real is None %}<span class="missing">ثبت نشده</span>{% else %}{{ fig.real|rial }}{% endif %}{% if real_obj %} {% owner_pencil real_obj %}{% endif %}</span>
     </div>
-    <div class="sumline__diff">{% if fig.diff is None %}<span class="missing">کسر / اضافه: ناقص</span>{% elif fig.diff > 0 %}<span class="is-good">اضافه {{ fig.diff|rial }}</span>{% elif fig.diff < 0 %}<span class="is-bad">کسر {{ fig.diff|rial }}</span>{% else %}<span class="is-good">برابر</span>{% endif %}</div>
-    {% if fig.start_after is not None %}<p class="sumline__note">شروع از این موجودی: پایان این روز {{ fig.start_after|rial }} ریال</p>{% endif %}
     {% if can_edit_day %}
     <details class="real-more"{% if fig.real is None or open_form == "real" %} open{% endif %}><summary{% if fig.real is None %} hidden{% endif %} title="اصلاح موجودی واقعی" aria-label="اصلاح موجودی واقعی">✎ اصلاح موجودی واقعی</summary>
     <form method="post" action="{% url 'finance:card_save' request.location.code source.pk %}" class="real-form" novalidate data-no-date-banner>
@@ -135,15 +135,9 @@
       <input type="text" name="amount" class="amount" dir="ltr" inputmode="numeric" autocomplete="off" placeholder="موجودی واقعی" aria-label="موجودی واقعی {{ source.card_label }}" value="{% if open_form == 'real' %}{{ post.amount }}{% endif %}">
       <button type="submit" class="btn btn--primary btn--sm">{% if fig.real is None %}ثبت{% else %}اصلاح{% endif %}</button>
     </form></details>{% endif %}
-    {# T-086 (owner): the three working rows of the paper open with a tap; the balance, real balance and کسر / اضافه stay #}
-    <details class="fold">
-      <summary>جزئیات — مجموع خرج‌کرد {{ fig.outflow|rial }}</summary>
-      <table class="sum-table"><tbody>
-        <tr><th scope="row">مجموع خرج‌کرد</th><td class="num-col">{{ fig.outflow|rial }}</td></tr>
-        <tr><th scope="row">{{ fig.base_label }}</th><td class="num-col">{{ fig.base|rial }}</td></tr>
-        <tr><th scope="row">{{ fig.inflow_label }} <small class="muted">(خودکار از گزارش صندوق)</small></th><td class="num-col">{{ fig.inflow|rial }}</td></tr>
-      </tbody></table>
-    </details>
+    <div class="sumline sumline--diff{% if fig.diff is not None and fig.diff < 0 %} is-bad{% elif fig.diff is not None %} is-good{% endif %}"><span class="sumline__label">کسر و اضافه</span>
+      <span class="sumline__amt num">{% if fig.diff is None %}<span class="missing">ناقص</span>{% elif fig.diff > 0 %}اضافه {{ fig.diff|rial }}{% elif fig.diff < 0 %}کسر {{ fig.diff|abs_rial }}{% else %}برابر{% endif %}</span></div>
+    {% if fig.start_after is not None %}<p class="sumline__note">شروع از این موجودی: پایان این روز {{ fig.start_after|rial }} ریال</p>{% endif %}
   </div>
 </section>
 {# T-089 (owner): «همه‌ی روزها» — days before AND after the open day up to today, newest first, the open day marked #}

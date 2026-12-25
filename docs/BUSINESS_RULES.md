@@ -697,3 +697,24 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   debts untouched (`central.services.bulk_clear` / `undo_bulk_clear`). (D7/D9) The month-to-date strip is no longer on
   the branch cash and card pages (it stays on the owner / partner home with the card-shortage warning); the cash page
   no longer shows «سابقه‌ی ویرایش این روز» (the log is kept, owner «سوابق عملیات»). Display only.
+
+* [DONE-REVIEW] (owner 1405/10/04 (2026-12-25), D-106, T-090) **Owner delete, card summary, comments button (all
+  branches + central).** (1) **«حذف مالک»**: only the owner — every other role (branch manager, partner, central
+  manager, accountant) is refused on the server on every path — can delete a recorded expense, exit or card supplier
+  payment of ANY date, with one confirm showing date, amount and description. The record then leaves every list and
+  every total for every role; the card / cash balances, shortage and surplus of that day and the following days, the
+  branch ↔ central balance, the supplier account and the person's salary account follow on read. Records that belong
+  to it go with it in the same step (central payments made from or with an expense, their barats, the other row of a
+  split staff payment), so no account keeps half of it. Real balances typed by people never change. The rows are never
+  erased: they are voided and hidden (`core.DeletedRecord`); a hidden log keeps who / when / what (owner «سوابق
+  عملیات»); the owner can bring a delete back once («بیشتر» → «حذف‌شده‌ها» → «برگشت»). Functions: `owner.delete`
+  (`can_delete`, `delete_record`, `restore`), `core.deleted.hide_deleted`. **Replaces** the T-037 hard delete of
+  expenses (D-047 (d), D-048, D-051 (e): rows erased, branch managers could delete) — managers keep only «ابطال»
+  (voided, still listed as «باطل‌شده»). (2) **Card summary** at the bottom of every card, always in this order:
+  مجموع خرج‌کرد (expenses + exits + supplier payments; for a user who sees no exit: without exits, no note, no hidden
+  amount on the page), موجودی واقعی دیشب (the D-105 base; when yesterday has no real balance the label says «آخرین
+  موجودی واقعی (تاریخ) + گردش روزهای بعد»), the inflow of the day's cash report (label per card: «گزارش پوز» /
+  «واریزی» / «نقدی»), موجودی حقیقی, موجودی واقعی (editable as before), کسر و اضافه (red shortage, green surplus).
+  Display only — same figures as `finance.services.card_day` (`CardDay.outflow_for`). (3) The website comments: a
+  «نظرات مشتریان» entry first under «بیشتر» and a window on the owner home, both with the number of new comments;
+  owner only. Version 1.8.

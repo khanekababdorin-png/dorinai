@@ -77,3 +77,26 @@ class AuditLog(models.Model):
 
     def delete(self, *args, **kwargs):
         raise PermissionError("Audit log is append-only.")
+
+
+class DeletedRecord(models.Model):
+    """T-090 (owner, D-106): «حذف مالک». One row per record the owner deleted (the chosen record and every record that
+    goes with it, e.g. an expense + its central payment + its barat), grouped by `batch`. The records themselves stay in
+    the database, VOIDED (so no total counts them); this row only hides them from every list
+    (apps.core.deleted.hide_deleted). Restore («برگشت») = the owner un-voids the whole batch and sets `restored_at`.
+    Never deleted; every delete / restore also has its AuditLog entry."""
+    batch = models.CharField(max_length=32, db_index=True)
+    model = models.CharField(max_length=64, db_index=True)       # model label, e.g. "branch.expense"
+    object_id = models.BigIntegerField(db_index=True)
+    main = models.BooleanField(default=False)                     # the record the owner chose (others go with it)
+    summary = models.CharField(max_length=300, blank=True)        # date — amount — description (for the restore list)
+    location = models.ForeignKey(Location, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    deleted_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    deleted_at = models.DateTimeField(auto_now_add=True)
+    restored_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT,
+                                    related_name="+")
+    restored_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-deleted_at", "-id"]
+        indexes = [models.Index(fields=["model", "object_id"], name="deleted_record_obj")]

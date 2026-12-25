@@ -27,6 +27,7 @@ from apps.branch.models import CashClosingPersonLine, Expense
 from apps.branch.services import BusinessError, soft, check_edit_day
 from apps.core.db import lock_location, sum_amount
 from apps.core import audit, jalali
+from apps.core.deleted import hide_deleted
 from apps.core.models import Location
 from apps.core.money import format_amount
 from .models import CentralInvoice, CentralInvoiceChange, CentralOpening, CentralPayment, CentralReturn
@@ -126,7 +127,9 @@ def ledger(location, as_of: date | None = None):
     """Invoices and payments in date order with the running balance after each line (void lines listed, not counted)."""
     rows = []
     inv = CentralInvoice.objects.filter(location=location).select_related("created_by")
-    pay = CentralPayment.objects.filter(location=location).select_related(
+    # T-090: hide_deleted only drops rows from this LIST; a hidden row is always voided, and `running` below never counts
+    # a voided row, so the running balance does not depend on DeletedRecord (balance() never uses hide_deleted)
+    pay = hide_deleted(CentralPayment.objects.filter(location=location)).select_related(
         "created_by", "person", "closing", "expense__payment_source")
     if as_of:
         inv, pay = inv.filter(invoice_date__lte=as_of), pay.filter(paid_on__lte=as_of)
@@ -142,13 +145,13 @@ def ledger(location, as_of: date | None = None):
     for r in ret:
         rows.append({"kind": "return", "date": r.return_date, "obj": r, "debit": 0, "credit": r.amount,
                      "order": (r.return_date, r.created_at, 2, r.pk)})
-    cex = central_expense_exits(location).select_related("source", "created_by")
+    cex = hide_deleted(central_expense_exits(location)).select_related("source", "created_by")
     if as_of:
         cex = cex.filter(exit_date__lte=as_of)
     for x in cex:
         rows.append({"kind": "central_expense", "date": x.exit_date, "obj": x, "debit": 0, "credit": x.amount,
                      "order": (x.exit_date, x.created_at, 3, x.pk)})
-    stf = central_staff_payments(location).select_related("payment_source", "employee", "created_by")
+    stf = hide_deleted(central_staff_payments(location)).select_related("payment_source", "employee", "created_by")
     if as_of:
         stf = stf.filter(expense_date__lte=as_of)
     for x in stf:                                    # T-049 (D-058)

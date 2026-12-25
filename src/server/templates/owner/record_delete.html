@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}حذف {{ d.kind }}{% endblock %}
+{% block content %}
+{# T-090 (owner, D-106): ONE confirm — date, amount, description (+ what goes with it). Owner only. #}
+<div class="page-head"><h1>حذف {{ d.kind }}</h1>{% include "branch/_back.html" with url=back_url %}</div>
+<form method="post" class="card form narrow del-confirm" novalidate>
+  {% csrf_token %}<input type="hidden" name="confirm" value="1"><input type="hidden" name="next" value="{{ back_url }}">
+  <dl class="kv del-confirm__kv">
+    <div><dt>تاریخ</dt><dd>{{ d.day|jdate }}</dd></div>
+    <div><dt>مبلغ</dt><dd class="del-confirm__amt">{{ d.amount|rial }} ریال</dd></div>
+    <div><dt>شرح</dt><dd><bdi>{{ d.text|default:"بدون شرح" }}</bdi></dd></div>
+    {% if d.location %}<div><dt>شعبه</dt><dd>{{ d.location.name }}{% if d.source %} — <bdi>{{ d.source }}</bdi>{% endif %}</dd></div>{% endif %}
+  </dl>
+  {% if with %}
+  <div class="msg msg--warning" role="alert"><strong>این‌ها هم با آن حذف می‌شوند:</strong>
+    <ul>{% for w in with %}<li>{{ w.kind }} — {{ w.day|jdate }} — {{ w.amount|rial }} ریال{% if w.text %} — <bdi>{{ w.text }}</bdi>{% endif %}</li>{% endfor %}</ul>
+  </div>
+  {% endif %}
+  <div class="form__actions">
+    <button type="submit" class="btn btn--danger">حذف شود</button>
+    <a class="btn btn--ghost" href="{{ back_url }}">انصراف</a>
+  </div>
+</form>
+{% endblock %}

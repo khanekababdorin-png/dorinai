@@ -170,9 +170,11 @@ def owner_groups(section=None, cache=None):
         from apps.files.services import unread_message_count
         cache["live"] = list(Location.objects.filter(kind=Location.Kind.BRANCH, is_active=True,
                                                      branch_ops_enabled=True))
-        cache["counts"] = (unread_message_count(),)     # T-087: no expense / exit approval counts any more
+        from apps.sitefeed.services import unseen_count
+        # T-087: no expense / exit approval counts any more; T-090: + new website comments (database only)
+        cache["counts"] = (unread_message_count(), unseen_count())
     live = cache["live"]
-    (unread,) = cache["counts"]
+    unread, site_new = cache["counts"]
     idx = BRANCHES_DEFAULT_SECTION if section is None else section
     branches = [(loc.name, branch_tab_items(loc)[min(idx, 3)][1], ("branch:",)) for loc in live]
     # T-028 (owner): «گزارش صندوق» → pick branch → the branch's cash report page (the same page as the manager's).
@@ -187,12 +189,15 @@ def owner_groups(section=None, cache=None):
         # ---- T-086 (owner): the headings below are under «بیشتر» (OWNER_MAIN = the three above)
         (_reviews_group_label(unread),            # T-087 (D-102): «بررسی خرج‌ها» / «بررسی خروج‌ها» removed
          [(_messages_label(unread), reverse("owner:messages"), ("owner:message",))]),
+        # T-090 (owner): the website comments, first thing under «بیشتر», with the number of new ones
+        (_site_label(site_new), [(_site_label(site_new), reverse("sitefeed:comments"), ("sitefeed:",))]),
         ("حساب‌ها", [("منابع شعب و پوزها", reverse("owner:sources"), ("owner:source", "owner:persons", "finance:")),
                      ("طرف‌حساب‌ها", reverse("owner:parties"), ("owner:part",)),
                      ("حساب با مرکزی", reverse("owner:central"), ("owner:central", "central:")),
                      ("پاک کردن فاکتورهای تأییدنشده", reverse("owner:invoice_clear"), ("owner:invoice_clear",)),
                      # T-089 (D-105): one button for every account; «شروع از صفر» stays reachable from each account
-                     ("شروع از این موجودی", reverse("owner:start_list"), ("owner:start", "owner:restart"))]),
+                     ("شروع از این موجودی", reverse("owner:start_list"), ("owner:start", "owner:restart")),
+                     ("حذف‌شده‌ها", reverse("owner:deleted_list"), ("owner:deleted", "owner:record_delete"))]),  # T-090
         ("پرسنل و فایل‌ها", [("پرسنل شعب", reverse("owner:personnel"), ("owner:personnel",)),
                              ("فایل‌ها", reverse("owner:files"), ("owner:files", "files:"))]),
         ("مسابقه", [("مسابقه", reverse("home:contest"), ("home:contest",))]),          # T-085 (D-100)
@@ -208,6 +213,10 @@ def owner_groups(section=None, cache=None):
         out.append({"label": label, "items": items, "prefixes": prefixes,
                     "paths": tuple(url for _, url, _ in items if url != "/")})
     return out
+
+
+def _site_label(n):
+    return f"نظرات مشتریان ({jalali.to_fa_digits(n)} جدید)" if n else "نظرات مشتریان"
 
 
 def _reviews_group_label(unread):

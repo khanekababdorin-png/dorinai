@@ -1,0 +1,13 @@
+{% load fa %}{# T-090 (owner): «نظرات مشتریان» — owner only, always on the home page, the number of new comments; one tap opens #}
+{# the comments page (sitefeed:comments, database copy — never a fetch on this page). #}
+<article class="win win--tile win--comments" aria-labelledby="h-comments">
+  <a class="win__open" href="{% url 'sitefeed:comments' %}"><span class="visually-hidden">نظرات مشتریان سایت</span></a>
+  <div class="tile">
+    <div class="tile__text">
+      <h2 id="h-comments" class="tile__name">نظرات مشتریان</h2>
+      {% if waiting.site %}<p class="big">{{ waiting.site|fa }} <small>نظر جدید</small></p>
+      {% else %}<p class="big big--missing">نظر جدیدی نیست</p>{% endif %}
+    </div>
+    {% include "home/_art.html" with art="shop" %}
+  </div>
+</article>

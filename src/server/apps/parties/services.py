@@ -38,6 +38,7 @@ from apps.central import services as central_services
 from apps.central.models import CentralPayment
 from apps.core import audit, jalali
 from apps.core.db import lock_location, sum_amount
+from apps.core.deleted import hide_deleted
 from apps.core.models import Location
 from apps.core.money import format_amount
 from .models import Barat, Counterparty, CounterpartyEntry, CounterpartyOpening, PartyAccount
@@ -331,7 +332,8 @@ def _all_rows(acc, op):
         rows.append(Row(day=c.business_date, recorded_at=l.created_at, location=c.location, kind="pos",
                         kind_label="پرداخت از پوز X", description=desc, amount=l.amount, signed=-l.amount,
                         by=l.created_by.username, obj=c, barats=barat_by_line.get((c.pk, l.person_id), [])))
-    for e in CounterpartyEntry.objects.filter(account=acc).select_related("location", "created_by", "payment_source",
+    # T-090: list only — a hidden (owner-deleted) row is always voided and never counted in `running` / account()
+    for e in hide_deleted(CounterpartyEntry.objects.filter(account=acc)).select_related("location", "created_by", "payment_source",
                                                                           "return_of"):
         desc = " — ".join(x for x in (e.description, e.external_ref and f"سند {e.external_ref}",
                                      e.payment_source and f"از منبع {e.payment_source.name}",

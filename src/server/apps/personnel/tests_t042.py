@@ -209,10 +209,9 @@ class PilotEditDeleteTests(T042Base):
         self.assertEqual(x.expense_date, self.today)                 # refused: future = owner only
 
     def test_manager_hard_delete_any_past_day_not_future(self):
-        loc = self.locs["shahin"]
-        self.assertTrue(bs.can_hard_delete_expense(self.mgr["shahin"], loc, self.today - timedelta(days=30)))
-        self.assertFalse(bs.can_hard_delete_expense(self.mgr["shahin"], loc, self.today + timedelta(days=1)))
-        self.assertFalse(bs.can_hard_delete_expense(self.mgr["fatemi"], loc, self.today))
+        # (Superseded 1405/10/04 (2026-12-25), T-090 / D-106: no hard delete; the delete is owner only)
+        self.assertFalse(hasattr(bs, "can_hard_delete_expense"))
+        self.assertFalse(hasattr(bs, "hard_delete_expense"))
 
 
 class DashboardAndVersionTests(T042Base):

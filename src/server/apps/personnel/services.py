@@ -50,6 +50,7 @@ from apps.branch.models import Expense
 from apps.branch.services import (BusinessError, soft, can_edit_day, check_future_day, edit_window_message,
                                   future_allowed)
 from apps.core import audit, jalali
+from apps.core.deleted import hide_deleted
 from apps.core.models import Location
 from apps.core.money import format_amount
 from apps.core.suggest import normalize
@@ -842,8 +843,8 @@ def employment_status(employee):
 def all_payments(employee):
     """T-050 (owner): EVERY «مساعده» / «تسویه حقوق» linked to the person — all months, all periods, while working and
     after leaving — newest first; voided rows are included (shown struck through, not counted). Display only."""
-    return list(Expense.objects.filter(employee=employee, employee_kind__in=[Expense.EmployeeKind.ADVANCE,
-                                                                             Expense.EmployeeKind.SETTLEMENT])
+    return list(hide_deleted(Expense.objects.filter(employee=employee, employee_kind__in=[    # T-090: owner deletes
+                Expense.EmployeeKind.ADVANCE, Expense.EmployeeKind.SETTLEMENT]))
                 .select_related("payment_source", "location")
                 .order_by("-expense_date", "-expense_time", "-pk"))
 
@@ -1171,7 +1172,9 @@ def month_salary(employee, jy, jm, today=None) -> MonthSalary:
                                  expense_date__gte=start, expense_date__lte=end)
     sett = Expense.objects.filter(_settlement_q(jy, jm, start, end), employee=employee,
                                   employee_kind=Expense.EmployeeKind.SETTLEMENT)
-    r.expenses = sorted(list(adv.select_related("payment_source", "location")) + list(sett.select_related("payment_source", "location")),
+    # T-090: the LIST hides the owner's deletes; every total below keeps filtering is_void only
+    r.expenses = sorted(list(hide_deleted(adv).select_related("payment_source", "location"))
+                        + list(hide_deleted(sett).select_related("payment_source", "location")),
                         key=lambda x: (x.expense_date, x.expense_time, x.pk))
     r.advances = adv.filter(is_void=False).aggregate(s=Sum("amount"))["s"] or 0
     r.settlements = sett.filter(is_void=False).aggregate(s=Sum("amount"))["s"] or 0

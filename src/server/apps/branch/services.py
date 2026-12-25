@@ -1072,33 +1072,10 @@ def set_override(request, closing: CashClosing, field: CashFieldDef, amount, rea
 
 
 # ------------------------------------------------------------------ T-037: hard delete of an expense (owner decision)
-
-EXPENSE_DELETE_DAYS = 1   # T-038 (owner, D-048): a manager may hard-delete only today's and yesterday's expenses
-
-
-def can_hard_delete_expense(user, location, day) -> bool:
-    """T-038 (owner decision D-048) — THE ONE rule for the expense hard delete: the owner may delete any date; a
-    manager of the branch only an expense dated today or yesterday (Asia/Tehran). BLOCKING, also during the pilot
-    (D-040 soft rules do not apply to a permanent delete).
-    (Superseded 1405/09/25 (2026-12-16) by T-042 / D-051, pilot: the branch's manager may delete an expense of ANY
-    past day (THE ONE edit-window rule, can_edit_day); future days stay owner only. With PILOT_SOFT_RULES off the
-    D-048 limit (today / yesterday) applies again.)"""
-    if not user.can_write_location(location):
-        return False
-    if user.is_owner:
-        return True
-    from apps.core import pilot
-    today = timezone.localdate()
-    if pilot.soft_rules():
-        return day <= today and can_edit_day(user, location, day)
-    return today - timedelta(days=EXPENSE_DELETE_DAYS) <= day <= today
-
-
-def expense_delete_message():
-    from apps.core import pilot
-    if pilot.soft_rules():
-        return "هزینه‌ی تاریخ آینده را فقط مالک می‌تواند حذف کند."
-    return "مدیر شعبه فقط هزینه‌های امروز و دیروز را می‌تواند کامل حذف کند. برای تاریخ‌های قبل‌تر با مالک هماهنگ کنید."
+# (Superseded 1405/10/04 (2026-12-25), T-090 / D-106: the hard delete (rows erased; managers could delete, D-047 /
+#  D-048 / D-051) is REMOVED. The owner's «حذف مالک» (apps.owner.delete) voids the records, hides them from every list
+#  and can be restored; owner only. can_hard_delete_expense / expense_delete_message / hard_delete_expense are gone;
+#  the preview below is still the one list of what goes with an expense.)
 
 def expense_delete_preview(expense):
     """T-037 (owner, D-047): everything that leaves accounting with `expense`: the central payments made from it
@@ -1115,59 +1092,6 @@ def expense_delete_preview(expense):
     return {"payments": sorted(payments.values(), key=lambda p: p.pk),
             "barats": sorted(barats.values(), key=lambda b: b.pk)}
 
-
-@transaction.atomic
-def hard_delete_expense(request, expense, reason=""):
-    """T-037 (owner decision D-047, «for now»): the owner or the branch's manager deletes an expense FOR GOOD — an
-    exception to «records are never deleted», like the counterparty delete (D-044). Linked records go with it (owner
-    choice): its central payments and supplier barats (expense_delete_preview), its owner review; files stay, unlinked.
-    Balances (card, branch ↔ central, supplier) are computed on read, so every page shows the new figures at once.
-    ONE audit entry keeps the full before-snapshot (who, when, what, amount)."""
-    from django.contrib.contenttypes.models import ContentType
-    from apps.central.models import CentralPayment
-    from apps.core.db import lock_location
-    from apps.files.models import Attachment
-    from apps.parties.models import Barat
-    from .models import ExpenseReview
-    user = request.user
-    loc = expense.location
-    if not user.can_write_location(loc):
-        raise BusinessError("دسترسی حذف در این شعبه را ندارید.")
-    if not can_hard_delete_expense(user, loc, expense.expense_date):     # T-038 (D-048): blocking
-        raise BusinessError(expense_delete_message())
-    lock_location(loc)
-    pv = expense_delete_preview(expense)
-    payments, barats = pv["payments"], pv["barats"]
-    rv = ExpenseReview.objects.filter(expense=expense).select_related("decided_by").first()
-    files = []
-    for obj in [expense] + payments + barats:
-        q = Attachment.objects.filter(linked_type=ContentType.objects.get_for_model(type(obj)), linked_id=str(obj.pk))
-        files += [{"id": a.pk, "linked": f"{type(obj).__name__}:{obj.pk}"} for a in q]
-    before = {"expense": expense.snapshot() | {"id": expense.pk, "location": loc.pk,
-                                               "created_by": expense.created_by.username},
-              "central_payments": [p.snapshot() | {"id": p.pk} for p in payments],
-              "barats": [b.snapshot() | {"id": b.pk} for b in barats],
-              "review": (rv.snapshot() | {"decided_by": rv.decided_by.username if rv.decided_by else None})
-                        if rv else None,
-              "attachments_unlinked": files,
-              "reason": (reason or "").strip()[:300]}
-    Attachment.objects.filter(pk__in=[f["id"] for f in files]).update(linked_type=None, linked_id="")
-    Barat.objects.filter(pk__in=[b.pk for b in barats]).delete()
-    CentralPayment.objects.filter(pk__in=[p.pk for p in payments]).delete()
-    ExpenseReview.objects.filter(expense=expense).delete()
-    pk, amount, desc = expense.pk, expense.amount, expense.description
-    expense.delete()
-    expense.pk = pk
-    extra = []
-    if payments:
-        extra.append(f"{jalali.to_fa_digits(len(payments))} پرداخت به مرکزی")
-    if barats:
-        extra.append(f"{jalali.to_fa_digits(len(barats))} تسویه مرکزی")
-    audit.log(request, "expense.hard_delete", obj=expense, location=loc, before=before,
-              summary=f"حذف کامل هزینه {format_amount(amount)} ریال — {desc} ({jalali.format_input(expense.expense_date)})"
-                      + (f" همراه با {' و '.join(extra)}" if extra else "")
-                      + (f". دلیل: {before['reason']}" if before["reason"] else ""))
-    return before
 
 
 # ------------------------------------------------------------------ T-066 (owner, D-086): cash-report day tools

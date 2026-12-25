@@ -44,6 +44,7 @@
         {% if r.is_return %}<p>کم‌شدن بدهی (پرداخت نیست)</p>{% endif %}
         {% if r.before_opening %}<p>پیش از افتتاحیه — داخل مبلغ افتتاحیه</p>{% endif %}
         <p class="tl__by">{{ r.recorded_at|jdatetime }} — <bdi>{{ r.by }}</bdi></p>
+        {% owner_delete r.obj as del %}{% if del %}<p class="tl__del">{{ del }}</p>{% endif %}{# T-090 (D-106) #}
         {% if r.edit_url or r.void_url %}<div class="btn-row">{% if r.edit_url %}<a class="btn btn--ghost btn--sm" href="{{ r.edit_url }}">اصلاح</a>{% endif %}{% if r.void_url %}<a class="btn btn--ghost btn--sm link--danger" href="{{ r.void_url }}">ابطال</a>{% endif %}</div>{% endif %}
       </div>
     </details>

@@ -99,7 +99,7 @@ class T024Tests(TestCase):
         e.refresh_from_db()
         self.assertTrue(e.is_void)                                  # soft delete: the row stays
         self.assertTrue(Expense.objects.filter(pk=e.pk).exists())
-        self.assertTrue(AuditLog.objects.filter(action="owner.record_delete", object_id=str(e.pk)).exists())
+        self.assertTrue(AuditLog.objects.filter(action="owner.delete", object_id=str(e.pk)).exists())   # T-090 (D-106): owner ✎ «حذف» = «حذف مالک»
         self.assertEqual(self.client.get("/owner/record/nosuch/1/").status_code, 404)
 
     def test_closing_detail_has_owner_pencil_only_for_owner(self):

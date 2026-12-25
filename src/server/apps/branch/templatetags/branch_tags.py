@@ -13,13 +13,6 @@ def editable(day, request):
 
 
 @register.filter
-def deletable(day, request):
-    """T-038 (D-048): True when the signed-in user may hard-delete an expense of this date (the 🗑 link)."""
-    loc = getattr(request, "location", None)
-    return bool(loc and day and services.can_hard_delete_expense(request.user, loc, day))
-
-
-@register.filter
 def over_short_label(value):
     """کسر و اضافه: positive = اضافه, negative = کسری, zero = برابر."""
     if value is None:

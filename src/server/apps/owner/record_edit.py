@@ -339,6 +339,14 @@ def _generic_void(request, obj, reason):
 def soft_delete(request, obj, reason):
     """Soft delete: void (with reason) or deactivate. Never removes a row. Audited with the old values."""
     _require_owner(request, obj)
+    if request.user.is_owner:
+        # T-090 (owner, D-106): the owner's delete of an expense / exit / card supplier payment is «حذف مالک» on every
+        # path (also this ✎ page): gone from every list and total, linked records with it, restorable
+        from .delete import deletable, delete_record
+        if deletable(obj):
+            delete_record(request, obj)
+            obj.refresh_from_db()
+            return obj
     reason = reason.strip() or f"بدون توضیح ({_who(request)})"        # T-024: never blocked for a missing reason
     label = obj._meta.label_lower
     before = snapshot(obj)

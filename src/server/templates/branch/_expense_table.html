@@ -13,8 +13,7 @@
       {% if request.can_write %}<td class="actions">{% if not e.is_void and e.expense_date|editable:request %}
         <a href="{% url 'branch:expense_edit' request.location.code e.pk %}">ویرایش</a>
         <a class="link--danger" href="{% url 'branch:expense_void' request.location.code e.pk %}">ابطال</a>
-        {% if e.expense_date|deletable:request %}<a class="link--danger" href="{% url 'branch:expense_delete' request.location.code e.pk %}" title="حذف کامل (T-037)">🗑 حذف</a>{% endif %}
-      {% endif %}</td>{% endif %}
+      {% endif %}{% owner_delete e %}</td>{% endif %}{# T-090 (D-106): the owner's delete, any date #}
     </tr>
   {% empty %}
     <tr><td colspan="6" class="empty-row">برای این روز هزینه‌ای ثبت نشده است.</td></tr>

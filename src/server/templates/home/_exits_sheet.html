@@ -8,7 +8,7 @@
       <thead><tr><th scope="col">تاریخ</th>{% if boss %}<th scope="col">شعبه</th>{% endif %}<th scope="col">منبع</th><th scope="col">خروج</th><th scope="col" class="num-col">مبلغ</th><th scope="col">ثبت</th></tr></thead>
       <tbody>{% for x in exits.rows %}<tr>
         <td>{{ x.exit_date|jshort:"noweek" }}</td>{% if boss %}<td>{{ x.location.name }}</td>{% endif %}
-        <td><bdi>{{ x.source.name }}</bdi></td><td>{{ x.title }}</td><td class="num-col">{{ x.amount|rial }}</td>
+        <td><bdi>{{ x.source.name }}</bdi></td><td>{{ x.title }}</td><td class="num-col">{{ x.amount|rial }}{% owner_delete x %}</td>
         <td><small>{{ x.created_by.label }}<br>{{ x.created_at|jdatetime }}</small></td>
       </tr>{% empty %}<tr><td colspan="6" class="muted">در این ماه خروجی ثبت نشده است.</td></tr>{% endfor %}</tbody>
     </table></div>
@@ -33,7 +33,7 @@
     <ul class="person-recs">{% for x in rows %}<li>
       <span class="person-recs__date">{{ x.exit_date|jshort:"noweek" }}</span>
       <span class="person-recs__amt num">{{ x.amount|rial }}</span>
-      <span class="person-recs__src"><bdi>{{ x.source.name }}</bdi> — {{ x.location.name }}</span></li>
+      <span class="person-recs__src"><bdi>{{ x.source.name }}</bdi> — {{ x.location.name }}</span>{% owner_delete x %}</li>
     {% empty %}<li>در این ماه خروجی ثبت نشده است.</li>{% endfor %}</ul>
   </div>
 </section>

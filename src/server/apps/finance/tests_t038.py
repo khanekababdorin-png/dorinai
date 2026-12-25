@@ -18,35 +18,24 @@ R = CashFieldDef.Role
 
 
 class DeleteWindowTests(Base):
-    def test_manager_today_and_yesterday_only_owner_any_date_every_branch(self):
+    """(Superseded 1405/10/04 (2026-12-25), T-090 / D-106: the delete is owner only, any date; managers never.)"""
+
+    def test_owner_any_date_managers_never_every_branch(self):
+        from apps.owner.delete import can_delete, delete_record
         with mock.patch("django.utils.timezone.localdate", return_value=D):
             for code in BRANCHES:
                 loc = self.locs[code]
                 src, _ = self.bank_source(loc)
-                mgr = self.mgr[code]
-                self.login(mgr)
-                ok = []
-                for days, allowed in ((0, True), (1, True), (2, False), (30, False)):
+                for days in (0, 1, 2, 30):
                     e = self.expense(loc, src, 100_000 + days, f"آزمون {days}")
                     Expense.objects.filter(pk=e.pk).update(expense_date=D - timedelta(days=days))
                     e.refresh_from_db()
-                    self.assertEqual(branch_services.can_hard_delete_expense(mgr, loc, e.expense_date), allowed, days)
-                    url = reverse("branch:expense_delete", args=[code, e.pk])
-                    r = self.client.get(url)
-                    self.assertEqual(r.status_code, 200 if allowed else 302, days)
-                    page = self.client.get(f"/branch/{code}/expenses/?date={jalali.format_input(e.expense_date)}")
-                    self.assertEqual(url in page.content.decode(), allowed, days)        # 🗑 hidden on older rows
-                    self.client.post(url, {"confirm": "1"})
-                    self.assertEqual(Expense.objects.filter(pk=e.pk).exists(), not allowed, days)
-                    if not allowed:
-                        with self.assertRaises(branch_services.BusinessError):     # the service refuses too
-                            branch_services.hard_delete_expense(req(mgr), e)
-                        ok.append(e)
-                self.login(self.owner)                                                    # owner: any date
-                for e in ok:
-                    self.assertTrue(branch_services.can_hard_delete_expense(self.owner, loc, e.expense_date))
-                    self.client.post(reverse("branch:expense_delete", args=[code, e.pk]), {"confirm": "1"})
-                    self.assertFalse(Expense.objects.filter(pk=e.pk).exists())
+                    self.assertFalse(can_delete(self.mgr[code], e), days)
+                    self.assertTrue(can_delete(self.owner, e), days)
+                    delete_record(req(self.owner), e)
+                    e.refresh_from_db()
+                    self.assertTrue(e.is_void)
+                    self.assertTrue(Expense.objects.filter(pk=e.pk).exists())
 
 
 class ThreeColumnsTests(Base):

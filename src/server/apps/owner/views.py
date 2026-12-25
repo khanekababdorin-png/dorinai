@@ -265,3 +265,57 @@ def invoice_clear(request):
         "branches": branches, "loc": loc, "start": start, "end": end, "rows": rows,
         "total": sum(r.amount for r in rows), "picked": picked if action == "review" else [],
         "picked_total": sum(r.amount for r in picked), "batches": central.bulk_clear_batches()})
+
+
+# ------------------------------------------------------------------ T-090 (owner, D-106): «حذف مالک» + «برگشت»
+
+def _safe_next(request, default):
+    from django.utils.http import url_has_allowed_host_and_scheme
+    back = request.GET.get("next") or request.POST.get("next") or ""
+    if not url_has_allowed_host_and_scheme(back, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+        back = default
+    return back
+
+
+@owner_required
+def record_delete(request, key, pk):
+    """One confirm (date, amount, description + what goes with it) → the record leaves every list and every total.
+    Owner only (owner_required; the service refuses anyone else too)."""
+    from django.http import Http404
+    from django.urls import reverse
+    from . import delete as od
+    from . import record_edit as re_
+    if key not in od.KINDS:
+        raise Http404
+    obj = get_object_or_404(re_.model_for(key), pk=pk)
+    back = _safe_next(request, reverse("owner:dashboard"))
+    if not od.can_delete(request.user, obj):
+        messages.error(request, "این رکورد قبلاً حذف یا باطل شده است.")
+        return redirect(back)
+    if request.method == "POST" and request.POST.get("confirm") == "1":
+        d = od.describe(obj)
+        try:
+            od.delete_record(request, obj)
+        except services.BusinessError as e:
+            messages.error(request, str(e))
+        else:
+            from apps.core.money import format_amount
+            messages.success(request, f"{d['kind']} {format_amount(d['amount'])} ریال حذف شد. "
+                                      "برگشت: «بیشتر» ← «حذف‌شده‌ها».")
+        return redirect(back)
+    return render(request, "owner/record_delete.html", {
+        "d": od.describe(obj), "with": [od.describe(x) for x in od.linked(obj)], "back_url": back})
+
+
+@owner_required
+def deleted_list(request):
+    """The owner's deletes, newest first, each with «برگشت» (once)."""
+    from . import delete as od
+    if request.method == "POST":
+        try:
+            n = od.restore(request, request.POST.get("batch", ""))
+            messages.success(request, f"برگشت داده شد ({n} رکورد). همه‌ی جمع‌ها دوباره حساب شدند.")
+        except services.BusinessError as e:
+            messages.error(request, str(e))
+        return redirect(request.path)
+    return render(request, "owner/deleted_list.html", {"rows": od.batches()})

@@ -144,80 +144,25 @@ class CardFormTests(Base):
 
 
 class HardDeleteTests(Base):
-    def test_manager_deletes_plain_expense_card_balance_follows_audit_kept_every_branch(self):
-        from unittest import mock
-        with mock.patch("django.utils.timezone.localdate", return_value=D):   # T-038: managers delete only today/yesterday
-            self._manager_deletes()
+    """(Superseded 1405/10/04 (2026-12-25), T-090 / D-106: no hard delete any more. The old link refuses every manager
+    and sends the owner to «حذف مالک»; the full behaviour is tested in apps/owner/tests_t090.py.)"""
 
-    def _manager_deletes(self):
+    def test_old_link_refuses_managers_owner_goes_to_owner_delete_every_branch(self):
         for code in BRANCHES:
             loc = self.locs[code]
             src, _ = self.bank_source(loc)
-            bal0 = finance.computed_balance(src, D)
-            self.login(self.mgr[code])
-            self.client.post(f"/branch/{code}/cards/{src.pk}/save/", {"action": "expense", "date": DI,
-                                                                      "category": "نان", "amount": "800,000"})
-            e = Expense.objects.get(location=loc)
-            self.assertEqual(finance.computed_balance(src, D), bal0 - 800_000)
+            e = self.expense(loc, src, 800_000, "نان")
             url = reverse("branch:expense_delete", args=[code, e.pk])
-            self.assertContains(self.client.get(url), "بله، کامل حذف شود")    # confirm page first
-            self.assertTrue(Expense.objects.filter(pk=e.pk).exists())
-            r = self.client.post(url, {"confirm": "1", "reason": "اشتباه"})
-            self.assertEqual(r.status_code, 302)
-            self.assertFalse(Expense.objects.filter(pk=e.pk).exists())
-            self.assertFalse(ExpenseReview.objects.filter(expense_id=e.pk).exists())
-            self.assertEqual(finance.computed_balance(src, D), bal0)          # recomputed
-            log = AuditLog.objects.get(action="expense.hard_delete", object_id=str(e.pk))
-            self.assertEqual((log.actor, log.before["expense"]["amount"]), (self.mgr[code], 800_000))
-            self.assertIn("حذف کامل هزینه", log.summary)
-            # another branch's manager: 404
+            self.login(self.mgr[code])
+            self.assertEqual(self.client.post(url, {"confirm": "1"}).status_code, 403)
             other = next(c for c in BRANCHES if c != code)
             self.login(self.mgr[other])
-            e2 = self.expense(loc, src, 100_000, "یخ")
-            self.assertEqual(self.client.post(reverse("branch:expense_delete", args=[code, e2.pk]),
-                                              {"confirm": "1"}).status_code, 404)
-            self.assertTrue(Expense.objects.filter(pk=e2.pk).exists())
-
-    def test_owner_deletes_expense_with_central_payment_both_go_debt_follows(self):
-        loc = self.locs["shahrara"]
-        src, _ = self.bank_source(loc)
-        debt0 = self.branch_debt(loc)
-        self.login(self.mgr["shahrara"])
-        r = self.client.post("/branch/shahrara/central/payments/direct/", {
-            "method": "card", "source": src.pk, "date": DI, "amount": "3,000,000", "note": "قسط"})
-        self.assertEqual(r.status_code, 302)
-        p = CentralPayment.objects.get(location=loc)
-        e = p.expense
-        self.assertEqual(self.branch_debt(loc), debt0 - 3_000_000)
-        self.login(self.owner)
-        url = reverse("branch:expense_delete", args=["shahrara", e.pk])
-        self.assertContains(self.client.get(url), "پرداخت به مرکزی")          # linked record listed
-        self.assertEqual(self.client.post(url, {"confirm": "1"}).status_code, 302)
-        self.assertFalse(Expense.objects.filter(pk=e.pk).exists())
-        self.assertFalse(CentralPayment.objects.filter(pk=p.pk).exists())
-        self.assertEqual(self.branch_debt(loc), debt0)
-        log = AuditLog.objects.get(action="expense.hard_delete")
-        self.assertEqual(len(log.before["central_payments"]), 1)
-
-    def test_delete_supplier_barat_expense_removes_barat_and_payment(self):
-        loc = self.locs["fatemi"]
-        src, _ = self.bank_source(loc)
-        debt0 = self.branch_debt(loc)
-        kind, doc = parties.pay_supplier(req(self.mgr["fatemi"]), location=loc, source=src, counterparty=self.ghasemi,
-                                         target="central", day=D, amount=2_000_000, note="", client_token="t037-b1")
-        self.assertEqual(kind, "central")
-        b = Barat.objects.get(pk=doc.pk)
-        e, cp_id = b.expense, b.central_payment_id
-        self.assertEqual(self.branch_debt(loc), debt0 - 2_000_000)
-        self.login(self.mgr["fatemi"])
-        from unittest import mock
-        with mock.patch("django.utils.timezone.localdate", return_value=D):   # T-038: managers delete only today/yesterday
-            r = self.client.post(reverse("branch:expense_delete", args=["fatemi", e.pk]), {"confirm": "1"})
-        self.assertEqual(r.status_code, 302)
-        self.assertFalse(Barat.objects.filter(pk=b.pk).exists())
-        self.assertFalse(CentralPayment.objects.filter(pk=cp_id).exists())
-        self.assertFalse(Expense.objects.filter(pk=e.pk).exists())
-        self.assertEqual(self.branch_debt(loc), debt0)
+            self.assertEqual(self.client.post(url, {"confirm": "1"}).status_code, 404)
+            self.login(self.owner)
+            r = self.client.post(url, {"confirm": "1"})
+            self.assertEqual(r.status_code, 302)
+            self.assertIn(reverse("owner:record_delete", args=["expense", e.pk]), r["Location"])
+            self.assertTrue(Expense.objects.filter(pk=e.pk, is_void=False).exists())     # never erased
 
 
 class ReviewerGapTests(Base):
@@ -266,10 +211,9 @@ class ReviewerGapTests(Base):
         kind, doc = parties.pay_supplier(req(self.mgr["shahin"]), location=loc, source=src, counterparty=self.ghasemi,
                                          target="central", day=D, amount=1_500_000, note="", client_token="t037-b2")
         e = Barat.objects.get(pk=doc.pk).expense
-        branch_services.hard_delete_expense(req(self.owner), e, "آزمون")
-        log = AuditLog.objects.get(action="expense.hard_delete")
-        self.assertEqual((len(log.before["barats"]), len(log.before["central_payments"])), (1, 1))
-        self.assertEqual(log.before["expense"]["amount"], 1_500_000)
-        self.assertIn("review", log.before)
-        self.assertIn("attachments_unlinked", log.before)
-        self.assertEqual(log.before["reason"], "آزمون")
+        # T-090 (D-106): «حذف مالک» — one audit entry per record (expense + barat + central payment), full before
+        from apps.owner.delete import delete_record
+        delete_record(req(self.owner), e)
+        logs = AuditLog.objects.filter(action="owner.delete")
+        self.assertEqual(sorted(l.object_type for l in logs), ["Barat", "CentralPayment", "Expense"])
+        self.assertEqual(logs.get(object_type="Expense").before["amount"], 1_500_000)

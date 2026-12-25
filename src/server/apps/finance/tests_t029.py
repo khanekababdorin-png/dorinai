@@ -100,7 +100,7 @@ class CardPageTests(Base):
         nxt = finance.card_day(src, D + datetime.timedelta(days=1))
         self.assertEqual((nxt.base, nxt.base_kind), (7_500_000, "real"))
         page = self.client.get(card_url(loc, src)).content.decode()
-        self.assertIn("موجودی واقعی دیشب کارت", page)
+        self.assertIn("موجودی واقعی دیشب", page)      # T-090: label without «کارت»
         self.assertIn("کسر", page)
         # past days: balance only
         page = self.client.get(card_url(loc, src, D + datetime.timedelta(days=1))).content.decode()

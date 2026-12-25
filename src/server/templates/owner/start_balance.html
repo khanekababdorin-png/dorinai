@@ -2,17 +2,14 @@
 {% load fa %}
 {% block title %}شروع از این موجودی — {{ t.label }}{% endblock %}
 {% block content %}
-<div class="page-head"><h1><bdi>{{ t.label }}</bdi></h1>{% url 'owner:start_list' as back_url %}{% include "branch/_back.html" with url=back_url %}</div>
-<section class="card">
-  <dl class="kv">
-    <div><dt>مانده‌ی فعلی</dt><dd class="num">{% if balance is None %}<span class="missing">ناقص</span>{% else %}{{ balance|rial }} <small>ریال</small>{% endif %}</dd></div>
-    <div><dt>شروع فعلی</dt><dd>{% if op %}{{ op.start_date|jdate }}{% else %}از ابتدا{% endif %}</dd></div>
-  </dl>
-</section>
+{# T-092 (owner): data-stay-top — the page never jumps to an old scroll position (app.js restoreReturn) #}
+<div class="page-head" data-stay-top><h1><bdi>{{ t.label }}</bdi></h1>{% url 'owner:start_list' as back_url %}{% include "branch/_back.html" with url=back_url %}</div>
 
 {% if preview %}
-<section class="card start-preview" role="status">
+{# T-092: after «نمایش مانده‌ی جدید» ONLY this card is shown (the form is hidden until «اصلاح») #}
+<section class="card start-preview" role="status" id="start-preview">
   <h2>پیش از تأیید ببینید</h2>
+  <p class="pill pill--warn start-preview__state">هنوز ثبت نشده</p>
   <dl class="kv kv--big">
     <div><dt>روز</dt><dd>{{ preview.day|jdate }}{% if t.kind == "source" %} — موجودی پایان همین روز؛ مانده‌ی جدید از روز بعد حساب می‌شود{% elif t.kind == "employee" %} — از اول همین ماه ({{ preview.start_date|jdate }}){% endif %}</dd></div>
     {% if preview.words %}<div><dt>وضعیت</dt><dd><bdi>{{ preview.words }}</bdi></dd></div>{% endif %}
@@ -20,13 +17,26 @@
     <div><dt>مانده‌ی قبلی</dt><dd class="num">{% if preview.old_balance is None %}<span class="missing">ناقص</span>{% else %}{{ preview.old_balance|rial }}{% endif %}</dd></div>
     <div><dt>مانده‌ی جدید (امروز)</dt><dd class="num num--strong">{% if preview.new_balance is None %}<span class="missing">ناقص</span>{% else %}{{ preview.new_balance|rial }}{% endif %}</dd></div>
   </dl>
-  <form method="post" class="form" novalidate>
-    {% csrf_token %}<input type="hidden" name="action" value="confirm">
-    {% for field in form %}<input type="hidden" name="{{ field.html_name }}" value="{{ field.value|default_if_none:'' }}">{% endfor %}
-    <div class="form__actions form__actions--bar"><button type="submit" class="btn btn--primary">تأیید شروع از این موجودی</button></div>
-  </form>
+  <div class="start-preview__actions">
+    <form method="post" novalidate>
+      {% csrf_token %}<input type="hidden" name="action" value="confirm">
+      {% for field in form %}<input type="hidden" name="{{ field.html_name }}" value="{{ field.value|default_if_none:'' }}">{% endfor %}
+      <button type="submit" class="btn btn--primary">تأیید شروع از این موجودی</button>
+    </form>
+    <form method="post" novalidate>
+      {% csrf_token %}<input type="hidden" name="action" value="edit">
+      {% for field in form %}<input type="hidden" name="{{ field.html_name }}" value="{{ field.value|default_if_none:'' }}">{% endfor %}
+      <button type="submit" class="btn btn--ghost">اصلاح</button>
+    </form>
+  </div>
 </section>
-{% endif %}
+{% else %}
+<section class="card">
+  <dl class="kv">
+    <div><dt>مانده‌ی فعلی</dt><dd class="num">{% if balance is None %}<span class="missing">ناقص</span>{% else %}{{ balance|rial }} <small>ریال</small>{% endif %}</dd></div>
+    <div><dt>شروع فعلی</dt><dd>{% if op %}{{ op.start_date|jdate }}{% else %}از ابتدا{% endif %}</dd></div>
+  </dl>
+</section>
 
 <form method="post" class="card form narrow" novalidate>
   {% csrf_token %}<input type="hidden" name="action" value="preview">
@@ -54,5 +64,6 @@
   {% if t.kind != "employee" %}<p><a href="{% url 'owner:restart_detail' t.kind t.obj.pk %}">سوابق قبلی این حساب</a></p>{% endif %}
   </details>
 </section>
+{% endif %}
 {% endif %}
 {% endblock %}

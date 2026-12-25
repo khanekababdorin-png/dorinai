@@ -1454,6 +1454,10 @@ label, dt, th, .lrow__main, .entry-row__title, .party-list__name { font-weight: 
 .start-preview { border: 2px solid var(--gold); background: var(--gold-soft); }
 .kv--big dd { font-size: var(--t-amount); font-weight: 800; }
 .num--strong { color: var(--ruby-800); font-size: var(--t-big); }
+.start-preview__state { display: inline-block; margin: 0 0 8px; }      /* T-092: «هنوز ثبت نشده» */
+.start-preview__actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.start-preview__actions form { margin: 0; }
+.start-preview__actions .btn { min-height: var(--tap); }
 .bulk-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .lrow--check { display: flex; align-items: center; gap: 10px; cursor: pointer; min-height: var(--tap); }
 .lrow--check input[type="checkbox"], .check input { width: 22px; height: 22px; flex: 0 0 auto; }

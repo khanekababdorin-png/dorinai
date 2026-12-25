@@ -1005,7 +1005,7 @@
       if (sessionStorage.getItem("dorin.back") === "1") { viaBack = true; }
       sessionStorage.removeItem("dorin.back");
     } catch (e) {}
-    if (!viaBack) return;
+    if (!viaBack || document.querySelector("[data-stay-top]")) return;     // T-092: stay at the top
     var s = scrollStore();
     var y = s[location.pathname + location.search];
     if (typeof y !== "number") y = s[location.pathname];
@@ -1233,6 +1233,9 @@
       return;
     }
     clearReturn();
+    // T-092 (owner): a page marked data-stay-top (e.g. «شروع از این موجودی»: the preview / the saved message sit at
+    // the top) is never moved to the remembered position — otherwise the preview is above the screen.
+    if (document.querySelector("[data-stay-top]")) { window.scrollTo(0, 0); return; }
     if (r.open) {
       Array.prototype.forEach.call(document.querySelectorAll(ENTRY_BOXES), function (b) {
         if (boxKey(b) === r.open) b.open = true;

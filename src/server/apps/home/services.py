@@ -61,8 +61,12 @@ def build(user, *, day: date | None = None, now: datetime | None = None) -> dict
     from apps.finance.services import home_exits
     from apps.parties.services import branch_supplier_debts, central_supplier_debts, largest_debt_first
 
+    chosen = day
     day = day or report_day(now)
     today = timezone.localdate()
+    # T-092 (owner): the «حساب با مرکزی» tiles use TODAY (not the 15:00 rule), unless a date was chosen — a start dated
+    # today must show at once. The balance itself is THE ONE central.services.balance (unchanged).
+    debt_day = chosen or timezone.localtime(now).date()
     boss = user.is_owner or user.is_partner
     locs = home_locations(user)
 
@@ -75,7 +79,7 @@ def build(user, *, day: date | None = None, now: datetime | None = None) -> dict
                for loc in locs}
     sales = [SalesTile(loc, day_total(loc, day, windows[loc.pk]), past_days(loc, day, HISTORY_DAYS, windows[loc.pk]))
              for loc in locs]
-    accounts = branches_debt(locs, day).rows                       # [(Location, Balance)] as of the shown day
+    accounts = branches_debt(locs, debt_day).rows                  # [(Location, Balance)] as of debt_day (T-092)
 
     lists = []
     if boss:
@@ -87,7 +91,7 @@ def build(user, *, day: date | None = None, now: datetime | None = None) -> dict
 
     ctx = {"day": day, "today": today, "is_today": day == today, "yesterday": today - timedelta(days=1),
            "boss": boss, "locations": locs,
-           "sales": sales, "accounts": accounts, "party_lists": lists,
+           "sales": sales, "accounts": accounts, "debt_day": debt_day, "party_lists": lists,
            "exits": home_exits(user, day, locs), "card_alerts": [], "mtd_rows": []}
 
     if user.sees_shortage_alerts and locs:              # owner + partners only (D-084a / D-085); managers never

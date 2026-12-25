@@ -11,10 +11,15 @@ nothing to rebuild.
 T-089 (owner, D-105): the card day and the past-days value now follow the real-balance chain (a day continues from the
 last real balance, finance.services.expected_balance); both readings are compared here exactly as before, plus the
 chain balance of each day (SourceLedger.expected == expected_balance). Still read only.
+T-092 (owner): each branch is read inside ONE read-only snapshot (read_only_snapshot: PostgreSQL REPEATABLE READ READ
+ONLY, always rolled back), so a record saved or deleted during the run is never a false difference; every DIFFERENT
+line prints both values (fast / slow).
 """
+from contextlib import contextmanager
 from datetime import timedelta
 
 from django.core.management.base import BaseCommand, CommandError
+from django.db import connection, transaction
 from django.utils import timezone
 
 from apps.branch import cash
@@ -101,39 +106,72 @@ class Command(BaseCommand):
         today = timezone.localdate()
         checked, diffs = 0, []
         for loc in Location.objects.filter(kind=Location.Kind.BRANCH, branch_ops_enabled=True).order_by("pk"):
-            sources = services.sources_of(loc)
-            ledgers = services.ledgers_for(sources)
-            for s in sources:
-                led = ledgers[s.pk]
-                first = led.start or (min(led._days) if led._days else today)
-                if days:
-                    first = max(first, today - timedelta(days=days - 1))
-                d = first
-                while d <= today:
-                    pairs = (("balance", led.computed(d), services.computed_balance(s, d)),
-                             ("card", services.card_day(s, d, led), services.card_day(s, d)),
-                             ("past", services.card_balance(s, d, led), services.card_balance(s, d)),
-                             ("chain", led.expected(d), services.expected_balance(s, d)))     # T-089 (D-105)
-                    nxt = d + timedelta(days=1)
-                    if d == today or jalali.month_start(nxt) == nxt:     # month strip: today + each month's last day
-                        cell = services.card_month_to_date(s, d, led)
-                        pairs += (("strip", (cell.total, cell.counted, cell.missing), _strip_direct(s, d)),)
-                    for what, fast, slow in pairs:
-                        checked += 1
-                        if fast != slow:
-                            diffs.append(f"{loc.name} / {s.name} / {jalali.format_date(d)} / {what}")
-                    d += timedelta(days=1)
-            first = today - timedelta(days=(days or 400) - 1)
-            w = cash.CashWindow(loc, first, today)
-            d = first
-            while d <= today:
-                checked += 1
-                if cash.day_total(loc, d, w) != cash.day_total(loc, d):
-                    diffs.append(f"{loc.name} / گزارش صندوق / {jalali.format_date(d)}")
-                d += timedelta(days=1)
+            # T-092 (owner): both readings of ONE branch come from ONE read-only snapshot, so a record saved or deleted
+            # while the check runs can never show up as a false difference. Nothing is ever written.
+            with read_only_snapshot():
+                checked += self._check_branch(loc, today, days, diffs)
             self.stdout.write(f"{loc.name}: done")
         for line in diffs[:50]:
             self.stdout.write(f"DIFFERENT: {line}")
         self.stdout.write(f"{checked} figures checked, {len(diffs)} different.")
         if diffs:
             raise CommandError("Some figures differ — nothing was changed; report this to the developer.")
+
+    def _check_branch(self, loc, today, days, diffs):
+        """Compare the fast and the day-by-day reading of one branch; a difference is appended to `diffs` WITH both
+        values (T-092). Returns how many figures were compared."""
+        checked = 0
+        sources = services.sources_of(loc)
+        ledgers = services.ledgers_for(sources)
+        for s in sources:
+            led = ledgers[s.pk]
+            first = led.start or (min(led._days) if led._days else today)
+            if days:
+                first = max(first, today - timedelta(days=days - 1))
+            d = first
+            while d <= today:
+                pairs = (("balance", led.computed(d), services.computed_balance(s, d)),
+                         ("card", services.card_day(s, d, led), services.card_day(s, d)),
+                         ("past", services.card_balance(s, d, led), services.card_balance(s, d)),
+                         ("chain", led.expected(d), services.expected_balance(s, d)))     # T-089 (D-105)
+                nxt = d + timedelta(days=1)
+                if d == today or jalali.month_start(nxt) == nxt:     # month strip: today + each month's last day
+                    cell = services.card_month_to_date(s, d, led)
+                    pairs += (("strip", (cell.total, cell.counted, cell.missing), _strip_direct(s, d)),)
+                for what, fast, slow in pairs:
+                    checked += 1
+                    if fast != slow:
+                        diffs.append(f"{loc.name} / {s.name} / {jalali.format_date(d)} / {what}: "
+                                     f"fast={fast!r} slow={slow!r}")
+                d += timedelta(days=1)
+        first = today - timedelta(days=(days or 400) - 1)
+        w = cash.CashWindow(loc, first, today)
+        d = first
+        while d <= today:
+            checked += 1
+            fast, slow = cash.day_total(loc, d, w), cash.day_total(loc, d)
+            if fast != slow:
+                diffs.append(f"{loc.name} / گزارش صندوق / {jalali.format_date(d)}: fast={fast!r} slow={slow!r}")
+            d += timedelta(days=1)
+        return checked
+
+
+class _ReadOnlyDone(Exception):
+    """Raised at the end of a snapshot so its transaction is always rolled back (nothing can ever be written)."""
+
+
+@contextmanager
+def read_only_snapshot():
+    """T-092 (owner): ONE consistent read-only snapshot. PostgreSQL: REPEATABLE READ + READ ONLY (every query of the
+    block sees the same committed data; any write is refused by the database). SQLite (dev): one transaction — a
+    reader keeps one consistent view until it ends. The block is always rolled back."""
+    outer = not connection.in_atomic_block          # SET TRANSACTION must be the first statement of a real transaction
+    try:
+        with transaction.atomic():
+            if connection.vendor == "postgresql" and outer:
+                with connection.cursor() as c:
+                    c.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+            yield
+            raise _ReadOnlyDone
+    except _ReadOnlyDone:
+        pass

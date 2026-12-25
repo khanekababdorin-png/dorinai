@@ -163,7 +163,8 @@ def start_balance(request, kind, pk):
     t = _target(kind, pk)
     url = reverse("owner:start_balance", args=[kind, pk])
     action = request.POST.get("action", "")
-    form = StartForm(request.POST if action in ("preview", "confirm") else None, target=t,
+    # T-092 (owner): «اصلاح» on the preview returns to the SAME filled form (action "edit": nothing is checked or saved)
+    form = StartForm(request.POST if action in ("preview", "confirm", "edit") else None, target=t,
                      initial={"day": timezone.localdate()})
     undo = UndoForm(request.POST if action == "undo" else None)
     preview = None

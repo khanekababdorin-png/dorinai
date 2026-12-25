@@ -49,13 +49,13 @@
 <p class="hsec act"><a class="btn-h" href="{% url 'home:contest' %}">مسابقه‌ی فروش هنوز شروع نشده است — شروع دوره</a></p>{% endif %}
 {% if announced %}{% include "home/_announced.html" %}{% endif %}
 
-{# ---- b) each branch's account with Central, as of the shown day ---- #}
+{# ---- b) each branch's account with Central, as of TODAY (T-092; a chosen date wins) ---- #}
 <section class="hsec" aria-labelledby="h-acc">
   <h2 id="h-acc" class="hsec__title">حساب با مرکزی</h2>
   <div class="hgrid{% if not boss %} hgrid--one{% endif %}">
   {% for loc, b in accounts %}
     <article class="win win--tile">
-      <span class="win__tab">تا {{ day|jshort }}</span>
+      <span class="win__tab">تا {{ debt_day|jshort }}</span>
       <a class="win__open" href="{% url 'central:home' loc.code %}"><span class="visually-hidden">حساب شعبه {{ loc.name }} با مرکزی</span></a>
       <div class="tile">
         <div class="tile__text">

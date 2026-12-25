@@ -1626,6 +1626,30 @@ fieldset.wh-off:disabled input, fieldset.wh-off:disabled select, fieldset.wh-off
 .wh-piece-price { margin: 0 0 6px; font-weight: 700; }
 [data-wh-kg-only][hidden], [data-wh-piece-only][hidden], .wh-line[hidden] { display: none !important; }
 
+/* ---- T-093b (owner, D-112): central's stock, count, waste ---- */
+.wh-stock > li { border-bottom: 1px solid var(--line); }
+.wh-stock > li:last-child { border-bottom: 0; }
+.wh-stock > li > a { display: block; color: inherit; text-decoration: none; padding: 0 6px 8px; }
+.wh-stock > li > a:hover, .wh-stock > li > a:focus-visible { background: var(--gold-soft); }
+.wh-stock .sumline { border-bottom: 0; padding-bottom: 2px; flex-wrap: wrap; }
+.wh-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; color: var(--ink-2); }
+.wh-sub__diff { margin-inline-start: auto; font-weight: 800; }
+.wh-note { color: var(--ink-2); font-weight: 600; }
+.wh-last { margin: 0 0 10px; }
+.wh-dayline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0 0 10px; }
+.wh-count { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 26rem), 1fr)); gap: 12px; margin-bottom: 14px; }
+.wh-count > .wh-item { margin: 0; padding: 10px 14px 8px; }
+.wh-count .wh-item__name { margin: 0; }
+.wh-count .sumline { flex-wrap: wrap; }
+.wh-count .sumline__amt { margin-inline-start: auto; }
+.wh-fields--count { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; margin-top: 8px; }
+.wh-fields--count .field { margin-bottom: 6px; }
+.wh-diff { min-height: 1.8em; margin: 4px 0 0; font-weight: 800; }
+.wh-old > details { opacity: .75; }
+.wh-tldiff { display: inline-block; font-size: var(--t-min); }
+.wh-zero { display: flex; align-items: center; gap: 10px; min-height: var(--tap); font-weight: 700; margin-bottom: 8px; }
+.wh-zero input { width: 22px; height: 22px; min-height: 0; margin: 0; flex: none; }
+
 /* ==== T-092b (owner): central's debt beside a ticked counterparty (branch manager) + the owner's ticks ==== */
 .debt-box { margin: 2px 0 10px; padding: 10px 14px; border: 1.5px solid var(--gold-300); border-radius: 12px;
   background: var(--gold-100); color: var(--burgundy-800); }

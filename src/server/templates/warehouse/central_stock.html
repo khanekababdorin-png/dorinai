@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}موجودی — {{ place_name }}{% endblock %}
+{% block content %}
+{# T-093b (owner, D-112): central's stock, read from the records (warehouse.stock). Tap = the item's history. #}
+{% include "warehouse/_head.html" with title="موجودی سردخانه" sub=place_name %}
+<section class="card wh-list" aria-label="موجودی کالاها">
+  {% include "warehouse/_remind.html" %}
+  {% include "warehouse/_stock_rows.html" %}
+</section>
+{% if user.is_owner %}<p><a class="btn btn--ghost" href="{% url 'warehouse:start' place.code %}">شروع از این موجودی</a></p>{% endif %}
+{% endblock %}

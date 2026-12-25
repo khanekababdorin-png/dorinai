@@ -1,7 +1,14 @@
 {% extends "base.html" %}
 {% block title %}انبار{% endblock %}
 {% block content %}
-{# T-091 (owner): the owner's warehouse — its 4 parts. Preview, look only. #}
-{% include "warehouse/_head.html" with title="انبار" %}
+{# T-091 (owner): the owner's warehouse — its 4 parts. T-093b: central's stock and its latest shortage / surplus. #}
+{% include "warehouse/_head.html" with title="انبار" live=stock_place %}
 {% include "warehouse/_tiles.html" %}
+{% if stock_place %}
+<section class="card wh-list" aria-labelledby="wh-central">
+  <div class="card__head"><h2 id="wh-central">موجودی مرکزی</h2></div>
+  {% include "warehouse/_remind.html" %}
+  {% include "warehouse/_stock_rows.html" with rows=stock_rows place=stock_place show_diff=True %}
+</section>
+{% endif %}
 {% endblock %}

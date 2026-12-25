@@ -20,6 +20,10 @@ def render_home(request):
     ctx = services.build(request.user, day=day)
     from apps.warehouse.access import sees_warehouse
     ctx["warehouse"] = sees_warehouse(request.user)          # T-091: the «انبار» window
+    if ctx["warehouse"] and (request.user.is_owner or request.user.is_partner):      # T-093b: central's last count
+        from apps.warehouse import access, parts, stock
+        central = next((p for p in access.all_places() if parts.is_on("stock", p)), None)
+        ctx["stock_remind"] = stock.count_reminder(central) if central else None
     return render(request, "home/home.html", ctx)
 
 

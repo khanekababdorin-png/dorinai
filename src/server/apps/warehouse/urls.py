@@ -19,4 +19,7 @@ urlpatterns = [
     path("<slug:code>/stock/<slug:key>/", v.stock_item, name="stock_item"),
     path("<slug:code>/count/", v.count, name="count"),
     path("<slug:code>/waste/", v.waste, name="waste"),
+    path("<slug:code>/waste/<int:pk>/", v.waste_edit, name="waste_edit"),     # T-093b: central (owner, central manager)
+    path("<slug:code>/start/", v.start, name="start"),                       # T-093b: owner only, the whole place
+    path("<slug:code>/start/<slug:key>/", v.start, name="start_item"),       # T-093b: owner only, one item
 ]

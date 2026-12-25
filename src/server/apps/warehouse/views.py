@@ -2,7 +2,8 @@
 button is switched off while its part is off (parts.PARTS); nothing is read from or written to the database except
 the places (Location) and the user. Access: access.can_open (one rule), else 404.
 T-092 (owner, D-108): the part «items» is ON — «کالاها و قیمت‌ها» (owner only): items, price versions, «شروع رسمی»,
-the item invoices whose amount was changed. Writing rules: warehouse.services; price rule: warehouse.pricing."""
+the item invoices whose amount was changed. T-093b (D-112): stock, count and waste of CENTRAL are live (stock_views).
+Writing rules: warehouse.services; price rule: warehouse.pricing."""
 from functools import wraps
 
 from django.contrib import messages
@@ -16,9 +17,10 @@ from django.utils import timezone
 from apps.branch.services import BusinessError
 from apps.core import jalali
 from apps.core.models import AuditLog
-from . import access, parts
+from . import access, parts, stock_views
 
 SAFE = ("GET", "HEAD", "OPTIONS")
+POST_PAGES = frozenset({"items", "item", "pending", "count", "waste", "waste_edit", "start"})   # every other page: GET only
 
 
 def warehouse_view(page, part):
@@ -35,7 +37,7 @@ def warehouse_view(page, part):
                     raise Http404
             if not access.can_open(request.user, page, place):
                 raise Http404
-            if request.method not in SAFE and not parts.is_on(part):
+            if request.method not in SAFE and (page not in POST_PAGES or not parts.is_on(part, place)):
                 raise PermissionDenied
             if place is not None:
                 kwargs["place"] = place
@@ -47,7 +49,7 @@ def warehouse_view(page, part):
 def _ctx(request, part, place=None, **extra):
     ctx = {"enter": access.can_enter(request.user, part, place), "place": place,
            "place_name": access.place_label(place) if place is not None else "",
-           "central": access.is_central(place)}
+           "central": access.is_central(place), "live": parts.is_on(part, place)}
     ctx.update(extra)
     return ctx
 
@@ -62,7 +64,8 @@ def _place_tiles(user, place):
 
 
 def _places(user, target):
-    return [{"label": access.place_label(p), "url": reverse(target, args=[p.code])} for p in access.places_for(user)]
+    return [{"label": access.place_label(p), "url": reverse(target, args=[p.code]), "soon": not parts.is_on("stock", p)}
+            for p in access.places_for(user)]
 
 
 @warehouse_view("home", "stock")
@@ -70,9 +73,15 @@ def home(request):
     """Owner: its 4 tiles. Partner / accountant: choose a place. Central / branch manager: its own place's page."""
     u = request.user
     if u.is_owner:
-        tiles = [("کالاها و قیمت‌ها", reverse("warehouse:items")), ("موجودی", reverse("warehouse:places")),
-                 ("مقایسهٔ شعبه‌ها", reverse("warehouse:compare")), ("آنالیز غذاها", reverse("warehouse:dishes"))]
-        return render(request, "warehouse/hub.html", _ctx(request, "stock", tiles=[{"label": l, "url": x} for l, x in tiles]))
+        central = next((p for p in access.all_places() if access.is_central(p)), None)     # T-093b: central's stock here
+        extra = {}
+        if central is not None and parts.is_on("stock", central):
+            from . import stock as svc
+            extra = {"stock_place": central, "stock_rows": svc.overview(central), "remind": svc.count_reminder(central)}
+        tiles = [("کالاها و قیمت‌ها", reverse("warehouse:items"), "items"), ("موجودی", reverse("warehouse:places"), "stock"),
+                 ("مقایسهٔ شعبه‌ها", reverse("warehouse:compare"), "compare"), ("آنالیز غذاها", reverse("warehouse:dishes"), "dishes")]
+        return render(request, "warehouse/hub.html", _ctx(request, "stock", tiles=[
+            {"label": l, "url": x, "soon": not parts.is_on(p, central)} for l, x, p in tiles], **extra))
     if u.is_partner or u.is_accountant:
         return places(request)
     return _place_page(request, access.places_for(u)[0])
@@ -115,12 +124,17 @@ def _back(user, place, page):
 
 @warehouse_view("stock", "stock")
 def stock(request, place):
+    if parts.is_on("stock", place):                 # T-093b (D-112): central is live, a branch stays the preview
+        return stock_views.stock(request, place, _ctx(request, "stock", place, back=_back(request.user, place, "stock")))
     return render(request, "warehouse/stock.html", _ctx(request, "stock", place, items=parts.item_list(),
                                                         back=_back(request.user, place, "stock")))
 
 
 @warehouse_view("stock_item", "stock")
 def stock_item(request, place, key):
+    if parts.is_on("stock", place):
+        return stock_views.stock_item(request, place, key, _ctx(request, "stock", place,
+                                                                back=reverse("warehouse:stock", args=[place.code])))
     name = parts.item_name(key)
     if name is None:
         raise Http404
@@ -130,14 +144,29 @@ def stock_item(request, place, key):
 
 @warehouse_view("count", "count")
 def count(request, place):
+    if parts.is_on("count", place):
+        return stock_views.count(request, place, _ctx(request, "count", place, back=_back(request.user, place, "count")))
     return render(request, "warehouse/count.html", _ctx(request, "count", place, items=parts.item_list(),
                                                         back=_back(request.user, place, "count")))
 
 
 @warehouse_view("waste", "waste")
 def waste(request, place):
+    if parts.is_on("waste", place):
+        return stock_views.waste(request, place, _ctx(request, "waste", place, back=_back(request.user, place, "waste")))
     return render(request, "warehouse/waste.html", _ctx(request, "waste", place, items=parts.item_list(),
                                                         back=_back(request.user, place, "waste")))
+
+
+@warehouse_view("waste_edit", "waste")
+def waste_edit(request, place, pk):
+    return stock_views.waste_edit(request, place, pk, _ctx(request, "waste", place))
+
+
+@warehouse_view("start", "stock")
+def start(request, place, key=None):
+    """T-093b: «شروع از این موجودی» of central's stock — owner only (access.CENTRAL_OWNER_PAGES)."""
+    return stock_views.start(request, place, key, _ctx(request, "stock", place))
 
 
 @warehouse_view("items", "items")

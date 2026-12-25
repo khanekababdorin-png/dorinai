@@ -1,0 +1,5 @@
+{% load fa %}{# T-093b: the inputs of one item — full packs per pack size, then the partial pack. Needs `r`. #}
+<div class="wh-fields wh-fields--count">
+{% for f in r.fields %}<div class="field"><label for="{{ f.name }}">بستهٔ کامل <small>({{ f.plain|kg }} {% if r.item.is_piece %}عددی{% else %}کیلویی{% endif %})</small></label><input id="{{ f.name }}" name="{{ f.name }}" value="{{ f.value }}" type="text" inputmode="numeric" dir="ltr" autocomplete="off" data-size="{{ f.plain }}"><input type="hidden" name="{{ f.sname }}" value="{{ f.size }}"></div>{% endfor %}
+<div class="field"><label for="q-{{ r.item.pk }}">بستهٔ نیمه‌کاره <small>({% if r.item.is_piece %}عدد{% else %}کیلو{% endif %})</small></label><input id="q-{{ r.item.pk }}" name="q-{{ r.item.pk }}" value="{{ r.partial }}" type="text" inputmode="decimal" dir="ltr" autocomplete="off" data-size="1"></div>
+</div>

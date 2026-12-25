@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}شروع از این موجودی — {{ place_name }}{% endblock %}
+{% block content %}
+{# T-093b (owner only, D-112): like the T-089 button of the money accounts — the day, the stock at its END, old and new #}
+{# stock, confirm. Older records stay visible; the last start can be undone. #}
+<div data-stay-top>{% if item %}{% include "warehouse/_head.html" with title="شروع از این موجودی" sub=item.name %}{% else %}{% include "warehouse/_head.html" with title="شروع از این موجودی" sub=place_name %}{% endif %}</div>
+{% if preview %}
+<section class="card start-preview" role="status" id="start-preview">
+  <h2>پیش از تأیید ببینید</h2>
+  <p class="pill pill--warn start-preview__state">هنوز ثبت نشده</p>
+  <p class="wh-last">موجودی پایان <strong>{{ day|jdate }}</strong></p>
+  <ul class="wh-rows">{% for p in preview %}<li><div class="sumline"><span class="sumline__label"><bdi>{{ p.item.name }}</bdi> <small>امروز: {% if p.old.known %}{{ p.old.qty.total_text }}{% else %}{{ p.old.missing }}{% endif %} ← {% if p.new.known %}{{ p.new.qty.total_text }}{% else %}{{ p.new.missing }}{% endif %}</small></span><span class="sumline__amt">{{ p.typed.total_text }}</span></div></li>{% endfor %}</ul>
+  <div class="start-preview__actions">
+    <form method="post" novalidate>{% csrf_token %}<input type="hidden" name="action" value="confirm">{% for k, v in hidden %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}<button type="submit" class="btn btn--primary">تأیید شروع از این موجودی</button></form>
+    <form method="post" novalidate>{% csrf_token %}<input type="hidden" name="action" value="edit">{% for k, v in hidden %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}<button type="submit" class="btn btn--ghost">اصلاح</button></form>
+  </div>
+</section>
+{% else %}
+<div class="wh-dayline">{% include "branch/_datechip.html" %}<span class="hint">موجودی پایان همین روز را بنویسید</span></div>
+{% if error %}<div class="msg msg--error" role="alert">{{ error }}</div>{% endif %}
+<form method="post" action="{{ request.path }}" novalidate>{% csrf_token %}<input type="hidden" name="action" value="preview"><input type="hidden" name="day" value="{{ day|jinput }}">
+<ul class="wh-items wh-count">
+{% for r in rows %}<li class="wh-item"><h2 class="wh-item__name"><bdi>{{ r.item.name }}</bdi></h2>{% include "warehouse/_count_fields.html" %}</li>{% endfor %}
+</ul>
+<div class="card form">
+  <label class="wh-zero"><input type="checkbox" name="zero" value="1"{% if zero %} checked{% endif %}> {% if item %}خانه‌ی خالی یعنی صفر{% else %}کالاهای خالی از صفر شروع شوند (وگرنه دست نمی‌خورند){% endif %}</label>
+  <div class="field"><label for="start-note">توضیح (اختیاری)</label><input id="start-note" type="text" name="note" value="{{ note }}" maxlength="250" autocomplete="off"></div>
+  <p class="hint">سوابق قبلی می‌مانند و دیده می‌شوند؛ هیچ مبلغ یا بدهی‌ای عوض نمی‌شود.</p>
+  <div class="form__actions"><button type="submit" class="btn btn--primary">نمایش موجودی جدید</button></div>
+</div>
+</form>
+{% if undo_items %}
+<form method="post" class="card form narrow" novalidate>{% csrf_token %}<input type="hidden" name="action" value="undo">
+  <h2>برگشت آخرین شروع</h2>
+  <p class="hint">{% for i in undo_items %}{% if not forloop.first %}، {% endif %}<bdi>{{ i.name }}</bdi>{% endfor %}</p>
+  {% for e in undo.non_field_errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
+  {% for field in undo %}{% include "accounts/_field.html" %}{% endfor %}
+  <div class="form__actions"><button type="submit" class="btn btn--ghost">برگشت</button></div>
+</form>{% endif %}
+{% if log %}<section class="card"><details class="fold fold--top"><summary><h2 class="fold__h">سابقه</h2></summary>
+  <ul class="lrows">{% for l in log %}<li class="lrow"><span class="lrow__main"><bdi>{{ l.summary|audit_text }}</bdi></span><span class="lrow__side muted">{{ l.created_at|jdatetime }} — {{ l.actor.label }}</span></li>{% endfor %}</ul></details></section>{% endif %}
+{% endif %}
+{% endblock %}

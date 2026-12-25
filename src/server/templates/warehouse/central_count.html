@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% load fa assets %}
+{% block title %}شمارش هفتگی — {{ place_name }}{% endblock %}
+{% block content %}
+{# T-093b (owner, D-112): the count of central. The computed stock beside the typed one, the difference right under it #}
+{# (static/js/stock.js shows it at once; the server computes it again). An empty item is not counted, never zero. #}
+{% include "warehouse/_head.html" with title="شمارش هفتگی" sub=place_name %}
+<div class="wh-dayline">{% include "branch/_datechip.html" %}<span class="hint">موجودی پایان همین روز</span></div>
+{% include "warehouse/_remind.html" %}
+{% if error %}<div class="msg msg--error" role="alert">{{ error }}</div>{% endif %}
+{% if any_open %}<form method="post" action="{{ request.path }}" novalidate data-stock-count{% if error %} data-dirty{% endif %}>{% csrf_token %}<input type="hidden" name="day" value="{{ day|jinput }}">{% endif %}
+<ul class="wh-items wh-count">
+{% for r in rows %}
+  <li class="wh-item" data-computed="{{ r.computed }}" data-unit="{% if r.item.is_piece %}عدد{% else %}کیلو{% endif %}">
+    <h2 class="wh-item__name"><bdi>{{ r.item.name }}</bdi></h2>
+    <div class="sumline"><span class="sumline__label">موجودی سیستم{% if r.state.known and r.state.qty.packs %} <small>{{ r.state.qty.packs_text }}</small>{% endif %}</span>{% if r.state.known %}<span class="sumline__amt{% if r.state.total < 0 %} is-bad{% endif %}">{{ r.state.qty.total_text }}</span>{% else %}<span class="sumline__amt missing">{{ r.state.missing }}</span>{% endif %}</div>
+    {% if r.locked %}
+    <div class="sumline"><span class="sumline__label">شمارش</span><span class="sumline__amt">{% if r.typed %}{{ r.typed.total_text }}{% else %}<span class="wh-dash">شمرده نشده</span>{% endif %}</span></div>
+    {% else %}{% include "warehouse/_count_fields.html" %}{% endif %}
+    <p class="wh-diff" data-diff aria-live="polite">{% include "warehouse/_diff.html" with d=r.diff %}</p>
+    {% if r.inside_start %}<p class="hint">این روز پیش از «شروع از این موجودی» است و در موجودی حساب نمی‌شود.</p>{% endif %}
+  </li>
+{% endfor %}
+</ul>
+{% if any_open %}<div class="form__actions form__actions--bar"><button type="submit" class="btn btn--primary">ثبت شمارش</button></div></form>{% endif %}
+<section class="card" aria-labelledby="wh-hist">
+  <div class="card__head wh-hist__head"><h2 id="wh-hist">شمارش‌های قبلی</h2>{% if days.more %}<a class="btn btn--ghost btn--sm" href="?all=1">همه‌ی روزها</a>{% endif %}</div>
+  <ol class="timeline" aria-label="شمارش‌ها، جدیدترین بالا">
+  {% for d in days.rows %}<li class="tl tl--off"><details>
+    <summary><span class="tl__date">{{ d.day|jdate }}</span><span class="tl__what">{{ d.rows|length|fa }} کالا</span>
+      <strong>{% if d.short %}<span class="is-bad">{{ d.short|fa }} کسری</span>{% endif %}{% if d.short and d.over %} · {% endif %}{% if d.over %}<span class="is-good">{{ d.over|fa }} اضافه</span>{% endif %}</strong></summary>
+    <div class="tl__body"><ul class="wh-rows">{% for x in d.rows %}<li><div class="sumline"><span class="sumline__label"><bdi>{{ x.item.name }}</bdi> <small>{% include "warehouse/_diff.html" with d=x.diff %}{% if x.open %} یک خانه خالی ماند{% endif %}</small></span><span class="sumline__amt">{{ x.qty.total_text }} {% owner_delete x.count %}</span></div></li>{% endfor %}</ul>
+      <p><a href="?date={{ d.day|jinput }}">{% if enter %}دیدن یا اصلاح این روز{% else %}دیدن این روز{% endif %}</a></p></div></details></li>
+  {% empty %}<li class="tl tl--empty">هنوز شمارشی نیست.</li>{% endfor %}
+  </ol>
+</section>
+{% endblock %}
+{% block extra_js %}<script src="{% asset 'js/stock.js' %}" defer></script>{% endblock %}

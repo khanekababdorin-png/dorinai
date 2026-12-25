@@ -1,5 +1,7 @@
 """T-091 (owner): the «انبار» preview — look only. Who opens which page (server side, direct addresses), no server
 path accepts warehouse data, every number is a dash, every input is switched off, the window and the menu entry.
+T-093b (owner, D-112): stock, count and waste are LIVE for Central only (apps/warehouse/tests_t093b.py); this file keeps
+checking every branch, compare and dishes as the preview.
 T-092 (owner, D-108): the parts «items» (owner) and «sale» (central side) are ON; every other part stays as in T-091
 (apps/warehouse/tests_t092.py tests the two live parts)."""
 import re
@@ -46,19 +48,23 @@ class Base(TestCase):
         return urls
 
     def switched_off(self):
-        """Pages of the parts still OFF (T-092: everything but «کالاها و قیمت‌ها»)."""
-        return [u for u in self.everything() if not u.startswith(LIVE)]
+        """Pages of the parts still OFF (T-092: not «کالاها و قیمت‌ها»; T-093b: not Central, nor the two pages that hold it)."""
+        live = (*LIVE, f"/warehouse/{self.kitchen.code}/")
+        return [u for u in self.everything() if not u.startswith(live) and u not in ("/warehouse/", "/warehouse/places/")]
 
 
 class SwitchTests(Base):
     def test_every_part_is_off_and_nobody_may_enter(self):
         self.assertTrue(parts.PARTS)
-        self.assertEqual({k for k, v in parts.PARTS.items() if v}, {"items", "sale"})       # T-092
+        self.assertEqual({k for k, v in parts.PARTS.items() if v is True}, {"items", "sale", "purchase"})       # T-092, T-093b
+        self.assertEqual({k for k, v in parts.PARTS.items() if v == parts.CENTRAL}, {"stock", "count", "waste"})     # T-093b
+        self.assertFalse(any(parts.is_on(p, b) for p in ("stock", "count", "waste", "compare", "dishes")
+                             for b in [None, *self.br.values()]))
         for u in (self.owner, self.partner, self.central, self.acct, *self.mgr.values()):
             for part in parts.PARTS:
                 for place in [None, self.kitchen, *self.br.values()]:
                     allowed = (part == "items" and u is self.owner) or (
-                        part == "sale" and place == self.kitchen and u in (self.owner, self.central))
+                        part in ("sale", "purchase", "stock", "count", "waste") and place == self.kitchen and u in (self.owner, self.central))
                     self.assertEqual(access.can_enter(u, part, place), allowed, (u.username, part, place))
 
     def test_items_are_names_only(self):
@@ -112,7 +118,7 @@ class RefusedTests(Base):
         for label in ("خرید کالا", "فروش به شعبه", "موجودی سردخانه", "شمارش هفتگی", "ضایعات"):
             self.assertIn(label, page)
         main = page.split("<main", 1)[1]
-        self.assertNotIn('href="/central-office/purchases/"', main)          # «خرید کالا» still off
+        self.assertIn('href="/central-office/purchases/"', main)             # T-093b: «خرید کالا» is on
         self.assertIn('href="/central-office/"', main)                       # T-092: «فروش به شعبه» is on
         for code in self.br:
             for url in self.place_pages(code):
@@ -187,5 +193,4 @@ class LookTests(Base):
             self.assertIn('href="/warehouse/"', page, u.username)
         self.login(self.central)
         page = self.client.get("/", follow=True).content.decode()
-        self.assertIn('href="/warehouse/"', page)
-        self.assertIn("به‌زودی", page)
+        self.assertIn('href="/warehouse/"', page)                            # T-093b: central is live, no «به‌زودی» there

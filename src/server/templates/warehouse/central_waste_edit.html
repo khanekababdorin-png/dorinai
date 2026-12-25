@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}اصلاح ضایعات — {{ place_name }}{% endblock %}
+{% block content %}
+{% include "warehouse/_head.html" with title="اصلاح ضایعات" sub=place_name %}
+<form method="post" class="card form narrow" novalidate{% if form.errors %} data-dirty{% endif %}>{% csrf_token %}
+  {% for e in form.non_field_errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
+  {% for field in form.visible_fields %}{% include "accounts/_field.html" %}{% endfor %}
+  <div class="form__actions"><button type="submit" class="btn btn--primary">ذخیره</button><a class="btn btn--ghost" href="{{ back }}">انصراف</a></div>
+</form>
+{% if log %}<section class="card"><details class="fold fold--top"><summary><h2 class="fold__h">سابقه‌ی اصلاح</h2></summary>
+  <ul class="lrows">{% for l in log %}<li class="lrow"><span class="lrow__main"><bdi>{{ l.summary|audit_text }}</bdi></span><span class="lrow__side muted">{{ l.created_at|jdatetime }} — {{ l.actor.label }}</span></li>{% endfor %}</ul></details></section>{% endif %}
+{% endblock %}

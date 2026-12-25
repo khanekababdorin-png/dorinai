@@ -1,0 +1,2 @@
+{% load fa %}{# T-093b: the date of the last count and — after more than 7 days — a neutral reminder (never a warning colour). Needs `remind`. #}
+<p class="wh-last">{% if remind.day %}آخرین شمارش: <strong>{{ remind.day|jdate }}</strong>{% if remind.late %} <span class="pill pill--muted">{{ remind.days|fa }} روز گذشته؛ وقت شمارش است</span>{% endif %}{% else %}هنوز شمارشی ثبت نشده است.{% endif %}</p>

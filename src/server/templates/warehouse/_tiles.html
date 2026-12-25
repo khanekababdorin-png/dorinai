@@ -1,2 +1,2 @@
-{# T-091: same-shaped tiles (the T-089 supplier tile). `tiles` = [{label, url}] #}
-<ul class="party-list wh-tiles">{% for t in tiles %}<li><a href="{{ t.url }}"><span class="party-list__name">{{ t.label }}</span></a></li>{% endfor %}</ul>
+{# T-091: same-shaped tiles (the T-089 supplier tile). `tiles` = [{label, url, soon}]; soon (T-093b) = still a preview #}
+<ul class="party-list wh-tiles">{% for t in tiles %}<li><a href="{{ t.url }}"><span class="party-list__name">{{ t.label }}</span>{% if t.soon %}<span class="pill wh-soon">به‌زودی</span>{% endif %}</a></li>{% endfor %}</ul>

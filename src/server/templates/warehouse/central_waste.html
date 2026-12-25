@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}ضایعات — {{ place_name }}{% endblock %}
+{% block content %}
+{# T-093b (owner, D-112): waste of central — item, amount, reason; lowers the stock only (no money). #}
+{% include "warehouse/_head.html" with title="ضایعات" sub=place_name %}
+{% if enter %}
+<form method="post" class="card form narrow" novalidate{% if form.errors %} data-dirty{% endif %}>
+  <h2>ثبت ضایعات</h2>{% csrf_token %}
+  {% for e in form.non_field_errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
+  {% for field in form.hidden_fields %}{{ field }}{% endfor %}
+  {% for field in form.visible_fields %}{% include "accounts/_field.html" %}{% endfor %}
+  <div class="form__actions"><button type="submit" class="btn btn--primary">ثبت ضایعات</button></div>
+</form>
+{% endif %}
+<section class="card" aria-labelledby="wh-hist">
+  <div class="card__head wh-hist__head"><h2 id="wh-hist">سوابق</h2>{% if more %}<a class="btn btn--ghost btn--sm" href="?all=1">همه‌ی روزها</a>{% endif %}</div>
+  <ol class="timeline" aria-label="سوابق ضایعات، جدیدترین بالا">
+  {% for w in rows %}<li class="tl tl--inv"><details>
+    <summary><span class="tl__date">{{ w.day|jdate }}</span><span class="tl__what"><bdi>{{ w.item.name }}</bdi></span><strong class="tl__amt">{{ w.text }}</strong></summary>
+    <div class="tl__body"><p><bdi>{{ w.reason }}</bdi></p><p class="tl__by">ثبت: <bdi>{{ w.created_by.label }}</bdi></p>
+      {% if w.editable %}<p><a href="{% url 'warehouse:waste_edit' place.code w.pk %}">اصلاح</a></p>{% endif %}
+      {% owner_delete w as del %}{% if del %}<p class="tl__del">{{ del }}</p>{% endif %}</div></details></li>
+  {% empty %}<li class="tl tl--empty">هنوز ضایعاتی ثبت نشده است.</li>{% endfor %}
+  </ol>
+</section>
+{% endblock %}

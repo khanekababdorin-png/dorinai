@@ -1,10 +1,13 @@
-{# T-091 (owner): the «انبار» window — preview, look only; one short label «به‌زودی», no other explanation. #}
-<article class="win win--tile win--warehouse" aria-labelledby="h-warehouse">
+{# T-091 (owner): the «انبار» window. T-093b: owner and partners see central's last count (neutral reminder after 7 #}
+{# days); a branch manager's warehouse is still a preview: «به‌زودی». #}
+{% load fa %}<article class="win win--tile win--warehouse" aria-labelledby="h-warehouse">
   <a class="win__open" href="{% url 'warehouse:home' %}"><span class="visually-hidden">انبار</span></a>
   <div class="tile">
     <div class="tile__text">
       <h2 id="h-warehouse" class="tile__name">انبار</h2>
-      <p class="big big--missing">به‌زودی</p>
+      {% if stock_remind %}<p class="big big--missing">{% if stock_remind.day %}شمارش {{ stock_remind.day|jshort:"noweek" }}{% else %}هنوز شمارش نشده{% endif %}</p>
+      {% if stock_remind.late %}<p class="tile__meta"><span class="pill">{{ stock_remind.days|fa }} روز پیش</span></p>{% endif %}
+      {% else %}<p class="big big--missing">به‌زودی</p>{% endif %}
     </div>
     {% include "home/_art.html" with art="crates" %}
   </div>

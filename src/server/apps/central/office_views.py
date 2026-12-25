@@ -381,7 +381,10 @@ def purchases(request):
         if e is not None:
             messages.success(request, f"مرجوعی بار {format_amount(e.amount)} ریال به «{e.account.counterparty.name}» "
                                       f"({jalali.format_date(e.entry_date)}) ثبت شد؛ بدهی مرکزی به او همین مقدار کم شد "
-                                      f"(پرداخت نیست؛ کارت و صندوق تغییری نکرد).")
+                                      f"(پرداخت نیست؛ کارت و صندوق تغییری نکرد)."
+                                      + (f" «{e.stock_item.name}» از موجودی سردخانه هم کم شد." if e.stock_qty else
+                                         f" تعداد «{e.stock_item.name}» معلوم نشد؛ موجودی آن تا شمارش بعدی «ناقص» است."
+                                         if e.stock_item_id else ""))
             return redirect("office:purchases")
     similar_msg = ""
     if request.method == "POST" and not is_return_post and not is_goods_post and form.is_valid():
@@ -411,19 +414,26 @@ def _return_form(request, parties, data, entry=None):
     import uuid
     from apps.parties.forms import SupplierReturnForm
     from apps.parties.models import PartyAccount
+    from apps.warehouse.models import Item                    # T-093b: optional item of the return (cold storage only)
+    items = Item.objects.filter(group=Item.Group.COLD, is_active=True)
     if entry is None:
         return SupplierReturnForm(data, accounts=parties.central_purchase_accounts(), deliveries=parties.return_deliveries(),
+                                  items=items.order_by("sort_order", "id"),
                                   initial={"entry_date": timezone.localdate(), "client_token": uuid.uuid4().hex},
                                   prefix="ret")
     deliveries = parties.return_deliveries().model.objects.filter(
         account=entry.account, kind=entry.Kind.INVOICE, is_void=False).select_related("account__counterparty")
     if entry.return_of_id:
         deliveries = deliveries | entry.__class__.objects.filter(pk=entry.return_of_id)
+    if entry.stock_item_id:
+        items = items | Item.objects.filter(pk=entry.stock_item_id)
     form = SupplierReturnForm(data, accounts=PartyAccount.objects.filter(pk=entry.account_id),
+                              items=items.order_by("sort_order", "id"),
                               deliveries=deliveries.order_by("-entry_date", "-id"), prefix="ret",
                               initial={"account": entry.account_id, "entry_date": entry.entry_date,
                                        "return_of": entry.return_of_id, "description": entry.description,
-                                       "weight_kg": entry.weight_kg, "amount": entry.amount})
+                                       "weight_kg": entry.weight_kg, "amount": entry.amount,
+                                       "stock_item": entry.stock_item_id})
     form.fields["account"].disabled = True          # another supplier = void and record again
     return form
 
@@ -438,6 +448,7 @@ def _return_save(request, form, entry=None):
                                   kind=CounterpartyEntry.Kind.SUPPLIER_RETURN, entry_date=d["entry_date"],
                                   amount=d["amount"], description=d.get("description") or "",
                                   weight_kg=d.get("weight_kg"), return_of=d.get("return_of"),
+                                  stock_item=d.get("stock_item"),
                                   client_token=(d.get("client_token") or None) if entry is None else None)
     except BusinessError as err:
         form.add_error(None, str(err))

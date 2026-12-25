@@ -285,10 +285,9 @@ def record_delete(request, key, pk):
     from django.http import Http404
     from django.urls import reverse
     from . import delete as od
-    from . import record_edit as re_
     if key not in od.KINDS:
         raise Http404
-    obj = get_object_or_404(re_.model_for(key), pk=pk)
+    obj = get_object_or_404(od.model_for(key), pk=pk)
     back = _safe_next(request, reverse("owner:dashboard"))
     if not od.can_delete(request.user, obj):
         messages.error(request, "این رکورد قبلاً حذف یا باطل شده است.")
@@ -300,8 +299,7 @@ def record_delete(request, key, pk):
         except services.BusinessError as e:
             messages.error(request, str(e))
         else:
-            from apps.core.money import format_amount
-            messages.success(request, f"{d['kind']} {format_amount(d['amount'])} ریال حذف شد. "
+            messages.success(request, f"{d['kind']} {d['amount_text']} حذف شد. "
                                       "برگشت: «بیشتر» ← «حذف‌شده‌ها».")
         return redirect(back)
     return render(request, "owner/record_delete.html", {

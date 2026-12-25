@@ -313,6 +313,8 @@ def return_details(e) -> str:
     if e.kind != CounterpartyEntry.Kind.SUPPLIER_RETURN:
         return ""
     parts = []
+    if e.stock_item_id:                          # T-093b: the same goods also left central's stock
+        parts.append(e.stock_item.name)
     if e.weight_kg is not None:
         parts.append(f"{e.weight_kg.normalize():f} کیلوگرم")
     if e.return_of_id:
@@ -335,7 +337,7 @@ def _all_rows(acc, op):
                         by=l.created_by.label, obj=c, barats=barat_by_line.get((c.pk, l.person_id), [])))
     # T-090: list only — a hidden (owner-deleted) row is always voided and never counted in `running` / account()
     for e in hide_deleted(CounterpartyEntry.objects.filter(account=acc)).select_related("location", "created_by", "payment_source",
-                                                                          "return_of"):
+                                                                          "return_of", "stock_item"):
         desc = " — ".join(x for x in (e.description, e.external_ref and f"سند {e.external_ref}",
                                      e.payment_source and f"از منبع {e.payment_source.name}",
                                      return_details(e)) if x)
@@ -655,6 +657,10 @@ def hard_delete_counterparty(request, *, cp, reason, confirm_name):
     if DeletedRecord.objects.filter(model="parties.counterpartyentry", restored_at__isnull=True,
                                     object_id__in=list(goods.values_list("entry_id", flat=True))).exists():
         raise BusinessError("یکی از خریدهای کالای این طرف‌حساب در «حذف‌شده‌ها» است (قابل برگشت)؛ حذف کامل ممکن نیست.")
+    returns = CounterpartyEntry.objects.filter(counterparty=cp, kind=CounterpartyEntry.Kind.SUPPLIER_RETURN)
+    if DeletedRecord.objects.filter(model="parties.counterpartyentry", restored_at__isnull=True,
+                                    object_id__in=list(returns.values_list("pk", flat=True))).exists():      # T-093b
+        raise BusinessError("یکی از «مرجوعی بار»های این طرف‌حساب در «حذف‌شده‌ها» است (قابل برگشت)؛ حذف کامل ممکن نیست.")
     locs = {a.location_id for a in pv["accounts"] if a.location_id} | {b.location_id for b in pv["barats"]}
     for loc_id in sorted(locs):
         lock_location(Location.objects.get(pk=loc_id))
@@ -665,7 +671,8 @@ def hard_delete_counterparty(request, *, cp, reason, confirm_name):
         "counterparty": cp.snapshot() | {"id": cp.pk},
         "accounts": [a.snapshot() | {"id": a.pk} for a in pv["accounts"]],
         "openings": [o.snapshot() | {"id": o.pk} for o in pv["openings"]],
-        "entries": [e.snapshot() | {"id": e.pk} for e in pv["invoices"] + pv["payments"] + pv["writeoffs"]],
+        "entries": [e.snapshot() | {"id": e.pk} for e in pv["invoices"] + pv["payments"] + pv["writeoffs"]
+                    + list(pv["returns"])],
         "barats": [b.snapshot() | {"id": b.pk} for b in barats],
         "central_payments": [p.snapshot() | {"id": p.pk} for p in payments],
         "expenses": [e.snapshot() | {"id": e.pk, "location": e.location_id} for e in expenses],
@@ -684,7 +691,8 @@ def hard_delete_counterparty(request, *, cp, reason, confirm_name):
             Attachment.objects.filter(linked_type=ContentType.objects.get_for_model(type(o)),
                                       linked_id=str(o.pk)).update(linked_type=None, linked_id="")
 
-    unlink_files(pv["invoices"] + pv["payments"] + pv["writeoffs"] + barats + payments + expenses + pv["accounts"] + pv["openings"] + [cp])
+    unlink_files(pv["invoices"] + pv["payments"] + pv["writeoffs"] + list(pv["returns"]) + barats + payments
+                 + expenses + pv["accounts"] + pv["openings"] + [cp])
     Barat.objects.filter(pk__in=[b.pk for b in barats]).delete()
     _CP.objects.filter(pk__in=[p.pk for p in payments]).delete()
     ExpenseReview.objects.filter(expense__in=expenses).delete()
@@ -873,7 +881,7 @@ def central_purchases(limit=50):
     the central dashboard."""
     from apps.core.deleted import hide_deleted       # T-093a: an owner-deleted goods purchase leaves the list
     return (hide_deleted(CounterpartyEntry.objects.filter(account__location__isnull=True, kind__in=CENTRAL_WRITE_KINDS))
-            .select_related("account__counterparty", "created_by", "return_of").order_by("-entry_date", "-id")[:limit])
+            .select_related("account__counterparty", "created_by", "return_of", "stock_item").order_by("-entry_date", "-id")[:limit])
 
 
 def return_deliveries(days=60):
@@ -912,13 +920,16 @@ def is_goods_entry(entry) -> bool:
 
 @transaction.atomic
 def save_entry(request, *, acc, entry=None, kind, entry_date, amount, description="", external_ref="",
-               payment_source=None, client_token=None, weight_kg=None, return_of=None, goods=False):
+               payment_source=None, client_token=None, weight_kg=None, return_of=None, goods=False,
+               stock_item=None):
     """Create or correct an invoice / manual payment of ONE account. A correction keeps the before/after values in the
     audit log; the date limits apply to both the old and the new date. A payment needs a main source of the branch.
     T-075: a central PURCHASE invoice may also be recorded by the central manager (can_write_central_purchase); it
     raises central's debt to that supplier once (the one `account` calculation); edit / void correct it.
     T-088: «مرجوعی بار» (SUPPLIER_RETURN, central accounts only) — same writers and rules as the purchase invoice;
     lowers central's debt to that supplier once; no payment source, never a payment (touches no card or cash).
+    T-093b (D-112): a «مرجوعی بار» may name the item (`stock_item`) + its kg: the same goods also leave central's stock
+    (warehouse.stock reads the entry). Without an item: exactly as before. The debt effect never depends on it.
     T-093a: `goods=True` only from warehouse.purchases (the goods purchase writes its ONE entry here); every other
     caller is refused for an entry that belongs to a goods purchase."""
     if entry is not None and not goods and is_goods_entry(entry):
@@ -938,7 +949,18 @@ def save_entry(request, *, acc, entry=None, kind, entry_date, amount, descriptio
         _check_return(acc, entry_date, weight_kg, return_of,
                       kept_link=entry is not None and return_of is not None and entry.return_of_id == return_of.pk)
     else:
-        weight_kg, return_of = None, None
+        weight_kg, return_of, stock_item = None, None, None
+    stock_qty = None
+    if stock_item is not None:
+        if not stock_item.is_cold:
+            raise BusinessError("کالای مرجوعی را از فهرست سردخانه انتخاب کنید.")
+        if weight_kg is None:
+            raise BusinessError("برای کم شدن از موجودی، وزن کالا را هم بنویسید (یا کالا را خالی بگذارید).")
+        if entry is not None and (entry.stock_item_id, entry.weight_kg) == (stock_item.pk, weight_kg):
+            stock_qty = entry.stock_qty          # unchanged goods keep the amount they were saved with
+        if stock_qty is None:
+            from apps.warehouse.stock import return_qty
+            stock_qty = return_qty(stock_item, weight_kg, entry_date)
     if not acc.is_active or not acc.counterparty.is_active:
         soft("این حساب غیرفعال است.")
     if acc.is_central:
@@ -960,7 +982,7 @@ def save_entry(request, *, acc, entry=None, kind, entry_date, amount, descriptio
         payment_source = None
     data = {"kind": kind, "entry_date": entry_date, "amount": amount, "description": description.strip()[:300],
             "external_ref": external_ref.strip()[:60], "payment_source": payment_source,
-            "weight_kg": weight_kg, "return_of": return_of}
+            "weight_kg": weight_kg, "return_of": return_of, "stock_item": stock_item, "stock_qty": stock_qty}
     if entry is None:
         entry = CounterpartyEntry(counterparty=acc.counterparty, account=acc, location=acc.location,
                                   created_by=request.user, client_token=client_token or None)

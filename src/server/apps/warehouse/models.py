@@ -278,3 +278,95 @@ class PurchaseDraft(models.Model):
     def snapshot(self):
         return {"account": self.account_id, "date": self.purchase_date.isoformat(), "status": self.status,
                 "purchase": self.purchase_id, "edit_of": self.edit_of_id, "rows": len(self.payload or [])}
+
+
+# ------------------------------------------------------------------ T-093b (owner, D-112): central stock
+# Stock itself is NEVER stored: warehouse.stock reads it from the records below + PurchaseLine, the branch invoice
+# lines and «مرجوعی بار» with an item (parties.CounterpartyEntry.stock_item). Nothing here creates or changes money.
+
+class StockAmount(models.Model):
+    """The raw numbers as typed: `packs` = [[pack size, full packs or null], …] — packs of different sizes of one item
+    are kept apart — and `partial` = the partial pack in the item's unit (kg or pieces). null = left empty."""
+    location = models.ForeignKey("core.Location", on_delete=models.PROTECT, related_name="+")
+    item = models.ForeignKey(Item, on_delete=models.PROTECT, related_name="+")
+    day = models.DateField("تاریخ", db_index=True)
+    unit = models.CharField("واحد", max_length=8, choices=Item.Unit.choices)
+    packs = models.JSONField("بسته‌های کامل", default=list)
+    partial = models.DecimalField("بستهٔ نیمه‌کاره", max_digits=12, decimal_places=3, null=True, blank=True)
+
+    class Meta:
+        abstract = True
+
+    def _amount_snapshot(self):
+        return {"item": self.item_id, "location": self.location_id, "day": self.day.isoformat(), "unit": self.unit,
+                "packs": self.packs, "partial": None if self.partial is None else str(self.partial)}
+
+
+class StockVoidable(models.Model):
+    """Never deleted: the owner's «حذف» voids it (apps.owner.delete, restorable). Edits keep their old values in the
+    audit log (seen by the owner only)."""
+    created_by = models.ForeignKey(USER, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    updated_at = models.DateTimeField(null=True, blank=True)
+    is_void = models.BooleanField(default=False, db_index=True)
+    voided_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    voided_at = models.DateTimeField(null=True, blank=True)
+    void_reason = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        abstract = True
+
+
+class StockCount(StockAmount, StockVoidable):
+    """The REAL stock of one item at the END of one day, as typed (like a card's «موجودی واقعی»). It is the base of the
+    following days. One live count per item and day."""
+
+    class Meta:
+        ordering = ["-day", "item__sort_order", "id"]
+        constraints = [models.UniqueConstraint(fields=["location", "item", "day"], condition=Q(is_void=False),
+                                               name="wh_one_live_count_per_day")]
+
+    def snapshot(self):
+        return {**self._amount_snapshot(), "is_void": self.is_void, "void_reason": self.void_reason}
+
+
+class StockWaste(StockVoidable):
+    """«ضایعات»: lowers the stock of one item. `qty` in the item's unit (kg or pieces). No money."""
+    location = models.ForeignKey("core.Location", on_delete=models.PROTECT, related_name="+")
+    item = models.ForeignKey(Item, on_delete=models.PROTECT, related_name="+")
+    day = models.DateField("تاریخ", db_index=True)
+    unit = models.CharField("واحد", max_length=8, choices=Item.Unit.choices)
+    qty = models.DecimalField("مقدار", max_digits=12, decimal_places=3)
+    reason = models.CharField("علت", max_length=300)
+    client_token = models.CharField(max_length=64, null=True, blank=True, unique=True, editable=False)
+
+    class Meta:
+        ordering = ["-day", "-id"]
+        constraints = [models.CheckConstraint(name="wh_waste_qty_positive", condition=Q(qty__gt=0))]
+
+    def snapshot(self):
+        return {"item": self.item_id, "location": self.location_id, "day": self.day.isoformat(), "unit": self.unit,
+                "qty": str(self.qty), "reason": self.reason, "is_void": self.is_void, "void_reason": self.void_reason}
+
+
+class StockStart(StockAmount):
+    """OWNER ONLY — «شروع از این موجودی» of an item: its stock at the END of `day` (zero or a given amount). Everything
+    up to that day is inside it (older records stay visible). A new start supersedes the old one; an undo writes the
+    previous one again (`is_undo`) or leaves none. `batch` = started together for the whole place."""
+    batch = models.CharField(max_length=32, blank=True, db_index=True)
+    note = models.CharField("توضیح", max_length=300, blank=True)
+    previous = models.ForeignKey("self", null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    is_undo = models.BooleanField(default=False)
+    created_by = models.ForeignKey(USER, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    superseded_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    superseded_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+
+    class Meta:
+        ordering = ["-id"]
+        constraints = [models.UniqueConstraint(fields=["location", "item"], condition=Q(superseded_at__isnull=True),
+                                               name="wh_one_current_start")]
+
+    def snapshot(self):
+        return {**self._amount_snapshot(), "batch": self.batch, "note": self.note, "is_undo": self.is_undo}

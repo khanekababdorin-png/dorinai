@@ -6,6 +6,8 @@ Who sees the window: owner, partner, central manager, the managers of the live b
   * branch manager: its own branch only (موجودی, شمارش هفتگی, ضایعات); another branch → 404.
   * partner: the central and branch managers' pages of every place, VIEW ONLY.
   * accountant: the stock pages only (موجودی + item history), VIEW ONLY.
+T-093b (D-112): stock, count and waste are LIVE for Central (branches stay the preview). There the owner and the central
+manager record (warehouse.stock.can_write); partner and accountant look only; «شروع از این موجودی» is owner only.
 Everything not allowed → 404 (we do not confirm that the page exists)."""
 from apps.core.models import Location
 
@@ -13,6 +15,8 @@ from . import parts
 
 OWNER_PAGES = frozenset({"items", "item", "changed", "compare", "dishes", "pending"})
 PLACE_PAGES = frozenset({"place", "stock", "stock_item", "count", "waste"})
+CENTRAL_OWNER_PAGES = frozenset({"start"})        # T-093b: «شروع از این موجودی» of central's stock
+CENTRAL_WRITE_PAGES = frozenset({"waste_edit"})   # T-093b: correct one waste record (owner, central manager)
 ACCOUNTANT_PLACE_PAGES = frozenset({"stock", "stock_item"})
 OWNER_PARTS = frozenset({"items", "compare", "dishes"})
 CENTRAL_PARTS = frozenset({"purchase", "sale"})
@@ -52,6 +56,10 @@ def can_open(user, page, place=None):
         return sees_warehouse(user)
     if page == "places":                        # the place chooser (owner, partner, accountant)
         return user.is_owner or user.is_partner or user.is_accountant
+    if page in CENTRAL_OWNER_PAGES:
+        return user.is_owner and is_central(place)
+    if page in CENTRAL_WRITE_PAGES:
+        return is_central(place) and (user.is_owner or user.is_central_manager)
     if page not in PLACE_PAGES or place is None or place.pk not in {p.pk for p in places_for(user)}:
         return False
     if user.is_accountant:
@@ -62,7 +70,7 @@ def can_open(user, page, place=None):
 def can_enter(user, part, place=None):
     """May this user record in this part? Never while the part is off (T-091: all off). Partner and accountant:
     view only (owner, T-091). Owner-only parts: the owner. Place parts: the owner, or the place's own manager."""
-    if not parts.is_on(part) or user.is_partner or user.is_accountant:
+    if not parts.is_on(part, place) or user.is_partner or user.is_accountant:
         return False
     if part in OWNER_PARTS:
         return user.is_owner

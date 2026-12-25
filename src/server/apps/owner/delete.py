@@ -7,6 +7,9 @@ OWNER ONLY (every view and every function here refuses anyone else). What happen
                          a split staff payment (staff_split: one payment of «تسویه حقوق» + «مساعده»)
     exit               alone (a «خروج مرکزی» leaves the branch ↔ central balance by itself: it is read from the exit)
     supplier payment   alone (CounterpartyEntry payment from a card: the supplier ledger reads it)
+    supplier return    alone (T-093b, D-112: «مرجوعی بار» on a central account: the debt goes back up; with an item, the
+                       goods are in central's stock again)
+    count / waste      alone (T-093b: central's stock only, no money)
   No total counts a voided record, so the card / cash balances of that day and the following days, the branch ↔
   central balance, the supplier ledger and the person's salary account all follow on read. Real balances typed by
   people are never touched (D-105: the following days are calculated from them).
@@ -30,7 +33,9 @@ from apps.core.money import format_amount
 DELETE_REASON = "حذف توسط مالک"
 # record_edit keys (same URLs as the ✎ editor) -> model label
 KINDS = {"expense": "branch.expense", "exit": "finance.sourceexit", "party_entry": "parties.counterpartyentry",
-         "central_invoice": "central.centralinvoice"}      # T-092: ITEM invoices only (deletable)
+         "central_invoice": "central.centralinvoice",      # T-092: ITEM invoices only (deletable)
+         "stock_count": "warehouse.stockcount", "stock_waste": "warehouse.stockwaste"}      # T-093b (D-112): no money
+STOCK = ("warehouse.stockcount", "warehouse.stockwaste")
 KIND_LABELS = {"branch.expense": "هزینه", "finance.sourceexit": "خروج", "parties.counterpartyentry": "پرداخت به تأمین‌کننده",
                "central.centralpayment": "پرداخت به مرکزی", "parties.barat": "تسویه مرکزی",
                "central.centralinvoice": "فاکتور کالا"}
@@ -51,6 +56,8 @@ def deletable(obj) -> bool:
             # T-093a (owner): a goods purchase — its rows have no state of their own, so voiding its ONE entry removes
             # the goods and the debt together; restore brings both back
             return True
+        if obj.kind == "supplier_return":
+            return obj.account.is_central         # T-093b: its debt and (with an item) its goods come back together
         return obj.kind == "payment" and obj.payment_source_id is not None
     if label == "central.centralinvoice":
         # T-092 (owner, D-108): an ITEM invoice — its lines belong to it (no state of their own), so voiding it removes
@@ -67,6 +74,12 @@ def _is_goods(entry) -> bool:
 def can_delete(user, obj) -> bool:
     """THE ONE rule of «حذف مالک»: the owner, any date, any branch; nobody else (also not during the pilot)."""
     return bool(obj is not None and getattr(user, "is_owner", False) and deletable(obj))
+
+
+def model_for(key):
+    """The model behind a «حذف مالک» address (the stock records have no ✎ editor, so they are not in its registry)."""
+    from django.apps import apps
+    return apps.get_model(KINDS[key])
 
 
 def key_for(obj) -> str:
@@ -93,7 +106,7 @@ def linked(obj) -> list:
 
 
 def day_of(obj):
-    for f in ("expense_date", "exit_date", "entry_date", "paid_on", "barat_date", "invoice_date"):
+    for f in ("expense_date", "exit_date", "entry_date", "paid_on", "barat_date", "invoice_date", "day"):
         if hasattr(obj, f):
             return getattr(obj, f)
     return None
@@ -125,15 +138,21 @@ def describe(obj) -> dict:
     from .record_edit import location_of
     loc = location_of(obj)
     kind = KIND_LABELS.get(obj._meta.label_lower, "")
+    if obj._meta.label_lower in STOCK:            # T-093b: an amount of goods, never money
+        from apps.warehouse.stock import describe as stock_describe
+        return {"obj": obj, "amount": None, "location": loc, "source": "", **stock_describe(obj)}
     if obj._meta.label_lower == "parties.counterpartyentry" and obj.kind == "invoice":
         kind = "خرید کالا" if _is_goods(obj) else "فاکتور خرید"
+    elif obj._meta.label_lower == "parties.counterpartyentry" and obj.kind == "supplier_return":
+        kind = "مرجوعی بار"
     return {"obj": obj, "kind": kind, "day": day_of(obj), "amount": obj.amount,
+            "amount_text": f"{format_amount(obj.amount)} ریال",
             "text": text_of(obj), "location": loc, "source": source_of(obj)}
 
 
 def _summary(obj) -> str:
     d = describe(obj)
-    return (f"{d['kind']} — {jalali.format_input(d['day'])} — {format_amount(d['amount'])} ریال — {d['text']}")[:300]
+    return (f"{d['kind']} — {jalali.format_input(d['day'])} — {d['amount_text']} — {d['text']}")[:300]
 
 
 @transaction.atomic
@@ -192,6 +211,9 @@ def restore(request, batch: str) -> int:
         loc = location_of(obj)
         if loc is not None:
             lock_location(loc)
+        if r.model in STOCK:
+            from apps.warehouse.stock import check_restore
+            check_restore(obj)                    # two live counts of one item and day are never possible
         before = snapshot(obj)
         obj.is_void, obj.voided_by, obj.voided_at, obj.void_reason = False, None, None, ""
         obj.save(update_fields=["is_void", "voided_by", "voided_at", "void_reason"])

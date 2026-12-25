@@ -1,0 +1,704 @@
+"""T-093b (owner, D-112) — the stock of CENTRAL. THE one place that reads it and THE writing rules of counts, waste and
+«شروع از این موجودی». Stock is never stored and no movement is copied: every page reads the live records.
+
+    stock at the end of a day = the base + purchases − goods sent to branches − goods returned to a supplier − waste
+                                of the days after the base
+
+* Base (exactly like a card's «موجودی واقعی», T-089 / D-105): the latest live count of the item, or the owner's «شروع از
+  این موجودی» — whichever is later. A count / start is the stock at the END of its day; that day's own records are inside
+  it. No base yet = «داده ثبت نشده», never zero and never a negative number.
+* A count with a field left empty is stored as typed, but it is «ناقص»: the empty field is never read as zero, so the
+  count is not a base and has no difference until the field is filled («۰» when there is none). The stock goes on from
+  the last complete count.
+* «کسری / اضافه» of a count = the typed stock − the stock computed for the same day WITHOUT that count (from the base
+  before it). It is measured once: the next days continue from the count. The first count has none.
+* Late or corrected entries change every following figure on read; a typed count never changes.
+* Read from: PurchaseLine.live() (ready packs, the corrected count; the «second output» row counts for its own item), the
+  current lines of every not-void item invoice of a branch — a pending or sent-back one has left central too («در راه») —,
+  «مرجوعی بار» with an item (parties.CounterpartyEntry.stock_item), StockWaste. Voiding / deleting / restoring a purchase,
+  an invoice or a return therefore moves goods and debt together.
+* Packs of different sizes of one item are kept apart; one partial pool per item. When the partial goods do not cover
+  what left, packs are opened (sizes no longer in use first), so packs are never negative and the total never changes.
+* A purchase without a ready count, or a return whose pieces are not known, makes the item «ناقص» until the next count:
+  no number is shown and no shortage is measured (missing is never zero).
+* Cold-storage items only (never an additive). NOTHING here creates, changes or reads money.
+"""
+import uuid
+from collections import defaultdict
+from dataclasses import dataclass, field
+from datetime import timedelta
+from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal
+
+from django.core.exceptions import PermissionDenied
+from django.db import transaction
+from django.utils import timezone
+
+from apps.branch.services import BusinessError
+from apps.core import audit, jalali
+from apps.core.db import lock_location
+from apps.core.names import named
+from . import access, parts, pricing
+from .models import Item, PurchaseLine, StockCount, StockStart, StockWaste
+from .purchases import _dec_show, _fa
+
+Q3 = Decimal("0.001")
+ZERO = Decimal(0)
+REMIND_DAYS = 7              # owner: a neutral reminder when the last count is older than this
+CONFIRM_UNDO = "برگشت"
+NOT_RECORDED, INCOMPLETE = "داده ثبت نشده", "ناقص"
+
+
+def _size(x):
+    return Decimal(x).quantize(Q3)
+
+
+# ------------------------------------------------------------------ an amount: packs per size + partial
+
+@dataclass
+class Qty:
+    packs: dict = field(default_factory=dict)          # pack size → number of full packs
+    loose: Decimal = ZERO                              # partial packs, in the item's unit
+    piece: bool = False
+
+    @property
+    def total(self):
+        return sum((s * n for s, n in self.packs.items()), ZERO) + self.loose
+
+    def add(self, packs, loose, sign=1):
+        for s, n in packs.items():
+            self.packs[s] = self.packs.get(s, 0) + sign * n
+        self.loose += sign * loose
+
+    def settled(self, current=None):
+        """Same total; no negative number of packs (what is missing is taken from the partial goods, then packs are
+        opened: sizes no longer in use first). Only a total below zero stays negative."""
+        packs = {s: n for s, n in self.packs.items() if n}
+        loose = self.loose
+        for s, n in list(packs.items()):
+            if n < 0:
+                loose += s * n
+                del packs[s]
+        for s in sorted(packs, key=lambda s: (s == current, s)):
+            if loose >= 0:
+                break
+            opened = min(packs[s], int((-loose / s).to_integral_value(rounding=ROUND_CEILING)))
+            packs[s] -= opened
+            loose += s * opened
+        return Qty({s: n for s, n in packs.items() if n}, loose, self.piece)
+
+    @property
+    def unit(self):
+        return "عدد" if self.piece else "کیلو"
+
+    @property
+    def total_text(self):
+        return amount_text(self.total, self.piece)
+
+    @property
+    def packs_text(self):
+        """«۳ بسته + ۲٫۴ کیلو»; the size is written only when there is more than one."""
+        bits = []
+        for s in sorted(self.packs, reverse=True):
+            n = self.packs[s]
+            if n:
+                bits.append(f"{_fa(n)} بسته" + (f"ٔ {_dec_show(s)} {'عددی' if self.piece else 'کیلویی'}"
+                                               if len(self.packs) > 1 else ""))
+        if self.loose:
+            bits.append(amount_text(self.loose, self.piece))
+        return " + ".join(bits)
+
+
+def amount_text(x, piece=False, sign=""):
+    """«۵۸٫۲ کیلو»; the minus stands left of the number, like every amount of the app (isolated left-to-right)."""
+    x = Decimal(x)
+    sign = sign or ("−" if x < 0 else "")
+    n = _dec_show(abs(x)) if x else "۰"
+    return f"\u2066{sign}{n}\u2069 {'عدد' if piece else 'کیلو'}" if sign else f"{n} {'عدد' if piece else 'کیلو'}"
+
+
+def qty_of(rec) -> Qty:
+    """The amount of a stored count / start. A field left empty adds nothing and is reported by `open_fields`."""
+    return Qty({_size(s): int(n) for s, n in rec.packs if n is not None}, Decimal(rec.partial or 0),
+               rec.unit == Item.Unit.PIECE)
+
+
+def open_fields(rec) -> bool:
+    """A count with a field left empty: stored as typed, never read as zero — not a base and without a difference."""
+    return rec.partial is None or any(n is None for _s, n in rec.packs)
+
+
+# ------------------------------------------------------------------ reading
+
+@dataclass
+class Move:
+    kind: str                    # purchase / sale / return / waste
+    day: object
+    sign: int
+    packs: dict
+    loose: Decimal
+    obj: object                  # the record (purchase, invoice, return entry, waste)
+    known: bool = True
+    transit: bool = False
+    place: object = None         # sale: the branch
+
+    def qty(self, piece):
+        return Qty(dict(self.packs), self.loose, piece)
+
+
+@dataclass
+class State:
+    """The stock of one item at the end of a day."""
+    qty: Qty | None = None
+    base_day: object = None
+    gaps: list = field(default_factory=list)          # moves without a known amount since the base
+    half: bool = False                                # no base yet, only a count with an empty field
+
+    @property
+    def known(self):
+        return self.qty is not None and not self.gaps
+
+    @property
+    def missing(self):
+        return "" if self.known else (INCOMPLETE if self.qty is not None or self.half else NOT_RECORDED)
+
+    @property
+    def total(self):
+        return self.qty.total if self.known else None
+
+
+@dataclass
+class ItemStock:
+    item: Item
+    start: StockStart | None
+    counts: dict                                        # day → StockCount (live)
+    moves: list
+    current_size: Decimal | None = None
+
+    @property
+    def piece(self):
+        return self.item.is_piece
+
+    def _base(self, day, include_day):
+        """(day, record) of the latest count / start whose end-of-day stock is the base of `day`."""
+        limit = day if include_day else day - timedelta(days=1)
+        first = self.start.day if self.start else None
+        days = [d for d, c in self.counts.items() if d <= limit and (first is None or d > first) and not open_fields(c)]
+        if days:
+            d = max(days)
+            return d, self.counts[d]
+        if first is not None and first <= day:
+            # a start on `day` itself is the stock at the end of that day (it wins over that day's count)
+            return first, self.start
+        return None
+
+    def state(self, day, include_day=True) -> State:
+        base = self._base(day, include_day)
+        if base is None:
+            return State(half=any(d < day or include_day and d == day for d in self.counts))
+        base_day, rec = base
+        q, gaps = qty_of(rec), []
+        for m in self.moves:
+            if base_day < m.day <= day:
+                if m.known:
+                    q.add(m.packs, m.loose, m.sign)
+                else:
+                    gaps.append(m)
+        return State(q.settled(self.current_size), base_day, gaps)
+
+    def expected(self, day) -> State:
+        """The computed stock beside a count of `day`: without that day's own count."""
+        return self.state(day, include_day=False)
+
+    def in_old_records(self, day) -> bool:
+        return self.start is not None and day <= self.start.day
+
+    def diff(self, count):
+        """Typed − computed (negative = shortage); None for the first count, an incomplete stock, or a count that is
+        inside the owner's start."""
+        if self.in_old_records(count.day) or open_fields(count):
+            return None
+        s = self.expected(count.day)
+        return None if not s.known else qty_of(count).total - s.total
+
+    def latest_count(self, day=None):
+        days = [d for d in self.counts if day is None or d <= day]
+        return self.counts[max(days)] if days else None
+
+    @property
+    def transit(self):
+        """Goods on their way: every live invoice line the branch has not confirmed yet (already subtracted)."""
+        rows = [m for m in self.moves if m.transit]
+        q = Qty(piece=self.piece)
+        for m in rows:
+            q.add(m.packs, m.loose)
+        return {"qty": q, "rows": rows} if rows else None
+
+
+def _d(x):
+    return Decimal(x) if x is not None else ZERO
+
+
+def _purchase_moves(ids):
+    for l in (PurchaseLine.live().filter(item_id__in=ids)
+              .select_related("purchase__entry__account__counterparty", "purchase__created_by", "item")):
+        known = l.real_full_packs is not None or l.real_partial is not None
+        full = l.real_full_packs or 0
+        if full and not l.pack_size:
+            known = False
+        yield l.item_id, Move("purchase", l.purchase.entry.entry_date, +1,
+                              {_size(l.pack_size): full} if known and full else {}, _d(l.real_partial) if known else ZERO,
+                              l.purchase, known)
+
+
+def _sale_moves(ids):
+    from apps.central.models import CentralInvoice, CentralInvoiceLine
+    for l in (CentralInvoiceLine.objects.filter(superseded_at__isnull=True, invoice__is_void=False, item_id__in=ids)
+              .select_related("invoice__location", "invoice__created_by", "item")):
+        known = l.unit == l.item.unit and not (l.full_packs and not l.pack_size)
+        yield l.item_id, Move("sale", l.invoice.invoice_date, -1,
+                              {_size(l.pack_size): l.full_packs} if known and l.full_packs else {},
+                              _d(l.partial) if known else ZERO, l.invoice, known,
+                              transit=l.invoice.status != CentralInvoice.Status.CONFIRMED, place=l.invoice.location)
+
+
+def _return_moves(ids):
+    from apps.parties.models import CounterpartyEntry
+    for e in (CounterpartyEntry.objects.filter(kind=CounterpartyEntry.Kind.SUPPLIER_RETURN, is_void=False,
+                                               account__location__isnull=True, stock_item_id__in=ids)
+              .select_related("account__counterparty", "created_by")):
+        yield e.stock_item_id, Move("return", e.entry_date, -1, {}, _d(e.stock_qty), e, e.stock_qty is not None)
+
+
+def _waste_moves(place, ids):
+    for w in (StockWaste.objects.filter(location=place, is_void=False, item_id__in=ids)
+              .select_related("item", "created_by")):
+        yield w.item_id, Move("waste", w.day, -1, {}, w.qty, w, w.unit == w.item.unit)
+
+
+def current_size(item, day):
+    v = pricing.version_for(item, day)
+    raw = None if v is None else (v.pack_pieces if item.is_piece else v.pack_kg)
+    return _size(raw) if raw else None
+
+
+def load(place, items, day=None) -> dict:
+    """{item pk: ItemStock} of the CENTRAL place, everything read from the live records (one query per table)."""
+    if not access.is_central(place):
+        raise BusinessError("موجودی شعبه‌ها هنوز ثبت نمی‌شود.")
+    items = list(items)
+    ids = [i.pk for i in items]
+    day = day or timezone.localdate()
+    moves, counts = defaultdict(list), defaultdict(dict)
+    for source in (_purchase_moves(ids), _sale_moves(ids), _return_moves(ids), _waste_moves(place, ids)):
+        for item_id, m in source:
+            moves[item_id].append(m)
+    for c in (StockCount.objects.filter(location=place, item_id__in=ids, is_void=False)
+              .select_related("item", "created_by", "updated_by")):
+        counts[c.item_id][c.day] = c
+    starts = {s.item_id: s for s in StockStart.objects.filter(location=place, item_id__in=ids,
+                                                              superseded_at__isnull=True).select_related("created_by")}
+    return {i.pk: ItemStock(i, starts.get(i.pk), counts[i.pk], moves[i.pk], current_size(i, day)) for i in items}
+
+
+def cold_items(include_inactive=False):
+    qs = Item.objects.filter(group=Item.Group.COLD)
+    if not include_inactive:
+        qs = qs.filter(is_active=True)
+    return qs.order_by("-is_active", "sort_order", "id")
+
+
+def overview(place, day=None):
+    """Every item with its stock on `day`, the goods on their way and the latest count with its shortage / surplus.
+    A deactivated item stays in the list while it still has stock."""
+    day = day or timezone.localdate()
+    out = []
+    data = load(place, cold_items(include_inactive=True), day)
+    for s in data.values():
+        st, last = s.state(day), s.latest_count(day)
+        if not s.item.is_active and not st.total and not s.transit:
+            continue
+        out.append({"s": s, "item": s.item, "state": st, "transit": s.transit, "count": last,
+                    "diff": diff_view(s, last) if last and not s.in_old_records(last.day) else None})
+    return out
+
+
+def diff_view(s, count):
+    """What the pages show of a count's difference: {"text", "css"} or a short reason instead of a number."""
+    d = s.diff(count)
+    if d is None:
+        if s.in_old_records(count.day):
+            return {"note": "پیش از شروع"}
+        first = s.expected(count.day).qty is None and not open_fields(count)
+        return {"note": "شمارش اول" if first else INCOMPLETE}
+    if d == 0:
+        return {"text": "درست", "css": "is-good", "zero": True}
+    return {"text": amount_text(abs(d), s.piece), "word": "کسری" if d < 0 else "اضافه",
+            "css": "is-bad" if d < 0 else "is-good"}
+
+
+def last_count_day(place, day=None):
+    return (StockCount.objects.filter(location=place, is_void=False, day__lte=day or timezone.localdate())
+            .order_by("-day").values_list("day", flat=True).first())
+
+
+def count_reminder(place, today=None):
+    """{"day", "days", "late"} — `late`: the last count is more than REMIND_DAYS old (a neutral reminder only)."""
+    today = today or timezone.localdate()
+    d = last_count_day(place, today)
+    n = (today - d).days if d else None
+    return {"day": d, "days": n, "late": n is not None and n > REMIND_DAYS}
+
+
+KIND_TEXT = {"purchase": ("خرید", "tl--pay"), "sale": ("فروش به شعبه", "tl--inv"), "return": ("مرجوعی به تأمین‌کننده", "tl--ret"),
+             "waste": ("ضایعات", "tl--inv")}
+
+
+def history(s: ItemStock, user):
+    """One timeline of one item, newest first: counts, the owner's start, and every record that moved it. A record that
+    is inside the owner's start stays visible, marked «پیش از شروع»."""
+    rows = []
+    for c in s.counts.values():
+        rows.append({"day": c.day, "order": 2, "kind": "count", "css": "tl--off", "what": "شمارش", "obj": c,
+                     "qty": qty_of(c), "open": open_fields(c), "diff": diff_view(s, c), "by": c.created_by})
+    if s.start:
+        rows.append({"day": s.start.day, "order": 3, "kind": "start", "css": "tl--open", "what": "شروع از این موجودی",
+                     "obj": None, "qty": qty_of(s.start), "note": s.start.note, "by": s.start.created_by})
+    for m in s.moves:
+        what, css = KIND_TEXT[m.kind]
+        rows.append({"day": m.day, "order": 1, "kind": m.kind, "css": "tl--wait" if m.transit else css, "what": what,
+                     "sign": "+" if m.sign > 0 else "−", "obj": m.obj, "qty": m.qty(s.piece) if m.known else None,
+                     "transit": m.transit, "place": m.place, "by": m.obj.created_by, "url": record_url(m, user),
+                     "note": getattr(m.obj, "reason", "") if m.kind == "waste" else ""})
+    for r in rows:
+        r["text"] = "" if r["qty"] is None else amount_text(r["qty"].total, s.piece, r.get("sign", ""))
+        r["old"] = r["kind"] != "start" and s.in_old_records(r["day"])
+        # the owner's delete works on the supplier entry of a purchase (goods and debt together)
+        r["del"] = r["obj"].entry if r["kind"] == "purchase" else r["obj"]
+    rows.sort(key=lambda r: (r["day"], r["order"], r["obj"].pk if r["obj"] is not None else 0), reverse=True)
+    return rows
+
+
+def record_url(m, user):
+    """The page where the record of a move is corrected (owner and central manager only)."""
+    from django.urls import reverse
+    if not (user.is_owner or user.is_central_manager):
+        return ""
+    if m.kind == "purchase":
+        return reverse("office:goods_edit", args=[m.obj.pk]) if _may_edit_entry(user, m.obj.entry) else ""
+    if m.kind == "return":
+        return reverse("office:purchase_edit", args=[m.obj.pk]) if _may_edit_entry(user, m.obj) else ""
+    if m.kind == "sale":
+        return (reverse("central:invoice_detail", args=[m.place.code, m.obj.pk]) if user.is_owner
+                else reverse("office:branch", args=[m.place.code]))
+    return reverse("warehouse:waste_edit", args=[m.obj.location.code, m.obj.pk]) if can_write(user, m.obj.location, m.obj) else ""
+
+
+def _may_edit_entry(user, entry):
+    from apps.parties.services import can_write_central_purchase
+    return can_write_central_purchase(user, entry)
+
+
+# ------------------------------------------------------------------ writing: who
+
+def can_write(user, place, rec=None) -> bool:
+    """THE writers of central's counts and waste: the owner (every record, any day); the central manager — new records
+    and those the owner did not record, in the same window as its purchases. Partner / accountant: view only."""
+    if not access.can_enter(user, "count", place):
+        return False
+    if rec is None or user.is_owner:
+        return True
+    from apps.central.services import can_edit_invoice_day
+    return not rec.is_void and not rec.created_by.is_owner and can_edit_invoice_day(user, None, rec.day)
+
+
+def _check_write(user, place, day, rec=None):
+    from apps.central.services import _check_day
+    if not can_write(user, place, rec):
+        raise BusinessError(named("این مورد را فقط مالک یا مدیر مرکزی (ثبت خودش، در بازه‌ی مجاز) ثبت یا اصلاح می‌کند."))
+    if day is None:
+        raise BusinessError("تاریخ را انتخاب کنید.")
+    _check_day(user, None, day)
+
+
+def _require_owner(user):
+    if not getattr(user, "is_owner", False):
+        raise PermissionDenied
+
+
+def _check_item(item):
+    if item is None or not item.is_cold:
+        raise BusinessError("کالا را از فهرست سردخانه انتخاب کنید.")
+
+
+# ------------------------------------------------------------------ writing: counts
+
+@dataclass
+class Typed:
+    """What was typed for one item. None = the field was left empty."""
+    packs: list = field(default_factory=list)          # [(size, full | None)]
+    partial: Decimal | None = None
+
+    @property
+    def empty(self):
+        return self.partial is None and all(n is None for _s, n in self.packs)
+
+    def stored(self):
+        return [[str(_size(s)), n] for s, n in self.packs]
+
+
+def _check_typed(item, t):
+    if item.is_piece and t.partial is not None and t.partial != t.partial.to_integral_value():
+        raise BusinessError(f"«{item.name}»: تعداد عدد باید عدد صحیح باشد.")
+
+
+def sizes_for(s: ItemStock, day):
+    """The pack sizes a count of `day` asks for: the one in use, then every other size that is still in stock or was
+    already typed that day."""
+    now = current_size(s.item, day)
+    known = set()
+    st = s.expected(day)
+    if st.qty is not None:
+        known |= set(st.qty.packs)
+    if day in s.counts:
+        known |= {_size(x) for x, _n in s.counts[day].packs}
+    known.discard(now)
+    return ([now] if now else []) + sorted(known, reverse=True)
+
+
+@transaction.atomic
+def save_counts(request, place, day, typed: dict) -> list:
+    """The count of `day`: {item: Typed}. An item left completely empty is not counted (nothing is saved, never zero). A
+    second count of the same item and day corrects the first (its old numbers stay in the owner's log). Creates no money
+    record. Returns the changed counts."""
+    _check_write(request.user, place, day)
+    lock_location(place)
+    done = []
+    for item, t in typed.items():
+        _check_item(item)
+        if t.empty:
+            continue
+        _check_typed(item, t)
+        cur = StockCount.objects.select_for_update().filter(location=place, item=item, day=day, is_void=False).first()
+        packs = t.stored()
+        if cur is not None:
+            # a size the page asks for only since a later record (nothing typed in it) does not touch the saved count
+            old = {s: n for s, n in cur.packs}
+            if {s: n for s, n in packs if n is not None or s in old} == old and cur.partial == t.partial:
+                continue
+        if cur is None:
+            cur = StockCount.objects.create(location=place, item=item, day=day, unit=item.unit, packs=packs,
+                                            partial=t.partial, created_by=request.user)
+            before, action, word = None, "stock.count.create", "شمارش"
+        else:
+            if not can_write(request.user, place, cur):
+                raise BusinessError(named(f"شمارش «{item.name}» این روز را مالک ثبت کرده است؛ فقط خودش اصلاح می‌کند."))
+            before, action, word = cur.snapshot(), "stock.count.update", "اصلاح شمارش"
+            cur.packs, cur.partial, cur.unit = packs, t.partial, item.unit
+            cur.updated_by, cur.updated_at = request.user, timezone.now()
+            cur.save()
+        audit.log(request, action, obj=cur, location=place, before=before, after=cur.snapshot(),
+                  summary=f"{word} «{item.name}» — {jalali.format_date(day)}: {qty_of(cur).total_text}")
+        done.append(cur)
+    if not done and all(t.empty for t in typed.values()):
+        raise BusinessError("حداقل یک کالا را بشمارید؛ خانه‌ی خالی یعنی شمرده نشده.")
+    return done
+
+
+# ------------------------------------------------------------------ writing: waste
+
+@transaction.atomic
+def save_waste(request, place, *, waste=None, item, day, qty, reason, client_token=None) -> StockWaste:
+    """«ثبت ضایعات»: item, amount in its unit, reason. Lowers the stock only."""
+    user = request.user
+    if waste is not None:
+        waste = StockWaste.objects.select_for_update().get(pk=waste.pk, location=place)
+        if waste.is_void:
+            raise BusinessError("این مورد حذف شده است.")
+        _check_write(user, place, waste.day, waste)
+    _check_write(user, place, day, waste)
+    _check_item(item)
+    if qty is None or qty <= 0:
+        raise BusinessError("مقدار ضایعات را بنویسید.")
+    if item.is_piece and qty != qty.to_integral_value():
+        raise BusinessError(f"«{item.name}»: تعداد عدد باید عدد صحیح باشد.")
+    reason = (reason or "").strip()[:300]
+    if not reason:
+        raise BusinessError("علت ضایعات را بنویسید.")
+    if waste is None and client_token:
+        old = StockWaste.objects.filter(client_token=client_token).first()
+        if old is not None:                      # double click / resubmit: recorded once
+            if old.created_by_id != user.pk or old.location_id != place.pk:
+                raise BusinessError("فرم نامعتبر است؛ صفحه را دوباره باز کنید.")
+            return old
+    data = {"item": item, "day": day, "unit": item.unit, "qty": qty, "reason": reason}
+    if waste is None:
+        waste = StockWaste.objects.create(location=place, created_by=user, client_token=client_token or None, **data)
+        before, action, word = None, "stock.waste.create", "ضایعات"
+    else:
+        before, action, word = waste.snapshot(), "stock.waste.update", "اصلاح ضایعات"
+        for k, v in data.items():
+            setattr(waste, k, v)
+        if waste.snapshot() == before:
+            return waste
+        waste.updated_by, waste.updated_at = user, timezone.now()
+        waste.save()
+    audit.log(request, action, obj=waste, location=place, before=before, after=waste.snapshot(),
+              summary=f"{word} «{item.name}» {amount_text(qty, item.is_piece)} — {jalali.format_date(day)} — {reason}")
+    return waste
+
+
+# ------------------------------------------------------------------ «مرجوعی بار» with an item
+
+def return_qty(item, weight_kg, day):
+    """The kg handed back in the item's unit: kg as typed; a piece item = whole pieces from its usual piece weight (None
+    when that weight is not recorded: the stock is then «ناقص» until the next count, the debt works as always)."""
+    if not item.is_piece:
+        return Decimal(weight_kg).quantize(Q3)
+    v = pricing.version_for(item, day)
+    if v is None or not v.piece_kg:
+        return None
+    pieces = (Decimal(weight_kg) / Decimal(v.piece_kg)).quantize(Decimal(1), rounding=ROUND_HALF_UP)
+    return pieces or None                        # less than half a piece: not a known zero
+
+
+# ------------------------------------------------------------------ owner: «شروع از این موجودی»
+
+class _Rollback(Exception):
+    pass
+
+
+def current_start(place, item):
+    return StockStart.objects.filter(location=place, item=item, superseded_at__isnull=True).first()
+
+
+def can_undo(start) -> bool:
+    """Like T-089: only the last start, once (an undo is not undone)."""
+    return start is not None and not start.is_undo
+
+
+def _write_start(request, place, item, *, day, packs, partial, note, batch="", is_undo=False, unit=None):
+    now = timezone.now()
+    old = StockStart.objects.select_for_update().filter(location=place, item=item, superseded_at__isnull=True).first()
+    if old is not None:
+        old.superseded_at, old.superseded_by = now, request.user
+        old.save(update_fields=["superseded_at", "superseded_by"])
+    return StockStart.objects.create(location=place, item=item, day=day, unit=unit or item.unit, packs=packs, partial=partial,
+                                     note=(note or "").strip()[:300], batch=batch, previous=old, is_undo=is_undo,
+                                     created_by=request.user), old
+
+
+def _check_start(request, place, day, typed):
+    from apps.branch.services import check_future_day
+    _require_owner(request.user)
+    if not access.is_central(place) or not parts.is_on("stock", place):
+        raise BusinessError("این بخش هنوز روشن نشده است.")
+    if day is None:
+        raise BusinessError("روز را انتخاب کنید.")
+    check_future_day(request.user, day)
+    rows = {i: t for i, t in typed.items() if not t.empty}
+    if not rows:
+        raise BusinessError("موجودی حداقل یک کالا را بنویسید (صفر هم مجاز است).")
+    for i, t in rows.items():
+        _check_item(i)
+        _check_typed(i, t)
+        if t.partial is None or any(n is None for _s, n in t.packs):
+            raise BusinessError(f"«{i.name}»: یک خانه خالی است؛ اگر چیزی نیست ۰ بنویسید.")
+    return rows
+
+
+def start_preview(request, place, day, typed) -> list:
+    """[{item, old, new}] — today's stock before and after, read from the one calculation; nothing is kept (T-089)."""
+    rows = _check_start(request, place, day, typed)
+    today = timezone.localdate()
+    old = {pk: s.state(today) for pk, s in load(place, rows).items()}
+    new = {}
+    try:
+        with transaction.atomic():
+            for item, t in rows.items():
+                _write_start(request, place, item, day=day, packs=t.stored(), partial=t.partial, note="")
+            new = {pk: s.state(today) for pk, s in load(place, rows).items()}
+            raise _Rollback
+    except _Rollback:
+        pass
+    return [{"item": i, "old": old[i.pk], "new": new[i.pk],
+             "typed": Qty({_size(s): n for s, n in t.packs if n is not None}, t.partial or ZERO, i.is_piece)}
+            for i, t in rows.items()]
+
+
+@transaction.atomic
+def start_from(request, place, day, typed, note="") -> list:
+    """Owner: the stock at the END of `day` becomes the start of each given item — one item, or the whole place at once
+    (one `batch`, undone together). Nothing is deleted; no money changes."""
+    rows = _check_start(request, place, day, typed)
+    lock_location(place)
+    batch, out = uuid.uuid4().hex, []
+    for item, t in rows.items():
+        new, old = _write_start(request, place, item, day=day, packs=t.stored(), partial=t.partial, note=note, batch=batch)
+        audit.log(request, "stock.start", obj=new, location=place, before=old.snapshot() if old else None,
+                  after=new.snapshot(), summary=f"شروع از این موجودی «{item.name}» از پایان {jalali.format_date(day)}: "
+                                                f"{qty_of(new).total_text}")
+        out.append(new)
+    return out
+
+
+@transaction.atomic
+def undo_start(request, place, starts, *, reason, confirm) -> int:
+    """Owner: takes the given current starts back; the start before each one counts again (none = as if never started)."""
+    from apps.owner.restart import _norm
+    _require_owner(request.user)
+    if _norm(confirm) != _norm(CONFIRM_UNDO):
+        raise BusinessError(f"برای تأیید، عبارت «{CONFIRM_UNDO}» را دقیقاً بنویسید.")
+    reason = (reason or "").strip()
+    if not reason:
+        raise BusinessError("دلیل برگشت را بنویسید.")
+    lock_location(place)
+    n = 0
+    for st in StockStart.objects.select_for_update().filter(pk__in=[s.pk for s in starts], location=place,
+                                                            superseded_at__isnull=True, is_undo=False):
+        prev, new = st.previous, None
+        if prev is not None:
+            new, _old = _write_start(request, place, st.item, day=prev.day, packs=prev.packs, partial=prev.partial,
+                                     unit=prev.unit, note=f"برگشت: {reason}", is_undo=True)
+        else:
+            st.superseded_at, st.superseded_by = timezone.now(), request.user
+            st.save(update_fields=["superseded_at", "superseded_by"])
+        audit.log(request, "stock.start_undo", obj=st, location=place, before=st.snapshot(),
+                  after=new.snapshot() if new else None, summary=f"برگشت شروع از این موجودی «{st.item.name}». دلیل: {reason}")
+        n += 1
+    if not n:
+        raise BusinessError("شروعی برای برگشت نیست.")
+    return n
+
+
+def last_batch(place):
+    """The current starts of the owner's last start of several items at once, or []."""
+    last = (StockStart.objects.filter(location=place, superseded_at__isnull=True, is_undo=False).exclude(batch="")
+            .order_by("-id").first())
+    if last is None:
+        return []
+    return list(StockStart.objects.filter(batch=last.batch, superseded_at__isnull=True).select_related("item"))
+
+
+# ------------------------------------------------------------------ owner's full delete (apps.owner.delete)
+
+def describe(obj) -> dict:
+    """What the delete / restore pages show for a count or a waste record (no money)."""
+    if isinstance(obj, StockCount):
+        return {"kind": "شمارش", "day": obj.day, "amount_text": qty_of(obj).total_text, "text": obj.item.name}
+    return {"kind": "ضایعات", "day": obj.day, "amount_text": amount_text(obj.qty, obj.unit == Item.Unit.PIECE),
+            "text": f"{obj.item.name} — {obj.reason}"}
+
+
+def check_restore(obj):
+    if isinstance(obj, StockCount) and StockCount.objects.filter(
+            location_id=obj.location_id, item_id=obj.item_id, day=obj.day, is_void=False).exclude(pk=obj.pk).exists():
+        raise BusinessError(f"برای «{obj.item.name}» در {jalali.format_date(obj.day)} شمارش دیگری ثبت شده است؛ اول آن را حذف کنید.")
+
+
+def has_records(item) -> bool:
+    """The item was already bought, returned, counted, started or wasted: its unit (kg / piece) no longer changes
+    (warehouse.services.save_item), so old amounts are never read in another unit."""
+    from apps.parties.models import CounterpartyEntry
+    return (PurchaseLine.objects.filter(item=item).exists() or CounterpartyEntry.objects.filter(stock_item=item).exists()
+            or StockCount.objects.filter(item=item).exists() or StockStart.objects.filter(item=item).exists()
+            or StockWaste.objects.filter(item=item).exists())

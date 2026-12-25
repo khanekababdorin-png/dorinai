@@ -8,9 +8,9 @@
   {% csrf_token %}<input type="hidden" name="confirm" value="1"><input type="hidden" name="next" value="{{ back_url }}">
   <dl class="kv del-confirm__kv">
     <div><dt>تاریخ</dt><dd>{{ d.day|jdate }}</dd></div>
-    <div><dt>مبلغ</dt><dd class="del-confirm__amt">{{ d.amount|rial }} ریال</dd></div>
+    <div><dt>{% if d.amount is None %}مقدار{% else %}مبلغ{% endif %}</dt><dd class="del-confirm__amt">{{ d.amount_text }}</dd></div>
     <div><dt>شرح</dt><dd><bdi>{{ d.text|default:"بدون شرح" }}</bdi></dd></div>
-    {% if d.location %}<div><dt>شعبه</dt><dd>{{ d.location.name }}{% if d.source %} — <bdi>{{ d.source }}</bdi>{% endif %}</dd></div>{% endif %}
+    {% if d.location %}<div><dt>{% if d.location.kind == "branch" %}شعبه{% else %}محل{% endif %}</dt><dd>{{ d.location.name }}{% if d.source %} — <bdi>{{ d.source }}</bdi>{% endif %}</dd></div>{% endif %}
   </dl>
   {% if with %}
   <div class="msg msg--warning" role="alert"><strong>این‌ها هم با آن حذف می‌شوند:</strong>

@@ -102,6 +102,10 @@ def save_item(request, item: Item | None, *, name, unit, is_active=True, group=N
             item.invoice_lines.exists() or Item.objects.filter(second_output=item).exists()
             or VersionAdditive.objects.filter(additive=item).exists()):
         raise BusinessError("گروه این کالا عوض نمی‌شود چون در فاکتور، فهرست افزودنی یا «خروجی دوم» به کار رفته است.")
+    if item is not None and item.unit != unit:
+        from .stock import has_records          # T-093b: a count in kg is never read as pieces (or the other way)
+        if has_records(item):
+            raise BusinessError("واحد این کالا عوض نمی‌شود چون خرید، مرجوعی، شمارش یا ضایعات دارد؛ یک کالای تازه تعریف کنید.")
     _check_second_output(item, second_output)
     if item is None:
         last = Item.objects.order_by("-sort_order").values_list("sort_order", flat=True).first() or 0

@@ -5,23 +5,32 @@ THE ONE PLACE of the switches: each later stage turns on ONLY its own part here 
 service function and POST handler in the same task). While a part is False:
   * every input and button of that part is shown switched off (templates read `enter`, see access.can_enter);
   * every number of that part is a dash «—» (never an invented number);
-  * every non-GET request to that part's pages is refused on the server (views.warehouse_view)."""
+  * every non-GET request to that part's pages is refused on the server (views.warehouse_view).
+
+T-093b (owner, D-112): a part may be on for CENTRAL ONLY (the value `CENTRAL`): stock, count and waste are live for the
+central kitchen and stay the T-091 preview for every branch. `is_on(part, place)` is the one test."""
+
+CENTRAL = "central"
 
 PARTS = {
     "items": True,       # کالاها و قیمت‌ها (owner only) — T-092 (D-108): ON (stage 1)
-    "stock": False,      # موجودی (central and each branch) + each item's history
-    "count": False,      # شمارش هفتگی
-    "waste": False,      # ضایعات
+    "stock": CENTRAL,    # موجودی + each item's history — T-093b (D-112): ON for central, branches preview
+    "count": CENTRAL,    # شمارش هفتگی — T-093b: the same
+    "waste": CENTRAL,    # ضایعات — T-093b: the same
     "compare": False,    # مقایسه‌ی شعبه‌ها (owner only)
     "dishes": False,     # آنالیز غذاها (owner only)
-    "purchase": False,   # central shortcut «خرید کالا» → the existing central purchase page (office:purchases)
+    "purchase": True,    # central shortcut «خرید کالا» → the central purchase page (office:purchases) — ON in T-093b
     "sale": True,        # central shortcut «فروش به شعبه» → the existing branch invoice page (office:branch) — T-092: ON
 }
 
 
-def is_on(part):
-    """True only when the owner-approved stage switched this part on (all False in T-091)."""
-    return bool(PARTS.get(part, False))
+def is_on(part, place=None):
+    """True only when the owner-approved stage switched this part on — for this place (T-093b: a CENTRAL part is on only
+    for the central kitchen; without a place it counts as off)."""
+    state = PARTS.get(part, False)
+    if state == CENTRAL:
+        return place is not None and place.kind == place.Kind.KITCHEN
+    return bool(state)
 
 
 # The goods of the warehouse (owner, T-091): NAMES ONLY — no recipe, weight or price is written anywhere.

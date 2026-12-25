@@ -186,6 +186,12 @@ class CounterpartyEntry(VoidableModel):
     weight_kg = models.DecimalField("وزن (کیلوگرم)", max_digits=9, decimal_places=2, null=True, blank=True)
     return_of = models.ForeignKey("self", null=True, blank=True, on_delete=models.SET_NULL, related_name="returns",
                                   verbose_name="مربوط به بار")
+    # T-093b (owner, D-112): «مرجوعی بار» with an item — the same kg also leaves central's stock (warehouse.stock). Both
+    # empty = exactly as before (debt only). `stock_qty` = in the item's unit, fixed when saved (pieces from the usual
+    # piece weight); null with an item = the piece weight is not known. The debt never reads these fields.
+    stock_item = models.ForeignKey("warehouse.Item", null=True, blank=True, on_delete=models.PROTECT, related_name="+",
+                                   verbose_name="کالا")
+    stock_qty = models.DecimalField("مقدار کم‌شده از موجودی", max_digits=12, decimal_places=3, null=True, blank=True)
 
     class Meta:
         ordering = ["-entry_date", "-id"]
@@ -199,7 +205,8 @@ class CounterpartyEntry(VoidableModel):
         return {"account": self.account_id, "counterparty": self.counterparty.name, "kind": self.kind, "location": self.location_id,
                 "date": self.entry_date.isoformat(), "amount": self.amount, "description": self.description,
                 "external_ref": self.external_ref, "payment_source": self.payment_source_id, "is_void": self.is_void, "void_reason": self.void_reason,
-                "weight_kg": str(self.weight_kg) if self.weight_kg is not None else None, "return_of": self.return_of_id}
+                "weight_kg": str(self.weight_kg) if self.weight_kg is not None else None, "return_of": self.return_of_id,
+                "stock_item": self.stock_item_id, "stock_qty": str(self.stock_qty) if self.stock_qty is not None else None}
 
 
 class Barat(VoidableModel):

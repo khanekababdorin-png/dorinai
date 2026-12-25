@@ -56,11 +56,11 @@
   <ul class="file-list">
   {% for r in rows %}<li class="file-item{% if r.is_void %} is-void{% endif %}">
     <span class="file-item__name">{% if r.is_return %}<span class="pill pill--good">مرجوعی</span> {% elif r.goods_id %}<span class="pill">کالا</span> {% endif %}<strong><bdi>{{ r.account.counterparty.name }}</bdi></strong> — <strong>{% if r.is_return %}−{% endif %}{{ r.amount|rial }}</strong> ریال — {{ r.entry_date|jdate }}{% if r.is_void %} <span class="pill pill--bad">باطل‌شده</span>{% endif %}
-      {% if r.is_return %}<small class="muted">{% if r.weight_kg is not None %}{{ r.weight_kg.normalize }} کیلوگرم{% endif %}{% if r.return_of %}{% if r.weight_kg is not None %} — {% endif %}مربوط به بار {{ r.return_of.entry_date|jdate }}{% if r.return_of.is_void %} (باطل‌شده){% endif %}{% endif %}{% if r.description %} — <bdi>{{ r.description }}</bdi>{% endif %}</small>{% endif %}</span>
+      {% if r.is_return %}<small class="muted">{% if r.stock_item %}<bdi>{{ r.stock_item.name }}</bdi>{% if r.weight_kg is not None %} — {% endif %}{% endif %}{% if r.weight_kg is not None %}{{ r.weight_kg.normalize }} کیلوگرم{% endif %}{% if r.return_of %}{% if r.weight_kg is not None %} — {% endif %}مربوط به بار {{ r.return_of.entry_date|jdate }}{% if r.return_of.is_void %} (باطل‌شده){% endif %}{% endif %}{% if r.description %} — <bdi>{{ r.description }}</bdi>{% endif %}</small>{% endif %}</span>
     <span class="file-item__meta muted">ثبت: <bdi>{{ r.created_by.label }}</bdi> — {{ r.created_at|jdatetime }}{% if r.updated_at %} — اصلاح: {{ r.updated_at|jdatetime }}{% endif %}{% if r.is_void %} — دلیل ابطال: <bdi>{{ r.void_reason }}</bdi>{% endif %}</span>
     {% if r.can_edit %}<span class="btn-row">{% if r.goods_id %}<a class="btn btn--ghost btn--sm" href="{% url 'office:goods_edit' r.goods_id %}">اصلاح</a>
       <a class="btn btn--ghost btn--sm link--danger" href="{% url 'office:goods_void' r.goods_id %}">ابطال</a>{% else %}<a class="btn btn--ghost btn--sm" href="{% url 'office:purchase_edit' r.pk %}">اصلاح</a>
-      <a class="btn btn--ghost btn--sm link--danger" href="{% url 'office:purchase_void' r.pk %}">ابطال</a>{% endif %}</span>{% endif %}{% if r.goods_id %}{% owner_delete r %}{% endif %}
+      <a class="btn btn--ghost btn--sm link--danger" href="{% url 'office:purchase_void' r.pk %}">ابطال</a>{% endif %}</span>{% endif %}{% if r.goods_id or r.is_return %}{% owner_delete r %}{% endif %}
   </li>{% empty %}<li class="muted">فاکتور خرید یا مرجوعی ثبت نشده است.</li>{% endfor %}
   </ul>
 </section>

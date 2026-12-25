@@ -817,6 +817,8 @@ def set_exit_names(request, names):
         raise BusinessError("دو خروج نمی‌توانند یک نام داشته باشند.")
     if any(n.upper() in LETTERS and n.upper() != c for c, n in names.items()):
         raise BusinessError("نام یک خروج نمی‌تواند حرف خروج دیگری باشد.")
+    if str(SourceExit.Title.C.label).removeprefix("خروج ").casefold() in given:
+        raise BusinessError(f"«{SourceExit.Title.C.label}» نام یک خروج دیگر است. نام دیگری بنویسید.")
     before = {n.letter: n.name for n in ExitName.objects.all()}
     if {c: before.get(c, "") for c in LETTERS} == names:
         return False

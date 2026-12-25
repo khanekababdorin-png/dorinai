@@ -1,4 +1,4 @@
-{% load static assets %}<!doctype html>
+{% load static assets fa %}<!doctype html>
 <html lang="fa" dir="rtl">
 <head>
   <meta charset="utf-8">
@@ -33,7 +33,7 @@
       </div>
       <div class="topbar__user">
         {# T-086 (owner): «تغییر رمز» moved to «بیشتر» (and the page footer) #}
-        <a class="btn btn--ghost btn--sm topbar__msg" href="{% url 'msgs:inbox' %}">پیام‌ها{% if unread_messages %} <span class="nav__badge" aria-label="{{ unread_messages }} پیام تازه">{{ unread_messages }}</span>{% endif %}</a>{# T-093c #}
+        <a class="btn btn--ghost btn--sm topbar__msg" href="{% url 'msgs:inbox' %}"><svg class="topbar__env" viewBox="0 0 24 18" aria-hidden="true" focusable="false"><rect x="1.2" y="1.2" width="21.6" height="15.6" rx="2.4"/><path d="M2 3l10 7.4L22 3"/></svg><span class="topbar__msgt">پیام‌ها</span>{% if unread_messages %} <span class="nav__badge" aria-label="{{ unread_messages }} پیام تازه">{{ unread_messages|fa }}</span>{% endif %}</a>{# T-093c: on a phone the envelope stands for the word (one row, the name and the logo keep their room) #}
         <form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}
           <button type="submit" class="btn btn--ghost btn--sm">خروج</button>
         </form>

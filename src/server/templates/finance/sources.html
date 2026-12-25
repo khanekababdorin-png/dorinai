@@ -32,7 +32,7 @@
     <button type="submit" class="btn btn--ghost btn--sm">{% if r.real is not None %}اصلاح موجودی واقعی{% else %}ثبت موجودی واقعی{% endif %}</button>
   </form>{% endif %}
   <details class="fold">
-    <summary>جزئیات حساب{% if r.diff %} — اختلاف {{ r.diff|rial }}{% endif %}</summary>
+    <summary>جزئیات حساب{% if r.diff %} — <span{% if r.diff < 0 %} class="is-bad"{% endif %}>اختلاف {{ r.diff|rial }}</span>{% endif %}</summary>
     <dl class="kv">
       <div><dt>افتتاحیه{% if r.start_date %} (از {{ r.start_date|jdate }}){% endif %}</dt><dd>{{ r.opening|rial }}</dd></div>
       <div><dt>ورودی از گزارش صندوق</dt><dd>{{ r.inflow|rial }}</dd></div>

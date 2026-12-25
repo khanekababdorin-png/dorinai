@@ -4,16 +4,15 @@
 {% block content %}
 {# T-093c (D-111): the messages. One row = the name and the date; the text opens with a tap. Rules: files.messaging #}
 <div class="page-head"><h1>{{ title }}</h1><a class="btn btn--primary" href="{% url 'msgs:new' %}">پیام تازه</a></div>
-<nav class="nav nav--tabs msg-tabs" aria-label="بخش‌های پیام">
+{% if box != "all" %}<nav class="nav nav--tabs msg-tabs" aria-label="بخش‌های پیام">
   <a href="{% url 'msgs:inbox' %}"{% if box == "inbox" %} class="is-active" aria-current="page"{% endif %}>رسیده</a>
   <a href="{% url 'msgs:sent' %}"{% if box == "sent" %} class="is-active" aria-current="page"{% endif %}>فرستاده‌شده</a>
-  {% if user.is_owner %}<a href="{% url 'msgs:all' %}"{% if box == "all" %} class="is-active" aria-current="page"{% endif %}>همه‌ی پیام‌ها</a>{% endif %}
-</nav>
+</nav>{% endif %}{# the owner's «همه‌ی پیام‌ها» is in the tab row of the menu above #}
 <section class="card">
   <ul class="msg-rows">
   {% for r in rows %}
     <li><a class="msg-row{% if r.unread %} msg-row--new{% endif %}" href="{{ r.url }}">
-      <span class="msg-row__who"><bdi>{% if box == "sent" %}به {{ r.to|join:"، " }}{% elif box == "all" %}{{ r.from }} به {{ r.to|join:"، " }}{% else %}{{ r.from }}{% endif %}</bdi>{% if r.unread %} <span class="pill pill--warn">تازه</span>{% endif %}</span>
+      <span class="msg-row__who">{% if box != "sent" %}<bdi dir="rtl">{{ r.from }}</bdi>{% endif %}{% if box != "inbox" %} به {% for n in r.to %}<bdi dir="rtl">{{ n }}</bdi>{% if not forloop.last %}، {% endif %}{% endfor %}{% endif %}{% if r.unread %} <span class="pill pill--warn">تازه</span>{% endif %}</span>
       <span class="msg-row__text">{{ r.m.text|truncatechars:70 }}</span>
       <span class="msg-row__when">{{ r.m.created_at|jdatetime }}</span></a></li>
   {% empty %}<li class="muted">پیامی نیست.</li>{% endfor %}

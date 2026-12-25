@@ -185,15 +185,26 @@ def _cash_moves(grid):
 
 def _partner_report(loc, day):
     """T-066, T-093c (owner, D-111): the branch's shortages, shown on the branch dashboard to a PARTNER only (the owner
-    has them on the owner dashboard; managers do not see this box). EVERY shortage, however small. Read only."""
+    has them on the owner dashboard; managers do not see this box). EVERY shortage, however small: the day's own shortage
+    of each card (also when the month as a whole has a surplus) and the one since the 1st. A figure that is not entered
+    is «داده ثبت نشده», never «no shortage». Read only."""
     from apps.finance.cards import card_sources
-    from apps.finance.services import card_shortage_applies, ledgers_for, month_to_date
-    from .cash import page_window
+    from apps.finance.services import card_day, card_shortage_applies, ledgers_for, month_to_date
+    from .cash import day_total, page_window
     ledgers = ledgers_for(card_sources(loc))          # T-071: the branch's cards / reports read once
-    cells = month_to_date(loc, day, ledgers, page_window(loc, day))
-    return {"card_shortages": [c for c in cells if c.source is not None and card_shortage_applies(c.source)
-                               and c.shortage],
-            "cash_shortage": services.day_shortage(loc, day), "day": day}
+    window = page_window(loc, day)
+    cards, missing = [], []
+    for c in month_to_date(loc, day, ledgers, window):
+        if c.source is None or not card_shortage_applies(c.source):
+            continue
+        diff = card_day(c.source, day, ledgers.get(c.source.pk)).diff
+        if diff is None:
+            missing.append(c)
+        if c.shortage or (diff is not None and diff < 0):
+            cards.append({"label": c.label, "day": -diff if diff is not None and diff < 0 else None, "month": c.shortage})
+    t = day_total(loc, day, window)
+    return {"card_shortages": cards, "cards_missing": missing, "cash_shortage": services.day_shortage(loc, day),
+            "cash_missing": not t.has_report or t.over_short is None or not t.slips, "day": day}
 
 
 @branch_access()

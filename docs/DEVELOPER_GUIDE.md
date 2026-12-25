@@ -24,7 +24,8 @@ from env / `.env`). Persian RTL UI, self-hosted font, one JS file `static/js/app
 | `parties` | suppliers/counterparties, their accounts, entries, barats | `Counterparty`, `PartyAccount`, `CounterpartyOpening`, `CounterpartyEntry`, `Barat` | `parties/services.py` |
 | `central` | branch ↔ central account; central manager dashboard | `CentralInvoice`, `CentralPayment`, `CentralReturn`, `CentralOpening` | `central/services.py` |
 | `personnel` | employees, employment periods, attendance, salary (display only) | `Employee`, `EmploymentPeriod`, `Attendance` | `personnel/services.py` |
-| `files` | uploads, branch → owner messages | `Attachment`, `BranchMessage` | `files/services.py` |
+| `files` | uploads, messages between people (T-093c), old branch → owner messages | `Attachment`, `Message`(+`Recipient`, `File`), `BranchMessage` (old, look only) | `files/services.py`, `files/messaging.py` |
+| `salesfiles` | Sepidz sales files (T-093c); no effect on any account | `SalesDraft`, `SalesFile`, `SalesRow` | `salesfiles/services.py`, `salesfiles/analysis.py`, readers `sepidz.py` / `xlsx.py` |
 | `owner` | owner dashboard, audit page, review pages | — (views only) | uses the services above |
 | `website` | public-site content, releases (owner only) | `SiteDraft`, `SiteRelease`, `SiteImage` | `website/services.py` |
 
@@ -115,7 +116,7 @@ All amounts are integer rial. «→ fn» = the single function that implements t
   (one grouped read per table, then a running sum: day N = closing balance of day N-1 + day N's movements; never
   restarts at a month start; nothing stored, built fresh per page so an edit of an old day shows at once) /
   `ledgers_for(sources)` (all cards of a branch in one read). Pass the ledger to `card_day`, `card_balance`,
-  `card_month_to_date`, `finance.cards.past_days`, `guess.card_guess`, `month_to_date(…, ledgers, window)`. Never
+  `card_month_to_date`, `finance.cards.past_days`, `month_to_date(…, ledgers, window)`. Never
   add a second balance formula: the ledger uses the filters of `source_totals`. Verify (read only):
   `manage.py check_balances [--days N]`.
 - NO money-out entry is blocked by the source balance (expense, partner exit, «خروج مرکزی», supplier payment):
@@ -236,7 +237,7 @@ bonus approved after a «تسویه حقوق کامل» = `late_bonus_after_full
 owner's user form (`accounts.forms._ExitAccessMixin`); THE rule `finance.services.exit_scope` (+ `can_see_exit`,
 `shows_exits_total`, `check_exit_write`, `visible_exits`, `hidden_exits_total` «خروج درین», `exit_titles(…, user)`,
 `restrict_exit_rows` for the `exit.note` suggestions via `SuggestField.restrict`); used by `finance.views`
-(sources, card, exit edit / void → 404), `finance.cards.entries(…, user)`, `finance.guess.card_guess(…, user)`,
+(sources, card, exit edit / void → 404), `finance.cards.entries(…, user)`,
 `owner.record_edit.can_edit_record` / `save_edit`. Balances never use it. **Cashier full day**:
 `personnel.services.CASHIER_FULL_DAY_FROM`, `cashier_full_day`, `overtime_halves_of` (`month_adjustments`,
 `adjustment_amount`), `month_days_rows` (`counted`, `half_shown`), `save_attendance_day`; read-only list
@@ -400,6 +401,13 @@ openings. Refused in production and for any DB outside `data/dev/`. Take a backu
 | Item invoice «فروش به شعبه»: lines + computed + final amount together (T-092) | `central.services.save_item_invoice` / `propose_item_change` / `approve_change` / `final_amount` / `price_lines`; who sees which price `line_rows`; ✎ guard `check_item_record_edit`; live lines for stages 2–3 `central.models.CentralInvoiceLine.live` |
 | Home «حساب با مرکزی» tile day (T-092): today unless a date is chosen | `home.services.build` (`debt_day`) |
 | Central debt shown to a branch manager — only the central counterparties the owner ticked, name + current debt, own branch; the «more than the debt» note (T-092b, D-109) | `parties.services.manager_central_debts` / `central_debt_text` / `central_debt_overpaid`; ticks `accounts.views._save_debt_ticks` (`User.central_debt_accounts`) |
+| Shown names of people and exits (T-093c, D-111). In Python use `named(...)` / `OWNER` / `exit_label`, in templates write the plain word — the loader converts it; never hard-code a person's name | `core.names`; exit names `finance.services.set_exit_names`; crawler test `core/tests_t093c_names.py` |
+| Messages: who may write to whom, who sees a message and its files, reply, unread (T-093c) | `files.messaging.allowed_recipients` / `visible_to` / `can_see` / `send` / `reply` / `unread_count` |
+| Sales files: upload, confirm + replace, void, missing nights (T-093c) | `salesfiles.services.can_upload` / `add_draft` / `confirm` / `void` / `missing_nights` / `same_file` |
+| Sold goods of nights — THE source for warehouse stage 3 (T-093c) | `salesfiles.services.night_rows` |
+| «تحلیل فروش»: which files count (month file never with night files), ranks, pairs, sudden change (T-093c) | `salesfiles.analysis.sources` / `build` / `trend` |
+| A shortage is always red (T-093c); the limit only decides the alert | class `is-bad` / `pill--bad`; limit `branch.services.shortage_alert_due`, `finance.services.card_month_to_date` |
+| Free space of the server (T-093c) | `core.disk` |
 | Warehouse purchase price and additives cost of a cold item on a day (T-093a, D-110) — the one calculation for page and stored line | `warehouse.pricing.inputs_for` / `latest_purchase` / `additives_cost_for`; 25 % lock `beyond_lock` |
 | «ثبت خرید»: one purchase = one supplier invoice entry, rows, packs, second output, send to owner (T-093a) | `warehouse.purchases.plan` / `save_purchase` / `void_purchase` / `send_to_owner` / `approve_draft`; guard `parties.services.is_goods_entry` (save_entry / void_entry `goods`) |
 | Home charts: amount axis column, one fixed colour per branch, combined set for owner / partners (T-092b) | `home.charts._layout` / `branch_css` / `weekday_chart` / `money_charts`; set built in `home.services._part2` |

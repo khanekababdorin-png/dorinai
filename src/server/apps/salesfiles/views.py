@@ -107,6 +107,8 @@ def check(request):
         d.old = services.existing_for(loc, d.kind_value, shown)
         d.old_label = sepidz.period_label(d.old.kind, d.old.period_start) if d.old else ""
         d.loses = services.loses_invoices(d.old, d.layout)
+        same, d.twin = services.same_file(d, d.old)
+        d.same_label = sepidz.period_label(same.kind, same.period_start) if same else ""
     return render(request, "salesfiles/check.html", {"waiting": waiting, "error": error, "kinds": Kind.choices,
                                                      "back_url": _files_url(loc)})
 

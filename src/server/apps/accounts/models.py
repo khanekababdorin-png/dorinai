@@ -79,8 +79,8 @@ class User(AbstractUser):
     @property
     def sees_shortage_alerts(self):
         """T-066 (owner, D-085): THE ONE rule for the old shortage alerts — «هشدار کسری صندوق» (D-065), «هشدار کسری
-        کارت» (D-073) and the red / green colour of the month strip: owner and partners only; managers never (their
-        pages stay clean for now). Display only — no figure, threshold or owner alert changes."""
+        کارت» (D-073) and the green colour of the month strip: owner and partners only. A shortage is red for every role
+        that sees it (T-093c, D-111). Display only — no figure, threshold or owner alert changes."""
         return self.is_owner or self.is_partner
 
     def manages_branch(self, location) -> bool:

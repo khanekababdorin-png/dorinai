@@ -161,6 +161,16 @@ class ReaderTests(TestCase):
                 self.parse(data)
             self.assertIn(text, str(cm.exception))
 
+    def test_an_empty_amount_is_refused_never_read_as_zero(self):
+        for col in ("جمع کالا", "جمع کل"):
+            row = inv(101, 1, "کالا", 1000, 2)
+            row[INV_HEAD.index(col)] = None
+            with self.assertRaisesMessage(BusinessError, f"«{col}» خالی است"):
+                self.parse(invoice_book(row))
+        row = inv(101, 1, "کالا", 1000, 2)
+        row[INV_HEAD.index("تخفیف")] = None
+        self.assertEqual(self.parse(invoice_book(row)).total, 2000)
+
     def test_unpacked_size_is_limited(self):
         with mock.patch("apps.salesfiles.xlsx.MAX_XML", 5000), self.assertRaises(BusinessError):
             self.parse(invoice_book(*[inv(1, i, "x" * 50, 1000, 1) for i in range(500)]))
@@ -234,6 +244,20 @@ class UploadTests(Base):
         self.assertEqual(len([p for p in self.stored()]), 2)                                    # both originals stay
         with self.assertRaises(IntegrityError), transaction.atomic():
             SalesFile.objects.filter(pk=first.pk).update(is_live=True)
+
+    def test_the_same_file_for_another_night_or_twice_is_a_warning(self):
+        data = invoice_book(*BASIC)
+        self.save("fatemi", data, D5)
+        self.login(self.mgr["fatemi"])
+        self.client.post(self.url("fatemi"), {"files": [up(data, "fatemi-1405-10-04.xlsx")]})
+        page = self.client.get(self.url("fatemi", "check/")).content.decode()
+        self.assertIn("همین فایل قبلاً برای «", page)
+        self.assertNotIn("همین فایل دو بار", page)
+        self.client.post(self.url("fatemi"), {"files": [up(data, "fatemi-1405-10-03.xlsx")]})
+        self.assertEqual(self.client.get(self.url("fatemi", "check/")).content.decode().count("همین فایل دو بار"), 2)
+        self.login(self.mgr["shahin"])                                       # another branch never learns of it
+        self.client.post(self.url("shahin"), {"files": [up(data, "shahin-1405-10-04.xlsx")]})
+        self.assertNotIn("همین فایل", self.client.get(self.url("shahin", "check/")).content.decode())
 
     def test_bad_files_change_nothing(self):
         self.login(self.mgr["shahin"])
@@ -363,6 +387,13 @@ class AnalysisTests(Base):
         self.assertEqual((self.of(month, "fatemi").from_month, self.of(month, "shahin").total), (True, 2000))
         self.assertEqual(self.of(month, "shahin").nights, 1)
         self.assertEqual(self.build("day", D5 - timedelta(days=1))["has_data"], False)
+
+    def test_a_file_of_tonight_never_hides_a_missing_night(self):
+        today = date.today()
+        self.save("fatemi", invoice_book(*BASIC), today)
+        first = analysis.bounds("month", today)[0]
+        b = self.of(analysis.build(list(self.locs.values()), "month", today, today), "fatemi")
+        self.assertEqual((b.nights, b.missing), (1, (today - first).days))
 
     def test_week_is_saturday_to_friday_and_month_is_jalali(self):
         first, last = analysis.bounds("week", D5)

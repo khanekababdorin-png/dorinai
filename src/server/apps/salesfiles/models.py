@@ -46,6 +46,7 @@ class ReadResult(models.Model):
     row_count = models.PositiveIntegerField("تعداد ردیف")
     invoice_count = models.PositiveIntegerField("تعداد فاکتور", null=True, blank=True)     # None: «لیست کالاها» has none
     total = models.BigIntegerField("جمع کل (ریال)")
+    sha256 = models.CharField("اثر فایل", max_length=64, blank=True, db_index=True)       # the same file for two nights → a warning
     created_at = models.DateTimeField(auto_now_add=True)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
 

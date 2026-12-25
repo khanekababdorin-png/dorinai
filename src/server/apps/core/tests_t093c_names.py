@@ -130,7 +130,7 @@ class DisplayNameTests(HomeBase):
             with self.assertRaises(BusinessError):
                 finance.set_exit_names(req(user), {"A": "x"})
         self.assertFalse(ExitName.objects.exists())
-        for bad in ({"A": "علی", "F": "علی"}, {"A": "F"}, {"A": "ن" * 31}):
+        for bad in ({"A": "علی", "F": "علی"}, {"A": "F"}, {"A": "ن" * 31}, {"A": "مرکزی"}, {"A": "خروج مرکزی"}):
             with self.assertRaises(BusinessError):
                 finance.set_exit_names(req(self.owner), bad)
         finance.set_exit_names(req(self.owner), {"A": " خروج  علی "})              # «خروج» is not doubled

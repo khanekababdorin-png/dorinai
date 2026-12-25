@@ -4,5 +4,5 @@
   <span class="pill {% if r.status == 'ok' %}pill--good{% elif r.status == 'fee' or r.status == 'mismatch' %}pill--bad{% else %}pill--muted{% endif %}">{{ r.status_label }}</span>
   {% if r.status == 'fee' or r.status == 'mismatch' %}<div class="small is-bad">کسری جدید: {{ r.shortfall|rial }} ریال</div>
   {% elif r.status == 'surplus' %}<div class="muted small">اضافه: {{ r.new_diff|rial }} ریال</div>{% endif %}
-  {% if r.is_pos and r.diff != r.new_diff %}<div class="muted small">اختلاف تجمعی: {{ r.diff|rial }}</div>{% endif %}
+  {% if r.is_pos and r.diff != r.new_diff %}<div class="small {% if r.diff < 0 %}is-bad{% else %}muted{% endif %}">اختلاف تجمعی: {{ r.diff|rial }}</div>{% endif %}
 {% endif %}

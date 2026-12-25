@@ -20,6 +20,8 @@
   </div>
   <input form="sf-check" type="hidden" name="seen-{{ d.pk }}" value="{{ d.old.pk|default:"" }}">
   {% if d.old %}<div class="msg msg--warning">برای «{{ d.old_label }}» قبلاً فایل ثبت شده است و با این فایل جایگزین می‌شود.{% if d.loses %} فایل قبلی فاکتورها را داشت و این فایل ندارد.{% endif %}</div>{% endif %}
+  {% if d.same_label %}<div class="msg msg--warning">همین فایل قبلاً برای «{{ d.same_label }}» ثبت شده است. تاریخ را دوباره نگاه کنید.</div>{% endif %}
+  {% if d.twin %}<div class="msg msg--warning">همین فایل دو بار انتخاب شده است. یکی را کنار بگذارید.</div>{% endif %}
   <form method="post" action="{% url 'sales:drop' request.location.code d.pk %}">{% csrf_token %}<button type="submit" class="btn btn--ghost btn--sm">این فایل ثبت نشود</button></form>
 </section>
 {% endfor %}

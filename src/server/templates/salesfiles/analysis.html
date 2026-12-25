@@ -10,11 +10,11 @@
 </nav>
 <form method="get" class="sf-when">
   <input type="hidden" name="period" value="{{ period }}">
-  <a class="btn btn--ghost btn--sm" href="?period={{ period }}&amp;date={{ prev|jinput }}">→ قبلی</a>
   <label class="visually-hidden" for="sf-date">تاریخ</label>
   <input id="sf-date" type="text" name="date" value="{{ day|jinput }}" class="jdate" dir="ltr" readonly autocomplete="off">
   <button type="submit" class="btn btn--ghost btn--sm">نمایش</button>
-  {% if next %}<a class="btn btn--ghost btn--sm" href="?period={{ period }}&amp;date={{ next|jinput }}">بعدی ←</a>{% endif %}
+  <span class="sf-when__move"><a class="btn btn--ghost btn--sm" href="?period={{ period }}&amp;date={{ prev|jinput }}">→ قبلی</a>
+  {% if next %}<a class="btn btn--ghost btn--sm" href="?period={{ period }}&amp;date={{ next|jinput }}">بعدی ←</a>{% endif %}</span>
 </form>
 
 <section class="card" aria-labelledby="sf-b">

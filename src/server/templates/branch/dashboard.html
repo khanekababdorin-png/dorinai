@@ -13,8 +13,11 @@
   <h2>گزارش کسری — {{ r.day|jdate }}</h2>
   <ul class="guess-list">
     {% if r.cash_shortage %}<li>کسری صندوق: <strong class="is-bad">{{ r.cash_shortage|rial }}</strong> ریال</li>{% endif %}
-    {% for c in r.card_shortages %}<li>کسری تجمعی «<bdi>{{ c.label }}</bdi>» از اول ماه: <strong class="is-bad">{{ c.shortage|rial }}</strong> ریال</li>{% endfor %}
-    {% if not r.cash_shortage and not r.card_shortages %}<li class="muted">کسری ثبت نشده است.</li>{% endif %}
+    {% if r.cash_missing %}<li>صندوق: <span class="missing">داده ثبت نشده</span></li>{% endif %}
+    {% for c in r.card_shortages %}{% if c.day %}<li>کسری «<bdi>{{ c.label }}</bdi>» در این روز: <strong class="is-bad">{{ c.day|rial }}</strong> ریال</li>{% endif %}
+    {% if c.month %}<li>کسری تجمعی «<bdi>{{ c.label }}</bdi>» از اول ماه: <strong class="is-bad">{{ c.month|rial }}</strong> ریال</li>{% endif %}{% endfor %}
+    {% for c in r.cards_missing %}<li>موجودی واقعی «<bdi>{{ c.label }}</bdi>»: <span class="missing">داده ثبت نشده</span></li>{% endfor %}
+    {% if not r.cash_shortage and not r.card_shortages and not r.cash_missing and not r.cards_missing %}<li class="muted">این روز کسری ندارد.</li>{% endif %}
   </ul>
 </section>
 {% endwith %}

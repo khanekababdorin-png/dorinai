@@ -7,6 +7,7 @@
 * what is counted ....... `live_files`; a month file is never added to the night files (see analysis.month_source)
 
 NO EFFECT on stock, cash, cards or any account: this module writes only its own three tables and the audit log."""
+import hashlib
 import os
 from datetime import date, timedelta
 
@@ -66,7 +67,9 @@ def add_draft(request, *, location, f) -> SalesDraft:
     p = sepidz.parse(f)
     f.seek(0)
     d = SalesDraft(location=location, original_name=os.path.basename(f.name)[:255], size=f.size, layout=p.layout,
-                   row_count=len(p.rows), invoice_count=p.invoice_count, total=p.total, created_by=request.user)
+                   row_count=len(p.rows), invoice_count=p.invoice_count, total=p.total, created_by=request.user,
+                   sha256=hashlib.file_digest(f, "sha256").hexdigest())
+    f.seek(0)
     d.file.save(f.name, f, save=False)
     d.save()
     return d
@@ -94,6 +97,16 @@ def existing_for(loc, kind, day):
         return None
     start = jalali.month_start(day) if kind == Kind.MONTH else day
     return live_files(loc).filter(kind=kind, period_start=start).first()
+
+
+def same_file(draft, old=None):
+    """The same file was already given for ANOTHER period of this branch: (saved live file or None, also waiting now?).
+    A warning only — the person decides; without it the same sales could be counted on two nights."""
+    if not draft.sha256:
+        return None, False
+    saved = live_files(draft.location).filter(sha256=draft.sha256).exclude(pk=old.pk if old else None).first()
+    twin = drafts(draft.created_by, draft.location).filter(sha256=draft.sha256).exclude(pk=draft.pk).exists()
+    return saved, twin
 
 
 def _check_period(kind, day):
@@ -146,7 +159,7 @@ def _store(request, d, kind, start, written) -> SalesFile:
             old.save(update_fields=["is_live"])
         s = SalesFile(location=d.location, kind=kind, period_start=start, original_name=d.original_name, size=d.size,
                       layout=p.layout, row_count=len(p.rows), invoice_count=p.invoice_count, total=p.total,
-                      created_by=request.user)
+                      created_by=request.user, sha256=d.sha256)
         f.seek(0)
         s.file.save(d.original_name, f, save=False)
         written.append((s.file.storage, s.file.name))

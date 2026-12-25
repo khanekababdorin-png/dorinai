@@ -114,7 +114,10 @@ def parse(f) -> Parsed:
                     raise BusinessError(f"ردیف {jalali.to_fa_digits(line)}: «{titles[name]}» درست نیست. چیزی ثبت نشد.")
                 row[name] = q.quantize(Decimal("0.001"), ROUND_HALF_UP)
             elif name in MONEY:
-                v = _number(raw, line, titles[name]) or Decimal(0)
+                v = _number(raw, line, titles[name])
+                if v is None and name in ("amount", "total"):       # missing data is never read as zero (a free row)
+                    raise BusinessError(f"ردیف {jalali.to_fa_digits(line)}: «{titles[name]}» خالی است. چیزی ثبت نشد.")
+                v = v or Decimal(0)
                 if abs(v) > MAX_MONEY:
                     raise BusinessError(f"ردیف {jalali.to_fa_digits(line)}: «{titles[name]}» درست نیست. چیزی ثبت نشد.")
                 row[name] = int(v.quantize(Decimal(1), ROUND_HALF_UP))

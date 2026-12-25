@@ -170,7 +170,7 @@ Files (owner request 1405/09/21; `apps/files`):
 
 * Branch manager uploads photos/invoices/documents (jpg, png, webp, heic, pdf, doc(x), xls(x), txt; ≤ `DORIN_UPLOAD_MAX_MB`, default 10 MB; extension + first-bytes check). Stored only on DORIN's server in `MEDIA_ROOT` (`data/<env>/uploads`, git-ignored) under random names; NO public media URL — every download goes through an access-checked view.
 * Each file records branch, uploader and time, and may be linked to an expense, cash closing, central invoice or central payment of the same branch. Owner sees all branches' files at `/owner/files/`. Files are voided, never deleted.
-* (T-009, owner 1405/09/23) Messages to the owner (`files.BranchMessage`): the branch's own manager sends a text (required, ≤ 2000) with an optional file of the same branch from the box «پیام به مالک» on tab «ارسال عکس و فایل», and sees only its own branch's messages and the owner's replies. Owner page `/owner/messages/` «پیام‌های شعب»: all branches, newest first, branch filter, mark read, reply (a later reply replaces it; before/after audited); unread count in the owner menu. Audit `message.create/read/reply`. Never deleted. Other branch → 404; central manager no access. Voice messages: later (after HTTPS), as a new nullable audio field + kind "audio". (Changed 1405/09/28 (2026-12-19), D-078 / T-063: the box «پیام به مالک» is removed from the branch page; stored messages and the owner page stay.)
+* (T-009, owner 1405/09/23) Messages to the owner (`files.BranchMessage`): the branch's own manager sends a text (required, ≤ 2000) with an optional file of the same branch from the box «پیام به مالک» on tab «ارسال عکس و فایل», and sees only its own branch's messages and the owner's replies. Owner page `/owner/messages/` «پیام‌های شعب»: all branches, newest first, branch filter, mark read, reply (a later reply replaces it; before/after audited); unread count in the owner menu. Audit `message.create/read/reply`. Never deleted. Other branch → 404; central manager no access. Voice messages: later (after HTTPS), as a new nullable audio field + kind "audio". (Changed 1405/09/28 (2026-12-19), D-078 / T-063: the box «پیام به مالک» is removed from the branch page; stored messages and the owner page stay.) (Superseded 1405/10/05 (2026-12-26), D-111 / T-093c: new messages between people; the old ones stay, look only.)
 
 Personnel «پرسنل» (owner decision 1405/09/23, T-011, D-028; `apps/personnel`) — [DECIDED], implemented [DONE-REVIEW]:
 
@@ -585,7 +585,7 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   real balance; missing → refused, never 0). Preview (new balance today, records that become view-only), typed
   confirmation, audit (`account.restart`, mode), undo («برگشت»). It IS «شروع از صفر» (D-037): a new version of the
   card's opening; nothing deleted or voided. Functions: `owner.restart.reset_preview` / `card_reset` / `undo_restart`.
-* [DONE-REVIEW] (owner 1405/09/29 (2026-12-20), D-083, T-066) **Smart guess (warning only)**: only when the difference
+* [DONE-REVIEW] (owner 1405/09/29 (2026-12-20), D-083, T-066) (Superseded 1405/10/05 (2026-12-26), D-111 / T-093c: removed for every role.) **Smart guess (warning only)**: only when the difference
   is above the owner's threshold (card: month-to-date figure vs daily allowance × day of month; cash: the day's
   «کسر و اضافه» vs the branch's «سقف کسری روزانه»). It searches ONE entered amount whose missing / extra zero, swapped
   neighbouring digits or (cash) lunch / dinner swap explains the difference within the normal small difference (median
@@ -790,3 +790,20 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   only), the owner any day; no other path may change only the amount of a goods-purchase entry (✎, void_entry, T-075
   edit / void pages, full delete of a counterparty refuse or lead to the purchase page); a late or changed purchase
   corrects the following days on read. «شروع رسمی» untouched. Version label stays 1.8.
+* [DONE-REVIEW] (owner 1405/10/05 (2026-12-26), D-111, T-093c) **Shortages, names, messages, sales files.**
+  (A) The till must never be short: every shortage, however small, is shown as it is, in red, for every role that sees
+  it. No text, tolerance or learned range calls it normal or acceptable or hides it; the guess (D-083) is removed. The
+  alert limits (D-074, now called «حد هشدار کسری») and all calculations are unchanged. Counterparties and their POS
+  («پوزهای X»): add and edit OWNER ONLY, also by direct address; managers keep payments and the cash report.
+  (B) The owner sets a display name for every person and for the exit letters A, F, M, O, H; it shows in the whole app,
+  past days included; empty = the usual label. Usernames, access, stored letters, order and calculations never change.
+  (C) Messages: the sender chooses one or several recipients. Branch manager → owner, partners, central manager (never
+  another branch, not even listed); central manager → owner, partners, branch managers; owner and partners → everyone;
+  accountant → owner. Visible to the sender, the recipients and the owner only, files included; the owner reads the others'
+  messages in «همه‌ی پیام‌ها» without an unread mark; no page says that only the recipient can see a message. A reply goes to
+  the sender. Old messages stay for those who could see them.
+  (D) Sepidz sales files: the branch comes from the user, never from the file name; the date is confirmed by a person; the
+  same night again replaces the old file and never counts twice; items by code; rial; zero-price rows apart; a wrong file changes
+  nothing. Missing nights from 1405/10/01 (2026-12-22) = a neutral reminder. The rows have NO effect on stock, cash, cards or any account; a month
+  file is for monthly analysis only and is never added to night files. «تحلیل فروش»: owner and partners; a branch manager
+  sees only the files of the own branch. Original files: private folder, in the nightly backup, copied once each.

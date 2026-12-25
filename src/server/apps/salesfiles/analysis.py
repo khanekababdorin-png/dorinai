@@ -52,12 +52,13 @@ class Branch:
     average: int | None = None
     invoice_nights: int = 0            # nights whose invoices are known (night files)
     nights: int = 0                    # nights with a file
+    passed: int = 0                    # those of them before today (a file of tonight never hides a missing night)
     expected: int = 0                  # nights of the period that have passed
     width: int = 0                     # chart, percent
 
     @property
     def missing(self):
-        return 0 if self.from_month else max(self.expected - self.nights, 0)
+        return 0 if self.from_month else max(self.expected - self.passed, 0)
 
 
 @dataclass
@@ -105,6 +106,7 @@ def build(locs, period, day: date, today: date) -> dict:
     for loc in locs:
         files, from_month = sources(loc, period, first, last)
         b = Branch(loc, css[loc.pk], files, from_month, nights=0 if from_month else len(files),
+                   passed=0 if from_month else sum(f.period_start < today for f in files),
                    expected=max((min(last, today - timedelta(days=1)) - first).days + 1, 0))
         if files:
             b.total = 0
@@ -138,7 +140,7 @@ def build(locs, period, day: date, today: date) -> dict:
         mine = [v for (fid, _), v in invoice_money.items() if by_file[fid][0] is b]
         if b.invoice_nights:
             b.invoices = len(mine)
-            b.average = round(sum(mine) / len(mine)) if mine else None
+            b.average = (2 * sum(mine) + len(mine)) // (2 * len(mine)) if mine else None     # whole rial, no float
     top_total = max([b.total or 0 for b in branches] or [0])
     for b in branches:
         b.width = _width(b.total, top_total)

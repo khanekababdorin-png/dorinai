@@ -12,7 +12,7 @@
   <ul class="party-list party-list--eq">
     {% for a in active %}<li><a href="{% url 'parties:supplier' request.location.code a.acc.pk %}" class="{% if a.balance is None %}is-missing{% elif a.balance > 0 %}is-owe{% elif a.balance < 0 %}is-due{% endif %}">
       <span class="party-list__name"><bdi>{{ a.acc.counterparty.name }}</bdi></span>
-      <span class="party-tile__amt">{% if a.balance is None %}—{% else %}{{ a.balance_abs|rial }}{% endif %}</span>
+      <span class="party-tile__amt{% if a.balance is not None %}{% if a.balance_abs >= 1000000000000 %} party-tile__amt--xlong{% elif a.balance_abs >= 10000000000 %} party-tile__amt--long{% endif %}{% endif %}">{% if a.balance is None %}—{% else %}{{ a.balance_abs|rial }}{% endif %}</span>
       <span class="party-tile__state">{% if a.balance is None %}افتتاحیه ثبت نشده{% elif a.balance %}{{ a.acc.side_name }} {{ a.balance_short }}{% else %}تسویه{% endif %}</span></a></li>
     {% empty %}<li class="name-list__empty muted">حساب تأمین‌کننده‌ای برای این شعبه باز نشده است.</li>{% endfor %}
   </ul>

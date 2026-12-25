@@ -15,7 +15,7 @@
       <div><dt>خرج‌کرد</dt><dd>{{ r.expenses|rial }}</dd></div>
       {% if user.is_owner or user.is_partner %}<div><dt>خروج</dt><dd>{{ r.exits|rial }}</dd></div>{% endif %}
       <div><dt>پرداخت به تأمین‌کننده</dt><dd>{{ r.supplier|rial }}</dd></div>
-      <div><dt>اختلاف</dt><dd>{% if r.diff is not None %}{{ r.diff|rial }}{% else %}<span class="muted">—</span>{% endif %}</dd></div>
+      <div><dt>اختلاف</dt><dd{% if r.diff is not None and r.diff < 0 %} class="is-bad"{% endif %}>{% if r.diff is not None %}{{ r.diff|rial }}{% else %}<span class="muted">—</span>{% endif %}</dd></div>
       <div><dt>وضعیت</dt><dd>{% include "finance/_status.html" %}</dd></div>
     </dl>
     {% if show_actions and can_edit_day and r.source.is_active %}
@@ -41,7 +41,7 @@
       <div><dt>خرج‌کرد</dt><dd>{{ data.expenses|rial }}</dd></div>
       {% if user.is_owner or user.is_partner %}<div><dt>خروج</dt><dd>{{ data.exits|rial }}</dd></div>{% endif %}
       <div><dt>پرداخت به تأمین‌کننده</dt><dd>{{ data.supplier|rial }}</dd></div>
-      <div><dt>اختلاف</dt><dd>{% if data.diff is not None %}{{ data.diff|rial }}{% else %}<span class="muted">—</span>{% endif %}</dd></div>
+      <div><dt>اختلاف</dt><dd{% if data.diff is not None and data.diff < 0 %} class="is-bad"{% endif %}>{% if data.diff is not None %}{{ data.diff|rial }}{% else %}<span class="muted">—</span>{% endif %}</dd></div>
     </dl>
   </details>
   {% endif %}

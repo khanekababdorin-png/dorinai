@@ -47,12 +47,21 @@ def deletable(obj) -> bool:
     if label not in KINDS.values() or obj.is_void:
         return False
     if label == "parties.counterpartyentry":
+        if obj.kind == "invoice" and _is_goods(obj):
+            # T-093a (owner): a goods purchase — its rows have no state of their own, so voiding its ONE entry removes
+            # the goods and the debt together; restore brings both back
+            return True
         return obj.kind == "payment" and obj.payment_source_id is not None
     if label == "central.centralinvoice":
         # T-092 (owner, D-108): an ITEM invoice — its lines belong to it (no state of their own), so voiding it removes
         # the lines and the debt together; restore brings both back. Other invoices keep their own «ابطال».
         return obj.is_items
     return True
+
+
+def _is_goods(entry) -> bool:
+    from apps.warehouse.purchases import is_goods
+    return is_goods(entry)
 
 
 def can_delete(user, obj) -> bool:
@@ -115,7 +124,10 @@ def describe(obj) -> dict:
     """What the confirm page and the restore list show: kind, date, amount, description, branch, card."""
     from .record_edit import location_of
     loc = location_of(obj)
-    return {"obj": obj, "kind": KIND_LABELS.get(obj._meta.label_lower, ""), "day": day_of(obj), "amount": obj.amount,
+    kind = KIND_LABELS.get(obj._meta.label_lower, "")
+    if obj._meta.label_lower == "parties.counterpartyentry" and obj.kind == "invoice":
+        kind = "خرید کالا" if _is_goods(obj) else "فاکتور خرید"
+    return {"obj": obj, "kind": kind, "day": day_of(obj), "amount": obj.amount,
             "text": text_of(obj), "location": loc, "source": source_of(obj)}
 
 
@@ -144,7 +156,7 @@ def delete_record(request, obj) -> str:
         DeletedRecord.objects.create(batch=batch, model=it._meta.label_lower, object_id=it.pk, main=it is obj,
                                      summary=_summary(it), location=location_of(it), deleted_by=request.user)
         audit.log(request, "owner.delete", obj=it, location=location_of(it), before=before, after=snapshot(it),
-                  summary=("حذف مالک: " if it is obj else f"حذف همراه با {KIND_LABELS[obj._meta.label_lower]}: ")
+                  summary=("حذف مالک: " if it is obj else f"حذف همراه با {describe(obj)['kind']}: ")
                           + _summary(it))
         if it._meta.label_lower == "central.centralinvoice":        # T-092: an open edit proposal ends with it
             from apps.central.services import _close_open_change

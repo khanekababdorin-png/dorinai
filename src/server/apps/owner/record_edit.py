@@ -219,6 +219,9 @@ def save_edit(request, obj, form):
         check_exit_write(request.user, old.title)
         check_exit_write(request.user, new.title)
     if model._meta.label_lower == "parties.counterpartyentry":
+        from apps.parties.services import GOODS_MSG, is_goods_entry
+        if is_goods_entry(old):           # T-093a: goods and debt change only together, on the purchase page
+            raise BusinessError(GOODS_MSG)
         # T-088 (finance-reviewer WARN): «مرجوعی بار» is never made from / turned into another kind here (a payment
         # would keep its source); it is changed only with its own form on «خرید مرکزی» (central accounts only)
         if (old.kind == "supplier_return") != (new.kind == "supplier_return") or (new.kind == "supplier_return"):

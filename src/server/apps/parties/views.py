@@ -136,6 +136,8 @@ def _opening_page(request, acc, urls):
 def _entry_page(request, acc, urls, entry=None):
     if entry is not None and entry.is_return:      # T-088: edited only with its own form
         return redirect("office:purchase_edit", entry.pk)
+    if entry is not None and services.is_goods_entry(entry):     # T-093a: goods and debt together, on its own page
+        return redirect("office:goods_edit", entry.goods.pk)
     kind = request.GET.get("kind")
     initial = ({"kind": entry.kind, "entry_date": entry.entry_date, "amount": entry.amount,
                 "description": entry.description, "external_ref": entry.external_ref,
@@ -181,6 +183,8 @@ def _entry_page(request, acc, urls, entry=None):
 
 
 def _entry_void_page(request, entry, urls):
+    if services.is_goods_entry(entry):                           # T-093a
+        return redirect("office:goods_void", entry.goods.pk)
     back = urls.ledger(entry.account)
     form = VoidForm(request.POST or None)
     if request.method == "POST" and form.is_valid():

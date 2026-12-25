@@ -25,7 +25,8 @@ from .services import login_lock_minutes_left
 def _user_snapshot(u):
     return {"username": u.username, "display_name": u.display_name, "role": u.role,
             "location": u.location.code if u.location_id else None, "is_active": u.is_active,
-            "exit_access": u.exit_access, "exit_letter": u.exit_letter}                  # T-074 (D-093)
+            "exit_access": u.exit_access, "exit_letter": u.exit_letter,                  # T-074 (D-093)
+            "central_debt_accounts": sorted(u.central_debt_accounts.values_list("pk", flat=True)) if u.pk else []}  # T-092b
 
 
 @sensitive_post_parameters("password")
@@ -92,6 +93,7 @@ def user_create(request):
             user.set_password(d["password1"])
             user.full_clean()
             user.save()
+            user.central_debt_accounts.set(d["central_debt_accounts"])          # T-092b (default none)
             audit.log(request, "user.create", obj=user, location=user.location,
                       summary=f"کاربر {user.username} ({user.get_role_display()} {user.location}) ایجاد شد.",
                       after=_user_snapshot(user))
@@ -111,6 +113,16 @@ def effective_exit_access(user):
     return user.exit_access
 
 
+def _save_debt_ticks(user, form):
+    """T-092b (owner): the ticked central counterparties of a branch manager. A tick on an account that is inactive
+    now (not offered in the form) is kept, so an unrelated save never drops it; any other role keeps none."""
+    chosen = list(form.cleaned_data["central_debt_accounts"])
+    if user.role == Role.BRANCH_MANAGER:
+        offered = form.fields["central_debt_accounts"].queryset
+        chosen += list(user.central_debt_accounts.exclude(pk__in=offered.values("pk")))
+    user.central_debt_accounts.set(chosen)
+
+
 def _managed_user(pk):
     # The owner manages non-owner accounts here. The owner's own password has its own page.
     return get_object_or_404(User.objects.exclude(role=Role.OWNER), pk=pk)
@@ -121,7 +133,8 @@ def user_edit(request, pk):
     user = _managed_user(pk)
     form = UserEditForm(request.POST or None, user=user,
                         initial={"display_name": user.display_name, "role": user.role, "location": user.location,
-                                 "exit_access": effective_exit_access(user), "exit_letter": user.exit_letter})
+                                 "exit_access": effective_exit_access(user), "exit_letter": user.exit_letter,
+                                 "central_debt_accounts": list(user.central_debt_accounts.all())})       # T-092b
     if request.method == "POST" and form.is_valid():
         before = _user_snapshot(user)
         with transaction.atomic():
@@ -132,6 +145,7 @@ def user_edit(request, pk):
             user.exit_letter = form.cleaned_data["exit_letter"]
             user.full_clean()
             user.save()
+            _save_debt_ticks(user, form)                             # T-092b
             audit.log(request, "user.update", obj=user, location=user.location,
                       summary=f"اطلاعات کاربر {user.username} ویرایش شد.",
                       before=before, after=_user_snapshot(user))

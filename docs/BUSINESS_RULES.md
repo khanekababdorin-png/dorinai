@@ -746,3 +746,16 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   edit, send back, two-side change, void and the owner's delete / restore handle lines and debt together in one
   transaction. The old typed-amount invoice stays for everything that is not a warehouse item. No recipe or real price in
   code. Version label stays 1.8.
+* [DONE-REVIEW] (owner 1405/10/04 (2026-12-25), D-109, T-092b) **Four corrections.** (1) Home charts: the amount axis
+  has its own column outside the bars; owner + partners see the three branches in ONE chart (three bars per day /
+  month, monthly «فروش / هزینه» switch), one fixed colour-blind-safe colour per branch in every chart + legend; a
+  branch manager sees only their own branch — other branches' data is never sent to their page. (2) Owner only:
+  «آمار بازدید سایت» beside «نظرات مشتریان» in «بیشتر», «نمودار بازدید سایت» on the comments page, charts above the
+  comments on the full page; «آمار بازدید از سایت دریافت نشد.» when the statistics are missing. (3) The owner's exits
+  window always lists A, F, M, O, H (0 = empty list); every role keeps its exits access. (4) **Central's debt shown to
+  a branch manager**: the owner ticks, per branch manager, which active central counterparties' current debt they
+  see (default none; owner only). Shown where the manager pays them (card «پرداخت به تأمین‌کننده» → «مرکزی», cash
+  report «پوز X» on a central account) and in one list on their home page: name + current debt only — no invoice,
+  history or other branch's payment; an unticked amount never reaches the page (server). The figure is the one
+  counterparty balance (`parties.services.account`), equal to the owner's and central's. Paying more than the shown
+  debt → a neutral note, saving allowed; no note for an unticked counterparty. No money calculation changed.

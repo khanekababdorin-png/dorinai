@@ -405,6 +405,7 @@ def branch_sources(location, day: date | None = None) -> BranchSources:
 # Balances never change: computed balances, «مجموع خرج‌کرد» and «کسر / اضافه» always include every exit (owner,
 # 1405/10/02: only the rows are hidden; a day's hidden total may be worked out from those figures — accepted).
 EXITS_TOTAL_LABEL = "خروج درین"
+EXIT_PEOPLE = ("A", "F", "M", "O", "H")     # T-089 / T-092b: the owner's exits window, always all five, this order
 
 
 def exit_scope(user):
@@ -617,8 +618,9 @@ def home_exits(user, day: date, locations) -> HomeExits | None:
             rows = statement(month)
             # T-089 (owner): one row per person in the order A, F, M, O, H (same figures as the boxes); a tap opens
             # only that person's records (date, amount, source), newest first
-            people = [(c, labels.get(c, c), by[c], [x for x in rows if x.title == c])
-                      for c in ("A", "F", "M", "O", "H") if by.get(c)]
+            # T-092b (owner): ALWAYS all five, 0 for a person without exits (the tap then opens an empty list)
+            people = [(c, labels.get(c, c), by.get(c, 0), [x for x in rows if x.title == c])
+                      for c in EXIT_PEOPLE]
             return HomeExits(start, day, "owner", sum(b.total for b in boxes),
                              [(labels.get(c, c), by[c]) for c in order if by.get(c)],
                              rejected=rejected_exits(locations), rows=rows, people=people)

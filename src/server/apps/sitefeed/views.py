@@ -42,8 +42,9 @@ def panel(request):
 @owner_required
 @never_cache
 def page(request):
-    """The same section as a normal page (period links work without JavaScript)."""
-    return render(request, "sitefeed/page.html", _context(request))
+    """The same section as a normal page (period links work without JavaScript). T-092b (owner): «آمار بازدید سایت» in
+    the owner's «بیشتر» menu; here the charts stand above the comments (the dashboard panel keeps its order)."""
+    return render(request, "sitefeed/page.html", {**_context(request), "full_page": True})
 
 
 @owner_required

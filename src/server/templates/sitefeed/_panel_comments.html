@@ -1,0 +1,10 @@
+{% load fa %}{# T-092b: the comments part of the site section (split out so the full page can show the charts first) #}
+  <div class="site-panel__comments">
+    <a class="btn btn--primary btn--sm" href="{% url 'sitefeed:comments' %}">نظرات مشتریان{% if new_count %} <span class="count-badge">{{ new_count|fa }} جدید</span>{% endif %}</a>
+    {% if latest %}<ul class="site-comments site-comments--mini">{% for c in latest %}
+      <li class="site-comment{% if not c.seen_at %} is-new{% endif %}">
+        <div class="site-comment__head">{% if not c.seen_at %}<span class="pill pill--warn">جدید</span>{% endif %} <span class="muted">{% if c.sent_at %}{{ c.sent_at|jdatetime }}{% endif %}{% if c.kind %} · {{ c.kind }}{% endif %}{% if c.branch %} · {{ c.branch }}{% endif %}</span></div>
+        <p class="site-comment__text">{{ c.message|truncatechars:160 }}</p>
+      </li>{% endfor %}</ul>{% endif %}
+  </div>
+

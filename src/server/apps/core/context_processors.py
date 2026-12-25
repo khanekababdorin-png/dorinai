@@ -191,8 +191,10 @@ def owner_groups(section=None, cache=None):
         # ---- T-086 (owner): the headings below are under «بیشتر» (OWNER_MAIN = the three above)
         (_reviews_group_label(unread),            # T-087 (D-102): «بررسی خرج‌ها» / «بررسی خروج‌ها» removed
          [(_messages_label(unread), reverse("owner:messages"), ("owner:message",))]),
-        # T-090 (owner): the website comments, first thing under «بیشتر», with the number of new ones
-        (_site_label(site_new), [(_site_label(site_new), reverse("sitefeed:comments"), ("sitefeed:",))]),
+        # T-090 (owner): the website comments, first thing under «بیشتر», with the number of new ones.
+        # T-092b (owner): + «آمار بازدید سایت» (the full site page with the charts); each page marks its own tab
+        ("سایت: نظرات و بازدید", [(_site_label(site_new), reverse("sitefeed:comments"), ("sitefeed:comments",)),
+                                 ("آمار بازدید سایت", reverse("sitefeed:page"), ("sitefeed:page", "sitefeed:panel"))]),
         ("حساب‌ها", [("منابع شعب و پوزها", reverse("owner:sources"), ("owner:source", "owner:persons", "finance:")),
                      ("طرف‌حساب‌ها", reverse("owner:parties"), ("owner:part",)),
                      ("حساب با مرکزی", reverse("owner:central"), ("owner:central", "central:")),

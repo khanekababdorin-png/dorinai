@@ -28,6 +28,12 @@ class User(AbstractUser):
     location = models.ForeignKey("core.Location", verbose_name="شعبه", null=True, blank=True,
                                  on_delete=models.PROTECT, related_name="users")
     display_name = models.CharField("نام نمایشی", max_length=100, blank=True)
+    # T-092b (owner): the CENTRAL counterparty accounts whose current debt this branch manager may see (name + debt
+    # only) where they pay central's counterparties. Default none; only the owner sets it (user form). The rule that
+    # reads it: apps.parties.services.manager_central_debts.
+    central_debt_accounts = models.ManyToManyField("parties.PartyAccount", blank=True, related_name="debt_viewers",
+                                                   verbose_name="بدهی مرکزی قابل دیدن",
+                                                   limit_choices_to={"location__isnull": True})
     # T-024: last request time (updated at most once a minute by LastSeenMiddleware); owner sees who is online
     last_seen = models.DateTimeField("آخرین فعالیت", null=True, blank=True)
 

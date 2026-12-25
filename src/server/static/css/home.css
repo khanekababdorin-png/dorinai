@@ -313,18 +313,24 @@ html.hdlg-open { overflow: hidden; }
 .panel__title--dark { color: var(--h-gold-soft); }
 .win--chart { padding-bottom: 6px; }
 .chart__title { margin: 0; font-size: 1.08rem; font-weight: 800; line-height: 1.4; color: var(--h-crimson); }
-.chart__key { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 4px 0 0; font-size: var(--t-min); font-weight: 600; }
-.chart__key span { display: inline-flex; align-items: center; gap: 6px; }
-.key { display: inline-block; width: 14px; height: 14px; border-radius: 4px; }
-.key--s1 { background: var(--h-ruby); } .key--s2 { background: #b9a489; } .key--s3 { background: #b8860b; }
-.chart { display: block; width: 100%; height: auto; margin-top: 4px; overflow: visible; }
+/* T-092b (owner): one fixed colour per branch in every chart (charts.BRANCH_SLOT) — colour-blind-safe blue / orange /
+   aqua, always with the legend and the table; the amount axis has its own column (charts._layout) */
+.chart__key { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 6px 0 0; padding: 0; list-style: none;
+  font-size: var(--t-min); font-weight: 700; color: var(--h-ink); }
+.chart__key li { display: inline-flex; align-items: center; gap: 8px; }
+.key { display: inline-block; flex: none; width: 16px; height: 16px; border-radius: 4px; }
+.key--b1, .chart__bar--b1 { background: #257de0; fill: #257de0; }
+.key--b2, .chart__bar--b2 { background: #f47230; fill: #f47230; }
+.key--b3, .chart__bar--b3 { background: #00b894; fill: #00b894; }
+.key--b0, .chart__bar--b0 { background: #8a7f80; fill: #8a7f80; }
+.chart__switch { margin: 8px 0 2px; }
+.chart__sub { margin: 10px 0 0; font-size: var(--t-min); font-weight: 800; color: var(--h-ink-2); }
+.js-home .chart__sub { display: none; }                 /* the switch names the shown chart */
+.chart { display: block; width: 100%; max-width: 460px; height: auto; margin: 6px auto 0; overflow: visible; }
 .chart__grid { stroke: var(--h-line); stroke-width: 1; }
-.chart__tick, .chart__x { fill: var(--h-ink-2); font: 500 15px var(--h-font); }
-.chart__line { fill: none; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
-.chart__line--s1 { stroke: var(--h-ruby); } .chart__line--s2 { stroke: #b9a489; }
-.chart__dot { stroke: var(--h-ivory); stroke-width: 2; }
-.chart__dot--s1 { fill: var(--h-ruby); } .chart__dot--s2 { fill: #b9a489; }
-.chart__bar--s1 { fill: var(--h-ruby); } .chart__bar--s3 { fill: #b8860b; }
+.chart__base { stroke: var(--h-ink-2); stroke-width: 1.5; }
+.chart__tick, .chart__x { fill: var(--h-ink-2); font: 600 18px var(--h-font); }
+.chart__bar { stroke: var(--h-ivory); stroke-width: .5; }
 @media (forced-colors: active) { .chart__line, .chart__bar, .chart__dot, .podium__block { forced-color-adjust: auto; } }
 
 /* ---- T-087: «خرج‌های نیاز به بررسی» (owner + partners) — date, amount, branch in large text; tap = details ---- */

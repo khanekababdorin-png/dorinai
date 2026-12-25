@@ -60,6 +60,26 @@ class _ExitAccessMixin:
             self.add_error("exit_letter", f"خروج «{d['exit_letter']}» در شعبه‌ی {loc.name} تعریف نشده است.")
 
 
+class _CentralDebtField(forms.ModelMultipleChoiceField):
+    def label_from_instance(self, obj):
+        return obj.counterparty.name
+
+
+class _CentralDebtMixin:
+    """T-092b (owner): which central counterparties' current debt a branch manager sees (name + debt only, where they
+    pay them). Default none; only the owner (this form is owner_required). Rule: parties.services.manager_central_debts."""
+    def _add_debt_field(self):
+        from apps.parties.services import central_purchase_accounts
+        self.fields["central_debt_accounts"] = _CentralDebtField(
+            label="بدهی مرکزی به این طرف‌حساب‌ها را ببیند (فقط مدیر شعبه)", queryset=central_purchase_accounts(),
+            required=False, widget=forms.CheckboxSelectMultiple,   # page: accounts/_debt_ticks.html
+            help_text="فقط نام و بدهی فعلی مرکزی، کنار پرداخت به آن طرف‌حساب؛ بدون فاکتور و سابقه. پیش‌فرض: هیچ‌کدام.")
+
+    def _clean_debt_field(self):
+        if self.cleaned_data.get("role") != Role.BRANCH_MANAGER:
+            self.cleaned_data["central_debt_accounts"] = []
+
+
 class _PasswordPairMixin:
     def _clean_password_pair(self, user):
         p1 = self.cleaned_data.get("password1")
@@ -76,7 +96,7 @@ class _PasswordPairMixin:
 PASSWORD_HELP = "حداقل ۱۰ کاراکتر؛ فقط عدد یا رمزهای رایج پذیرفته نمی‌شوند."
 
 
-class UserCreateForm(_ExitAccessMixin, _PasswordPairMixin, forms.Form):
+class UserCreateForm(_ExitAccessMixin, _CentralDebtMixin, _PasswordPairMixin, forms.Form):
     """Owner creates branch managers (and, later, the central manager)."""
     username = forms.RegexField(label="نام کاربری (لاتین)", max_length=150, regex=r"^[A-Za-z0-9_.-]{3,150}$",
                                 error_messages={"invalid": "فقط حروف لاتین، عدد و . _ - (حداقل ۳ حرف)."},
@@ -100,6 +120,7 @@ class UserCreateForm(_ExitAccessMixin, _PasswordPairMixin, forms.Form):
         super().__init__(*args, **kwargs)
         self.fields["location"].queryset = _branch_choices()
         self._add_exit_fields()                     # T-074 (D-093)
+        self._add_debt_field()                      # T-092b
 
     def clean_username(self):
         u = self.cleaned_data["username"]
@@ -115,12 +136,13 @@ class UserCreateForm(_ExitAccessMixin, _PasswordPairMixin, forms.Form):
         elif self.cleaned_data.get("role") in (Role.CENTRAL_MANAGER, Role.PARTNER, Role.ACCOUNTANT):   # T-059 / T-077
             self.cleaned_data["location"] = None
         self._clean_exit_fields()                   # T-074 (D-093)
+        self._clean_debt_field()                    # T-092b
         self._clean_password_pair(User(username=self.cleaned_data.get("username", ""),
                                        display_name=self.cleaned_data.get("display_name", "")))
         return self.cleaned_data
 
 
-class UserEditForm(_ExitAccessMixin, forms.Form):
+class UserEditForm(_ExitAccessMixin, _CentralDebtMixin, forms.Form):
     display_name = forms.CharField(label="نام نمایشی", max_length=100, required=False)
     # T-059 (owner, D-071): the role is selectable on edit too (e.g. manager -> «شریک»); a branch manager needs a branch
     role = forms.ChoiceField(label="نقش", choices=UserCreateForm.base_fields["role"].choices,
@@ -132,6 +154,7 @@ class UserEditForm(_ExitAccessMixin, forms.Form):
         super().__init__(*args, **kwargs)
         self.fields["location"].queryset = _branch_choices()
         self._add_exit_fields()                     # T-074 (D-093)
+        self._add_debt_field()                      # T-092b
 
     def clean(self):
         super().clean()
@@ -141,6 +164,7 @@ class UserEditForm(_ExitAccessMixin, forms.Form):
         else:
             self.cleaned_data["location"] = None
         self._clean_exit_fields()                   # T-074 (D-093)
+        self._clean_debt_field()                    # T-092b
         return self.cleaned_data
 
 

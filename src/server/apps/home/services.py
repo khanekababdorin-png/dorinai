@@ -52,6 +52,7 @@ class PartyList:
     label: str                           # «مرکزی» / branch name
     rows: list                           # [parties Account], largest debt first
     statement: bool = True               # False: the user has no statement page for these accounts (partner, central)
+    limited: bool = False                # T-092b: a manager's ticked central counterparties — name + debt only
 
 
 def build(user, *, day: date | None = None, now: datetime | None = None) -> dict:
@@ -88,6 +89,13 @@ def build(user, *, day: date | None = None, now: datetime | None = None) -> dict
     for loc in locs:
         lists.append(PartyList(loc.code, loc.name, largest_debt_first(
             branch_supplier_debts(loc, with_inactive_balances=user.is_owner).rows)))
+    if not boss and locs:
+        # T-092b (owner): a branch manager — central's debt to ONLY the counterparties the owner ticked (name + debt)
+        from apps.parties.services import manager_central_debts
+        ticked = manager_central_debts(user, locs[0])
+        if ticked:
+            lists.append(PartyList("central", "بدهی مرکزی", largest_debt_first(list(ticked.values())),
+                                   statement=False, limited=True))
 
     ctx = {"day": day, "today": today, "is_today": day == today, "yesterday": today - timedelta(days=1),
            "boss": boss, "locations": locs,
@@ -118,8 +126,20 @@ def build(user, *, day: date | None = None, now: datetime | None = None) -> dict
 
 @dataclass
 class ChartSet:
-    location: Location
+    location: Location | None        # None = the owner's / partners' combined set (every branch)
     charts: list
+    key: str = ""                    # "all" or the branch code (element ids)
+
+    @property
+    def windows(self):
+        """The charts per window: charts with the same `switch` share one window (shown one at a time)."""
+        out = []
+        for ch in self.charts:
+            if ch.switch and out and out[-1][0].switch == ch.switch:
+                out[-1].append(ch)
+            else:
+                out.append([ch])
+        return out
 
 
 def _part2_range(user, locs, day, today) -> dict:
@@ -196,13 +216,17 @@ def _part2(user, locs, day, today, windows, rng) -> dict:
                          "streak": C.streak(loc, period, all_locs, dailies, entered, last_night) if met else 0}
 
     expenses = daily_expenses_many(locs, C.month_bounds(*months[0])[0], day) if boss else {}
-    for loc in locs:                                # charts: only the user's own branches
-        d = dailies.get(loc.pk) or {}
-        cs = [CH.weekday_chart(d, day)]             # T-088 (owner): the daily «month beside last month» chart removed
+    # charts: only the user's own branches (`locs`; a manager = their own branch — the other branches' dailies read
+    # above for the target never reach a chart). T-092b (owner): owner / partners = ONE set, the three branches in
+    # one chart; every branch keeps its fixed colour (charts.branch_css).
+    css = CH.branch_css(locs)
+    series = [(loc, CH.Series(loc.name, css[loc.pk])) for loc in locs]
+    if locs:
+        cs = [CH.weekday_chart([(s, dailies.get(loc.pk) or {}) for loc, s in series], day)]   # T-088: no daily chart
         if boss:
-            exp = expenses.get(loc.pk, {})
-            cs.append(CH.money_chart(CH.month_rows(d, exp, months, day)))
-        out["chart_sets"].append(ChartSet(loc, cs))
+            cs += CH.money_charts([(s, CH.month_rows(dailies.get(loc.pk) or {}, expenses.get(loc.pk, {}), months, day))
+                                   for loc, s in series])
+        out["chart_sets"].append(ChartSet(None if boss else locs[0], cs, "all" if boss else locs[0].code))
     if boss:
         out["central_costs"] = central_costs(day, locs)
     return out

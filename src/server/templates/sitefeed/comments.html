@@ -3,6 +3,8 @@
 {% block title %}نظرات مشتریان{% endblock %}
 {% block content %}
 <div class="page-head"><h1>نظرات مشتریان</h1>{% url 'owner:dashboard' as back_url %}{% include "branch/_back.html" with url=back_url %}</div>
+{# T-092b (owner): the site visits chart was hard to find — one clear button at the top #}
+<p class="site-jump"><a class="btn btn--primary" href="{% url 'sitefeed:page' %}">نمودار بازدید سایت</a></p>
 {% if not configured %}<p class="muted">هنوز وصل نشده.</p>{% endif %}
 {% if st.last_error and st.last_success_at %}<p class="msg msg--warning">سایت الان در دسترس نیست؛ نظرهای دریافت‌شده تا {{ st.last_success_at|jdatetime }} نمایش داده می‌شوند.</p>{% endif %}
 <p class="muted">جدیدترین در بالا. {% if total > limit %}{{ limit|fa }} نظر آخر از {{ total|fa }} نظر.{% endif %} متن‌ها فقط به‌صورت متن ساده نمایش داده می‌شوند.</p>

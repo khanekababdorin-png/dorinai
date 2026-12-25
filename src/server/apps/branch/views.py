@@ -107,6 +107,7 @@ def _render_cash(request, day, post=None, errors=None):
     mark, changed_after = cash.final_mark(loc, day)
     window = cash.page_window(loc, day, upto, past=past)   # T-071: the past-days list and guess read once
     grid = cash.cash_grid(loc, day, post=post, errors=errors)
+    _central_debts_on_grid(request.user, loc, grid)                  # T-092b
     editing = set()
     if post is not None:            # after an error: the rows that were open stay open
         editing = set(post.getlist("open_row"))
@@ -125,6 +126,35 @@ def _render_cash(request, day, post=None, errors=None):
         "cleared": services.cleared_closings(loc, day) if not grid.closings else [],
         "charcoal": _charcoal_cells(loc, day, post, errors),           # T-068 (D-089): kilograms, never money
     })
+
+
+def _central_debts_on_grid(user, loc, grid):
+    """T-092b (owner): central's current debt beside each «پوز X» row on a central account whose counterparty the
+    owner ticked for this branch manager (parties.services.manager_central_debts; nothing for anyone else)."""
+    from apps.parties.services import central_debt_text, manager_central_debts
+    debts = manager_central_debts(user, loc)
+    if not debts:
+        return
+    for r in grid.rows:
+        if r.kind == "person" and r.group == "central" and r.counterparty_id in debts:
+            r.debt_text = central_debt_text(debts[r.counterparty_id])
+
+
+def _central_debt_warnings(request, loc, day):
+    """T-092b: after a saved cash report, the neutral «more than the debt» note for each ticked central counterparty
+    paid on this day's report (never for an unticked one; never blocks)."""
+    from apps.branch.models import CashClosingPersonLine
+    from apps.parties.services import central_debt_overpaid, manager_central_debts
+    debts = manager_central_debts(request.user, loc)
+    if not debts:
+        return
+    paid = set(CashClosingPersonLine.objects.filter(
+        services.counted_q(), closing__location=loc, closing__business_date=day, superseded_at__isnull=True,
+        account__location__isnull=True, account__counterparty_id__in=list(debts)).values_list("account__counterparty_id", flat=True))
+    for cp in sorted(paid):
+        w = central_debt_overpaid(request.user, loc, cp)
+        if w:
+            messages.warning(request, w)
 
 
 def _charcoal_cells(loc, day, post, errors):
@@ -235,6 +265,8 @@ def cash_save(request):
         messages.success(request, "گزارش صندوق ذخیره و «ثبت نهایی» شد. ویرایش همچنان ممکن است و در سابقه ثبت می‌شود.")
     else:
         messages.success(request, "گزارش صندوق ذخیره شد." if result["__saved__"] else "تغییری برای ذخیره نبود.")
+    if result["__saved__"]:
+        _central_debt_warnings(request, loc, day)                    # T-092b
     # T-054 (D-065): never blocks; the owner gets an alert. T-066 (D-085): managers no longer see the warning
     w = services.shortage_warning(loc, day) if request.user.sees_shortage_alerts else ""
     if w:

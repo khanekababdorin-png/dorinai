@@ -17,7 +17,7 @@
       {% empty %}<li><span class="row"><span class="missing">طرف‌حسابی ثبت نشده</span></span></li>{% endfor %}
     </ul>
     {% if pl.rows|length > 6 %}<p class="note rows-hint">{{ pl.rows|length|fa }} طرف‌حساب — برای دیدن بقیه داخل همین پنجره بکشید.</p>{% endif %}
-    {% if not pl.statement %}<a class="more" href="#parties-{{ pl.key }}" data-sheet="parties-{{ pl.key }}">توضیح و صفحه‌ی خرید مرکزی</a>{% endif %}
+    {% if not pl.statement and not pl.limited %}<a class="more" href="#parties-{{ pl.key }}" data-sheet="parties-{{ pl.key }}">توضیح و صفحه‌ی خرید مرکزی</a>{% endif %}
   </div>
   {% endfor %}
 </article>

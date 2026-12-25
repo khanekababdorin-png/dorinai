@@ -86,7 +86,7 @@ def sources_home(request):
                                initial={"expense_date": day, "expense_time": now, "payment_source": r.source.pk})
         pay_form = None
         if request.can_write and edit_day and r.source.is_active:     # T-014: «پرداخت به تأمین‌کننده مرکزی»
-            pay_form = SupplierPaymentForm(location=loc, auto_id=f"id_csp{r.source.pk}_%s", initial={
+            pay_form = SupplierPaymentForm(location=loc, user=request.user, auto_id=f"id_csp{r.source.pk}_%s", initial={
                 "day": day, "client_token": uuid.uuid4().hex})
         titles = services.exit_titles(loc, source=r.source, user=request.user) \
             if request.can_write and edit_day and r.source.is_active else []
@@ -112,7 +112,7 @@ def supplier_payment(request, pk):
     from apps.parties import services as parties_services
     loc = request.location
     src = get_object_or_404(PaymentSource, pk=pk, location=loc, is_active=True)
-    form = SupplierPaymentForm(request.POST, location=loc)
+    form = SupplierPaymentForm(request.POST, location=loc, user=request.user)
     if not form.is_valid():
         messages.error(request, "فرم «پرداخت به تأمین‌کننده» کامل نیست: " +
                        " ".join(str(e) for errs in form.errors.values() for e in errs))
@@ -129,6 +129,8 @@ def supplier_payment(request, pk):
         else "شعبه — فقط از حساب شعبه با او کم شد، نه از بدهی به مرکزی"          # T-057 (D-067)
     messages.success(request, f"پرداخت {format_amount(doc.amount)} ریال به «{d['counterparty'].name}» ثبت شد ({where}).")
     _warn(request, services.source_balance_warning(src, d["day"], "پرداخت"))
+    if kind == "central":            # T-092b: neutral, only for a ticked counterparty; saving was never blocked
+        _warn(request, parties_services.central_debt_overpaid(request.user, loc, d["counterparty"]))
     return redirect(_sources_url(loc, d["day"]))
 
 
@@ -460,7 +462,7 @@ def _render_card(request, source, day, post=None, errors=None, open_form="", dup
     edit_day = request.can_write and can_edit_day(request.user, loc, day)
     pay_form = None
     if edit_day and source.is_active:
-        pay_form = SupplierPaymentForm(post if open_form == "supplier" else None, location=loc,
+        pay_form = SupplierPaymentForm(post if open_form == "supplier" else None, location=loc, user=request.user,
                                        auto_id="id_card_pay_%s",
                                        initial={"day": day, "client_token": uuid.uuid4().hex})
         if open_form == "supplier":
@@ -548,7 +550,7 @@ def card_save(request, pk):
             messages.success(request, f"هزینه‌ی {format_amount(e.amount)} ریال ثبت شد ({e.category}).")
             _warn(request, services.expense_balance_warning(e))
         elif action == "supplier":
-            form = SupplierPaymentForm(p, location=loc)
+            form = SupplierPaymentForm(p, location=loc, user=request.user)
             if not form.is_valid():
                 messages.error(request, "فرم «پرداخت به تأمین‌کننده» کامل نیست: " +
                                " ".join(str(e) for errs in form.errors.values() for e in errs))
@@ -561,6 +563,8 @@ def card_save(request, pk):
                 else "شعبه — فقط از حساب شعبه با او کم شد، نه از بدهی به مرکزی"
             messages.success(request, f"پرداخت {format_amount(doc.amount)} ریال به «{d['counterparty'].name}» ثبت شد ({where}).")
             _warn(request, services.source_balance_warning(source, day, "پرداخت"))
+            if kind == "central":        # T-092b: neutral, only for a ticked counterparty; never blocks
+                _warn(request, parties_services.central_debt_overpaid(request.user, loc, d["counterparty"]))
         elif action == "staff":       # T-039 (D-049): «مساعده» / «تسویه حقوق» = one expense linked to the person
             from apps.personnel import services as personnel
             amount = amount_of() if p.get("kind") != "settlement_full" else None   # T-042: full = computed

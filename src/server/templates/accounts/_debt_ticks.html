@@ -1,0 +1,14 @@
+{# T-092b (owner): which central counterparties' current debt this branch manager sees — a tick per active central #}
+{# counterparty, «همه» / «هیچ‌کدام» (app.js; without it every box is still ticked by hand). Default none. #}
+<fieldset class="field ticks{% if field.errors %} has-error{% endif %}" data-ticks data-role-only="branch_manager">
+  <legend>{{ field.label }}</legend>
+  {% if field.field.queryset.exists %}
+  <div class="ticks__bulk">
+    <button type="button" class="btn btn--ghost btn--sm" data-ticks-all>همه</button>
+    <button type="button" class="btn btn--ghost btn--sm" data-ticks-none>هیچ‌کدام</button>
+  </div>
+  <ul class="ticks__list">{% for cb in field %}<li><label>{{ cb.tag }} <bdi>{{ cb.choice_label }}</bdi></label></li>{% endfor %}</ul>
+  {% else %}<p class="muted">مرکزی طرف‌حساب فعالی ندارد.</p>{% endif %}
+  {% if field.help_text %}<div class="field__help">{{ field.help_text }}</div>{% endif %}
+  {% for e in field.errors %}<div class="field__error">{{ e }}</div>{% endfor %}
+</fieldset>

@@ -4,6 +4,6 @@
   <div class="sheet__body">
     <p class="note">بیشترین بدهی بالاتر است. قرمز: ما بدهکاریم؛ سبز: طرف‌حساب به ما بدهکار است. همه‌ی عددها به ریال.{% if pl.statement %} روی هر نام بزنید تا صورت‌حساب باز شود.{% endif %}</p>
     <ul class="rows">{% for a in pl.rows %}{% include "home/_party_row.html" %}{% empty %}<li><span class="row"><span class="missing">طرف‌حسابی ثبت نشده</span></span></li>{% endfor %}</ul>
-    {% if not pl.statement and pl.key == "central" %}<p><a class="btn-h" href="{% url 'office:purchases' %}">صفحه‌ی خرید مرکزی</a></p>{% endif %}
+    {% if not pl.statement and not pl.limited and pl.key == "central" %}<p><a class="btn-h" href="{% url 'office:purchases' %}">صفحه‌ی خرید مرکزی</a></p>{% endif %}
   </div>
 </section>

@@ -1189,6 +1189,8 @@ html { overscroll-behavior-y: contain; }   /* our own pull-to-refresh replaces t
 
 /* T-081 (owner, D-098): the owner's site section — inline SVG bars (no library, no inline style), plain-text comments */
 .site-panel__status { margin: 0 0 10px; }
+.site-jump { margin: 0 0 14px; }                     /* T-092b: «نمودار بازدید سایت» on the comments page */
+.site-jump .btn { min-height: 48px; font-size: 1.05rem; }
 .site-panel__note { font-weight: 700; color: var(--burgundy-800); }
 .site-panel__comments { margin-bottom: 14px; }
 .site-comments { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
@@ -1607,3 +1609,17 @@ fieldset.wh-off:disabled input, fieldset.wh-off:disabled select, fieldset.wh-off
 .wh-pricebox .wh-total { margin-bottom: 6px; }
 .wh-piece-price { margin: 0 0 6px; font-weight: 700; }
 [data-wh-kg-only][hidden], [data-wh-piece-only][hidden], .wh-line[hidden] { display: none !important; }
+
+/* ==== T-092b (owner): central's debt beside a ticked counterparty (branch manager) + the owner's ticks ==== */
+.debt-box { margin: 2px 0 10px; padding: 10px 14px; border: 1.5px solid var(--gold-300); border-radius: 12px;
+  background: var(--gold-100); color: var(--burgundy-800); }
+.debt-box b { display: block; font-size: var(--t-amount, 1.3rem); font-weight: 800; line-height: 1.5; }
+.debt-box__warn { display: block; margin-top: 6px; font-size: var(--t-min); font-weight: 700; color: #6b4a00; }
+.debt-inline { display: block; margin-top: 2px; font-size: var(--t-min); font-weight: 800; color: var(--burgundy-800); }
+.ticks { border: 1px solid var(--gold-300); border-radius: 12px; padding: 10px 14px 12px; }
+.ticks legend { padding: 0 6px; font-weight: 700; }
+.ticks__bulk { display: flex; gap: 8px; margin: 4px 0 8px; }
+.ticks__bulk .btn { min-height: 44px; }
+.ticks__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px 18px; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+.ticks__list label { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: var(--t-min); font-weight: 600; cursor: pointer; }
+.ticks__list input { width: 22px; height: 22px; flex: none; }

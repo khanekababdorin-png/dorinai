@@ -5,7 +5,7 @@
 <form method="post" class="card form narrow" novalidate>
   {% csrf_token %}
   {% for e in form.non_field_errors %}<div class="msg msg--error">{{ e }}</div>{% endfor %}
-  {% for field in form %}{% include "accounts/_field.html" %}{% endfor %}
+  {% for field in form %}{% if field.name == "central_debt_accounts" %}{% include "accounts/_debt_ticks.html" %}{% else %}{% include "accounts/_field.html" %}{% endif %}{% endfor %}
   <div class="form__actions">
     <button type="submit" class="btn btn--primary">ذخیره</button>
     <a class="btn btn--ghost" href="{% url 'accounts:user_list' %}">انصراف</a>

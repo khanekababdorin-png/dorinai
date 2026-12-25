@@ -1378,6 +1378,45 @@ def central_supplier_debts(as_of: date | None = None) -> SupplierDebts:
     return SupplierDebts(rows)
 
 
+def manager_central_debts(user, location) -> dict:
+    """T-092b (owner): THE ONE rule of «central's debt to its counterparties, shown to a branch manager». Returns
+    {counterparty id: Account} — ONLY the central accounts the owner ticked for this manager in the user form
+    (User.central_debt_accounts; default none), active, and only on the manager's OWN branch. Everyone else (owner,
+    partner, central manager, accountant, another branch's manager) gets {} here, so an unticked amount is never
+    read for the page. The figure is THE ONE `account` calculation as of today — the same as central_supplier_debts
+    (owner's home, central's «خرید مرکزی»). Name + current debt only; no invoice, history or other branch's payment."""
+    if (location is None or not getattr(user, "is_branch_manager", False) or user.location_id != location.pk
+            or not location.branch_ops_enabled):
+        return {}
+    today = timezone.localdate()
+    accs = (user.central_debt_accounts.filter(location__isnull=True, is_active=True, counterparty__is_active=True)
+            .select_related("counterparty").order_by("counterparty__name"))
+    return {acc.counterparty_id: account(acc, today) for acc in accs}
+
+
+def central_debt_text(a) -> str:
+    """T-092b: the words beside a ticked counterparty's name (display only, same sign as the balance)."""
+    b = a.balance
+    if b is None:
+        return "افتتاحیه ثبت نشده"
+    if b > 0:
+        return f"بدهی مرکزی: {format_amount(b)} ریال"
+    if b < 0:
+        return f"طلب مرکزی از او: {format_amount(-b)} ریال"
+    return "مرکزی با او تسویه است"
+
+
+def central_debt_overpaid(user, location, counterparty) -> str:
+    """T-092b (owner): the neutral warning after a manager's payment to a TICKED central counterparty when the payment
+    was larger than the debt shown (= central's balance is now below zero). "" for an unticked counterparty (a warning
+    would reveal the debt), for an account without an opening, and when the debt still covers it. Never blocks."""
+    a = manager_central_debts(user, location).get(getattr(counterparty, "pk", counterparty))
+    if a is None or a.balance is None or a.balance >= 0:
+        return ""
+    return (f"پرداخت به «{a.counterparty.name}» از بدهی مرکزی بیشتر است؛ اکنون مرکزی {format_amount(-a.balance)} ریال "
+            "از او طلب دارد. ثبت انجام شد؛ اگر اشتباه است اصلاح کنید.")
+
+
 def branch_supplier_debts(location, *, with_inactive_balances=False) -> SupplierDebts:
     """T-084 (owner): one branch's balance with each of its OWN counterparties, from THE ONE `account` calculation
     (today's balance, the same figure as the branch's «طرف‌حساب‌ها» page). Active accounts; with

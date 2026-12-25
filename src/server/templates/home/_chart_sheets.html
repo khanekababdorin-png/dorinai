@@ -1,7 +1,7 @@
 {% load fa %}{# T-085: the table view of every chart (same numbers as the drawing). #}
 {% for cs in chart_sets %}{% for ch in cs.charts %}{% if ch.enough %}
-<section class="sheet" id="tbl-{{ cs.location.code }}-{{ ch.key }}" aria-labelledby="tbl-{{ cs.location.code }}-{{ ch.key }}-t">
-  <header class="sheet__head"><h2 id="tbl-{{ cs.location.code }}-{{ ch.key }}-t">{{ ch.title }}{% if boss %}، شعبه {{ cs.location.name }}{% endif %}</h2><a class="sheet__close" href="#h-charts" data-close>بستن</a></header>
+<section class="sheet" id="tbl-{{ cs.key }}-{{ ch.key }}" aria-labelledby="tbl-{{ cs.key }}-{{ ch.key }}-t">
+  <header class="sheet__head"><h2 id="tbl-{{ cs.key }}-{{ ch.key }}-t">{{ ch.table_title|default:ch.title }}</h2><a class="sheet__close" href="#h-charts" data-close>بستن</a></header>
   <div class="sheet__body">
     <p class="note">همه‌ی عددها به ریال؛ روز بدون گزارش صندوق کامل «داده ثبت نشده» است، نه صفر.</p>
     <div class="scroll"><table class="htable">

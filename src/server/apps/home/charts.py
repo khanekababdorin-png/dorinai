@@ -1,6 +1,13 @@
-"""T-085 (owner): the three charts at the bottom of the home page — drawing only (inline SVG built here, no library, no
+"""T-085 (owner): the charts at the bottom of the home page — drawing only (inline SVG built here, no library, no
 script). Every figure comes from contest.daily_sales (complete cash reports) and branch.services.daily_expenses; a day
-without a complete report is a gap, never zero. Right to left: the first day / month is on the right."""
+without a complete report is a gap, never zero. Right to left: the first day / month is on the right.
+
+T-092b (owner): the amount axis has its OWN column on the right, outside the bars and the grid (the labels used to be
+drawn inside the plot under the bars: an SVG `text-anchor="end"` inside a right-to-left page points the other way).
+The labels are centred in that column (`text-anchor="middle"` does not depend on the writing direction) and the
+column is as wide as the longest label, so very large amounts never reach the bars. Owner and partners see the three
+branches in ONE chart (three bars per day / month); every branch has ONE fixed colour in every chart (`BRANCH_SLOT`,
+a colour-blind-safe set, always with a legend and a table). A branch manager's chart holds only their own branch."""
 from dataclasses import dataclass, field
 from datetime import timedelta
 
@@ -9,12 +16,38 @@ from apps.core.money import format_amount
 
 from . import contest as C
 
-W, H = 420, 220                     # viewBox (small, so the 15-unit text stays ≥ 12px on a 390px phone)
-PAD_T, PAD_B, PAD_L, PAD_R = 12, 28, 44, 6
+# viewBox: 360 wide so the 18-unit text is ≥ 16px on a 390px phone (UI rule 5); the page caps the width on desktop
+W, H = 360, 236
+PAD_T, PAD_B, PAD_L = 14, 34, 4
+FONT = 18                           # = .chart__tick / .chart__x font size in the CSS (viewBox units)
+CHAR = 10.5                         # width of one Persian digit / letter at FONT (estimate, a little generous)
+STAGGER = 22                        # second row of x labels when they do not fit side by side
+GAP = 2                             # surface gap between the bars of one group
 SHORT_WD = {5: "شنبه", 6: "یک", 0: "دو", 1: "سه", 2: "چهار", 3: "پنج", 4: "جمعه"}
 SAT_FIRST = [5, 6, 0, 1, 2, 3, 4]   # Python weekday() in Iranian order: شنبه … جمعه
 MIN_WEEKDAY_DAYS = 14               # fewer complete days than this in 8 weeks = «داده کافی نیست»
 MONTHS_BACK = 5                     # monthly chart: up to this many months before the current one
+
+# T-092b: one fixed colour per branch in every chart (CSS .chart__bar--b1…b3 / .key--b1…b3)
+BRANCH_SLOT = {"shahrara": "b1", "fatemi": "b2", "shahin": "b3"}
+SLOTS = ("b1", "b2", "b3")
+
+
+def branch_css(locs) -> dict:
+    """{location pk: css slot} — the fixed slot of a known branch; a new branch takes the first free slot (never a
+    generated colour; a fourth one would be grey «b0»)."""
+    out = {l.pk: BRANCH_SLOT[l.code] for l in locs if l.code in BRANCH_SLOT}
+    free = [s for s in SLOTS if s not in out.values()]
+    for l in locs:
+        if l.pk not in out:
+            out[l.pk] = free.pop(0) if free else "b0"
+    return out
+
+
+@dataclass
+class Series:
+    label: str                       # branch name (the legend)
+    css: str                         # b1 / b2 / b3
 
 
 def _million(v):
@@ -38,31 +71,54 @@ class Chart:
     note: str = ""
     enough: bool = True
     empty_text: str = "داده‌ی کافی ثبت نشده است."
-    series: list = field(default_factory=list)       # [(label, css class)] — the legend
+    series: list = field(default_factory=list)       # [Series] — the legend (≥ 2 series)
     ticks: list = field(default_factory=list)        # [(y, label)]
-    xlabels: list = field(default_factory=list)      # [(x, label)]
-    lines: list = field(default_factory=list)        # [(css, "points" str)] (one per unbroken run)
-    dots: list = field(default_factory=list)         # [(css, x, y, title)]
+    xlabels: list = field(default_factory=list)      # [(x, y, label)]
     bars: list = field(default_factory=list)         # [(css, x, y, w, h, title)]
     table_head: list = field(default_factory=list)
     table: list = field(default_factory=list)        # rows of display strings
+    switch: str = ""                                 # charts of one window shown one at a time (e.g. «فروش / هزینه»)
+    switch_label: str = ""
+    table_title: str = ""                            # the table window's title (default: the chart title)
     w: int = W
     h: int = H
+    plot_l: float = PAD_L                            # the plot (bars + grid) runs from plot_l to plot_r
+    plot_r: float = W
+    axis_x: float = W                                # centre of the amount column (right of plot_r)
     base_y: int = H - PAD_B
 
 
 def _y(v, top):
-    return round(PAD_T + (H - PAD_T - PAD_B) * (1 - float(v) / top), 1)
+    return round(PAD_T + (H - PAD_B - PAD_T) * (1 - float(v) / top), 1)
 
 
-def _axis(ch, top):
-    ch.ticks = [(_y(top * k / 4, top), _million(top * k / 4)) for k in range(5)]
+def _layout(ch, top, labels):
+    """The amount column (right, as wide as its longest label), the slots of the plot (slot 0 on the RIGHT) and the
+    x labels (a second row when they would touch). Returns (centres, span)."""
+    ticks = [_million(top * k / 4) for k in range(5)]
+    aw = max(len(t) for t in ticks) * CHAR + 12
+    ch.plot_r = round(W - aw, 1)
+    ch.axis_x = round(W - aw / 2, 1)
+    ch.ticks = [(_y(top * k / 4, top), t) for k, t in enumerate(ticks)]
+    n = len(labels)
+    span = (ch.plot_r - PAD_L) / n
+    xs = [round(ch.plot_r - span * (i + 0.5), 1) for i in range(n)]
+    stagger = any(len(t) * CHAR > span - 6 for t in labels)
+    ch.h = H + (STAGGER if stagger else 0)
+    ch.xlabels = [(x, H - PAD_B + 24 + (STAGGER if stagger and i % 2 else 0), t) for i, (x, t) in enumerate(zip(xs, labels))]
+    return xs, span
 
 
-def _x_slots(n):
-    """Centre x of n slots, slot 0 on the RIGHT."""
-    span = (W - PAD_L - PAD_R) / n
-    return [round(W - PAD_R - span * (i + 0.5), 1) for i in range(n)], span
+def _group(ch, x, span, top, values):
+    """The bars of one slot: values = [(css, value or None, title)], first one on the right (RTL, legend order)."""
+    k = len(values)
+    bw = min(32, span * 0.55) if k == 1 else min(20, (span * 0.82 - GAP * (k - 1)) / k)
+    right = x + (k * bw + GAP * (k - 1)) / 2
+    for j, (css, v, title) in enumerate(values):
+        if v is None:
+            continue                 # a gap, never a zero bar
+        y = _y(v, top)
+        ch.bars.append((css, round(right - (j + 1) * bw - j * GAP, 1), y, round(bw, 1), round(H - PAD_B - y, 1), title))
 
 
 def _fmt(v):
@@ -72,31 +128,44 @@ def _fmt(v):
 # T-088 (owner): the daily chart «this month beside last month» was removed from every dashboard.
 
 
-def weekday_chart(daily, today_day):
-    """Average sales of each weekday over the last 8 weeks of complete days (amounts only, no percentage)."""
-    usual, _ = C.weekday_usual(daily, today_day + timedelta(days=1))
-    ch = Chart("weekday", "میانگین فروش هر روز هفته", note="هشت هفته‌ی اخیر، فقط روزهای با گزارش کامل، میلیون ریال",
-               series=[("میانگین", "s1")])
-    if sum(c for _, c in usual.values()) < MIN_WEEKDAY_DAYS:
+def weekday_chart(sets, today_day):
+    """Average sales of each weekday over the last 8 weeks of complete days (amounts only, no percentage).
+    sets = [(Series, daily)] — one per branch the user may see (a manager: only their own). A branch with fewer than
+    two weeks of complete reports has no bars (its legend says so); no branch with enough → «داده کافی نیست»."""
+    ch = Chart("weekday", "میانگین فروش هر روز هفته", note="هشت هفته‌ی اخیر، فقط روزهای با گزارش کامل، میلیون ریال")
+    usual = []
+    for s, daily in sets:
+        u, _ = C.weekday_usual(daily, today_day + timedelta(days=1))
+        usual.append((s, u if sum(c for _, c in u.values()) >= MIN_WEEKDAY_DAYS else None))
+    ch.series = [Series(s.label + ("" if u is not None else " (داده کافی نیست)"), s.css) for s, u in usual]
+    if all(u is None for _, u in usual):
         ch.enough = False
         ch.empty_text = "برای این نمودار دست‌کم دو هفته گزارش صندوق کامل لازم است."
         return ch
-    vals = [usual[wd][0] for wd in usual]
+    vals = [v for _, u in usual if u for v, _ in u.values()]
     top = _nice(float(max(vals)))
-    _axis(ch, top)
-    xs, span = _x_slots(7)
-    bw = min(32, span * 0.55)
+    xs, span = _layout(ch, top, [SHORT_WD[wd] for wd in SAT_FIRST])
+    one = len(sets) == 1
     for i, wd in enumerate(SAT_FIRST):
         name = jalali.WEEKDAYS[wd]
-        ch.xlabels.append((xs[i], SHORT_WD[wd]))
-        if wd in usual:
-            v, cnt = usual[wd]
-            y = _y(v, top)
-            ch.bars.append(("s1", round(xs[i] - bw / 2, 1), y, round(bw, 1), round(H - PAD_B - y, 1),
-                            f"{name}: {_fmt(round(v))} ریال ({jalali.to_fa_digits(cnt)} روز)"))
-    ch.table_head = ["روز هفته", "میانگین فروش", "تعداد روز"]
-    ch.table = [[jalali.WEEKDAYS[wd], _fmt(round(usual[wd][0])) if wd in usual else "داده ثبت نشده",
-                 jalali.to_fa_digits(usual[wd][1]) if wd in usual else "۰"] for wd in SAT_FIRST]
+        group = []
+        for s, u in usual:
+            if u is None:
+                continue
+            v, cnt = u.get(wd, (None, 0))
+            who = "" if one else f"{s.label}، "
+            group.append((s.css, v, f"{who}{name}: {_fmt(round(v))} ریال ({jalali.to_fa_digits(cnt)} روز)"
+                          if v is not None else ""))
+        _group(ch, xs[i], span, top, group)
+    if one:
+        u = usual[0][1]
+        ch.table_head = ["روز هفته", "میانگین فروش", "تعداد روز"]
+        ch.table = [[jalali.WEEKDAYS[wd], _fmt(round(u[wd][0])) if wd in u else "داده ثبت نشده",
+                     jalali.to_fa_digits(u[wd][1]) if wd in u else "۰"] for wd in SAT_FIRST]
+    else:
+        ch.table_head = ["روز هفته"] + [s.label for s, _ in usual]
+        ch.table = [[jalali.WEEKDAYS[wd]] + [_fmt(round(u[wd][0])) if u and wd in u else "داده ثبت نشده"
+                                             for _, u in usual] for wd in SAT_FIRST]
     return ch
 
 
@@ -133,27 +202,36 @@ def month_rows(daily, expenses, months, today_day):
     return out
 
 
-def money_chart(rows):
-    """Monthly sales against expenses (owner + partners): two bars per month on ONE rial axis."""
-    ch = Chart("money", "فروش و هزینه‌ی هر ماه", note="هزینه = هزینه‌های روزانه‌ی شعبه (همان عدد گزارش‌ها)، میلیون ریال",
-               series=[("فروش", "s1"), ("هزینه", "s3")])
-    vals = [v for r in rows for v in (r[2], r[4]) if v is not None]
-    if not vals or not any(r[2] for r in rows):
-        ch.enough = False
-        return ch
+def money_charts(sets):
+    """Monthly sales and monthly expenses (owner + partners), three bars per month, behind ONE «فروش / هزینه» switch.
+    sets = [(Series, month_rows)] with the same months. Both charts share ONE rial scale, so switching never changes
+    the size of a bar. Returns [sales chart, expenses chart] (both «not enough» when no month has sales)."""
+    note = "میلیون ریال؛ هزینه = هزینه‌های روزانه‌ی شعبه (همان عدد گزارش‌ها)"
+    sales = Chart("money-sales", "فروش و هزینه‌ی هر ماه", note=note, switch="money", switch_label="فروش")
+    cost = Chart("money-cost", "فروش و هزینه‌ی هر ماه", note=note, switch="money", switch_label="هزینه")
+    series = [s for s, _ in sets]
+    sales.series = cost.series = series
+    rows0 = sets[0][1] if sets else []
+    vals = [v for _, rows in sets for r in rows for v in (r[2], r[4]) if v is not None]
+    if not vals or not any(r[2] for _, rows in sets for r in rows):
+        sales.enough = cost.enough = False
+        return [sales, cost]
     top = _nice(float(max(vals)))
-    _axis(ch, top)
-    xs, span = _x_slots(len(rows))
-    bw = min(26, span * 0.32)
-    for i, (jy, jm, sales, missing, exp) in enumerate(rows):
-        ch.xlabels.append((xs[i], jalali.MONTHS[jm - 1]))
-        for css, v, dx, what in (("s1", sales, bw / 2 + 1, "فروش"), ("s3", exp, -bw / 2 - 1, "هزینه")):
-            if v is None:
-                continue
-            y = _y(v, top)
-            extra = f" ({jalali.to_fa_digits(missing)} روز بدون گزارش کامل)" if what == "فروش" and missing else ""
-            ch.bars.append((css, round(xs[i] + dx - bw / 2, 1), y, round(bw, 1), round(H - PAD_B - y, 1),
-                            f"{what} {C.month_label(jy, jm)}: {_fmt(v)} ریال{extra}"))
-    ch.table_head = ["ماه", "فروش", "هزینه", "روز بدون گزارش کامل"]
-    ch.table = [[C.month_label(jy, jm), _fmt(s), _fmt(e), jalali.to_fa_digits(m)] for jy, jm, s, m, e in rows]
-    return ch
+    labels = [jalali.MONTHS[jm - 1] for jy, jm, *_ in rows0]
+    for ch, idx, what in ((sales, 2, "فروش"), (cost, 4, "هزینه")):
+        xs, span = _layout(ch, top, labels)
+        for i, (jy, jm, *_) in enumerate(rows0):
+            group = []
+            for s, rows in sets:
+                r = rows[i]
+                v = r[idx]
+                extra = f" ({jalali.to_fa_digits(r[3])} روز بدون گزارش کامل)" if idx == 2 and r[3] and v is not None else ""
+                group.append((s.css, v, f"{s.label}، {what} {C.month_label(jy, jm)}: {_fmt(v)} ریال{extra}"))
+            _group(ch, xs[i], span, top, group)
+        ch.table_head = ["ماه"] + [s.label for s in series]
+        ch.table = [[C.month_label(jy, jm)] + [
+            _fmt(rows[i][idx]) + (f" ({jalali.to_fa_digits(rows[i][3])} روز بدون گزارش کامل)"
+                                  if idx == 2 and rows[i][3] and rows[i][idx] is not None else "")
+            for _, rows in sets] for i, (jy, jm, *_) in enumerate(rows0)]
+    sales.table_title, cost.table_title = "فروش هر ماه", "هزینه‌ی هر ماه"
+    return [sales, cost]

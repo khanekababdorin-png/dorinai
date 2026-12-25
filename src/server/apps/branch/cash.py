@@ -158,6 +158,8 @@ class GridRow:
     removable: bool = True      # T-036: «✕ حذف» offered (no amount in a non-editable column)
     options: list = field(default_factory=list)   # T-036: group header — the group's person rows for the picker
     selectable: bool = True     # T-049: person row of a defined (active) counterparty account — offered by the picker
+    counterparty_id: int = 0    # T-092b: person rows — whose central debt may be shown (ticked accounts only)
+    debt_text: str = ""         # T-092b: set by the view, only for a TICKED central counterparty of a branch manager
 
 
 @dataclass
@@ -272,7 +274,7 @@ def cash_grid(loc, day, post=None, errors=None) -> CashGrid:
                 row = GridRow(kind="person", label=label, role=person_field.role if person_field else R.DEPOSIT,
                               key=f"p_{p.pk}_{t or 'x'}",
                               group=_person_group(loc, p, t, stored_by_key.get(key, [])),
-                              selectable=p.pk in selectable)
+                              selectable=p.pk in selectable, counterparty_id=p.counterparty_id or 0)
                 for col in COLS:
                     stored = psum[col].get(key, 0) if col in psum else None
                     row.cells.append(input_cell(col, _key_name(col, key), stored, False))

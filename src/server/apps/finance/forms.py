@@ -104,12 +104,19 @@ class _AccountSelect(forms.Select):
     """T-057 (D-067): each supplier option carries data-acc = the sides it has an active account on («central» /
     «branch»), so app.js lists only the people of the side chosen first. The server checks again (pay_supplier)."""
     sides = {}
+    debts = {}          # T-092b: {counterparty id: Account} — ONLY the central accounts ticked for this manager
 
     def create_option(self, name, value, label, selected, index, subindex=None, attrs=None):
         opt = super().create_option(name, value, label, selected, index, subindex, attrs)
         pk = getattr(value, "value", value)
         if pk in self.sides:
             opt["attrs"]["data-acc"] = " ".join(sorted(self.sides[pk]))
+        a = self.debts.get(pk)
+        if a is not None:            # shown by app.js under the list when «مرکزی» is chosen; never for an unticked one
+            from apps.parties.services import central_debt_text
+            opt["attrs"]["data-debt-text"] = central_debt_text(a)
+            if a.balance is not None:
+                opt["attrs"]["data-debt"] = str(a.balance)
         return opt
 
 
@@ -130,13 +137,15 @@ class SupplierPaymentForm(forms.Form):
                            widget=forms.TextInput(attrs={"autocomplete": "off"}))
     client_token = forms.CharField(widget=forms.HiddenInput, max_length=64)
 
-    def __init__(self, *args, location=None, **kwargs):
-        from apps.parties.services import supplier_choices, supplier_sides
+    def __init__(self, *args, location=None, user=None, **kwargs):
+        from apps.parties.services import manager_central_debts, supplier_choices, supplier_sides
         super().__init__(*args, **kwargs)
         self._location = location
         qs = supplier_choices(location)
         self.fields["counterparty"].queryset = qs
         self.fields["counterparty"].widget.sides = supplier_sides(location, list(qs.values_list("pk", flat=True)))
+        # T-092b (owner): central's current debt beside each TICKED counterparty (branch manager, own branch only)
+        self.fields["counterparty"].widget.debts = manager_central_debts(user, location) if user is not None else {}
 
     def clean(self):
         from apps.parties.services import account_for_target

@@ -538,6 +538,56 @@
   });
   document.querySelectorAll("select[data-pay-side]").forEach(filterPayParty);
 
+  // ---- T-092b (owner): central's current debt to a TICKED counterparty (the server puts data-debt-text only on those
+  // options) — large, right under the list when «مرکزی» is chosen; a neutral note when the typed amount is larger.
+  // Saving is never blocked (the server shows the same note after saving).
+  function payDebt(form) {
+    var side = form && form.querySelector("select[data-pay-side]");
+    var party = form && form.querySelector("select[data-pay-party]");
+    if (!side || !party) return;
+    var box = form.querySelector("[data-debt-box]");
+    if (!box) {
+      box = document.createElement("div");
+      box.className = "debt-box";
+      box.setAttribute("data-debt-box", "");
+      box.setAttribute("aria-live", "polite");
+      (party.closest(".field") || party).insertAdjacentElement("afterend", box);
+    }
+    var opt = party.options[party.selectedIndex];
+    var text = side.value === "central" && opt ? opt.getAttribute("data-debt-text") : null;
+    box.hidden = !text;
+    box.textContent = "";
+    if (!text) return;
+    var b = document.createElement("b");
+    b.textContent = toFa(text);
+    box.appendChild(b);
+    var debt = opt.getAttribute("data-debt");
+    var amt = form.querySelector('input[name="amount"]');
+    var n = amt ? parseAmount(amt.value) : null;
+    if (debt !== null && typeof n === "number" && n > 0 && n > parseInt(debt, 10)) {
+      var w = document.createElement("span");
+      w.className = "debt-box__warn";
+      w.textContent = "این مبلغ از بدهی مرکزی بیشتر است؛ ثبت ممکن است، فقط دوباره نگاه کنید.";
+      box.appendChild(w);
+    }
+  }
+  ["change", "input"].forEach(function (ev) {
+    document.addEventListener(ev, function (e) {
+      var t = e.target;
+      if (t.matches && (t.matches("select[data-pay-side], select[data-pay-party]") ||
+          (t.matches('input[name="amount"]') && t.form && t.form.querySelector("select[data-pay-party]")))) payDebt(t.form);
+    });
+  });
+  document.querySelectorAll("select[data-pay-party]").forEach(function (p) { payDebt(p.form); });
+
+  // ---- T-092b: the owner's user form — «همه» / «هیچ‌کدام» for the ticked central counterparties
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("[data-ticks-all], [data-ticks-none]");
+    if (!b) return;
+    var on = b.hasAttribute("data-ticks-all");
+    (b.closest("[data-ticks]") || document).querySelectorAll('input[type="checkbox"]').forEach(function (c) { c.checked = on; });
+  });
+
   // ---- T-057 (D-069): «اضافه‌کاری» = a «نیم‌روز» with no amount / salary month (calculated); description optional
   function toggleAdjKind(form) {
     var kind = form && form.querySelector("[data-adj-kind]");

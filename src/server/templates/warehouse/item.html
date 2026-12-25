@@ -114,13 +114,13 @@
   {% for v in versions %}
     <li class="tl{% if forloop.first %} tl--open{% endif %}"><details>
       <summary><span class="tl__date">{% if v.effective_date %}از {{ v.effective_date|jdate }}{% else %}از ابتدا{% endif %}</span>
-        <span class="tl__what">{% if v.price_type %}{{ v.get_price_type_display }}{% else %}—{% endif %}</span>
+        <span class="tl__what">{% if v.price_type %}{{ v.get_price_type_display|named }}{% else %}—{% endif %}</span>
         <strong class="tl__amt num">{% if additive %}{{ v.purchase_price|rial|default:"—" }}{% elif v.price.unit_price is not None %}{{ v.price.unit_price|rial }}{% else %}—{% endif %}</strong></summary>
       <div class="tl__body">
         {% if additive %}<p>قیمت شروع {{ v.purchase_price|rial }}</p>{% else %}
         <p>خرید {{ v.purchase_price|rial }} · آماده از ۱۰۰ کیلو {{ v.yield_kg|kg|default:"—" }} · افزودنی‌ها {% if v.rows_count %}{{ v.rows_count|fa }} ردیف{% else %}{{ v.additives_cost|rial }}{% endif %} · سهم مرکزی {{ v.overhead|rial }} · پیچ {{ v.screw_percent|kg|default:"—" }}٪</p>
         <p>بسته: {% if item.is_piece %}{{ v.pack_pieces|fa|default:"—" }} عدد{% if v.piece_kg %} · هر عدد {{ v.piece_kg|kg }} کیلو{% endif %}{% else %}{{ v.pack_kg|kg|default:"—" }} کیلو{% endif %}</p>{% endif %}
-        {% if v.note %}<p><bdi>{{ v.note }}</bdi></p>{% endif %}
+        {% if v.note %}<p><bdi>{{ v.note|audit_text }}</bdi></p>{% endif %}
         <p class="tl__by">{% if v.created_by %}{{ v.created_by.label }} — {% endif %}{{ v.created_at|jdatetime }}</p>
       </div></details></li>
   {% endfor %}

@@ -6,7 +6,7 @@
 <form method="get" class="daynav">
   <select name="action" aria-label="نوع عملیات">
     <option value="">همه‌ی عملیات</option>
-    {% for code, label in actions.items %}<option value="{{ code }}"{% if code == action %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    {% for code, label in actions.items %}<option value="{{ code }}"{% if code == action %} selected{% endif %}>{{ label|named }}</option>{% endfor %}
   </select>
 </form>
 <section class="card">
@@ -14,8 +14,8 @@
   <ul class="alog">
     {% for h in page %}
     <li class="alog__row">
-      <div class="alog__what"><strong>{{ h.action|action_label }}</strong>{% if h.summary %} — <bdi>{{ h.summary }}</bdi>{% endif %}</div>
-      <div class="alog__meta">{{ h.created_at|jdatetime }} · {% if h.actor_username %}<bdi dir="ltr">{{ h.actor_username }}</bdi>{% if h.actor_role_label %} <span class="pill{% if h.actor_role == 'partner' %} pill--warn{% else %} pill--muted{% endif %}">{{ h.actor_role_label }}</span>{% endif %}{% else %}—{% endif %}{% if h.location %} · {{ h.location.name }}{% endif %}{% if h.ip_address %} · IP <bdi dir="ltr">{{ h.ip_address }}</bdi>{% endif %}</div>
+      <div class="alog__what"><strong>{{ h.action|action_label }}</strong>{% if h.summary and h.action != "auth.login" and h.action != "auth.logout" %} — <bdi>{{ h.summary|audit_text }}</bdi>{% endif %}</div>
+      <div class="alog__meta">{{ h.created_at|jdatetime }} · {% if h.actor_username %}<bdi>{{ h.actor.label|default:h.actor_username }}</bdi>{% if h.actor_role_label %} <span class="pill{% if h.actor_role == 'partner' %} pill--warn{% else %} pill--muted{% endif %}">{{ h.actor_role_label }}</span>{% endif %}{% else %}—{% endif %}{% if h.location %} · {{ h.location.name }}{% endif %}{% if h.ip_address %} · IP <bdi dir="ltr">{{ h.ip_address }}</bdi>{% endif %}</div>
     </li>
     {% empty %}<li class="empty-row">سابقه‌ای نیست.</li>{% endfor %}
   </ul>

@@ -9,7 +9,7 @@
   <div class="wh-listhead" aria-hidden="true"><span>کالا</span><span>قیمت فروش <small>(ریال)</small></span></div>
   <ul class="wh-rows">{% for r in rows %}<li{% if not r.item.is_active %} class="is-off"{% endif %}><a class="sumline" href="{% url 'warehouse:item' r.item.pk %}">
     <span class="sumline__label">{{ r.item.name }}{% if not r.item.is_active %} <span class="pill pill--muted">غیرفعال</span>{% endif %}
-      <small class="wh-unitnote">{% if r.item.is_piece %}هر عدد{% else %}هر کیلو{% endif %}{% if r.version.price_type %} · {{ r.version.get_price_type_display }}{% endif %}</small></span>
+      <small class="wh-unitnote">{% if r.item.is_piece %}هر عدد{% else %}هر کیلو{% endif %}{% if r.version.price_type %} · {{ r.version.get_price_type_display|named }}{% endif %}</small></span>
     {% if r.price.unit_price is None %}<span class="sumline__amt wh-dash" aria-label="داده ثبت نشده">—</span>{% else %}<span class="sumline__amt">{{ r.price.unit_price|rial }}</span>{% endif %}</a></li>{% endfor %}</ul>
   <div class="form__actions"><a class="btn btn--primary" href="{% url 'warehouse:item_new' %}">+ کالای تازه</a></div>
 </section>

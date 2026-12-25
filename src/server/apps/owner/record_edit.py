@@ -19,6 +19,7 @@ from django.utils import timezone
 
 from apps.branch.services import BusinessError
 from apps.core import audit, jalali
+from apps.core.names import exit_labels, named
 
 SKIP = {"id", "created_at", "created_by", "updated_at", "updated_by", "voided_at", "voided_by", "is_void",
         "void_reason", "superseded_at", "superseded_by", "password", "client_token", "origin", "created_side",
@@ -85,7 +86,10 @@ WIDGETS = {"attendance": {"off_days": forms.Select(choices=_HALF_STEPS, attrs={"
 
 
 def form_class(model):
-    return forms.modelform_factory(model, fields=editable_fields(model), widgets=WIDGETS.get(key_for_model(model)))
+    cls = forms.modelform_factory(model, fields=editable_fields(model), widgets=WIDGETS.get(key_for_model(model)))
+    if model._meta.label_lower == "finance.sourceexit":        # T-093c: the letters with today's display names
+        cls.base_fields["title"].choices = list(exit_labels().items())
+    return cls
 
 
 def lock_fields(user, obj, form):
@@ -191,7 +195,7 @@ def _check_new_values(request, obj):
     if request.user.is_owner:
         return
     if not can_edit_record(request.user, obj):
-        raise BusinessError("این تغییر تاریخ را به روزی می‌برد که برای شما مجاز نیست (تاریخ آینده فقط برای مالک).")
+        raise BusinessError(named("این تغییر تاریخ را به روزی می‌برد که برای شما مجاز نیست (تاریخ آینده فقط برای مالک)."))
 
 
 def _who(request):

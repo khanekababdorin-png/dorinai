@@ -16,6 +16,7 @@ from datetime import date, timedelta
 from fractions import Fraction
 
 from apps.core import jalali
+from apps.core.names import named
 
 PROVISIONAL_UNTIL = 10          # owner: «موقت» until day 10 of the month
 CAP = Fraction(11, 10)          # owner: a target is never more than 10% above the branch's usual sales of that weekday
@@ -463,7 +464,7 @@ def month_result(period, locs, jy, jm, entered=None, dailies=None):
 def _owner(request):
     from apps.branch.services import BusinessError
     if not request.user.is_owner:
-        raise BusinessError("فقط مالک.")
+        raise BusinessError(named("فقط مالک."))
 
 
 def set_month_sales(request, period, loc, jy, jm, amount):

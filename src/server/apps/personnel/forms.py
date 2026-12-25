@@ -2,6 +2,7 @@ from django import forms
 
 from apps.core import jalali
 from apps.core.fields import AmountField, JalaliDateField
+from apps.core.names import named
 from .models import Employee, Half
 
 # T-047 (owner): half of a date as tap-to-select choice buttons (radio). Start: «بعدازظهر» = half day; end: «صبح».
@@ -65,7 +66,7 @@ class EmployeeForm(forms.Form):
         if salary_locked:                # T-074 (D-093): after the first save only the owner changes the salary
             f = self.fields["monthly_salary"]
             f.disabled = True            # a posted value is ignored; the stored one (initial) is kept
-            f.label = "حقوق ماهانه (ریال) — فقط مالک می‌تواند تغییر دهد"
+            f.label = named("حقوق ماهانه (ریال) — فقط مالک می‌تواند تغییر دهد")
 
 
 class DeactivateForm(forms.Form):

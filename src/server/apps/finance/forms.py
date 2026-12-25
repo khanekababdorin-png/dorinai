@@ -4,6 +4,7 @@ from django.db import models
 from apps.branch.models import PaymentSource
 from apps.central.models import CentralOpening
 from apps.core.fields import AmountField, JalaliDateField
+from apps.core.names import OWNER, named
 from .models import SourceExit
 
 REASON = dict(label="دلیل / توضیح تغییر", max_length=300, widget=forms.TextInput(attrs={"autocomplete": "off"}))
@@ -80,8 +81,8 @@ class PersonForm(forms.Form):
     account, or a supplier account of THIS branch. Every «اشخاص» row of the POS is a payment on that account.
     No balance is shown here."""
     account = AccountChoiceField(label="صاحب پوز / حساب", queryset=None, empty_label="انتخاب کنید",
-                                 help_text="تأمین‌کننده‌ی مرکزی را مالک تعریف می‌کند؛ حساب تأمین‌کننده‌ی شعبه را در "
-                                           "«تأمین‌کنندگان» باز کنید.")
+                                 help_text=named("تأمین‌کننده‌ی مرکزی را مالک تعریف می‌کند؛ حساب تأمین‌کننده‌ی شعبه را در "
+                                                 "«تأمین‌کنندگان» باز کنید."))
     pos_name = forms.CharField(label="نام پوز", max_length=100, required=False,
                                help_text="خالی بماند تا «پوز <نام طرف‌حساب>» نمایش داده شود.")
 
@@ -153,5 +154,5 @@ class SupplierPaymentForm(forms.Form):
         cp, target = d.get("counterparty"), d.get("target")
         if cp and target and account_for_target(cp, self._location, target) is None:
             self.add_error("counterparty", f"«{cp.name}» حساب فعال {'با مرکزی' if target == 'central' else 'با این شعبه'} "
-                                           "ندارد؛ طرف دیگر را انتخاب کنید یا از مالک بخواهید حساب را بسازد.")
+                                           f"ندارد؛ طرف دیگر را انتخاب کنید یا از {OWNER} بخواهید حساب را بسازد.")
         return d

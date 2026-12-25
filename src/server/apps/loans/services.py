@@ -21,6 +21,7 @@ from django.utils import timezone
 from apps.branch.services import BusinessError
 from apps.core import audit, jalali
 from apps.core.models import Location
+from apps.core.names import named
 from .models import GoodsLoan, GoodsLoanChange, GoodsLoanReturn, Status, format_qty
 
 CS = GoodsLoanChange.CStatus
@@ -170,7 +171,7 @@ def record_loan(request, *, place, borrower, data, token=None) -> GoodsLoan:
     """The LENDING place (`place`) records goods it gives to `borrower`. Waits for the borrower's approval."""
     user = request.user
     if not can_record_loan(user, place):
-        raise BusinessError("فقط مکانی که کالا را می‌دهد قرض را ثبت می‌کند (مالک فقط می‌بیند).")
+        raise BusinessError(named("فقط مکانی که کالا را می‌دهد قرض را ثبت می‌کند (مالک فقط می‌بیند)."))
     if borrower is None or borrower == place or borrower not in places():
         raise BusinessError("مکان گیرنده را درست انتخاب کنید.")
     dup = _by_token(GoodsLoan, token)

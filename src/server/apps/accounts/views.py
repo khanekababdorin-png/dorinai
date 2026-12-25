@@ -16,7 +16,8 @@ from django.views.decorators.debug import sensitive_post_parameters
 from apps.core import audit
 from apps.core.daily import today_sentence
 from apps.core.models import AuditLog
-from .forms import LoginForm, OwnPasswordChangeForm, PasswordResetByOwnerForm, UserCreateForm, UserEditForm
+from .forms import (DisplayNameForm, ExitNamesForm, LoginForm, OwnPasswordChangeForm, PasswordResetByOwnerForm,
+                    UserCreateForm, UserEditForm)
 from .models import LoginAttempt, Role, User
 from .permissions import owner_required
 from .services import login_lock_minutes_left
@@ -128,8 +129,47 @@ def _managed_user(pk):
     return get_object_or_404(User.objects.exclude(role=Role.OWNER), pk=pk)
 
 
+def _owner_name_edit(request, user):
+    """T-093c (owner): the owner's own account in the user form = the display name only."""
+    form = DisplayNameForm(request.POST or None, initial={"display_name": user.display_name})
+    if request.method == "POST" and form.is_valid():
+        before = _user_snapshot(user)
+        with transaction.atomic():
+            user.display_name = form.cleaned_data["display_name"].strip()
+            user.save(update_fields=["display_name"])
+            audit.log(request, "user.update", obj=user, summary=f"نام نمایشی کاربر {user.username} ویرایش شد.",
+                      before=before, after=_user_snapshot(user))
+        messages.success(request, "تغییرات ذخیره شد.")
+        return redirect("accounts:user_list")
+    return render(request, "accounts/user_form.html",
+                  {"form": form, "title": f"نام نمایشی {user.username}", "target": user})
+
+
+@owner_required
+def exit_names(request):
+    """T-093c (owner): «نام نمایشی» of the exit letters A, F, M, O, H (display only, whole app, past days too)."""
+    from apps.branch.services import BusinessError
+    from apps.finance.models import ExitName
+    from apps.finance.services import set_exit_names
+    form = ExitNamesForm(request.POST or None, initial={f"exit_{n.letter}": n.name for n in ExitName.objects.all()})
+    if request.method == "POST" and form.is_valid():
+        try:
+            set_exit_names(request, form.names())
+        except BusinessError as e:
+            form.add_error(None, str(e))
+        else:
+            messages.success(request, "تغییرات ذخیره شد.")
+            return redirect("accounts:user_list")
+    return render(request, "accounts/user_form.html", {
+        "form": form, "title": "نام نمایشی خروج‌ها",
+        "note": "این نام‌ها در کل برنامه و روزهای گذشته هم دیده می‌شوند. خالی = همان حرف. حساب‌ها عوض نمی‌شوند."})
+
+
 @owner_required
 def user_edit(request, pk):
+    target = get_object_or_404(User, pk=pk)
+    if target.role == Role.OWNER:
+        return _owner_name_edit(request, target)
     user = _managed_user(pk)
     form = UserEditForm(request.POST or None, user=user,
                         initial={"display_name": user.display_name, "role": user.role, "location": user.location,

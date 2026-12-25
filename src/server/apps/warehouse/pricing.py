@@ -33,6 +33,7 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from django.db.models import F, Q
 
 from apps.core import jalali
+from apps.core.names import OWNER
 from .models import Item, ItemVersion
 
 HUNDRED = Decimal(100)
@@ -177,7 +178,7 @@ def compute_line(item, version, full_packs, partial, *, purchase=_KEEP, additive
             Decimal(version.pack_kg) if (not piece and version.pack_kg) else None)
     if full_packs and pack_size is None:
         raise LineError(f"«{item.name}»: {'تعداد در هر بسته' if piece else 'وزن هر بسته'} ثبت نشده است؛ مقدار را در "
-                        f"«بستهٔ ناقص» بنویسید یا مالک اندازهٔ بسته را ثبت کند.")
+                        f"«بستهٔ ناقص» بنویسید یا {OWNER} اندازهٔ بسته را ثبت کند.")
     pr = price_of(version, item.unit, purchase=purchase, additives=additives, additives_label=ADDITIVES_MISSING)
     used_purchase = (version.purchase_price if version is not None else None) if purchase is _KEEP else purchase
     used_additives = (version.additives_cost if version is not None else None) if additives is _KEEP else additives

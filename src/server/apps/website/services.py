@@ -27,6 +27,7 @@ from django.utils import timezone
 
 from apps.branch.services import BusinessError
 from apps.core import audit
+from apps.core.names import named
 from .models import SiteDraft, SiteImage, SiteRelease
 
 DATA_NAMES = ("site", "menu", "branches", "packs")
@@ -211,7 +212,7 @@ def _save_draft(request, draft, action, summary, before=None, after=None):
 
 def _require_owner(user):
     if not user.is_owner:
-        raise BusinessError("مدیریت محتوای سایت فقط با مالک است.")
+        raise BusinessError(named("مدیریت محتوای سایت فقط با مالک است."))
 
 
 @transaction.atomic

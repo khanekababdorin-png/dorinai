@@ -17,6 +17,7 @@ from apps.branch.services import BusinessError, can_edit_day, edit_window_messag
 from apps.core import jalali
 from apps.core.models import AuditLog, Location
 from apps.core.money import format_amount, parse_amount
+from apps.core.names import named
 from apps.files import services as file_services
 from apps.loans import views as loan_views
 from . import services
@@ -94,7 +95,7 @@ def invoice_form(request, pk=None):
         return redirect("central:invoice_detail", location_code=loc.code, pk=inv.pk)
     if inv and not propose and not services.can_modify(request.user, inv):
         messages.error(request, "این فاکتور باطل شده است." if inv.is_void else
-                       "این فاکتور را فقط طرفی که آن را ثبت کرده (یا مالک) در بازه‌ی مجاز اصلاح می‌کند.")
+                       named("این فاکتور را فقط طرفی که آن را ثبت کرده (یا مالک) در بازه‌ی مجاز اصلاح می‌کند."))
         return redirect("central:invoice_detail", location_code=loc.code, pk=inv.pk)
     initial = {"invoice_date": timezone.localdate()}
     if inv:
@@ -118,7 +119,7 @@ def invoice_form(request, pk=None):
                                           "حساب می‌شود.")
             else:
                 messages.success(request, "فاکتور ذخیره شد و به بدهی شعبه به مرکزی اضافه شد." if inv.status == "confirmed"
-                                 else "فاکتور ذخیره شد و بعد از تأیید مدیر مرکزی به بدهی شعبه اضافه می‌شود.")
+                                 else named("فاکتور ذخیره شد و بعد از تأیید مدیر مرکزی به بدهی شعبه اضافه می‌شود."))
             return redirect("central:invoice_detail", location_code=loc.code, pk=inv.pk)
     return render(request, "central/invoice_form.html", {
         "form": form, "invoice": inv, "propose": propose,
@@ -196,7 +197,7 @@ def invoice_reject(request, pk):
         except BusinessError as e:
             messages.error(request, str(e))
         else:
-            messages.success(request, "درخواست اصلاح فاکتور ثبت شد؛ مدیر مرکزی دلیل را می‌بیند.")
+            messages.success(request, named("درخواست اصلاح فاکتور ثبت شد؛ مدیر مرکزی دلیل را می‌بیند."))
         return redirect(_home(request.location))
     return render(request, "branch/void_confirm.html", {
         "form": form, "title": "درخواست اصلاح فاکتور مرکزی", "back_url": _home(request.location),

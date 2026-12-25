@@ -77,7 +77,7 @@
   <details class="fold fold--top"><summary><h2 class="fold__h">سابقه</h2></summary>
   <ul class="debt-list">{% for p in periods %}<li><span>دوره از {{ p.created_at|jdate }}{% if p.ended_at %} تا {{ p.ended_at|jdate }}{% else %} (فعلی){% endif %}</span></li>{% endfor %}</ul>
   <div class="table-scroll"><table class="table"><thead><tr><th scope="col">زمان</th><th scope="col">کاربر</th><th scope="col">کار</th><th scope="col">قبل</th><th scope="col">بعد</th></tr></thead>
-    <tbody>{% for a in log %}<tr><td>{{ a.created_at|jdatetime }}</td><td>{{ a.actor_username }}</td><td>{{ a.summary }}</td>
+    <tbody>{% for a in log %}<tr><td>{{ a.created_at|jdatetime }}</td><td>{{ a.actor.label|default:a.actor_username }}</td><td>{{ a.summary }}</td>
       <td>{% if a.before.amount is not None %}{{ a.before.amount|rial }}{% endif %}</td><td>{% if a.after.amount is not None %}{{ a.after.amount|rial }}{% endif %}</td></tr>
     {% empty %}<tr><td colspan="5" class="muted">هنوز تغییری ثبت نشده.</td></tr>{% endfor %}</tbody></table></div>
   </details>

@@ -78,7 +78,7 @@
 <section class="card"><details class="fold"><summary><strong>سابقه‌ی نام</strong></summary>
   <ul class="file-list">
   {% for n in names %}<li class="file-item"><span class="file-item__name"><bdi>{{ n.old }}</bdi> ← <bdi>{{ n.new }}</bdi></span>
-    <span class="file-item__meta muted">{{ n.at|jdatetime }} — <bdi>{{ n.by }}</bdi> — <bdi>{{ n.summary }}</bdi></span></li>
+    <span class="file-item__meta muted">{{ n.at|jdatetime }} — <bdi>{{ n.by }}</bdi> — <bdi>{{ n.summary|audit_text }}</bdi></span></li>
   {% empty %}<li class="muted">نام این طرف‌حساب تغییر نکرده است.</li>{% endfor %}
   </ul>
 </details></section>

@@ -25,6 +25,7 @@ from apps.central import services as central_services
 from apps.core import audit, jalali
 from apps.core.deleted import hide_deleted
 from apps.core.models import AuditLog, Location
+from apps.core.names import OWNER
 from apps.core.nexturl import follow_next
 from apps.core.money import format_amount
 from . import services
@@ -503,7 +504,7 @@ def card_page(request, pk):
     source = get_object_or_404(PaymentSource, pk=pk, location=loc)
     day = _day(request)
     if not branch_services.future_allowed(request.user, day):   # T-040 (D-050): a future day = owner only
-        messages.error(request, "تاریخ آینده فقط برای مالک قابل نمایش و ثبت است؛ امروز نمایش داده می‌شود.")
+        messages.error(request, f"تاریخ آینده فقط برای {OWNER} قابل نمایش و ثبت است؛ امروز نمایش داده می‌شود.")
         day = timezone.localdate()
     return _render_card(request, source, day)
 

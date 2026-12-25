@@ -6,6 +6,7 @@ from django.utils import timezone
 from apps.core import jalali
 
 from apps.core.models import Location
+from apps.core.names import ACCOUNTANT
 
 
 def nav(request):
@@ -283,7 +284,7 @@ def central_waiting(user, loc):
 
 def accountant_items():
     """T-077 (owner, D-097): the accountant's menu — view only."""
-    return [("داشبورد حسابدار", reverse("accountant:home"), ("accountant:home",)),
+    return [(f"داشبورد {ACCOUNTANT}",reverse("accountant:home"), ("accountant:home",)),
             ("بدهی مرکزی", reverse("accountant:central_debts"), ("accountant:central_debts",)),
             ("فاکتورهای مرکزی", reverse("accountant:invoices"), ("accountant:invoices",)),
             WAREHOUSE_ITEM()]                                                       # T-091

@@ -4,7 +4,8 @@
 {% block content %}
 <div class="page-head">
   <h1>مدیریت کاربران</h1>
-  <a class="btn btn--primary" href="{% url 'accounts:user_create' %}">+ کاربر جدید</a>
+  <span class="btn-row"><a class="btn btn--ghost" href="{% url 'accounts:user_exit_names' %}">نام خروج‌ها</a>{# T-093c #}
+  <a class="btn btn--primary" href="{% url 'accounts:user_create' %}">+ کاربر جدید</a></span>
 </div>
 {# T-086 (owner): one line per user (name, role, branch, online); the details and actions open with a tap #}
 <p class="muted">آنلاین = فعالیت در {{ online_minutes|fa }} دقیقه‌ی اخیر. تعداد آنلاین الان: {{ online_count|fa }}</p>
@@ -17,13 +18,14 @@
     </summary>
     <dl class="kv srow__kv">
       <div><dt>نام کاربری</dt><dd><bdi dir="ltr">{{ u.username }}</bdi></dd></div>
-      {% if u.role == "branch_manager" %}<div><dt>خروج‌ها</dt><dd>{% if u.exit_access == "own" %}فقط {{ u.exit_letter }}{% elif u.exit_access == "full" %}همه{% else %}هیچ{% endif %}</dd></div>{% elif u.role == "partner" and u.exit_letter %}<div><dt>حرف خروج</dt><dd>{{ u.exit_letter }}</dd></div>{% endif %}{# T-074; T-084 partner letter #}
+      {% if u.role == "branch_manager" %}<div><dt>خروج‌ها</dt><dd>{% if u.exit_access == "own" %}فقط {{ u.exit_letter|letter_name }}{% elif u.exit_access == "full" %}همه{% else %}هیچ{% endif %}</dd></div>{% elif u.role == "partner" and u.exit_letter %}<div><dt>خروج خودش</dt><dd>{{ u.exit_letter|letter_name }}</dd></div>{% endif %}{# T-074; T-084 partner letter #}
       <div><dt>وضعیت</dt><dd>{% if u.is_active %}<span class="pill pill--good">فعال</span>{% else %}<span class="pill pill--bad">غیرفعال</span>{% endif %}</dd></div>
       <div><dt>آخرین فعالیت</dt><dd>{% if u.is_online %}الان{% elif u.last_seen %}{{ u.last_seen|jdatetime }}{% else %}—{% endif %}</dd></div>
       <div><dt>آخرین ورود</dt><dd>{% if u.last_login %}{{ u.last_login|jdatetime }}{% else %}—{% endif %}</dd></div>
     </dl>
     <div class="btn-row">
       {% if u.role == "owner" %}
+        <a class="btn btn--ghost btn--sm" href="{% url 'accounts:user_edit' u.pk %}">نام نمایشی</a>
         {% if u == user %}<a class="btn btn--ghost btn--sm" href="{% url 'accounts:my_password' %}">تغییر رمز من</a>{% endif %}
       {% else %}
         <a class="btn btn--ghost btn--sm" href="{% url 'accounts:user_edit' u.pk %}">ویرایش</a>

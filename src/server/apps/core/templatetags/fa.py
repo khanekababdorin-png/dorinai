@@ -91,7 +91,8 @@ def hm(value):
 @register.filter
 def action_label(code):
     from apps.core.audit import ACTION_LABELS
-    return ACTION_LABELS.get(code, code)
+    from apps.core.names import named_now
+    return named_now(ACTION_LABELS.get(code, code))        # T-093c: «حذف مالک» with the owner's display name
 
 
 @register.filter

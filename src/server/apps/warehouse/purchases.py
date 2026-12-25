@@ -33,6 +33,7 @@ from django.utils import timezone
 from apps.branch.services import BusinessError
 from apps.core import audit, jalali
 from apps.core.money import format_amount
+from apps.core.names import named
 from . import pricing
 from .models import Item, ItemVersion, Purchase, PurchaseDraft, PurchaseLine
 
@@ -352,7 +353,7 @@ def save_purchase(request, *, account, purchase=None, day, rows, external_ref=""
     if account is None or not account.is_central:
         raise BusinessError("تأمین‌کننده را از فهرست تأمین‌کنندگان مرکزی انتخاب کنید.")
     if not can_write(user, purchase):
-        raise BusinessError("این خرید را فقط مالک یا مدیر مرکزی (خرید خودش، در بازهٔ مجاز) ثبت یا اصلاح می‌کند.")
+        raise BusinessError(named("این خرید را فقط مالک یا مدیر مرکزی (خرید خودش، در بازهٔ مجاز) ثبت یا اصلاح می‌کند."))
     if day is None:
         raise BusinessError("تاریخ خرید را انتخاب کنید.")
     if purchase is None and client_token:
@@ -396,7 +397,7 @@ def void_purchase(request, purchase, reason):
     from apps.parties import services as parties
     purchase = Purchase.objects.select_for_update().select_related("entry__account").get(pk=purchase.pk)
     if not can_write(request.user, purchase):
-        raise BusinessError("این خرید قابل ابطال نیست (ثبت مالک، یا خارج از بازهٔ مجاز).")
+        raise BusinessError(named("این خرید قابل ابطال نیست (ثبت مالک، یا خارج از بازهٔ مجاز)."))
     parties.void_entry(request, purchase.entry, reason, goods=True)
     return purchase
 
@@ -408,11 +409,11 @@ def send_to_owner(request, *, account, day, rows, external_ref="", message="", e
     """The central side sends a purchase whose price is beyond the lock to the owner. NOT in any debt or stock."""
     user = request.user
     if user.is_owner:
-        raise BusinessError("مالک خودش قیمت ویژه را ثبت می‌کند.")
+        raise BusinessError(named("مالک خودش قیمت ویژه را ثبت می‌کند."))
     if edit_of is not None:
         account = edit_of.entry.account
     if not can_write(user, edit_of) or account is None or not account.is_central:
-        raise BusinessError("فرستادن برای مالک فقط برای خرید مرکزی ممکن است.")
+        raise BusinessError(named("فرستادن برای مالک فقط برای خرید مرکزی ممکن است."))
     if client_token:
         done = PurchaseDraft.objects.filter(client_token=client_token).first()
         if done is not None:

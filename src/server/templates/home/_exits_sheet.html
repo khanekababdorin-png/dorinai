@@ -8,7 +8,7 @@
       <thead><tr><th scope="col">تاریخ</th>{% if boss %}<th scope="col">شعبه</th>{% endif %}<th scope="col">منبع</th><th scope="col">خروج</th><th scope="col" class="num-col">مبلغ</th><th scope="col">ثبت</th></tr></thead>
       <tbody>{% for x in exits.rows %}<tr>
         <td>{{ x.exit_date|jshort:"noweek" }}</td>{% if boss %}<td>{{ x.location.name }}</td>{% endif %}
-        <td><bdi>{{ x.source.name }}</bdi></td><td>{{ x.title }}</td><td class="num-col">{{ x.amount|rial }}{% owner_delete x %}</td>
+        <td><bdi>{{ x.source.name }}</bdi></td><td>{{ x.title|letter_name }}</td><td class="num-col">{{ x.amount|rial }}{% owner_delete x %}</td>
         <td><small>{{ x.created_by.label }}<br>{{ x.created_at|jdatetime }}</small></td>
       </tr>{% empty %}<tr><td colspan="6" class="muted">در این ماه خروجی ثبت نشده است.</td></tr>{% endfor %}</tbody>
     </table></div>
@@ -19,7 +19,7 @@
       <thead><tr><th scope="col">تاریخ</th><th scope="col">شعبه</th><th scope="col">منبع</th><th scope="col">خروج</th><th scope="col" class="num-col">مبلغ</th><th scope="col">ثبت</th></tr></thead>
       <tbody>{% for x in exits.rejected %}<tr>
         <td>{{ x.exit_date|jshort:"noweek" }}</td><td>{{ x.location.name }}</td><td><bdi>{{ x.source.name }}</bdi></td>
-        <td>{{ x.title }}</td><td class="num-col">{{ x.amount|rial }}</td>
+        <td>{{ x.title|letter_name }}</td><td class="num-col">{{ x.amount|rial }}</td>
         <td><small>{{ x.created_by.label }}<br>{{ x.created_at|jdatetime }}</small></td>
       </tr>{% endfor %}</tbody>
     </table></div>

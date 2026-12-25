@@ -30,6 +30,7 @@ from apps.core import audit, jalali
 from apps.core.deleted import hide_deleted
 from apps.core.models import Location
 from apps.core.money import format_amount
+from apps.core.names import named
 from .models import CentralInvoice, CentralInvoiceChange, CentralOpening, CentralPayment, CentralReturn
 
 PK = CentralPayment.SourceKind
@@ -181,7 +182,7 @@ def ledger(location, as_of: date | None = None):
 def set_opening(request, *, location, direction, amount, start_date, note):
     """Owner only. A correction adds a new version; invoices and payments are never changed."""
     if not request.user.is_owner:
-        raise BusinessError("مانده افتتاحیه فقط از داشبورد مالک ثبت یا اصلاح می‌شود.")
+        raise BusinessError(named("مانده افتتاحیه فقط از داشبورد مالک ثبت یا اصلاح می‌شود."))
     if direction not in CentralOpening.Direction.values:
         raise BusinessError("وضعیت حساب را انتخاب کنید.")
     if direction == CentralOpening.Direction.SETTLED:
@@ -326,7 +327,7 @@ def void_payment(request, payment: CentralPayment, reason: str):
         raise BusinessError("این پرداخت قبلاً باطل شده است.")
     b = payment.barat_obj
     if b is not None:      # both effects of a barat are voided together (apps/parties.services.void_barat)
-        raise BusinessError("این پرداخت خودکار از پرداخت به تأمین‌کننده‌ی مرکزی ساخته شده است؛ آن را از گزارش صندوق یا کارت همان روز اصلاح کنید؛ مالک با ✎ همین پرداخت ابطال می‌کند.")
+        raise BusinessError(named("این پرداخت خودکار از پرداخت به تأمین‌کننده‌ی مرکزی ساخته شده است؛ آن را از گزارش صندوق یا کارت همان روز اصلاح کنید؛ مالک با ✎ همین پرداخت ابطال می‌کند."))
     check_edit_day(request.user, payment.location, payment.paid_on)
     before = payment.snapshot()
     payment.is_void, payment.voided_by, payment.voided_at, payment.void_reason = True, request.user, timezone.now(), reason
@@ -345,7 +346,7 @@ def record_transfer_invoice(request, *, location, invoice_date, amount, descript
     invoice with origin=transfer. Idempotent per (branch, transfer number): importing the same document again returns
     the existing invoice and never doubles the debt. Owner only until the central dashboard is approved."""
     if not request.user.is_owner:
-        raise BusinessError("ثبت حواله‌ی مرکزی فعلاً فقط برای مالک مجاز است.")
+        raise BusinessError(named("ثبت حواله‌ی مرکزی فعلاً فقط برای مالک مجاز است."))
     ref = (external_ref or "").strip()
     if not ref:
         raise BusinessError("شماره‌ی حواله لازم است.")
@@ -497,7 +498,7 @@ def _apply_invoice(request, *, location, invoice, data, fields, origin=None):
         before, action = None, "central_invoice.create"
     else:
         if not can_modify(user, invoice):
-            raise BusinessError("این فاکتور را فقط طرفی که آن را ثبت کرده (یا مالک) در بازه‌ی مجاز اصلاح می‌کند.")
+            raise BusinessError(named("این فاکتور را فقط طرفی که آن را ثبت کرده (یا مالک) در بازه‌ی مجاز اصلاح می‌کند."))
         if invoice.status == S.CONFIRMED and side != CentralInvoice.Side.OWNER:
             # T-066 (D-084): a confirmed invoice is never sent back to «pending» (it would leave the balance); the
             # branch / central side proposes an edit instead (propose_change), approved by the other side.
@@ -565,7 +566,7 @@ def void_invoice(request, invoice: CentralInvoice, reason: str):
     if invoice.status == S.CONFIRMED and not request.user.is_owner:
         raise BusinessError("فاکتور تأییدشده مستقیم باطل نمی‌شود؛ «پیشنهاد ابطال» بدهید تا طرف مقابل تأیید کند.")
     if not can_modify(request.user, invoice):
-        raise BusinessError("این فاکتور را فقط طرفی که آن را ثبت کرده (یا مالک) در بازه‌ی مجاز باطل می‌کند.")
+        raise BusinessError(named("این فاکتور را فقط طرفی که آن را ثبت کرده (یا مالک) در بازه‌ی مجاز باطل می‌کند."))
     _do_void(request, invoice, reason)
 
 
@@ -975,7 +976,7 @@ def pay_direct(request, *, location, day, method, amount, note="", source=None, 
     if not amount or amount <= 0:
         raise BusinessError("مبلغ باید بیشتر از صفر باشد.")
     if not can_act_for(request.user, location) or request.user.acts_central:
-        raise BusinessError("ثبت پرداخت به مرکزی فقط برای مدیر همین شعبه یا مالک مجاز است.")
+        raise BusinessError(named("ثبت پرداخت به مرکزی فقط برای مدیر همین شعبه یا مالک مجاز است."))
     check_edit_day(request.user, location, day)
     lock_location(location)          # serialises two submits of the same form: the second one finds the token below
     client_token = (client_token or "").strip()[:64] or None
@@ -1161,7 +1162,7 @@ def bulk_clear(request, *, location, ids, start=None, end=None):
     """Void the ticked unconfirmed invoices (owner only). Returns (batch log, [invoices])."""
     import uuid
     if not request.user.is_owner:
-        raise BusinessError("این کار فقط از داشبورد مالک مجاز است.")
+        raise BusinessError(named("این کار فقط از داشبورد مالک مجاز است."))
     ids = {int(i) for i in ids if str(i).isdigit()}
     if not ids:
         raise BusinessError("هیچ فاکتوری انتخاب نشده است.")
@@ -1195,7 +1196,7 @@ def undo_bulk_clear(request, log_id):
     """Restore the invoices of one batch still voided by it (owner only); each gets its own audit entry."""
     from apps.core.models import AuditLog
     if not request.user.is_owner:
-        raise BusinessError("این کار فقط از داشبورد مالک مجاز است.")
+        raise BusinessError(named("این کار فقط از داشبورد مالک مجاز است."))
     log = AuditLog.objects.filter(pk=log_id, action="central_invoice.bulk_clear").first()
     if log is None:
         raise BusinessError("این پاک‌سازی پیدا نشد.")
@@ -1254,7 +1255,7 @@ def _check_final_amount(computed, final):
     if not official_start():
         return
     if computed is None:
-        raise BusinessError("بعد از «شروع رسمی» مبلغ دستی نوشته نمی‌شود؛ کالایی که قیمت ندارد را مالک اول قیمت‌گذاری کند.")
+        raise BusinessError(named("بعد از «شروع رسمی» مبلغ دستی نوشته نمی‌شود؛ کالایی که قیمت ندارد را مالک اول قیمت‌گذاری کند."))
     if final != computed:
         raise BusinessError("بعد از «شروع رسمی» مبلغ فاکتور کالا دستی تغییر نمی‌کند؛ کالا، تعداد بسته یا کیلو را "
                             "اصلاح کنید.")
@@ -1358,7 +1359,7 @@ def _check_item_writer(user, location):
     if not parts.is_on("sale"):
         raise BusinessError("«فروش به شعبه» هنوز روشن نشده است.")
     if user_side(user) not in (CentralInvoice.Side.CENTRAL, CentralInvoice.Side.OWNER) or not can_act_for(user, location):
-        raise BusinessError("فاکتور کالا را فقط مدیر مرکزی (یا مالک) ثبت می‌کند.")
+        raise BusinessError(named("فاکتور کالا را فقط مدیر مرکزی (یا مالک) ثبت می‌کند."))
 
 
 @transaction.atomic

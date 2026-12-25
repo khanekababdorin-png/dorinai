@@ -62,7 +62,7 @@
   <ul class="file-list">
   {% for o in openings %}<li class="file-item{% if o.superseded_at %} is-void{% endif %}">
     <span class="file-item__name">{{ o.amount|rial }} — {{ o.direction_label }} از {{ o.start_date|jdate }}</span>
-    <span class="file-item__meta muted">{{ o.created_at|jdatetime }} — <bdi>{{ o.created_by.username }}</bdi>{% if user.is_owner %} — <bdi>{{ o.note }}</bdi>{% endif %}{% if o.superseded_at %} — جایگزین‌شده{% else %} — <span class="pill pill--good">نسخه‌ی فعلی</span>{% endif %}</span>
+    <span class="file-item__meta muted">{{ o.created_at|jdatetime }} — <bdi>{{ o.created_by.label }}</bdi>{% if user.is_owner %} — <bdi>{{ o.note }}</bdi>{% endif %}{% if o.superseded_at %} — جایگزین‌شده{% else %} — <span class="pill pill--good">نسخه‌ی فعلی</span>{% endif %}</span>
   </li>{% empty %}<li class="muted">افتتاحیه‌ای ثبت نشده است.</li>{% endfor %}
   </ul>
   {% if can_manage %}<p><a class="{% if acc.is_active %}link--danger{% endif %}" href="{{ toggle_url }}">{% if acc.is_active %}{% if open_problem %}حذف اختلاف و غیرفعال‌کردن این حساب{% else %}غیرفعال‌کردن این حساب{% endif %}{% else %}فعال‌کردن این حساب{% endif %}</a></p>
@@ -72,7 +72,7 @@
   <h2>سابقه‌ی نام</h2>
   <ul class="file-list">
   {% for n in names %}<li class="file-item"><span class="file-item__name"><bdi>{{ n.old }}</bdi> ← <bdi>{{ n.new }}</bdi></span>
-    <span class="file-item__meta muted">{{ n.at|jdatetime }} — <bdi>{{ n.by }}</bdi> — <bdi>{{ n.summary }}</bdi></span></li>
+    <span class="file-item__meta muted">{{ n.at|jdatetime }} — <bdi>{{ n.by }}</bdi> — <bdi>{{ n.summary|audit_text }}</bdi></span></li>
   {% empty %}<li class="muted">نام این طرف‌حساب تغییر نکرده است.</li>{% endfor %}
   </ul>
 </section>

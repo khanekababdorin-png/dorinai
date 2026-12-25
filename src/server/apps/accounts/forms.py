@@ -2,6 +2,7 @@ from django import forms
 from django.contrib.auth import password_validation
 
 from apps.core.models import Location
+from apps.core.names import LETTERS, letter_name
 from .models import ExitAccess, Role, User
 
 
@@ -18,7 +19,10 @@ def _branch_choices():
 
 
 # T-074 (owner, D-093): a branch manager's exit access, chosen by the owner (rule: finance.services.exit_scope)
-_PARTNER_LETTERS = [(c, c) for c in ("A", "F", "M", "O", "H")]     # finance.SourceExit.Title without «خروج مرکزی»
+def _partner_letters():      # finance.SourceExit.Title without «خروج مرکزی»; T-093c: the letter + its display name
+    return [(c, c if letter_name(c) == c else f"{letter_name(c)} ({c})") for c in LETTERS]
+
+
 PARTNER_OWN_LETTERS = ("A", "F", "M")       # T-084 (owner): the partners' shared letters (= finance APPROVED home rule)
 
 
@@ -29,7 +33,7 @@ class _ExitAccessMixin:
             widget=forms.RadioSelect,
             help_text="شریک همیشه «همه‌ی خروج‌ها» را دارد. مدیر مرکزی و حسابدار: «هیچ».")
         self.fields["exit_letter"] = forms.ChoiceField(
-            label="خروج خودش (برای «فقط خروج خودش»، یا حرف شریک)", choices=[("", "— انتخاب —"), *_PARTNER_LETTERS],
+            label="خروج خودش (برای «فقط خروج خودش»، یا حرف شریک)", choices=[("", "— انتخاب —"), *_partner_letters()],
             required=False,
             help_text="مثلاً فاطمی: H — شاهین: O. فقط خروجی که در همان شعبه تعریف شده است. "
                       "شریک: حرف خود او (A، F یا M) فقط برای «خروج شما» در داشبورد؛ دسترسی‌اش عوض نمی‌شود.")
@@ -143,7 +147,8 @@ class UserCreateForm(_ExitAccessMixin, _CentralDebtMixin, _PasswordPairMixin, fo
 
 
 class UserEditForm(_ExitAccessMixin, _CentralDebtMixin, forms.Form):
-    display_name = forms.CharField(label="نام نمایشی", max_length=100, required=False)
+    display_name = forms.CharField(label="نام نمایشی", max_length=100, required=False,
+                                   help_text="در کل برنامه برای همه دیده می‌شود؛ خالی = مثل قبل.")
     # T-059 (owner, D-071): the role is selectable on edit too (e.g. manager -> «شریک»); a branch manager needs a branch
     role = forms.ChoiceField(label="نقش", choices=UserCreateForm.base_fields["role"].choices,
                              help_text=UserCreateForm.base_fields["role"].help_text)
@@ -166,6 +171,25 @@ class UserEditForm(_ExitAccessMixin, _CentralDebtMixin, forms.Form):
         self._clean_exit_fields()                   # T-074 (D-093)
         self._clean_debt_field()                    # T-092b
         return self.cleaned_data
+
+
+class DisplayNameForm(forms.Form):
+    """T-093c (owner): the owner's own account — only the display name (role, access, username stay as they are)."""
+    display_name = forms.CharField(label="نام نمایشی", max_length=100, required=False,
+                                   help_text="در کل برنامه برای همه دیده می‌شود. خالی = «مالک».")
+
+
+class ExitNamesForm(forms.Form):
+    """T-093c (owner): «نام نمایشی» of the five exit letters. Display only (finance.services.set_exit_names)."""
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for c in LETTERS:
+            self.fields[f"exit_{c}"] = forms.CharField(
+                label=f"خروج {c}", max_length=30, required=False,
+                widget=forms.TextInput(attrs={"autocomplete": "off", "placeholder": f"خروج {c}"}))
+
+    def names(self):
+        return {c: self.cleaned_data[f"exit_{c}"] for c in LETTERS}
 
 
 class OwnPasswordChangeForm(_PasswordPairMixin, forms.Form):

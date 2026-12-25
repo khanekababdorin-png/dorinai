@@ -52,7 +52,7 @@
 </section>{% endif %}
 
 <details class="card history-box"><summary class="btn btn--ghost history-box__btn">سوابق تغییرات</summary>
-  <ul class="loan-list">{% for h in history %}<li class="loan-item"><div class="loan-item__main">{{ h.created_at|jdatetime }} — {{ h.actor_username }} — {{ h.action|action_label }}<small class="muted"><bdi>{{ h.summary }}</bdi></small></div></li>
+  <ul class="loan-list">{% for h in history %}<li class="loan-item"><div class="loan-item__main">{{ h.created_at|jdatetime }} — {{ h.actor.label|default:h.actor_username }} — {{ h.action|action_label }}<small class="muted"><bdi>{{ h.summary }}</bdi></small></div></li>
   {% empty %}<li class="muted">سابقه‌ای نیست.</li>{% endfor %}</ul>
 </details>
 {% endblock %}

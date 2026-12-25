@@ -54,7 +54,10 @@ class AuditLog(models.Model):
 
     @property
     def actor_role_label(self):
-        return self.ROLE_LABELS.get(self.actor_role, "")
+        """T-093c: for a role held by one person who has a display name the name (shown next to it) is enough: ""."""
+        from apps.core.names import named_now
+        label = self.ROLE_LABELS.get(self.actor_role, "")
+        return label if named_now(label) == label else ""
     action = models.CharField("عملیات", max_length=64, db_index=True)
     object_type = models.CharField(max_length=64, blank=True)
     object_id = models.CharField(max_length=64, blank=True)

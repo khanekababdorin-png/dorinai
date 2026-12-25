@@ -3,7 +3,7 @@
    calculation as the save). This file only shows / hides fields and asks the server again while typing. */
 (function () {
   "use strict";
-  var FA = "۰۱۲۳۴۵۶۷۸۹";
+  var FA = "۰۱۲۳۴۵۶۷۸۹", boss = document.body.getAttribute("data-owner-name") || "";      // T-093c: display name
   function toFa(s) { return String(s).replace(/[0-9]/g, function (d) { return FA[+d]; }); }
   function money(n) { return toFa(String(n).replace(/\B(?=(\d{3})+(?!\d))/g, "٬")); }
 
@@ -31,13 +31,13 @@
         price.value = money(c.owner_price);
         price.classList.add("is-fixed");
         owner.hidden = false;
-        owner.textContent = "قیمت ثابت مالک (قابل تغییر نیست)";
+        owner.textContent = "قیمت ثابت " + boss + " (قابل تغییر نیست)";
       } else {
         if (price.readOnly) { price.value = ""; }
         price.readOnly = false;
         price.classList.remove("is-fixed");
         owner.hidden = !(c && c.fixed);
-        owner.textContent = c && c.fixed ? "قیمت ثابت هنوز تعیین نشده؛ قیمت را بنویسید (مالک می‌بیند)." : "";
+        owner.textContent = c && c.fixed ? "قیمت ثابت هنوز تعیین نشده؛ قیمت را بنویسید (" + boss + " می‌بیند)." : "";
       }
       var second = q(li, "[data-gp-second-box]");
       second.hidden = !(c && c.second);
@@ -89,7 +89,7 @@
             var li = sent[r.n - 1];
             if (!li) return;
             var c = cat[val(li, "g_item")];
-            q(li, "[data-gp-amount]").textContent = r.amount === null ? "" : "مبلغ: " + money(r.amount) + " ریال" + (r.special ? " (قیمت ویژه‌ی مالک)" : "");
+            q(li, "[data-gp-amount]").textContent = r.amount === null ? "" : "مبلغ: " + money(r.amount) + " ریال" + (r.special ? " (قیمت ویژه‌ی " + boss + ")" : "");
             var lock = q(li, "[data-gp-lock]");
             lock.hidden = !r.lock; lock.textContent = r.lock || "";
             var cnt = q(li, "[data-gp-count]");

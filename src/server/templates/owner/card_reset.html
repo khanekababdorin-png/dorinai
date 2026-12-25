@@ -69,7 +69,7 @@
 
 <details class="card" data-keep-open id="reset-log">
   <summary class="btn btn--ghost">سابقه‌ی ریست‌ها ({{ log|length|fa }})</summary>
-  <ul class="history">{% for h in log %}<li><span class="history__when">{{ h.created_at|jdatetime }}</span> — {{ h.actor.label|default:h.actor_username }}: <bdi>{{ h.summary }}</bdi></li>
+  <ul class="history">{% for h in log %}<li><span class="history__when">{{ h.created_at|jdatetime }}</span> — {{ h.actor.label|default:h.actor_username }}: <bdi>{{ h.summary|audit_text }}</bdi></li>
   {% empty %}<li class="muted">ریستی ثبت نشده است.</li>{% endfor %}</ul>
 </details>
 

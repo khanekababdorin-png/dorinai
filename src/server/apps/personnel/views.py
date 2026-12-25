@@ -14,6 +14,7 @@ from apps.accounts.permissions import branch_access, owner_required
 from apps.branch.services import BusinessError, future_allowed as branch_future_allowed
 from apps.core import jalali
 from apps.core.models import AuditLog
+from apps.core.names import OWNER, named
 from . import documents, services
 from .forms import DeactivateForm, EmployeeForm, ReactivateForm, ResignForm
 from .models import AttendanceDay, Employee, EmployeeDocument, EmploymentPeriod, SalaryAdjustment
@@ -402,7 +403,7 @@ def employee_pay(request, pk):
         except ValueError:
             raise BusinessError("تاریخ پرداخت را انتخاب کنید.")
         if not branch_future_allowed(request.user, day):         # T-040 (D-050): future = owner only
-            raise BusinessError("ثبت با تاریخ آینده فقط برای مالک مجاز است.")
+            raise BusinessError(named("ثبت با تاریخ آینده فقط برای مالک مجاز است."))
         amount = None
         if p.get("kind") != "settlement_full":          # T-042: «تسویه حقوق کامل» = the month's remaining (computed)
             try:
@@ -471,7 +472,7 @@ def attendance_days(request, pk, jy, jm):
         else:
             messages.success(request, f"{row.get_kind_display()}{' (نیم‌روز)' if row.is_half and not _cashier_now(e) else ''} "
                                       f"{jalali.format_date(row.day)} ذخیره شد."
-                             + (" (با تأیید مالک برخلاف قاعده‌ی آف — ثبت شد در سوابق)" if row.rule_override else ""))
+                             + (f" (با تأیید {OWNER} برخلاف قاعده‌ی آف — ثبت شد در سوابق)" if row.rule_override else ""))
             ry, rm = services.month_of(row.day)
             return redirect(_url("days", request, e.pk, ry, rm))
     rows = services.month_days_rows(e, jy, jm)

@@ -1,6 +1,6 @@
 {% load fa %}{# T-066 (owner, D-084): one proposed edit of a confirmed invoice — «قبل ← بعد» of the changed fields #}
 <div class="change-box">
-  <small class="muted">پیشنهاد {{ ch.get_side_display }} ({{ ch.created_by.label }} — {{ ch.created_at|jdatetime }}) — منتظر تأیید {% if ch.other_side == "branch" %}شعبه{% else %}مرکزی{% endif %}</small>
+  <small class="muted">پیشنهاد {{ ch.get_side_display|named }} ({{ ch.created_by.label }} — {{ ch.created_at|jdatetime }}) — منتظر تأیید {% if ch.other_side == "branch" %}شعبه{% else %}مرکزی{% endif %}</small>
   {% if ch.is_void_request %}{# T-066 (owner, D-084 extended): a void request #}
   <ul class="change-list"><li><strong>پیشنهاد ابطال فاکتور</strong> ({{ ch.invoice.amount|rial }} ریال) — دلیل: <bdi>{{ ch.void_reason }}</bdi></li></ul>
   {% endif %}

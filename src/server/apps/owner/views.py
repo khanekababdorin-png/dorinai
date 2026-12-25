@@ -153,7 +153,7 @@ def record_edit(request, key, pk):
                 return redirect(back)
             if form.is_valid():
                 re_.save_edit(request, obj, form)
-                messages.success(request, "تغییرات مالک ذخیره شد؛ مقدار قبلی در سوابق عملیات ثبت شد.")
+                messages.success(request, "تغییرات ذخیره شد؛ مقدار قبلی در سوابق عملیات ثبت شد.")
                 return redirect(back)
         except BusinessError as e:
             messages.error(request, str(e))

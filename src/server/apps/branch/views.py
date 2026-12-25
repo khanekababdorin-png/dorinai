@@ -14,6 +14,7 @@ from apps.accounts.permissions import branch_access
 from apps.core import audit, jalali
 from apps.core.deleted import hide_deleted
 from apps.core.models import AuditLog
+from apps.core.names import OWNER
 from apps.core.nexturl import follow_next
 from apps.core.money import format_amount, parse_amount
 from apps.central import services as central_services
@@ -67,7 +68,7 @@ def dashboard(request):
     today = _today()
     day = _day_from_query(request)
     if not services.future_allowed(request.user, day):          # T-040 (D-050): a future day = owner only
-        messages.error(request, "تاریخ آینده فقط برای مالک قابل نمایش است؛ امروز نمایش داده می‌شود.")
+        messages.error(request, f"تاریخ آینده فقط برای {OWNER} قابل نمایش است؛ امروز نمایش داده می‌شود.")
         day = today
     closings = {c.shift: c for c in CashClosing.objects.filter(location=loc, business_date=today, is_void=False)}
     return render(request, "branch/dashboard.html", {
@@ -202,7 +203,7 @@ def cash_report(request):
     branch; manager and owner edit any day as can_edit_day allows (pilot: any day, owner: always)."""
     day = _day_from_query(request)
     if not services.future_allowed(request.user, day):        # T-040 (D-050): a future day = owner only
-        messages.error(request, "تاریخ آینده فقط برای مالک قابل نمایش و ثبت است؛ امروز نمایش داده می‌شود.")
+        messages.error(request, f"تاریخ آینده فقط برای {OWNER} قابل نمایش و ثبت است؛ امروز نمایش داده می‌شود.")
         day = _today()
     return _render_cash(request, day)
 

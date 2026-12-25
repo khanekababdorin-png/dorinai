@@ -32,7 +32,8 @@ from apps.core.db import lock_location, sum_amount
 from apps.core import audit, jalali
 from apps.core.models import Location
 from apps.core.money import format_amount
-from .models import SourceExit, SourceOpening, SourceRealBalance
+from apps.core.names import LETTERS, OWNER, exit_label, exit_labels, letter_name, named
+from .models import ExitName, SourceExit, SourceOpening, SourceRealBalance
 
 SHAPARAK_FEE_LIMIT_PER_DAY = 1_500_000   # rial (= 150,000 toman). Owner decision 1405/09/21.
 KIND_ROLE = {PaymentSource.Kind.POS: CashFieldDef.Role.POS, PaymentSource.Kind.DEPOSIT: CashFieldDef.Role.DEPOSIT,
@@ -482,7 +483,7 @@ def exit_titles(location, keep=None, source=None, user=None):
     when `source` is given only those allowed for that source (PaymentSource.exit_titles), in the branch's order.
     A letter is the SAME person in every branch (A, F, M shared; O only Shahin; H only Fatemi).
     `keep` = the current title of an exit being edited, kept selectable even if no longer allowed."""
-    labels = dict(SourceExit.Title.choices)
+    labels = exit_labels()                                 # T-093c: with the owner's display names
     codes = [c for c in (location.exit_titles or "") if c in labels]
     if source is not None:
         codes = [c for c in codes if c in (source.exit_titles or "")]
@@ -514,13 +515,11 @@ class PartnerExitBox:
     @property
     def rows(self):
         """[(label, amount)] with each title's own label (e.g. «خروج A», «خروج مرکزی»; T-010)."""
-        labels = dict(SourceExit.Title.choices)
-        return [(labels.get(c, c), v) for c, v in self.by_title.items()]
+        return [(exit_label(c), v) for c, v in self.by_title.items()]
 
     @property
     def title_names(self):
-        labels = dict(SourceExit.Title.choices)
-        return " + ".join(labels.get(c, c).removeprefix("خروج ") for c in self.titles)
+        return " + ".join(exit_label(c).removeprefix("خروج ") for c in self.titles)
 
 
 def counted_exits(qs):
@@ -594,7 +593,7 @@ def home_exits(user, day: date, locations) -> HomeExits | None:
     start = jalali.month_start(day)
     month = (counted_exits(SourceExit.objects.filter(exit_date__gte=start, exit_date__lte=day, location__in=locations))
              .exclude(title__in=SourceExit.CENTRAL_EXPENSE_TITLES))                 # T-087: no approval step
-    labels = dict(SourceExit.Title.choices)
+    labels = exit_labels()
     order = [c for c, _ in SourceExit.Title.choices]
 
     def statement(qs):
@@ -628,7 +627,7 @@ def home_exits(user, day: date, locations) -> HomeExits | None:
         letter = user.exit_letter if user.exit_letter in ("A", "F", "M") else ""
         own = month.filter(title=letter) if letter else month.none()              # T-087: every counted exit
         return HomeExits(start, day, "partner", sum_amount(own) if letter else None, [], letter=letter,
-                         others_label="مجموع " + " و ".join(combined.titles), others_total=combined.total,
+                         others_label="مجموع " + " و ".join(letter_name(c) for c in combined.titles), others_total=combined.total,
                          rows=statement(month))
     # branch manager: «همه» (scope None) or «فقط خودش»
     seen = visible_exits(user, month)
@@ -744,7 +743,7 @@ def save_real_balance(request, *, source, day, amount, note=""):
 
 def _require_owner(user):
     if not user.is_owner:
-        raise BusinessError("این کار فقط از داشبورد مالک مجاز است.")
+        raise BusinessError(named("این کار فقط از داشبورد مالک مجاز است."))
 
 
 @transaction.atomic
@@ -806,6 +805,28 @@ def add_source(request, *, location, name, kind, reason):
 
 
 @transaction.atomic
+def set_exit_names(request, names):
+    """T-093c (owner, D-111): the display names of the five exit letters ({letter: name}, empty = «خروج A» as before).
+    Display only; the stored letters, their order, access and every calculation stay the same."""
+    _require_owner(request.user)
+    names = {c: " ".join((names.get(c) or "").split()).removeprefix("خروج ").strip() for c in LETTERS}
+    given = [n.casefold() for n in names.values() if n]
+    if any(len(n) > ExitName._meta.get_field("name").max_length for n in names.values()):
+        raise BusinessError("نام خیلی بلند است (حداکثر ۳۰ حرف).")
+    if len(given) != len(set(given)):
+        raise BusinessError("دو خروج نمی‌توانند یک نام داشته باشند.")
+    if any(n.upper() in LETTERS and n.upper() != c for c, n in names.items()):
+        raise BusinessError("نام یک خروج نمی‌تواند حرف خروج دیگری باشد.")
+    before = {n.letter: n.name for n in ExitName.objects.all()}
+    if {c: before.get(c, "") for c in LETTERS} == names:
+        return False
+    for c in LETTERS:
+        ExitName.objects.update_or_create(letter=c, defaults={"name": names[c], "updated_by": request.user})
+    audit.log(request, "exit.names", before=before, after=names, summary="نام نمایشی خروج‌ها تغییر کرد.")
+    return True
+
+
+@transaction.atomic
 def set_source_exit_titles(request, *, source, titles, reason):
     """Owner only: which partners may withdraw from this source (only partners of its branch). Past exits stay."""
     _require_owner(request.user)
@@ -817,7 +838,7 @@ def set_source_exit_titles(request, *, source, titles, reason):
     source.save(update_fields=["exit_titles"])
     audit.log(request, "source.exit_titles", obj=source, location=source.location, before=before,
               after=_source_snapshot(source),
-              summary=f"افراد مجاز خروج از «{source.name}»: {'، '.join(allowed) or 'هیچ‌کس'}. دلیل: {reason}")
+              summary=f"افراد مجاز خروج از «{source.name}»: {'، '.join(letter_name(c) for c in allowed) or 'هیچ‌کس'}. دلیل: {reason}")
 
 
 @transaction.atomic
@@ -1086,5 +1107,5 @@ def card_mtd_warning(source, day):
         return ""
     return (f"هشدار کسری کارت: کسری تجمعی «{source.card_label}» از اول ماه تا {jalali.format_date(day)} "
             f"{format_amount(c.shortage)} ریال است. "
-            "ذخیره شد و مالک در داشبورد می‌بیند.")
+            f"ذخیره شد و {OWNER} در داشبورد می‌بیند.")
 

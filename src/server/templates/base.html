@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="{% asset 'css/app.css' %}">
   {% block extra_head %}{% endblock %}
 </head>
-<body class="{% block body_class %}{% endblock %}"{% if request.method == "POST" %} data-no-ptr{% endif %}{% if request.location %} data-suggest-branch="/branch/{{ request.location.code }}/suggest/"{% endif %}{% if user.is_owner %} data-suggest-owner="/owner/suggest/"{% endif %}>
+<body class="{% block body_class %}{% endblock %}"{% if request.method == "POST" %} data-no-ptr{% endif %}{% if request.location %} data-suggest-branch="/branch/{{ request.location.code }}/suggest/"{% endif %}{% if user.is_owner %} data-suggest-owner="/owner/suggest/"{% endif %} data-owner-name="{% person_word 'owner' %}">
   {% if user.is_authenticated %}
   <div class="bismillah" lang="fa">به نام خدا</div>
   <header class="topbar">

@@ -19,6 +19,7 @@ from apps.branch.services import BusinessError, edit_window_message
 from apps.core import jalali
 from apps.core.models import AuditLog, Location
 from apps.core.money import format_amount
+from apps.core.names import OWNER, named
 from . import services
 from .forms import CentralInvoiceForm, RejectForm
 from .models import CentralInvoice, CentralInvoiceChange
@@ -449,7 +450,7 @@ def _purchase(request, pk):
     e = get_object_or_404(CounterpartyEntry.objects.select_related("account__counterparty", "created_by"), pk=pk,
                           account__location__isnull=True, kind__in=parties.CENTRAL_WRITE_KINDS)
     if e.is_void or not parties.can_write_central_purchase(request.user, e):
-        raise BusinessError("این مورد قابل اصلاح یا ابطال نیست (باطل‌شده، ثبت مالک، یا خارج از بازه‌ی مجاز).")
+        raise BusinessError(named("این مورد قابل اصلاح یا ابطال نیست (باطل‌شده، ثبت مالک، یا خارج از بازه‌ی مجاز)."))
     return e
 
 
@@ -611,7 +612,7 @@ def _goods_post(request, purchase=None):
 def _goods_saved_message(request, obj, edited=False):
     from apps.warehouse.models import PurchaseDraft
     if isinstance(obj, PurchaseDraft):
-        messages.warning(request, "برای مالک فرستاده شد. تا مالک تأیید نکند، این خرید در بدهی و موجودی حساب نمی‌شود.")
+        messages.warning(request, f"برای {OWNER} فرستاده شد. تا {OWNER} تأیید نکند، این خرید در بدهی و موجودی حساب نمی‌شود.")
         return
     e = obj.entry
     messages.success(request, (f"خرید اصلاح شد: {format_amount(e.amount)} ریال؛ بدهی مرکزی به «{e.account.counterparty.name}» "
@@ -619,7 +620,7 @@ def _goods_saved_message(request, obj, edited=False):
                      (f"خرید {format_amount(e.amount)} ریال از «{e.account.counterparty.name}» ({jalali.format_date(e.entry_date)}) "
                       f"ثبت شد؛ بدهی مرکزی به او همین مقدار زیاد شد. هیچ پرداختی ثبت نشد."))
     if any(l.owner_price_missing for l in obj.current_lines()):
-        messages.warning(request, "قیمت ثابت یکی از کالاها را مالک هنوز تعیین نکرده؛ قیمت تایپ‌شده ثبت شد و مالک آن را می‌بیند.")
+        messages.warning(request, f"قیمت ثابت یکی از کالاها را {OWNER} هنوز تعیین نکرده؛ قیمت تایپ‌شده ثبت شد و {OWNER} آن را می‌بیند.")
 
 
 def _goods_purchase(request, pk):
@@ -627,7 +628,7 @@ def _goods_purchase(request, pk):
     from apps.warehouse.models import Purchase
     p = get_object_or_404(Purchase.objects.select_related("entry__account__counterparty", "entry__created_by"), pk=pk)
     if p.entry.is_void or not wp.can_write(request.user, p):
-        raise BusinessError("این خرید قابل اصلاح یا ابطال نیست (باطل‌شده، ثبت مالک، یا خارج از بازه‌ی مجاز).")
+        raise BusinessError(named("این خرید قابل اصلاح یا ابطال نیست (باطل‌شده، ثبت مالک، یا خارج از بازه‌ی مجاز)."))
     return p
 
 

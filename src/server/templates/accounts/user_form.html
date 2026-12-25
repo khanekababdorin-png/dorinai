@@ -3,7 +3,7 @@
 {% block content %}
 <div class="page-head"><h1>{{ title }}</h1></div>
 <form method="post" class="card form narrow" novalidate>
-  {% csrf_token %}
+  {% csrf_token %}{% if note %}<p class="hint">{{ note }}</p>{% endif %}
   {% for e in form.non_field_errors %}<div class="msg msg--error">{{ e }}</div>{% endfor %}
   {% for field in form %}{% if field.name == "central_debt_accounts" %}{% include "accounts/_debt_ticks.html" %}{% else %}{% include "accounts/_field.html" %}{% endif %}{% endfor %}
   <div class="form__actions">

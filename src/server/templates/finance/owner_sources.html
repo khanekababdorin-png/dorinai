@@ -33,7 +33,7 @@
         <div class="mlist__head"><strong>{{ s.name }}</strong> <span class="muted">{{ s.get_kind_display }}</span> {% if s.is_active %}<span class="pill pill--good">فعال</span>{% else %}<span class="pill pill--muted">غیرفعال</span>{% endif %}</div>
         <div class="btn-row">
           <a class="btn btn--ghost btn--sm" href="{% url 'owner:source_opening' s.pk %}">موجودی افتتاحیه</a>
-          <a class="btn btn--ghost btn--sm" href="{% url 'owner:source_exit_titles' s.pk %}">افراد مجاز خروج ({% if s.exit_titles %}{{ s.exit_titles }}{% else %}هیچ‌کس{% endif %})</a>
+          <a class="btn btn--ghost btn--sm" href="{% url 'owner:source_exit_titles' s.pk %}">افراد مجاز خروج ({% if s.exit_titles %}{{ s.exit_titles|letter_names }}{% else %}هیچ‌کس{% endif %})</a>
           <a class="btn btn--ghost btn--sm" href="{% url 'owner:source_rename' s.pk %}">تغییر نام</a>
           <a class="btn btn--ghost btn--sm" href="{% url 'owner:source_toggle' s.pk %}">{% if s.is_active %}غیرفعال‌کردن{% else %}فعال‌کردن{% endif %}</a>
           <a class="btn btn--ghost btn--sm link--danger" href="{% url 'owner:source_delete' s.pk %}">حذف</a>

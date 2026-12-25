@@ -41,6 +41,7 @@ from apps.core.db import lock_location, sum_amount
 from apps.core.deleted import hide_deleted
 from apps.core.models import Location
 from apps.core.money import format_amount
+from apps.core.names import OWNER, named
 from .models import Barat, Counterparty, CounterpartyEntry, CounterpartyOpening, PartyAccount
 
 
@@ -65,7 +66,7 @@ def _check_account_write(user, acc, *days):
 
 def _require_owner(user):
     if not user.is_owner:
-        raise BusinessError("این کار فقط از داشبورد مالک مجاز است.")
+        raise BusinessError(named("این کار فقط از داشبورد مالک مجاز است."))
 
 
 # ------------------------------------------------------------------ reading
@@ -331,7 +332,7 @@ def _all_rows(acc, op):
         desc = f"گزارش صندوق {shifts[c.shift]} — {l.person.pos_label}" + (f" — {c.note}" if c.note else "")
         rows.append(Row(day=c.business_date, recorded_at=l.created_at, location=c.location, kind="pos",
                         kind_label="پرداخت از پوز X", description=desc, amount=l.amount, signed=-l.amount,
-                        by=l.created_by.username, obj=c, barats=barat_by_line.get((c.pk, l.person_id), [])))
+                        by=l.created_by.label, obj=c, barats=barat_by_line.get((c.pk, l.person_id), [])))
     # T-090: list only — a hidden (owner-deleted) row is always voided and never counted in `running` / account()
     for e in hide_deleted(CounterpartyEntry.objects.filter(account=acc)).select_related("location", "created_by", "payment_source",
                                                                           "return_of"):
@@ -341,12 +342,12 @@ def _all_rows(acc, op):
         rows.append(Row(day=e.entry_date, recorded_at=e.created_at, location=e.location, kind=e.kind,
                         kind_label=e.get_kind_display() + (" (باطل)" if e.is_void else ""),
                         description=desc + (f" — دلیل ابطال: {e.void_reason}" if e.is_void else ""),
-                        amount=e.amount, signed=e.signed_amount, by=e.created_by.username, obj=e, is_void=e.is_void))
+                        amount=e.amount, signed=e.signed_amount, by=e.created_by.label, obj=e, is_void=e.is_void))
     for b in _expense_barats(acc):
         rows.append(Row(day=b.barat_date, recorded_at=b.created_at, location=b.location, kind="barat",
                         kind_label=f"پرداخت شعبه {b.location.name} (تسویه مرکزی)",
                         description=" — ".join(x for x in (f"هزینه: {b.expense.description}", b.description) if x),
-                        amount=b.amount, signed=-b.amount, by=b.created_by.username, obj=b, barats=[b]))
+                        amount=b.amount, signed=-b.amount, by=b.created_by.label, obj=b, barats=[b]))
     rows.sort(key=lambda r: (r.day, r.recorded_at))
     running = op.signed_amount if op else None
     for r in rows:
@@ -478,10 +479,11 @@ def name_history(cp):
     changed name), newest first. Nothing is copied; the audit log stays the only record."""
     from apps.core.models import AuditLog
     out = []
-    for a in AuditLog.objects.filter(action="counterparty.update", object_type="Counterparty", object_id=str(cp.pk)):
+    for a in AuditLog.objects.filter(action="counterparty.update", object_type="Counterparty",
+                                     object_id=str(cp.pk)).select_related("actor"):
         old, new = (a.before or {}).get("name"), (a.after or {}).get("name")
         if old and new and old != new:
-            out.append({"old": old, "new": new, "at": a.created_at, "by": a.actor_username, "summary": a.summary})
+            out.append({"old": old, "new": new, "at": a.created_at, "by": a.actor.label if a.actor else a.actor_username, "summary": a.summary})
     return out
 
 
@@ -499,8 +501,8 @@ def open_balance_problem(acc):
 NO_OPENING_MSG = "اول مبلغ افتتاحیه را ثبت کنید (صفر هم مجاز است)"     # T-075 owner answer
 
 
-DEACTIVATE_HINT = ("اول حساب را تسویه کنید. اگر فقط اختلاف جزئی مانده، مالک می‌تواند آن را با دلیل حذف کند "
-                   "(«حذف اختلاف و غیرفعال‌کردن»).")
+DEACTIVATE_HINT = named("اول حساب را تسویه کنید. اگر فقط اختلاف جزئی مانده، مالک می‌تواند آن را با دلیل حذف کند "
+                        "(«حذف اختلاف و غیرفعال‌کردن»).")
 
 
 def _check_can_deactivate(accs):
@@ -827,7 +829,7 @@ def _check_central_write(user, kind, entry, *days):
     if user.is_owner:
         return
     if kind not in CENTRAL_WRITE_KINDS or not can_write_central_purchase(user, entry):
-        raise BusinessError("در حساب مرکزی، مدیر مرکزی فقط فاکتور خرید یا مرجوعی بار خودش را ثبت یا اصلاح می‌کند.")
+        raise BusinessError(named("در حساب مرکزی، مدیر مرکزی فقط فاکتور خرید یا مرجوعی بار خودش را ثبت یا اصلاح می‌کند."))
     for d in days:
         if d is not None:
             check_future_day(user, d)                       # T-040: future = owner only
@@ -1301,7 +1303,7 @@ def pay_supplier(request, *, location, source, counterparty, target, day, amount
     acc = account_for_target(counterparty, location, target)
     if acc is None:
         raise BusinessError(f"این شخص حساب فعالی {'با مرکزی' if target == 'central' else 'با این شعبه'} ندارد؛ "
-                            "طرف دیگر را انتخاب کنید یا از مالک بخواهید حساب را بسازد.")
+                            f"طرف دیگر را انتخاب کنید یا از {OWNER} بخواهید حساب را بسازد.")
     if acc.is_central:
         barat, _ = pay_central_supplier(request, location=location, source=source, account=acc, day=day,
                                         amount=amount, note=note, client_token=client_token)

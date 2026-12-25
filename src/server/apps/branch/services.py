@@ -28,6 +28,7 @@ from django.utils import timezone
 
 from apps.core import audit, jalali
 from apps.core.money import format_amount
+from apps.core.names import OWNER, named
 from .models import (CashClosing, CashClosingPersonLine, CashClosingValue, CashFieldDef, Expense, PersonAccount,
                      Receivable, ReceivablePayment)
 
@@ -101,7 +102,7 @@ def edit_window_start(user, location):
     return start
 
 
-FUTURE_MESSAGE = "ثبت یا ویرایش با تاریخ آینده فقط برای مالک مجاز است."
+FUTURE_MESSAGE = named("ثبت یا ویرایش با تاریخ آینده فقط برای مالک مجاز است.")
 
 
 def future_allowed(user, day) -> bool:
@@ -116,7 +117,7 @@ def check_future_day(user, day):
         raise BusinessError(FUTURE_MESSAGE)
     if day is not None and day > timezone.localdate():
         from apps.core import pilot
-        pilot.warn("توجه: تاریخ در آینده است (فقط مالک مجاز است).")
+        pilot.warn(f"توجه: تاریخ در آینده است (فقط {OWNER} مجاز است).")
 
 
 def in_edit_window(user, location, day) -> bool:
@@ -142,11 +143,11 @@ def edit_window_message():
     bf = backfill_period()
     if bf is not None and bf[1] is None:        # D-079: open until the owner closes it
         return (f"مدیر شعبه می‌تواند از {jalali.format_input(bf[0])} تا امروز ثبت یا ویرایش کند (دوره‌ی تکمیل سوابق، "
-                f"تا وقتی مالک آن را ببندد). تاریخ آینده مجاز نیست.")
+                f"تا وقتی {OWNER} آن را ببندد). تاریخ آینده مجاز نیست.")
     if bf is not None:
         return (f"تا {jalali.format_input(bf[1])} مدیر شعبه می‌تواند از {jalali.format_input(bf[0])} تا امروز ثبت یا "
                 f"ویرایش کند (دوره‌ی تکمیل سوابق)؛ بعد از آن فقط {span}. تاریخ آینده مجاز نیست.")
-    return f"مدیر شعبه فقط برای {span} می‌تواند ثبت یا ویرایش کند. برای تاریخ‌های قبل‌تر با مالک هماهنگ کنید."
+    return f"مدیر شعبه فقط برای {span} می‌تواند ثبت یا ویرایش کند. برای تاریخ‌های قبل‌تر با {OWNER} هماهنگ کنید."
 
 
 def check_edit_day(user, location, day):
@@ -644,7 +645,7 @@ def shortage_warning(location, day):
     if not shortage_alert_due(sh, location):
         return ""
     return (f"هشدار کسری صندوق: کسری {jalali.format_date(day)} {format_amount(sh)} ریال است. "
-            "گزارش ذخیره شد و به مالک اطلاع داده شد.")
+            f"گزارش ذخیره شد و به {OWNER} اطلاع داده شد.")
 
 
 # ------------------------------------------------------------------ T-060: month-to-date strip (owner, D-072)
@@ -972,7 +973,7 @@ def void_receivable(request, receivable: Receivable, reason: str):
 
 def _owner_only(request):
     if not request.user.is_owner:
-        raise BusinessError("فقط مالک.")
+        raise BusinessError(named("فقط مالک."))
 
 
 def _owner_or_branch_writer(request, closing):
@@ -997,7 +998,7 @@ def check_no_manual_payments(closings, what):
     n = _manual_central_payments(closings).count()
     if n:
         raise BusinessError(f"از «پوز X» این گزارش {jalali.to_fa_digits(n)} پرداخت دستی به مرکزی ثبت شده است؛ "
-                            f"{what} آن را دو بار حساب می‌کند. اول آن پرداخت‌ها را در «حساب با مرکزی» باطل کنید (پرداخت به تأمین‌کننده‌ی مرکزی: مالک با ✎ همان پرداخت).")
+                            f"{what} آن را دو بار حساب می‌کند. اول آن پرداخت‌ها را در «حساب با مرکزی» باطل کنید (پرداخت به تأمین‌کننده‌ی مرکزی: {OWNER} با ✎ همان پرداخت).")
 
 
 def void_closing(request, closing: CashClosing, reason: str):

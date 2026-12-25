@@ -22,6 +22,7 @@ from apps.branch import services as branch_services
 from apps.branch.models import Expense, PaymentSource
 from apps.core import audit
 from apps.core.money import format_amount
+from apps.core.names import OWNER
 from . import services
 from .models import SourceExit
 
@@ -111,7 +112,7 @@ def _exit_review_label(rv):
     T-087: it still leaves the card, but is not counted in the partners' exit totals (display only)."""
     from .models import ExitReview
     if rv is not None and rv.status == ExitReview.Status.REJECTED:
-        return "رد مالک — در جمع خروج‌ها حساب نمی‌شود", "bad"
+        return f"رد {OWNER} — در جمع خروج‌ها حساب نمی‌شود", "bad"
     return "", ""
 
 

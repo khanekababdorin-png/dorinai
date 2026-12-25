@@ -24,6 +24,7 @@ from apps.central.models import CentralOpening
 from apps.core import audit, jalali
 from apps.core.models import AuditLog, Location
 from apps.core.money import format_amount
+from apps.core.names import named
 from apps.finance import services as finance
 from apps.finance.models import SourceExit, SourceOpening
 from apps.parties import services as parties
@@ -154,7 +155,7 @@ def can_undo(t: Target) -> bool:
 
 def _require_owner(user):
     if not user.is_owner:
-        raise BusinessError("این کار فقط از داشبورد مالک مجاز است.")
+        raise BusinessError(named("این کار فقط از داشبورد مالک مجاز است."))
 
 
 def _norm(text):

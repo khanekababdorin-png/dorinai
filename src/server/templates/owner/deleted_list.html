@@ -8,7 +8,7 @@
   <ul class="del-list">
   {% for r in rows %}
     <li class="del-list__row{% if r.restored_at %} is-restored{% endif %}">
-      <span class="del-list__text"><bdi>{{ r.summary }}</bdi>{% if r.location %} — {{ r.location.name }}{% endif %}{% if r.extra %} <span class="pill pill--muted">+ {{ r.extra|fa }} مورد همراه</span>{% endif %}</span>
+      <span class="del-list__text"><bdi>{{ r.summary|audit_text }}</bdi>{% if r.location %} — {{ r.location.name }}{% endif %}{% if r.extra %} <span class="pill pill--muted">+ {{ r.extra|fa }} مورد همراه</span>{% endif %}</span>
       <span class="del-list__meta">حذف: {{ r.deleted_at|jdatetime }}{% if r.restored_at %} — برگشت: {{ r.restored_at|jdatetime }}{% endif %}</span>
       {% if not r.restored_at %}<form method="post" class="del-list__act">{% csrf_token %}<input type="hidden" name="batch" value="{{ r.batch }}">
         <button type="submit" class="btn btn--primary btn--sm">برگشت</button></form>

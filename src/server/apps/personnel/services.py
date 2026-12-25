@@ -53,6 +53,7 @@ from apps.core import audit, jalali
 from apps.core.deleted import hide_deleted
 from apps.core.models import Location
 from apps.core.money import format_amount
+from apps.core.names import OWNER, named
 from apps.core.suggest import normalize
 from .models import (Attendance, AttendanceDay, Employee, EmploymentPeriod, Half, RoleChange, SalaryAdjustment,
                      half_date_label)
@@ -138,7 +139,7 @@ def clean_employee_data(data: dict, user=None) -> dict:
     hire = d.get("hire_date") or None
     d["hire_date"] = hire
     if hire and not future_allowed(user, hire):      # T-040 (D-050): future hire date = owner only
-        errors["hire_date"] = "تاریخ شروع به کار در آینده فقط برای مالک مجاز است."
+        errors["hire_date"] = f"تاریخ شروع به کار در آینده فقط برای {OWNER} مجاز است."
     d["hire_half"] = d.get("hire_half") or Half.AM          # T-047: «صبح» = whole first day
     if d["hire_half"] not in Half.values:
         errors["hire_half"] = "نیمه‌ی روز شروع را انتخاب کنید (صبح یا بعدازظهر)."
@@ -181,7 +182,7 @@ def _check_write(user, location):
         raise BusinessError("دسترسی ثبت در این شعبه را ندارید.")
 
 
-SALARY_LOCKED_MSG = "حقوق ماهانه را فقط مالک می‌تواند تغییر دهد."
+SALARY_LOCKED_MSG = named("حقوق ماهانه را فقط مالک می‌تواند تغییر دهد.")
 
 
 def can_change_salary(user, employee=None) -> bool:
@@ -196,7 +197,7 @@ def check_salary_change(user, employee, new_salary):
     """Refuses (BusinessError) a salary different from the stored one when `user` may not change it."""
     if employee is not None and new_salary != employee.monthly_salary and not can_change_salary(user, employee):
         err = BusinessError(SALARY_LOCKED_MSG)
-        err.fields = {"monthly_salary": SALARY_LOCKED_MSG}
+        err.fields = {"monthly_salary": str(SALARY_LOCKED_MSG)}
         raise err
 
 
@@ -1242,7 +1243,7 @@ def month_salary(employee, jy, jm, today=None) -> MonthSalary:
     op = current_opening(employee)                           # T-089 (D-105)
     if op is not None and (jy, jm) < month_of(op.start_date):
         r.inside_opening = True
-        r.notes.append("این ماه داخل «شروع از این موجودی» مالک است؛ دوباره حساب نمی‌شود.")
+        r.notes.append(f"این ماه داخل «شروع از این موجودی» {OWNER} است؛ دوباره حساب نمی‌شود.")
     today = today or timezone.localdate()
     r.overdue = today > r.due and not r.settled
     return r
@@ -1313,7 +1314,7 @@ def set_opening(request, *, employee, direction, amount, start_date, note):
     """Owner only. A correction adds a new version; payments, attendance and months are never changed."""
     from .models import EmployeeOpening
     if not request.user.is_owner:
-        raise BusinessError("این کار فقط از داشبورد مالک مجاز است.")
+        raise BusinessError(named("این کار فقط از داشبورد مالک مجاز است."))
     if direction not in EmployeeOpening.Direction.values:
         raise BusinessError("وضعیت حساب را انتخاب کنید.")
     amount = 0 if direction == EmployeeOpening.Direction.SETTLED else (amount or 0)
@@ -1442,7 +1443,7 @@ def save_adjustment(request, *, employee, kind, day, salary_month=None, amount=N
         if row.is_void:
             raise BusinessError("این ردیف حذف شده است.")
         if row.approval == SalaryAdjustment.Approval.REJECTED:     # T-073 (D-092): a rejected bonus is final
-            raise BusinessError("این پاداش را مالک رد کرده است و ویرایش نمی‌شود؛ در صورت نیاز پاداش تازه ثبت کنید.")
+            raise BusinessError(named("این پاداش را مالک رد کرده است و ویرایش نمی‌شود؛ در صورت نیاز پاداش تازه ثبت کنید."))
         row.updated_by, row.updated_at = request.user, timezone.now()
     was_bonus = row.pk is not None and row.kind == SalaryAdjustment.Kind.BONUS
     money_changed = was_bonus and (row.amount != amount or (row.salary_jyear, row.salary_jmonth) != (jy, jm))
@@ -1490,7 +1491,7 @@ def decide_bonus(request, *, row, approve):
     Approved = counted in its own salary month from now on (a settled month shows it as unpaid, see
     late_bonus_after_full); rejected = kept, never counted, not editable."""
     if not request.user.is_owner:
-        raise BusinessError("فقط مالک پاداش را تأیید یا رد می‌کند.")
+        raise BusinessError(named("فقط مالک پاداش را تأیید یا رد می‌کند."))
     row = SalaryAdjustment.objects.select_for_update().get(pk=row.pk)
     if row.kind != SalaryAdjustment.Kind.BONUS or row.is_void or row.approval != SalaryAdjustment.Approval.PENDING:
         raise BusinessError("این پاداش در انتظار تأیید نیست.")

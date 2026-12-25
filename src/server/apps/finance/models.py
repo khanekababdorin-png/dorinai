@@ -95,9 +95,23 @@ class SourceExit(VoidableModel):
     def is_central_expense(self):
         return self.title in self.CENTRAL_EXPENSE_TITLES
 
+    def get_title_display(self):
+        """T-093c (owner): today's display name of the letter, also for past days (apps.core.names)."""
+        from apps.core.names import exit_label
+        return exit_label(self.title)
+
     def snapshot(self):
         return {"source": self.source.name, "date": self.exit_date.isoformat(), "title": self.title,
                 "amount": self.amount, "note": self.note, "is_void": self.is_void, "void_reason": self.void_reason}
+
+
+class ExitName(models.Model):
+    """T-093c (owner, D-111): the display name of one exit letter (A, F, M, O, H). Display only: records, access and
+    calculations keep the letter. Empty = «خروج A» as before. Written by services.set_exit_names (owner, audited)."""
+    letter = models.CharField("حرف", max_length=1, unique=True)
+    name = models.CharField("نام نمایشی", max_length=30, blank=True)
+    updated_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    updated_at = models.DateTimeField(auto_now=True)
 
 
 class ExitReview(models.Model):

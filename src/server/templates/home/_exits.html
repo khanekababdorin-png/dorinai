@@ -5,7 +5,7 @@
   {% if not exits.people %}<a class="win__open" href="#exits-sheet" data-sheet="exits-sheet"><span class="visually-hidden">صورت‌حساب خروج‌ها</span></a>{% endif %}
   <div class="win__head">
     <div>
-      <h2 id="h-exits">{% if exits.mode == "owner" or exits.mode == "all" %}خروج‌ها{% elif exits.letter %}خروج شما ({{ exits.letter }}){% else %}خروج‌ها{% endif %}</h2>
+      <h2 id="h-exits">{% if exits.mode == "owner" or exits.mode == "all" %}خروج‌ها{% elif exits.letter %}خروج شما ({{ exits.letter|letter_name }}){% else %}خروج‌ها{% endif %}</h2>
       {% if exits.total is not None %}<p class="big">{{ exits.total|rial }} <small>ریال</small></p>
       {% if exits.mode == "partner" %}<p class="note">همه‌ی خروج‌های شما در این ماه</p>{% endif %}
       {% elif exits.mode == "partner" %}<p class="note">حرف خروج شما هنوز در فرم کاربر انتخاب نشده است.</p>{% endif %}
@@ -14,7 +14,7 @@
   </div>
   {% if exits.people %}{# T-089 (owner): one row per person, A F M O H; a tap = only that person's records #}
   <ul class="person-rows">{% for code, label, amount, rows in exits.people %}<li><a href="#exits-{{ code }}" data-sheet="exits-{{ code }}">
-    <span class="person-rows__name">{{ code }}</span><span class="person-rows__amt num">{{ amount|rial }}</span></a></li>{% endfor %}</ul>
+    <span class="person-rows__name">{{ code|letter_name }}</span><span class="person-rows__amt num">{{ amount|rial }}</span></a></li>{% endfor %}</ul>
   <p class="act"><a href="#exits-sheet" data-sheet="exits-sheet">همه‌ی خروج‌ها</a></p>
   {% elif exits.by_title|length > 1 %}<ul class="chips">{% for label, v in exits.by_title %}<li><span>{{ label|cut:"خروج " }}</span> {{ v|rial }}</li>{% endfor %}</ul>{% endif %}
   {% if exits.others_label %}<p class="sum"><span>{{ exits.others_label }}</span><b>{{ exits.others_total|rial }} <small>ریال</small></b></p>{% endif %}

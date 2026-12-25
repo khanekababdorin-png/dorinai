@@ -6,6 +6,7 @@ from django import forms
 from apps.core import jalali
 from apps.core.fields import AmountField, JalaliDateField
 from apps.core.money import parse_amount
+from apps.core.names import named
 from . import pricing
 from .models import Item, ItemVersion
 
@@ -50,7 +51,7 @@ class ItemForm(forms.Form):
     is_active = forms.BooleanField(label="فعال", required=False, initial=True)
     effective_date = JalaliDateField(label="از تاریخ (این تغییر از این روز به بعد)")
     price_type = forms.ChoiceField(label="نوع قیمت", required=False,
-                                   choices=[("", "—")] + list(ItemVersion.PriceType.choices))
+                                   choices=[("", "—")] + [(v, named(l)) for v, l in ItemVersion.PriceType.choices])
     purchase_price = AmountField(label="قیمت خرید هر کیلو (ریال)", required=False)
     yield_kg = QtyField(label="کیلوی آماده از ۱۰۰ کیلو خرید")
     additives_cost = AmountField(label="هزینهٔ افزودنی‌ها برای ۱۰۰ کیلو خرید (ریال)", required=False)

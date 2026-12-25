@@ -107,8 +107,12 @@ TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
         "DIRS": [BASE_DIR / "templates"],
-        "APP_DIRS": True,
         "OPTIONS": {
+            # T-093c (owner): the words «مالک» / «مدیر مرکزی» / «حسابدار» in a template show that person's display name
+            # (apps.core.names). Same search order as APP_DIRS; compiled templates are cached, the names are not.
+            "loaders": [("django.template.loaders.cached.Loader",
+                         ["apps.core.names.NamesFileLoader", "apps.core.names.NamesAppLoader"])],
+            "builtins": ["apps.core.templatetags.names"],
             "context_processors": [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",

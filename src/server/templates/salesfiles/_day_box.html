@@ -1,0 +1,38 @@
+{% load fa %}{# T-093f (owner): the sales file of the day open in «گزارش صندوق». Its controls belong to #sfd-form (outside the #}
+{# cash form, form="…"), and static/js/app.js sends them with fetch: the cash numbers typed on the page are never lost. #}
+{# A missing file never blocks the cash report. Rules: apps/salesfiles/services.py (day_warnings, save_for_day). #}
+<div class="sfd{% if sfd.file %} sfd--in{% endif %}" id="sales-day" aria-live="polite">
+  <div class="sfd__label">فایل فروش</div>
+  <div class="sfd__body">
+    {% if sfd.error %}<div class="msg msg--error" role="alert">{{ sfd.error }}</div>{% endif %}
+    {% if sfd.note %}<div class="msg msg--success">{{ sfd.note }}</div>{% endif %}
+    {% if sfd.draft %}
+      <p class="sfd__name"><bdi>{{ sfd.draft.original_name }}</bdi></p>
+      <ul class="sfd__notes">{% for w in sfd.warnings %}<li>{{ w.1 }}</li>{% endfor %}
+        {% if sfd.named_future %}<li>آن تاریخ هنوز نرسیده است.</li>{% endif %}</ul>
+      <div class="sfd__btns">
+        <button type="submit" form="sfd-form" formaction="{% url 'sales:day_decide' request.location.code sfd.draft.pk %}" name="to" value="day" class="btn btn--primary btn--sm">ثبت برای {{ sfd.day|jdate }}</button>
+        {% if sfd.named %}<input type="hidden" form="sfd-form" name="named" value="{{ sfd.named|jinput }}">
+        <button type="submit" form="sfd-form" formaction="{% url 'sales:day_decide' request.location.code sfd.draft.pk %}" name="to" value="named" class="btn btn--ghost btn--sm">ثبت برای {{ sfd.named|jdate }}</button>{% endif %}
+        <button type="submit" form="sfd-form" formaction="{% url 'sales:day_decide' request.location.code sfd.draft.pk %}" name="to" value="cancel" class="btn btn--ghost btn--sm">انصراف</button>
+      </div>
+    {% else %}
+      {% if sfd.file %}
+        <p class="sfd__state"><span class="pill pill--good">ثبت شده</span> <a class="sfd__name" href="{% url 'sales:download' request.location.code sfd.file.pk %}"><bdi>{{ sfd.file.original_name }}</bdi></a></p>
+        <p class="sfd__meta">{{ sfd.file.created_at|jdatetime }} · {{ sfd.file.created_by.label }}</p>
+      {% else %}
+        <p class="sfd__state sfd__state--none">فایل فروش این روز ثبت نشده است.</p>
+      {% endif %}
+      <div class="sfd__btns">
+        {% if sfd.file %}<a class="btn btn--ghost btn--sm" href="{% url 'sales:download' request.location.code sfd.file.pk %}">باز کردن</a>{% endif %}
+        {% if sfd.may_upload %}
+          {% if sfd.file %}<input type="hidden" form="sfd-form" name="replace" value="{{ sfd.file.pk }}">{% endif %}
+          <label class="btn btn--sm {% if sfd.file %}btn--ghost{% else %}btn--primary{% endif %} sfd__pick">{% if sfd.file %}جایگزینی{% else %}انتخاب فایل اکسل{% endif %}
+            <input type="file" form="sfd-form" name="file" class="sfd__file" data-sfd-file data-no-dirty
+                   accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
+          <noscript><button type="submit" form="sfd-form" class="btn btn--ghost btn--sm">فرستادن</button></noscript>
+        {% endif %}
+      </div>
+    {% endif %}
+  </div>
+</div>

@@ -197,6 +197,41 @@ def void(request, sales_file, reason) -> SalesFile:
     return s
 
 
+def night_file(loc, day):
+    """T-093f: the live night file of this branch and day, or None (the box in «گزارش صندوق»)."""
+    return live_files(loc).filter(kind=Kind.DAY, period_start=day).select_related("created_by").first()
+
+
+def day_warnings(draft, day, replace_pk=None) -> list:
+    """T-093f: what a person should see before a file read in the box of «گزارش صندوق» is saved for `day`. Neutral
+    notes, never a block: [(code, text, other day or None)]. Empty = saved at once. The same checks as the check page."""
+    out = []
+    kind, named = sepidz.guess_period(draft.original_name)
+    if kind == Kind.DAY and named != day:
+        out.append(("name_day", f"نام فایل تاریخ «{jalali.format_date(named, with_weekday=True)}» را نشان می‌دهد.", named))
+    elif kind == Kind.MONTH:
+        out.append(("name_month", f"نام فایل یک ماه کامل («{sepidz.period_label(Kind.MONTH, named)}») را نشان می‌دهد. "
+                                  "فایل ماه از صفحه‌ی «فایل فروش» فرستاده می‌شود.", None))
+    other = sepidz.branch_in_name(draft.original_name, branches())
+    if other and other.pk != draft.location_id:
+        out.append(("branch", f"نام فایل شعبه‌ی «{other.name}» را نشان می‌دهد.", None))
+    old = existing_for(draft.location, Kind.DAY, day)
+    if old and str(old.pk) != str(replace_pk or ""):
+        out.append(("replace", f"برای این روز فایل «{old.original_name}» ثبت شده است و جایگزین می‌شود.", None))
+    if loses_invoices(old, draft.layout):
+        out.append(("invoices", "فایل فعلی فاکتورها را دارد و فایل تازه («لیست کالاها») ندارد.", None))
+    saved, _ = same_file(draft, old)
+    if saved:
+        out.append(("same", f"همین فایل قبلاً برای «{sepidz.period_label(saved.kind, saved.period_start)}» ثبت شده است.", None))
+    return out
+
+
+def save_for_day(request, *, location, draft_pk, day) -> SalesFile:
+    """T-093f: a draft of the box saved as the night file of `day` (replaces that night's live file, as on the check
+    page). The one writer stays `confirm`."""
+    return confirm(request, location=location, choices=[(draft_pk, Kind.DAY, day)])[0]
+
+
 def missing_nights(loc, today=None) -> list:
     """Nights from 1 Dey 1405 to last night without a live night file, newest first. A month file does not fill them."""
     today = today or timezone.localdate()

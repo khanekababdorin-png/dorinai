@@ -3,13 +3,20 @@
 {% block title %}فایل فروش{% endblock %}
 {% block content %}
 {# T-093c (D-111): Sepidz sales files of ONE branch. No effect on cash, cards, stock or any account. #}
+{# T-093f (owner): the file of ONE night is sent from «گزارش صندوق» of that day; here: month files, several files at #}
+{# once, and the list (filtered by branch and Jalali month). #}
 <div class="page-head"><h1>فایل فروش شعبه {{ request.location.name }}</h1></div>
+{% if other_branches %}<nav class="subtabs" aria-label="شعبه">
+  <a class="is-active" href="{% url 'sales:files' request.location.code %}" aria-current="page">{{ request.location.name }}</a>
+  {% for b in other_branches %}<a href="{% url 'sales:files' b.code %}{% if month %}?m={{ month }}{% endif %}">{{ b.name }}</a>{% endfor %}
+</nav>{% endif %}
 {% if may_upload %}
 <form method="post" enctype="multipart/form-data" class="card form narrow" novalidate>
   {% csrf_token %}
   {% for e in errors %}<div class="msg msg--error">{{ e }}</div>{% endfor %}
-  <div class="field"><label for="sf-files">فایل‌های اکسل سپیدز (یک یا چند فایل)</label>
-    <input type="file" name="files" id="sf-files" accept=".xlsx" multiple required></div>
+  <div class="field"><label for="sf-files">فایل یک ماه، یا چند فایل با هم</label>
+    <input type="file" name="files" id="sf-files" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple required>
+    <p class="sf-hint">فایل هر شب در «گزارش صندوق» همان روز، زیر «مصرف ذغال».</p></div>
   <div class="form__actions"><button type="submit" class="btn btn--primary">فرستادن</button>
     {% if waiting %}<a class="btn btn--ghost" href="{% url 'sales:check' request.location.code %}">{{ waiting|fa }} فایل در انتظار ثبت</a>{% endif %}</div>
 </form>
@@ -17,14 +24,22 @@
 {% if missing %}
 <details class="card sf-missing">
   <summary>{{ missing|length|fa }} شب بدون فایل فروش</summary>
-  <ul class="sf-nights">{% for d in missing %}<li>{{ d|jdate:"weekday" }}</li>{% endfor %}</ul>
+  <ul class="sf-nights">{% for d in missing %}<li><a href="{% url 'branch:cash' request.location.code %}?date={{ d|jinput }}#sales-day">{{ d|jdate:"weekday" }}</a></li>{% endfor %}</ul>
 </details>
 {% endif %}
 <section class="card">
-  <h2>فایل‌های ثبت‌شده</h2>
+  <div class="sf-listhead"><h2>فایل‌های ثبت‌شده</h2>
+  {% if months|length > 1 %}<nav class="subtabs sf-months" aria-label="ماه">
+    <a href="?"{% if not month %} class="is-active" aria-current="page"{% endif %}>همه</a>
+    {% for k, label in months %}<a href="?m={{ k }}"{% if k == month %} class="is-active" aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+  </nav>{% endif %}</div>
   {% for s in page %}
   <a class="sumline sf-row" href="{% url 'sales:detail' request.location.code s.pk %}"><span class="sumline__label">{{ s.label }}</span><span class="sumline__amt">{{ s.total|rial }}</span></a>
   {% empty %}<p class="muted">هنوز فایلی ثبت نشده است.</p>{% endfor %}
-  {% include "files/_pager.html" %}
+  {% if page.has_other_pages %}<nav class="btn-row" aria-label="صفحه‌ها">
+    {% if page.has_previous %}<a class="btn btn--ghost btn--sm" href="?page={{ page.previous_page_number }}{% if month %}&amp;m={{ month }}{% endif %}">→ قبلی</a>{% endif %}
+    <span class="muted">صفحه‌ی {{ page.number|fa }} از {{ page.paginator.num_pages|fa }}</span>
+    {% if page.has_next %}<a class="btn btn--ghost btn--sm" href="?page={{ page.next_page_number }}{% if month %}&amp;m={{ month }}{% endif %}">بعدی ←</a>{% endif %}
+  </nav>{% endif %}
 </section>
 {% endblock %}

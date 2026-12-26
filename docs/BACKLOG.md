@@ -26,6 +26,7 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 ## 2. Owner checks (phone 390px / desktop)
 
 - [ ] T-091b (tag `v1.8-final`): phone (iPhone Safari) + desktop — home tiles: no picture over an amount (owner, partner, branches); date tabs on windows and timelines one clean shape at 100% / 125% / 150%.
+- [ ] T-093f: phone (iPhone Safari) + desktop — «گزارش صندوق» → box «فایل فروش» under «مصرف ذغال»: one real Sepidz file of each layout, replace, a file named with another date; type a number, upload, the number must stay. After the first night on the server: the file in `D:\dorinai\backups\server\sales-files\<branch>\<1405-MM>\`.
 - [ ] T-093e: phone (iPhone Safari) + desktop — home tiles at 100 / 125 / 150 %, «همه‌ی روزها», void records, long amounts.
 - [ ] T-093b: phone (iPhone Safari) + desktop — «انبار» → مرکزی: first count, difference while typing, «ثبت ضایعات», history of an item, «مرجوعی بار» with an item, «شروع از این موجودی» and its undo, owner delete + restore
 - [ ] T-093c: phone (iPhone Safari) + desktop — supplier tiles, «پیام‌ها» (send, reply, file), display names in the user form and «نام خروج‌ها», «فایل فروش» with ONE real Sepidz file of each layout (the reader was tested with invented files only), «تحلیل فروش», free space line.
@@ -132,6 +133,7 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [ ] **owner** — T-068 check on phone + desktop: «مصرف ذغال» row below the cash box, third value filled automatically.
 - [ ] **proposed** — T-068: show charcoal in reports / the future warehouse module (store only for now).
 - [ ] **proposed** — T-091 (D-107): warehouse stages — switch on one part at a time in `apps.warehouse.parts.PARTS` (items and prices, stock, weekly count, waste, comparison, dish analysis, the two central shortcuts), each with its own model, migration, service, POST handler and owner approval of the formulas (selling price, central share, adjusting screw are not defined yet).
+- [x] 1405/10/05 (2026-12-26) T-093f — sales file of one night from «گزارش صندوق», tidy readable storage, backup sends each sales file once (D-113).
 - [x] 1405/10/05 (2026-12-26) T-093e — look check of every page in every role, unused CSS and code removed.
 - [x] 1405/10/05 (2026-12-26) T-093b — central stock, «در راه», weekly count, waste, item on «مرجوعی بار», «شروع از این موجودی», owner delete / restore (D-112). Two real Sepidz files tried on a scratch copy: one layout fixed.
 - [ ] **proposed** — T-093b leftovers: items on a branch's «برگشت کالا به مرکزی» (now amount only, so central's stock does not rise); stock of additives.

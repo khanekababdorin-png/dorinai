@@ -11,6 +11,11 @@
 #      (scripts\extract_personnel.py), so a person's name can be searched in Explorer and their folder opened.
 #   2c. (T-093c) keeps every original sales file once in backups\server\sales-files (never deleted) and links it into the
 #      date folder, so each date folder is complete without a second copy.
+#      T-093f: the server sends only the sales files of the last 14 days; every other file listed in SALES.sha256 must
+#      already be in sales-files (checked by its SHA-256). Readable folders: sales-files\<branch>\<Jalali yyyy-mm>\.
+#      A listed file that is on neither side (this PC was off for more than 14 days, or a new PC) does NOT stop the
+#      pull: the date folder is kept with SALES-MISSING.txt, the log says WARNING and the exit code is 3. Then run once:
+#        .\scripts\pull-server-backup.ps1 -Manual -AllSales
 #   3. keeps the newest 30 date folders in backups\server\ (older date folders are deleted; nothing else is touched).
 # One line per run in backups\server\pull.log. The backups hold real business data: backups\ is never committed (.gitignore).
 # Usage (PowerShell, from D:\dorinai):
@@ -25,6 +30,7 @@ param(
     [string]$Dest = "",
     [int]$Keep = 30,
     [switch]$Manual,
+    [switch]$AllSales,        # T-093f: with -Manual only — the server sends every sales file once more
     [string]$SshExe = ""      # only for testing; default: Windows OpenSSH client
 )
 $ErrorActionPreference = "Stop"
@@ -47,6 +53,8 @@ if (-not (Test-Path $Dest)) {
 }
 
 $mode = if ($Manual) { "manual" } else { "pull-key" }
+if ($AllSales -and -not $Manual) { Write-Log "FAILED: -AllSales works only together with -Manual (your own key)."; exit 2 }
+if ($AllSales) { $mode = "manual, all sales files" }
 $Ssh = $SshExe
 if (-not $Ssh) { $Ssh = Join-Path $env:SystemRoot "System32\OpenSSH\ssh.exe" }
 if (-not (Test-Path $Ssh)) { $Ssh = (Get-Command ssh.exe -ErrorAction SilentlyContinue).Source }
@@ -62,6 +70,7 @@ $exitCode = 1
 try {
     if ($Manual) {
         $sshArgs = @($HostAlias, "/usr/local/bin/dorin-backup-export")
+        if ($AllSales) { $sshArgs += "--all-sales" }
     } else {
         if (-not (Test-Path $KeyFile)) { throw "pull key not found: $KeyFile (see docs\deploy\backup-setup.md)" }
         # BatchMode: never prompt (a passphrase key from the ssh config is skipped, an unknown host key fails).
@@ -101,36 +110,53 @@ try {
     }
     if (-not ($checked -contains "db.dump" -or $checked -contains "db.sql.gz")) { throw "no database file in $Day" }
 
-    # T-093c: the original sales files (<day>\sales, all of them). Each one is kept ONCE in <Dest>\sales-files and the
-    # day folder gets a hard link to it: every day folder stays complete, no space is used again for an old file, and
-    # deleting an old day folder never deletes the kept copy. (Folders made before T-093c have no sales folder.)
+    # T-093c: the original sales files. Each one is kept ONCE in <Dest>\sales-files and the day folder gets a hard link
+    # to it: every day folder stays complete, no space is used again for an old file, and deleting an old day folder
+    # never deletes the kept copy. (Folders made before T-093c have no SALES.sha256.)
+    # T-093f: SALES.sha256 lists ALL sales files; the stream carries only the recent ones (dorin-backup-export), the
+    # others must already be kept here. A file on neither side is reported, never invented.
     $salesNote = ""
     $daySales = Join-Path $dayDir "sales"
-    if (Test-Path -LiteralPath $daySales) {
-        $salesList = Join-Path $dayDir "SALES.sha256"
-        if (-not (Test-Path -LiteralPath $salesList)) { throw "$Day has sales files but no SALES.sha256" }
+    $salesList = Join-Path $dayDir "SALES.sha256"
+    $missingSales = @()
+    if ((Test-Path -LiteralPath $daySales) -and -not (Test-Path -LiteralPath $salesList)) { throw "$Day has sales files but no SALES.sha256" }
+    if (Test-Path -LiteralPath $salesList) {
         $store = Join-Path $Dest "sales-files"
-        $nAll = 0; $nNew = 0
+        $nAll = 0; $nNew = 0; $nSent = 0
         foreach ($line in Get-Content $salesList) {
             if (-not $line.Trim()) { continue }
             if ($line -notmatch '^([0-9a-fA-F]{64}) [ *]\./([A-Za-z0-9_\-/]+\.xlsx)$') { throw "bad SALES.sha256 line: $line" }
             $want = $Matches[1].ToLower(); $rel = $Matches[2].Replace("/", "\")
             $src = Join-Path $daySales $rel
-            if (-not (Test-Path -LiteralPath $src)) { throw "sales file listed but missing: $rel" }
-            if ((Get-FileHash -LiteralPath $src -Algorithm SHA256).Hash.ToLower() -ne $want) { throw "checksum mismatch: $rel" }
             $kept = Join-Path $store $rel
-            if (Test-Path -LiteralPath $kept) {
+            if (Test-Path -LiteralPath $src) {
+                $nSent++
+                if ((Get-FileHash -LiteralPath $src -Algorithm SHA256).Hash.ToLower() -ne $want) { throw "checksum mismatch: $rel" }
+                if (Test-Path -LiteralPath $kept) {
+                    if ((Get-FileHash -LiteralPath $kept -Algorithm SHA256).Hash.ToLower() -ne $want) { throw "kept sales file differs: $rel" }
+                    Remove-Item -LiteralPath $src -Force
+                } else {
+                    New-Item -ItemType Directory -Force (Split-Path -Parent $kept) | Out-Null
+                    Move-Item -LiteralPath $src -Destination $kept
+                    $nNew++
+                }
+            } elseif (Test-Path -LiteralPath $kept) {
                 if ((Get-FileHash -LiteralPath $kept -Algorithm SHA256).Hash.ToLower() -ne $want) { throw "kept sales file differs: $rel" }
-                Remove-Item -LiteralPath $src -Force
             } else {
-                New-Item -ItemType Directory -Force (Split-Path -Parent $kept) | Out-Null
-                Move-Item -LiteralPath $src -Destination $kept
-                $nNew++
+                $missingSales += $Matches[2]
+                continue
             }
+            New-Item -ItemType Directory -Force (Split-Path -Parent $src) | Out-Null
             New-Item -ItemType HardLink -Path $src -Value $kept | Out-Null
             $nAll++
         }
-        $salesNote = "; sales files: $nAll ($nNew new)"
+        $salesNote = "; sales files: $nAll ($nSent sent, $nNew new)"
+        if ($missingSales.Count -gt 0) {
+            $txt = @("These sales files are listed in SALES.sha256 but are not on this PC (not sent: older than 14 days).",
+                     "Run once:  .\scripts\pull-server-backup.ps1 -Manual -AllSales", "") + $missingSales
+            Set-Content -LiteralPath (Join-Path $dayDir "SALES-MISSING.txt") -Value $txt -Encoding UTF8
+            $salesNote += "; WARNING: $($missingSales.Count) sales file(s) missing on this PC (see SALES-MISSING.txt; run -Manual -AllSales)"
+        }
     }
 
     $final = Join-Path $Dest $Day
@@ -167,7 +193,7 @@ try {
             Remove-Item -LiteralPath $_.FullName -Recurse -Force; $removed++
         }
     Write-Log "OK ($mode): $Day -> $final ($sizeMb MB; checked: $($checked -join ', ')); old folders removed: $removed$personnelNote$salesNote"
-    $exitCode = 0
+    $exitCode = if ($missingSales.Count -gt 0) { 3 } else { 0 }
 } catch {
     Write-Log "FAILED ($mode): $($_.Exception.Message)"
     $exitCode = 1

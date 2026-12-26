@@ -287,7 +287,8 @@ Check the diff for:
      (c) SALES FILES NEVER TOUCH THE ACCOUNTS: `apps/salesfiles` writes only its own three tables + the audit log. No other
      app reads its amounts (stock, cash, cards, central, parties, contest, charts of the cash report); any import of
      salesfiles in a money or stock module, or a sales-file total added to a cash-report figure = BLOCKER (allowed today:
-     `home/services.py` — only the NUMBER of missing nights). Later the warehouse may read `salesfiles.services.night_rows`.
+     `home/services.py` — only the NUMBER of missing nights; T-093f / D-113: `branch/views.py` `_sales_box` — the box of the
+     open day in «گزارش صندوق», display only: file name, time, person, open link; never an amount or a row). Later the warehouse may read `salesfiles.services.night_rows`.
      (d) Never counted twice: one live file per branch + period (constraint); the same night replaces; a month file is
      never added to the night files (`salesfiles.analysis.sources` is the ONE place) = else BLOCKER.
    T-093b (owner, D-112) — stock of central (`apps/warehouse/stock.py`, the ONE calculation):

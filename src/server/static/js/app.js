@@ -395,6 +395,7 @@
   var dirtyForm = null;
   function markDirty(t) {
     var f = t && t.form;
+    if (t && t.hasAttribute && t.hasAttribute("data-no-dirty")) return;   // T-093f: the sales box is sent on its own
     if (f && (f.getAttribute("method") || "").toLowerCase() === "post") dirtyForm = f;
   }
   window.addEventListener("beforeunload", function (e) {
@@ -1465,6 +1466,55 @@
     if (all) all.addEventListener("change", function () { boxes.forEach(function (b) { b.checked = all.checked; }); sum(); });
     boxes.forEach(function (b) { b.addEventListener("change", sum); });
   });
+
+  // ---- T-093f (owner): the sales file box in «گزارش صندوق». Sent with fetch and only the box is replaced, so the
+  // page, its scroll position and every unsaved number typed in the cash report stay as they are. Without a script the
+  // same form is posted normally and the server comes back to the same day (#sales-day).
+  (function () {
+    var form = document.getElementById("sfd-form");
+    if (!form || !window.fetch || !window.FormData) return;
+    function send(action, submitter) {
+      var box = document.getElementById("sales-day");
+      if (!box || box.getAttribute("aria-busy") === "true") return;
+      var col = document.querySelector("[data-dg-showcol]"), own = form.querySelector('input[name="show_col"]');
+      if (col && own) own.value = col.value;
+      var fd = new FormData(form);
+      if (submitter && submitter.name) fd.append(submitter.name, submitter.value);
+      box.setAttribute("aria-busy", "true");
+      var body = box.querySelector(".sfd__body");
+      if (body) body.insertAdjacentHTML("beforeend", '<p class="sfd__busy">در حال فرستادن…</p>');
+      box.querySelectorAll("button, input").forEach(function (b) { b.disabled = true; });
+      fetch(action, { method: "POST", body: fd, credentials: "same-origin", headers: { "X-Dorin-Box": "1" } })
+        .then(function (r) { return r.ok ? r.text() : Promise.reject(r.status); })
+        .then(function (html) { box.outerHTML = html; })
+        .catch(function (status) {
+          box.removeAttribute("aria-busy");
+          box.querySelectorAll("button, input").forEach(function (b) { b.disabled = false; });
+          var busy = box.querySelector(".sfd__busy");
+          if (busy) busy.remove();
+          var file = box.querySelector("[data-sfd-file]");
+          if (file) file.value = "";
+          var msg = status === 413 ? "حجم فایل بیشتر از حد مجاز است." : "فرستادن نشد. اتصال را بررسی کنید و دوباره بفرستید.";
+          if (body) body.insertAdjacentHTML("afterbegin", '<div class="msg msg--error" role="alert">' + msg + "</div>");
+        });
+    }
+    document.addEventListener("change", function (e) {
+      if (e.target.matches && e.target.matches("[data-sfd-file]") && e.target.files.length) send(form.action, null);
+    });
+    var last = null;     // a browser without e.submitter (Safari before 15.4): the button clicked last
+    document.addEventListener("click", function (e) {
+      var b = e.target.closest && e.target.closest('button[form="sfd-form"]');
+      if (b) last = b;
+    }, true);
+    // capture phase: runs before the page-wide submit handler (unsaved-changes question, double-submit lock)
+    document.addEventListener("submit", function (e) {
+      if (e.target !== form) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      var s = e.submitter || last;
+      send((s && s.getAttribute("formaction")) || form.action, s);
+    }, true);
+  })();
 
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
     // T-088: ask for a new worker on every page open (an installed app may stay open for days); a new release then

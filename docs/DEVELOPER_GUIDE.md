@@ -404,6 +404,8 @@ openings. Refused in production and for any DB outside `data/dev/`. Take a backu
 | Shown names of people and exits (T-093c, D-111). In Python use `named(...)` / `OWNER` / `exit_label`, in templates write the plain word — the loader converts it; never hard-code a person's name | `core.names`; exit names `finance.services.set_exit_names`; crawler test `core/tests_t093c_names.py` |
 | Messages: who may write to whom, who sees a message and its files, reply, unread (T-093c) | `files.messaging.allowed_recipients` / `visible_to` / `can_see` / `send` / `reply` / `unread_count` |
 | Sales files: upload, confirm + replace, void, missing nights (T-093c) | `salesfiles.services.can_upload` / `add_draft` / `confirm` / `void` / `missing_nights` / `same_file` |
+| Sales file of one night from «گزارش صندوق»: the box, its notes, save for the day (T-093f, D-113) | `salesfiles.services.night_file` / `day_warnings` / `save_for_day`; box `salesfiles.views.day_box` |
+| Where an original sales file is stored, its name (T-093f) | `salesfiles.models.sales_name` / `sales_path`; old names → `manage.py sales_files_tidy` |
 | Sold goods of nights — THE source for warehouse stage 3 (T-093c) | `salesfiles.services.night_rows` |
 | «تحلیل فروش»: which files count (month file never with night files), ranks, pairs, sudden change (T-093c) | `salesfiles.analysis.sources` / `build` / `trend` |
 | A shortage is always red (T-093c); the limit only decides the alert | class `is-bad` / `pill--bad`; limit `branch.services.shortage_alert_due`, `finance.services.card_month_to_date` |

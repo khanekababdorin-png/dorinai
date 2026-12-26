@@ -136,6 +136,7 @@
         {% for c in charcoal.cells %}<td class="c{{ c.col }}">{% if can_edit_day and grid.editable_cols %}<input type="text" name="{{ c.name }}" value="{{ c.raw }}" class="charcoal__in" dir="ltr" inputmode="decimal" autocomplete="off" data-cc="{{ c.col }}" aria-label="مصرف ذغال — {% if c.col == 1 %}ناهار{% elif c.col == 2 %}شام{% else %}جمع کل{% endif %} (کیلو)">{% elif c.saved is not None %}{{ c.raw }}{% else %}<span class="muted">—</span>{% endif %}</td>{% endfor %}
       </tr></tbody>
     </table>
+    {% if sfd %}{% include "salesfiles/_day_box.html" %}{% endif %}{# T-093f: the sales file of this day #}
 
     {% if can_edit_day and grid.editable_cols %}
     <div class="form__actions form__actions--bar">
@@ -144,6 +145,9 @@
     </div>
     {% endif %}
   {% if user.is_accountant %}</div>{% else %}</form>{% endif %}
+  {% if sfd.may_upload %}{# T-093f: the box's own form (a form cannot sit inside the cash form; its controls use form="sfd-form") #}
+  <form id="sfd-form" method="post" enctype="multipart/form-data" action="{% url 'sales:day_upload' request.location.code %}" hidden>
+    {% csrf_token %}<input type="hidden" name="date" value="{{ day|jinput }}"><input type="hidden" name="show_col" value="{{ show_col }}"></form>{% endif %}
   {% if can_edit_day and moves or can_edit_day and cleared %}
   {# T-066 (owner, D-086): day tools — move a saved column to another one (swap if that one is saved too), clear the #}
   {# day (soft delete, logged) and bring it back. One click + confirm; every check is in branch.services. #}

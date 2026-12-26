@@ -1,5 +1,6 @@
 """T-093c part D (owner, D-111): the Sepidz sales files — INVENTED files only, built here with the standard library."""
 import io
+import re
 import shutil
 import tempfile
 import zipfile
@@ -451,7 +452,9 @@ class SeparationTests(Base):
             self.save(code, items_book((1, "x", 5, 5)), D5)
         self.assertEqual(count(), before)
         root = Path(services.__file__).resolve().parents[1]
-        allowed = {"home/services.py"}                                       # only the count of the missing nights
+        # only the count of the missing nights, and (T-093f) the box of the open day in «گزارش صندوق» — display only,
+        # the cash figures never read a sales file (test_cash_figures_never_read_the_sales_file)
+        allowed = {"home/services.py", "branch/views.py"}
         for p in root.rglob("*.py"):
             rel = p.relative_to(root).as_posix()
             if rel.startswith("salesfiles/") or "tests" in rel:
@@ -480,3 +483,271 @@ class DiskLineTests(Base):
                     self.assertNotIn("فضای آزاد سرور", self.client.get("/", follow=True).content.decode())
         with mock.patch("apps.core.disk.shutil.disk_usage", side_effect=OSError):
             self.assertIsNone(disk.free_space())
+
+
+# ------------------------------------------------------------------ T-093f: the box in «گزارش صندوق», tidy storage, backup
+D4 = jalali.parse("1405/10/04")
+BOX = {"HTTP_X_DORIN_BOX": "1"}
+
+
+class DayBoxTests(Base):
+    def cash(self, code, day=D4):
+        return self.client.get(f"/branch/{code}/cash/?date={jalali.format_input(day)}").content.decode()
+
+    def post(self, code, data, name="sales.xlsx", day=D4, box=True, **extra):
+        with self.captureOnCommitCallbacks(execute=True):
+            return self.client.post(f"/branch/{code}/sales-files/day/",
+                                    {"date": jalali.format_input(day), "file": up(data, name), **extra}, **(BOX if box else {}))
+
+    def decide(self, code, draft, to, day=D4, **extra):
+        with self.captureOnCommitCallbacks(execute=True):
+            return self.client.post(f"/branch/{code}/sales-files/day/{draft.pk}/",
+                                    {"date": jalali.format_input(day), "to": to, **extra}, **BOX)
+
+    def test_box_under_the_charcoal_for_every_role_and_branch(self):
+        for code in BRANCHES:
+            for u, upload in ((self.mgr[code], True), (self.owner, True), (self.partner, False)):
+                self.login(u)
+                page = self.cash(code)
+                self.assertIn('id="sales-day"', page, u.username)
+                self.assertLess(page.index("data-charcoal"), page.index('id="sales-day"'))
+                self.assertIn("فایل فروش این روز ثبت نشده است", page)
+                self.assertEqual("data-sfd-file" in page, upload, u.username)
+                self.assertEqual('id="sfd-form"' in page, upload, u.username)
+            self.login(self.acct)                                   # the accountant never sees sales files
+            self.assertNotIn('id="sales-day"', self.cash(code))
+
+    def test_box_controls_are_outside_the_cash_form_so_typed_numbers_stay(self):
+        self.login(self.mgr["fatemi"])
+        page = self.cash("fatemi")
+        cash_form = page.index('action="/branch/fatemi/cash/save/"') if 'action="/branch/fatemi/cash/save/"' in page else None
+        self.assertIsNotNone(cash_form)
+        close = page.index("</form>", cash_form)
+        self.assertLess(close, page.index('<form id="sfd-form"'))                  # the box's own form is not nested
+        self.assertRegex(page, r'<input type="file" form="sfd-form" name="file"[^>]*data-no-dirty')
+        js = (Path(services.__file__).resolve().parents[2] / "static/js/app.js").read_text(encoding="utf-8")
+        self.assertIn('"X-Dorin-Box": "1"', js)                     # sent with fetch: only the box is replaced
+        self.assertIn("data-no-dirty", js)
+
+    def test_upload_for_the_open_day_then_replace_in_every_branch(self):
+        for code in BRANCHES:
+            self.login(self.mgr[code])
+            r = self.post(code, invoice_book(*BASIC), name="InvoiceSalesItem - 1405_10_05 19_08.xlsx")  # export time only
+            self.assertContains(r, "ثبت شده")
+            self.assertContains(r, "InvoiceSalesItem")
+            first = SalesFile.objects.get(location=self.locs[code], is_live=True)
+            self.assertEqual((first.kind, first.period_start, first.file.name),
+                             (Kind.DAY, D4, f"sales/{code}/1405-10/{code}_1405-10-04.xlsx"))
+            self.assertIn("InvoiceSalesItem", self.cash(code))
+            r = self.post(code, invoice_book(inv(1, 1, "x", 10, 1)), name="new.xlsx", replace=first.pk)
+            self.assertContains(r, "new.xlsx")
+            first.refresh_from_db()
+            live = SalesFile.objects.get(location=self.locs[code], is_live=True)
+            self.assertEqual((first.is_live, first.replaced_by), (False, live))
+            self.assertEqual(live.file.name, f"sales/{code}/1405-10/{code}_1405-10-04_v2.xlsx")
+        self.assertEqual(len(self.stored()), 6)                                     # every original stays
+        self.assertFalse(SalesDraft.objects.exists())
+
+    def test_a_file_already_there_is_never_replaced_without_a_look(self):
+        old = self.save("shahin", invoice_book(*BASIC), D4)
+        self.login(self.mgr["shahin"])
+        r = self.post("shahin", items_book(("7", "کالا", 1000, 4)))                  # the page showed no file (old tab)
+        self.assertContains(r, "جایگزین می‌شود")
+        self.assertContains(r, "فاکتورها را دارد")
+        self.assertEqual(SalesFile.objects.get(is_live=True), old)
+        r = self.decide("shahin", SalesDraft.objects.get(), "day")
+        self.assertContains(r, "ثبت شده")
+        self.assertNotEqual(SalesFile.objects.get(is_live=True), old)
+
+    def test_another_date_in_the_name_is_a_neutral_note_and_the_person_chooses(self):
+        self.login(self.mgr["shahrara"])
+        r = self.post("shahrara", invoice_book(*BASIC), name="shahrara-1405-10-03.xlsx")
+        self.assertContains(r, "نام فایل تاریخ")
+        self.assertContains(r, "msg--error", count=0)
+        self.assertContains(r, 'value="named"')
+        self.assertFalse(SalesFile.objects.exists())
+        r = self.decide("shahrara", SalesDraft.objects.get(), "named", named="1405/10/03")
+        self.assertEqual(SalesFile.objects.get().period_start, jalali.parse("1405/10/03"))
+        self.assertContains(r, "فایل برای «")
+        self.assertContains(r, "فایل فروش این روز ثبت نشده است")                    # the open day (10/04) still has none
+        self.post("shahrara", invoice_book(inv(1, 1, "x", 10, 1)), name="shahrara-1405-10-02.xlsx")
+        self.decide("shahrara", SalesDraft.objects.get(), "cancel")
+        self.assertFalse(SalesDraft.objects.exists())
+        self.assertEqual(SalesFile.objects.count(), 1)
+        self.post("shahrara", invoice_book(inv(1, 1, "x", 10, 2)), name="fatemi-1405-10-04.xlsx")   # another branch named
+        self.assertContains(self.decide("shahrara", SalesDraft.objects.get(), "day"), "ثبت شده")
+        self.assertEqual(SalesFile.objects.get(period_start=D4).location, self.locs["shahrara"])
+
+    def test_without_a_script_the_post_comes_back_to_the_same_day(self):
+        self.login(self.owner)
+        r = self.post("fatemi", invoice_book(*BASIC), box=False, show_col="2")
+        self.assertEqual(r.status_code, 302)
+        self.assertTrue(r["Location"].startswith("/branch/fatemi/cash/?date="))
+        self.assertTrue(r["Location"].endswith("&col=2#sales-day"))
+        r = self.post("fatemi", invoice_book(*BASIC), name="fatemi-1405-10-01.xlsx", box=False)
+        self.assertIn("&sd=", r["Location"])
+        page = self.client.get(r["Location"].split("#")[0]).content.decode()
+        self.assertIn("نام فایل تاریخ", page)
+
+    def test_bad_file_and_future_day(self):
+        self.login(self.mgr["fatemi"])
+        self.assertContains(self.post("fatemi", b"hello"), "msg--error")
+        self.assertContains(self.post("fatemi", invoice_book(*BASIC), name="a.xls"), "xlsx")
+        future = date.today() + timedelta(days=3)
+        self.login(self.owner)
+        self.assertNotIn("data-sfd-file", self.cash("fatemi", future))
+        self.assertContains(self.post("fatemi", invoice_book(*BASIC), day=future), "آینده")
+        self.assertFalse(SalesFile.objects.exists() or SalesDraft.objects.exists())
+
+    def test_another_branch_and_other_roles_are_refused_by_direct_address(self):
+        s = self.save("fatemi", invoice_book(*BASIC), D4)
+        d = services.add_draft(self.req(self.owner), location=self.locs["fatemi"], f=up(invoice_book(*BASIC)))
+        for u, status in ((self.mgr["shahin"], 404), (self.mgr["shahrara"], 404), (self.partner, 404), (self.cm, 404),
+                          (self.acct, 403)):
+            self.login(u)
+            self.assertEqual(self.post("fatemi", invoice_book(*BASIC)).status_code, status, u.username)
+            self.assertEqual(self.decide("fatemi", d, "day").status_code, status, u.username)
+            if u in (self.mgr["shahin"], self.mgr["shahrara"], self.cm):
+                self.assertEqual(self.client.get(f"/branch/fatemi/sales-files/{s.pk}/download/").status_code, 404)
+                self.assertEqual(self.client.get(f"/branch/fatemi/cash/").status_code, 404)
+        self.login(self.mgr["shahin"])                              # a manager cannot use the owner's draft of fatemi
+        self.assertEqual(self.decide("shahin", d, "day").status_code, 404)
+        self.assertEqual(SalesFile.objects.count(), 1)
+        self.assertTrue(SalesDraft.objects.filter(pk=d.pk).exists())
+
+    def test_cash_figures_never_read_the_sales_file(self):
+        from apps.branch import cash
+        from apps.branch.models import CashClosing
+        loc = self.locs["fatemi"]
+        before = [(r.key, [c.value for c in r.cells]) for r in cash.cash_grid(loc, D4).rows]
+        n = CashClosing.objects.count()
+        self.login(self.mgr["fatemi"])
+        self.post("fatemi", invoice_book(*BASIC))
+        self.assertTrue(SalesFile.objects.exists())
+        self.assertEqual([(r.key, [c.value for c in r.cells]) for r in cash.cash_grid(loc, D4).rows], before)
+        self.assertEqual(CashClosing.objects.count(), n)
+
+
+class StorageTests(Base):
+    def test_folder_and_file_names(self):
+        from apps.salesfiles.models import sales_name
+        far = jalali.parse("1405/01/09")
+        for code in BRANCHES:
+            self.assertEqual(sales_name(code, Kind.DAY, far), f"sales/{code}/1405-01/{code}_1405-01-09.xlsx")
+            self.assertEqual(sales_name(code, Kind.MONTH, far, 3), f"sales/{code}/1405-01/{code}_1405-01_month_v3.xlsx")
+            m = self.save(code, items_book(("7", "کالا", 1000, 4)), jalali.parse("1405/08/20"), kind=Kind.MONTH)
+            self.assertEqual(m.file.name, f"sales/{code}/1405-08/{code}_1405-08_month.xlsx")
+        voided = self.save("fatemi", invoice_book(*BASIC), D5)
+        services.void(self.req(self.owner), voided, "شب اشتباه")
+        again = self.save("fatemi", invoice_book(*BASIC), D5)                      # a voided file keeps its name too
+        self.assertEqual(again.file.name, "sales/fatemi/1405-10/fatemi_1405-10-05_v2.xlsx")
+        rx = re.compile(r"^[A-Za-z0-9_\-/]+\.xlsx$")                              # the pull script's rule for names
+        self.assertTrue(all(rx.match(p) for p in self.stored()))
+
+    def test_tidy_command_rehearsal_then_copy_never_deletes(self):
+        from django.core.management import call_command
+        s = self.save("shahin", invoice_book(*BASIC), D5)
+        old = "sales/shahin/2026/12/0123456789abcdef.xlsx"                       # a name of the T-093c storage
+        Path(self.root, old).parent.mkdir(parents=True)
+        shutil.copy(Path(self.root, s.file.name), Path(self.root, old))
+        Path(self.root, s.file.name).unlink()
+        SalesFile.objects.filter(pk=s.pk).update(file=old)
+        out = io.StringIO()
+        call_command("sales_files_tidy", stdout=out)
+        self.assertIn("rehearsal", out.getvalue())
+        s.refresh_from_db()
+        self.assertEqual((s.file.name, self.stored()), (old, [old]))
+        call_command("sales_files_tidy", "--apply", stdout=io.StringIO())
+        s.refresh_from_db()
+        self.assertEqual(s.file.name, "sales/shahin/1405-10/shahin_1405-10-05.xlsx")
+        self.assertEqual(self.stored(), sorted([old, s.file.name]))                # the original stays
+        self.assertEqual(Path(self.root, old).read_bytes(), Path(self.root, s.file.name).read_bytes())
+        self.assertTrue(AuditLog.objects.filter(action="sales.tidy_name").exists())
+        out = io.StringIO()
+        call_command("sales_files_tidy", "--apply", stdout=out)
+        self.assertIn("0 file(s) to tidy", out.getvalue())
+
+    def test_files_page_by_branch_and_month(self):
+        self.save("fatemi", invoice_book(*BASIC), D5)
+        self.save("fatemi", invoice_book(*BASIC), jalali.parse("1405/09/10"))
+        self.save("shahin", invoice_book(*BASIC), D5)
+        for u in (self.owner, self.partner):
+            self.login(u)
+            page = self.client.get("/branch/fatemi/sales-files/?m=1405-09").content.decode()
+            self.assertIn('href="/branch/shahin/sales-files/?m=1405-09"', page)
+            self.assertIn("۱۰ آذر ۱۴۰۵", page)
+            self.assertNotIn("۵ دی ۱۴۰۵", page)
+            self.assertIn("۵ دی ۱۴۰۵", self.client.get("/branch/fatemi/sales-files/").content.decode())
+        self.login(self.mgr["fatemi"])
+        page = self.client.get("/branch/fatemi/sales-files/").content.decode()
+        self.assertNotIn("/branch/shahin/sales-files/", page)
+        self.assertIn("فایل هر شب در «گزارش صندوق»", page)
+        self.assertIn("#sales-day", page)                                           # a missing night opens its cash day
+
+
+class BackupScriptTests(TestCase):
+    """The nightly export sends every top file and only the RECENT sales files; --all-sales sends all; SALES.sha256 (the
+    complete list) always goes. Runs the real script with GNU bash / find / tar (skipped where they are missing)."""
+    ROOT = Path(__file__).resolve().parents[4]
+
+    def bash(self):
+        exe = shutil.which("bash")
+        if not exe:
+            self.skipTest("no bash")
+        import subprocess
+        try:
+            ok = subprocess.run([exe, "-c", "find --version && tar --version"], capture_output=True, text=True, timeout=30)
+        except (OSError, subprocess.SubprocessError):
+            self.skipTest("bash not usable")
+        if ok.returncode or "GNU" not in ok.stdout:
+            self.skipTest("no GNU find / tar")
+        return exe
+
+    def test_export_sends_only_recent_sales_files(self):
+        import os
+        import subprocess
+        import tarfile
+        import time
+        exe = self.bash()
+        tmp = Path(tempfile.mkdtemp(prefix="dorin-export-"))
+        self.addCleanup(shutil.rmtree, tmp, True)
+        day = tmp / "nightly" / "2026-12-26"
+        (day / "sales/shahin/1405-08").mkdir(parents=True)
+        (day / "sales/fatemi/1405-10").mkdir(parents=True)
+        for name in ("db.dump", "uploads.tar.gz", "SHA256SUMS", "SALES.sha256"):
+            (day / name).write_bytes(b"x")
+        old, new = day / "sales/shahin/1405-08/shahin_1405-08-01.xlsx", day / "sales/fatemi/1405-10/fatemi_1405-10-05.xlsx"
+        old.write_bytes(b"old"), new.write_bytes(b"new")
+        past = time.time() - 40 * 86400
+        os.utime(old, (past, past))
+        (tmp / "nightly/LATEST").write_text("2026-12-26\n")
+        src = (self.ROOT / "scripts/server/dorin-backup-export.sh").read_text(encoding="utf-8")
+        nightly = tmp.joinpath("nightly").as_posix()
+        src = (src.replace("NIGHTLY=/opt/dorin/backups/nightly", f"NIGHTLY='{nightly}'")
+               .replace("LOG=/var/log/dorin-backup.log", f"LOG='{tmp.as_posix()}/log'")
+               .replace("[[ $EUID -eq 0 ]] ||", "true ||"))
+        script = tmp / "export.sh"
+        script.write_text(src, encoding="utf-8", newline="\n")
+
+        def names(*args):
+            r = subprocess.run([exe, script.as_posix(), *args], capture_output=True, timeout=60)
+            self.assertEqual(r.returncode, 0, r.stderr.decode(errors="replace"))
+            with tarfile.open(fileobj=io.BytesIO(r.stdout)) as t:
+                return sorted(m.name for m in t.getmembers() if m.isfile())
+
+        top = [f"2026-12-26/{n}" for n in ("SALES.sha256", "SHA256SUMS", "db.dump", "uploads.tar.gz")]
+        self.assertEqual(names(), sorted([*top, "2026-12-26/sales/fatemi/1405-10/fatemi_1405-10-05.xlsx"]))
+        self.assertEqual(names("--all-sales"), sorted([*top, "2026-12-26/sales/fatemi/1405-10/fatemi_1405-10-05.xlsx",
+                                                       "2026-12-26/sales/shahin/1405-08/shahin_1405-08-01.xlsx"]))
+        r = subprocess.run([exe, script.as_posix(), "--other"], capture_output=True, timeout=60)
+        self.assertNotEqual(r.returncode, 0)
+
+    def test_pull_script_rules(self):
+        """The Windows pull keeps a file that was not sent from its own copy, reports a missing one, never fails on it."""
+        ps = (self.ROOT / "scripts/pull-server-backup.ps1").read_text(encoding="utf-8-sig")
+        self.assertIn("elseif (Test-Path -LiteralPath $kept)", ps)
+        self.assertIn("SALES-MISSING.txt", ps)
+        self.assertIn('"--all-sales"', ps)
+        sh = (self.ROOT / "scripts/server/dorin-backup.sh").read_text(encoding="utf-8")
+        self.assertIn('--exclude="$base/sales"', sh)                     # never twice: not inside uploads.tar.gz
+        self.assertIn('cp -al -- "$SALES_STORE" "$WORK/sales"', sh)      # every night folder is complete on the server

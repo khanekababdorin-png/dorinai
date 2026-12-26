@@ -115,6 +115,8 @@ def _render_cash(request, day, post=None, errors=None):
         editing = {request.GET["edit"]}
     editing |= {r.key for r in grid.rows if any(c.error for c in r.cells)}
     return render(request, "branch/cash.html", {
+        **_sales_box(request, loc, day),                              # T-093f: the sales file of this day
+
         "day": day, "prev_day": day - timedelta(days=1), "next_day": day + timedelta(days=1),
         "is_today": day >= today, "grid": grid, "editing": editing, "show_col": _show_col(request, grid),
         "rc_entries": rc, "rp_entries": rp, "final": mark, "changed_after_final": changed_after,
@@ -125,6 +127,20 @@ def _render_cash(request, day, post=None, errors=None):
         "cleared": services.cleared_closings(loc, day) if not grid.closings else [],
         "charcoal": _charcoal_cells(loc, day, post, errors),           # T-068 (D-089): kilograms, never money
     })
+
+
+def _sales_box(request, loc, day):
+    """T-093f (owner): the box under «مصرف ذغال» — the sales file of the open day (salesfiles owns every rule). A file
+    read but waiting for the person's choice comes back with ?sd= after a plain (script-less) form post."""
+    from apps.salesfiles import services as sales_services
+    from apps.salesfiles.views import can_see_box, day_box
+    if not can_see_box(request.user, loc):
+        return {}
+    draft = None
+    sd = request.GET.get("sd", "")
+    if sd.isdigit() and sales_services.can_upload(request.user, loc):
+        draft = sales_services.drafts(request.user, loc).filter(pk=int(sd)).first()
+    return day_box(request, loc, day, draft=draft)
 
 
 def _central_debts_on_grid(user, loc, grid):

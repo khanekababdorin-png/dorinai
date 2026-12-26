@@ -13,7 +13,9 @@
 #                     (T-093c: without its sales/ folder, which is the next item)
 #   sales/            T-093c: ALL original sales files, as hard links to /opt/dorin/backups/sales-files (each file is
 #                     copied there once; a night adds only the new files and uses no space for the old ones)
-#   SALES.sha256      checksums of the files in sales/
+#                     (T-093f: the same readable folders as the app: sales/<branch>/<Jalali yyyy-mm>/<branch>_<date>.xlsx;
+#                     dorin-backup-export sends only the recent ones to the PC, which keeps the others already)
+#   SALES.sha256      checksums of the files in sales/ (ALL of them: the PC checks its own copies against it)
 #   SHA256SUMS        checksums of the two files (db.dump, uploads.tar.gz)
 # Every file is verified (pg_restore --list / tar -t) before it replaces an older backup of the same day.
 # T-044: after a successful run, /opt/dorin/backups/nightly/LATEST holds the newest folder name (read by

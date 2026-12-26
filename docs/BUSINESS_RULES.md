@@ -822,3 +822,18 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   central's own counts and waste (not the owner's) in the same window as its purchases; never sees yield, additives,
   overhead share or the adjusting percent here. Partner: looks only; accountant: only the stock and item pages. Branch
   managers: 404. A last count older than 7 days = a neutral reminder.
+* [DONE-REVIEW] (owner 1405/10/05 (2026-12-26), D-113, T-093f) **Sales file in the cash report, tidy storage.**
+  The Sepidz file of ONE night is sent from «گزارش صندوق» of that day: a box right under «مصرف ذغال» (branch manager of
+  that branch and the owner upload; partners see the state and open the file; accountant and central manager: no box).
+  The file is saved for the day open in the cash report, without typing a date. A different date, a month or another
+  branch in the file name, a file already saved for that day, a new file without the invoices of the old one, or the same
+  file already saved for another period = a neutral note; the person chooses (save for the cash day, for the date in the
+  name if it is not in the future, or cancel). The same day again = replace; the old file is kept, never counted.
+  A missing file never blocks the cash report. Uploading never reloads the page: unsaved cash numbers stay.
+  The page «فایل فروش» stays for month files, several files at once and the list (by branch and Jalali month).
+  Originals: `<uploads>/sales/<branch code>/<Jalali yyyy-mm>/<branch>_<yyyy-mm-dd>.xlsx` (month file
+  `<branch>_<yyyy-mm>_month.xlsx`; a later file of the same period `_v2`, `_v3` …), outside git and any public route; a stored
+  file is never overwritten, renamed in place or deleted. Backup: each file is copied once on the server and sent once to
+  the owner's PC (only files of the last 14 days are sent; the complete list is always checked); on the PC the same
+  readable folders in `backups\server\sales-files`, every date folder complete through links. No effect on any money
+  figure, stock or balance (D-111 unchanged). «شروع رسمی» stays off.

@@ -14,14 +14,29 @@ from django.conf import settings
 from django.db import models
 from django.db.models import Q
 
+from apps.core import jalali
 from apps.core.models import Location
 
 
+def sales_name(code, kind, start, n=1):
+    """T-093f (owner): one tidy place — sales/<branch>/<Jalali year-month>/<branch>_<Jalali date>.xlsx
+    (a month file: <branch>_<year-month>_month.xlsx). Only Latin letters, digits, «_» and «-» (safe on Linux, Windows
+    and in the backup lists). n > 1 = a later file of the same period (a replacement): «_v2», «_v3» …"""
+    jy, jm, jd = jalali.to_jalali(start)
+    stem = f"{code}_{jy:04d}-{jm:02d}" + ("_month" if kind == Kind.MONTH else f"-{jd:02d}")
+    return f"sales/{code}/{jy:04d}-{jm:02d}/{stem}{f'_v{n}' if n > 1 else ''}.xlsx"
+
+
 def sales_path(instance, filename):
-    """Under MEDIA_ROOT/sales/ (outside public access and git). Written once, never changed: the nightly backup copies
-    only new files from this folder (scripts/server/dorin-backup.sh)."""
-    d = instance.period_start
-    return f"sales/{instance.location.code}/{d:%Y/%m}/{uuid.uuid4().hex}{os.path.splitext(filename)[1].lower()}"
+    """Under MEDIA_ROOT/sales/ (outside public access and git). A stored file is written once and NEVER overwritten or
+    renamed later (a replaced file keeps its name, the new one gets the next free «_vN»): the nightly backup copies a
+    path only once (scripts/server/dorin-backup.sh), so a path must never get other bytes. (Only exception: a save that
+    fails and is rolled back removes its file within the same request — services.confirm; a nightly copy in that instant is practically impossible.)"""
+    storage = instance.file.storage
+    n = 1
+    while storage.exists(name := sales_name(instance.location.code, instance.kind, instance.period_start, n)):
+        n += 1
+    return name
 
 
 def draft_path(instance, filename):

@@ -53,12 +53,32 @@ def files(request):
                 for e in errors:
                     messages.error(request, e)
                 return redirect("sales:check", location_code=loc.code)
-    page = Paginator(SalesFile.objects.filter(location=loc, is_live=True), 31).get_page(request.GET.get("page"))
+    qs = SalesFile.objects.filter(location=loc, is_live=True).select_related("created_by")
+    months = _months(qs)
+    month = request.GET.get("m", "")
+    if month in months:                                  # T-093f: filtered by Jalali month
+        first = months[month]
+        qs = qs.filter(period_start__gte=first, period_start__lt=jalali.month_start(first + timedelta(days=31)))
+    else:
+        month = ""
+    page = Paginator(qs, 31).get_page(request.GET.get("page"))
     for s in page:
         s.label = sepidz.period_label(s.kind, s.period_start)
     return render(request, "salesfiles/files.html", {
         "may_upload": may, "errors": errors, "page": page, "missing": services.missing_nights(loc),
-        "waiting": services.drafts(request.user, loc).count() if may else 0})
+        "waiting": services.drafts(request.user, loc).count() if may else 0,
+        "months": [(k, sepidz.period_label(Kind.MONTH, v)) for k, v in months.items()], "month": month,
+        "other_branches": [b for b in services.branches() if b.pk != loc.pk and request.user.can_view_location(b)]
+        if not request.user.is_branch_manager else []})
+
+
+def _months(qs):
+    """T-093f: the Jalali months that have files, newest first: {"1405-10": first day}."""
+    out = {}
+    for d in qs.order_by("-period_start").values_list("period_start", flat=True).distinct():
+        jy, jm, _ = jalali.to_jalali(d)
+        out.setdefault(f"{jy:04d}-{jm:02d}", jalali.month_start(d))
+    return out
 
 
 @branch_access()
@@ -119,6 +139,112 @@ def drop(request, pk):
     _need_upload(request)
     services.drop_draft(get_object_or_404(services.drafts(request.user, request.location), pk=pk))
     return redirect("sales:check", location_code=request.location.code)
+
+
+# ------------------------------------------------------------------ T-093f: the box in «گزارش صندوق»
+
+def can_see_box(user, loc) -> bool:
+    """The box is shown to whoever may open this branch's sales files (owner, partners, the branch's own manager).
+    The accountant and the central manager never see sales files (T-093c)."""
+    return bool(user.is_owner or user.is_partner or (user.is_branch_manager and user.location_id == loc.pk))
+
+
+def day_box(request, loc, day, *, draft=None, warnings=None, error=""):
+    """The context of salesfiles/_day_box.html for ONE day. A missing file never blocks anything."""
+    today = timezone.localdate()
+    f = services.night_file(loc, day)
+    if draft is not None and warnings is None:
+        warnings = services.day_warnings(draft, day)
+    named = next((w[2] for w in warnings or () if w[0] == "name_day"), None)
+    return {"sfd": {
+        "day": day, "file": f, "draft": draft, "warnings": warnings or [], "error": error,
+        "named": named if named and named <= today else None, "named_future": bool(named and named > today),
+        "may_upload": services.can_upload(request.user, loc) and day <= today,
+        "col": request.POST.get("show_col") or request.GET.get("col") or ""}}
+
+
+def _cash_back(loc, day, col="", draft=None):
+    url = f"{reverse('branch:cash', args=[loc.code])}?date={jalali.format_input(day)}"
+    if col in ("1", "2", "3"):
+        url += f"&col={col}"
+    if draft is not None:
+        url += f"&sd={draft.pk}"
+    return url + "#sales-day"
+
+
+def _box_reply(request, loc, day, **kw):
+    """fetch → only the box (the page and every unsaved number on it stay); a plain form post → back to the same day."""
+    if request.headers.get("X-Dorin-Box") == "1":
+        return render(request, "salesfiles/_day_box.html", day_box(request, loc, day, **kw))
+    if kw.get("error"):
+        messages.error(request, kw["error"])
+    return redirect(_cash_back(loc, day, request.POST.get("show_col", ""), kw.get("draft")))
+
+
+def _posted_day(request, name="date"):
+    try:
+        return jalali.parse(request.POST.get(name, ""))
+    except ValueError:
+        return None
+
+
+@branch_access()
+@require_POST
+def day_upload(request):
+    """ONE file for the day open in «گزارش صندوق»: read with the existing reader and checks (services.add_draft); saved
+    at once when nothing needs a look, otherwise the box shows the neutral notes and the person chooses."""
+    _need_upload(request)
+    loc, day = request.location, _posted_day(request)
+    if day is None:
+        raise Http404
+    services.drop_old_drafts()
+    f = request.FILES.get("file")
+    if f is None:
+        return _box_reply(request, loc, day, error="فایلی انتخاب نشده است.")
+    try:
+        draft = services.add_draft(request, location=loc, f=f)
+    except BusinessError as e:
+        return _box_reply(request, loc, day, error=str(e))
+    warnings = services.day_warnings(draft, day, request.POST.get("replace"))
+    if warnings:
+        return _box_reply(request, loc, day, draft=draft, warnings=warnings)
+    try:
+        services.save_for_day(request, location=loc, draft_pk=draft.pk, day=day)
+    except BusinessError as e:
+        services.drop_draft(draft)
+        return _box_reply(request, loc, day, error=str(e))
+    if request.headers.get("X-Dorin-Box") != "1":
+        messages.success(request, "فایل فروش این روز ثبت شد.")
+    return _box_reply(request, loc, day)
+
+
+@branch_access()
+@require_POST
+def day_decide(request, pk):
+    """The person's choice after the notes: save for the cash day, save for the date in the file name, or drop it."""
+    _need_upload(request)
+    loc, day = request.location, _posted_day(request)
+    if day is None:
+        raise Http404
+    draft = get_object_or_404(services.drafts(request.user, loc), pk=pk)
+    to = request.POST.get("to")
+    if to == "cancel":
+        services.drop_draft(draft)
+        return _box_reply(request, loc, day)
+    target = _posted_day(request, "named") if to == "named" else day
+    if target is None:
+        raise Http404
+    try:
+        services.save_for_day(request, location=loc, draft_pk=draft.pk, day=target)
+    except BusinessError as e:
+        return _box_reply(request, loc, day, draft=draft, error=str(e))
+    note = "" if target == day else f"فایل برای «{jalali.format_date(target, with_weekday=True)}» ثبت شد."
+    if request.headers.get("X-Dorin-Box") == "1":
+        ctx = day_box(request, loc, day)
+        ctx["sfd"]["note"] = note
+        return render(request, "salesfiles/_day_box.html", ctx)
+    messages.success(request, note or "فایل فروش این روز ثبت شد.")
+    return redirect(_cash_back(loc, day, request.POST.get("show_col", "")))
 
 
 def _file_or_404(request, pk):

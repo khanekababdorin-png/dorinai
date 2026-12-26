@@ -39,3 +39,6 @@ The home page windows use `static/css/home.css` (`.win`, `.tile`). T-091b: a pic
 pill (the amount has its own full-width row; size follows the tile width); a date tab is one shape with its window or
 card (same colour, no line or edge at the joint, clean at 125% / 150% zoom). A switched-off control (preview) keeps full
 contrast: dashed border, light background, no low opacity (T-091 `.wh-off`, `.wh-btn-off`, `.wh-tile-off`).
+T-093e: pictures stay fully inside their window; windows side by side have the same height; text on red is ivory; text
+contrast is at least 4.5:1 (small gold-brown text = `#6b4e1f`, not `--logo-gold-dark`); a void or old record is grey or
+dashed, never faded; a comparison («بیشتر از معمول») is shown only when there is a usual amount above 0.

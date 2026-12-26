@@ -34,7 +34,9 @@ def _owner(user):
 
 
 def groups(active_only=False):
-    qs = SwapGroup.objects.prefetch_related("members__item")
+    from django.db.models import Prefetch
+    qs = SwapGroup.objects.prefetch_related(Prefetch("members", queryset=SwapMember.objects.filter(active=True)
+                                                     .select_related("item")))
     return list(qs.filter(is_active=True) if active_only else qs)
 
 
@@ -56,8 +58,8 @@ def save_group(request, group=None, *, name, members, is_active=True) -> SwapGro
     for i, s in members:
         if s is not None and not (0 <= s <= 100):
             raise BusinessError(f"سهم «{i.name}» باید بین ۰ و ۱۰۰ باشد.")
-        other = SwapMember.objects.filter(item=i).exclude(group=group).select_related("group").first() if group else \
-            SwapMember.objects.filter(item=i).select_related("group").first()
+        mine = SwapMember.objects.filter(item=i, active=True).select_related("group")
+        other = mine.exclude(group=group).first() if group else mine.first()
         if other is not None:
             raise BusinessError(f"«{i.name}» در گروه «{other.group.name}» است؛ هر کالا فقط در یک گروه.")
     before = None
@@ -68,9 +70,10 @@ def save_group(request, group=None, *, name, members, is_active=True) -> SwapGro
         before = group.snapshot()
         group.name, group.is_active = name, bool(is_active)
         group.save(update_fields=["name", "is_active"])
-        SwapMember.objects.filter(group=group).exclude(item__in=[i for i, _ in members]).delete()
+        # finance review: a member taken out is switched off, never deleted (before / after in the audit log)
+        SwapMember.objects.filter(group=group, active=True).exclude(item__in=[i for i, _ in members]).update(active=False)
     for i, s in members:
-        SwapMember.objects.update_or_create(item=i, defaults={"group": group, "share": s})
+        SwapMember.objects.update_or_create(item=i, defaults={"group": group, "share": s, "active": True})
     audit.log(request, "warehouse.swap", obj=group, before=before, after=group.snapshot(),
               summary=f"گروه جایگزین «{group.name}»")
     return group
@@ -93,7 +96,7 @@ def link_back_waste(request, group) -> None:
 
 
 def back_waste_group():
-    return SwapGroup.objects.filter(takes_back_waste=True, is_active=True).prefetch_related("members__item").first()
+    return next((g for g in groups(active_only=True) if g.takes_back_waste), None)
 
 
 # ------------------------------------------------------------------ the split of the use (read by warehouse.use)
@@ -103,7 +106,7 @@ def shares():
     and they add up to 100). Any other group = None: the analysis per item is used unchanged."""
     out = {}
     for g in groups(active_only=True):
-        ms = list(g.members.all())
+        ms = [m for m in g.members.all() if m.active]
         if not ms or any(m.share is None for m in ms) or sum(m.share for m in ms) != HUNDRED:
             continue
         for m in ms:
@@ -168,7 +171,8 @@ def group_report(place, group, day=None) -> GroupReport | None:
     """The latest day ≤ `day` on which EVERY member was counted at this place; None = no such count yet."""
     from . import stock
     day = day or timezone.localdate()
-    items = [m.item for m in group.members.all()]
+    members = [m for m in group.members.all() if m.active]
+    items = [m.item for m in members]
     data = stock.load(place, items, day)
     common = None
     for s in data.values():
@@ -199,7 +203,7 @@ def group_report(place, group, day=None) -> GroupReport | None:
     if ok and len(bases) == 1:
         rep.diff = (counted - (computed - rep.back_kg)).quantize(Q3)
     total_use = sum((u for u in uses.values() if u > 0), Decimal(0))
-    for m in group.members.all():
+    for m in members:
         line = MemberLine(m.item, m.share)
         u = uses.get(m.item_id)
         if total_use > 0 and u is not None:

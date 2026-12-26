@@ -881,3 +881,37 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   additives, overhead share, adjusting screw, «آنالیز غذاها»; branch managers never see the price per kg; «شروع رسمی» off.
   Central waste: one form — «برگشت به تأمین‌کننده» (stock and the supplier's account) or «ضایعات جزئی» (stock only); a
   loss already inside the purchase is not entered again.
+
+* [DONE-REVIEW] (owner 1405/10/06 (2026-12-27), D-116, T-095) **Navigation, dish analysis, warehouse groups,
+  interchangeable items, loads, charts.**
+  Navigation: switching branch keeps the same page and section (a record page → the list page of the other branch);
+  the owner's active menu heading stays the one he came from; «بازگشت» goes one step back (same section, date, scroll).
+  «آنالیز غذاها» (owner only): one row editor; the unit follows the item and can be changed; a dish may contain other dishes
+  (count or fraction, several levels; a loop is refused; a change of the inner dish reaches every outer one); shown name,
+  «دیگر فروخته نمی‌شود» (records stay), dishes added by hand; dishes incomplete only because of koobideh = one line.
+  Koobideh: every size on one page, one save, grams the default unit; still CONFIDENTIAL and empty until the owner fills it.
+  Starting values given by the owner himself in the T-095 prompt (exception to «no amount in code» of D-115, which stays
+  valid for koobideh and every other recipe): «سیخ از هر کیلوی آماده» 2.9 for marinated breast and boneless thigh; code 200
+  = 31 g «سینه مجاز»; code 24 = 90 g and code 27 = 180 g stew meat; code 125 = 1 bone-in chicken — written only where the
+  value was still the untouched starting value or empty, from the start; a typed value is never overwritten.
+  Warehouse groups: a dish may use items of every group (one item for central and the branches). Additives are stocked and
+  counted at central and the branches with their own count rhythm; central processing does not deduct additives yet; the
+  amounts of the additives list stay owner only; no first count = not deducted, never negative.
+  Interchangeable items (owner only; staff never see a group or a share): the use of the group total is fixed, the split
+  between the items is an estimate from the usual share (only when the shares of a group are complete); shortage or surplus
+  is judged on the group total, never per item; after each count the real average share per place, «دور از معمول» beyond
+  10 points. Branch waste «پشت‌چرخی»: kg only, on the day; lowers the ONE group the owner links one to one; stored and
+  deducting nothing until linked; a later link counts back. A member taken out of a group is switched off, never deleted.
+  «+ تعریف جدید» in place on the warehouse lists: name, group, unit; similar names first; only the owner and (pilot on) the
+  central manager.
+  «بدون هزینه» (owner only, item invoices only): the goods move, the amount is 0, no debt, marked on both sides, logged;
+  the owner undoes it with his own correction. (Superseded in part 1405/10/06 (2026-12-27), D-116: T-092 rule «after
+  «شروع رسمی» nobody — also not the owner — changes only the amount» has this ONE owner exception.)
+  Forgotten load: «احتمالاً باری ثبت نشده» for the central manager and the owner (sales brought a branch item near or below
+  zero with no load; or a central shortage equals a branch surplus of the same item); a prefilled form, nothing saved
+  without confirmation, the real day kept.
+  Display only: in the counterparty statement and «حساب با مرکزی» the lunch and dinner POS of one branch on one day are ONE
+  card with the sum; the sales charts and their tables in million toman (stored values stay rial); the site visits chart
+  and click statistics (per kind, per 100 visits, week against week).
+  [DECIDED, not built] «ثبت خرید» for branches and missing invoice numbers of a branch's sales file (BACKLOG).
+

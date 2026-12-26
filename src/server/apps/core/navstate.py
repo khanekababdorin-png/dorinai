@@ -5,7 +5,7 @@
   (`remember_group` / `remembered_group`), e.g. «بیشتر» → «تحلیل فروش» → «فایل فروش شاهین» stays under «تحلیل فروش».
 
 Display only: no data, no calculation, no permission. The target page checks access itself as always."""
-from urllib.parse import urlencode
+from urllib.parse import quote
 
 from django.urls import Resolver404, resolve
 
@@ -59,7 +59,13 @@ def same_page(path, query, code, fallback):
 
 def _with_query(path, query):
     kept = [(k, query.get(k)) for k in KEEP_KEYS if query is not None and query.get(k)]
-    return path + ("?" + urlencode(kept) if kept else "")
+    # the same spelling as the app's other links («?date=۱۴۰۵/۰۹/۲۱»): only the characters that would break the address
+    # are escaped
+    return path + ("?" + "&".join(f"{k}={_safe(v)}" for k, v in kept) if kept else "")
+
+
+def _safe(v):
+    return "".join(quote(c) if c in "&#?%+ \"'<>" else c for c in str(v))
 
 
 SESSION_KEY = "nav_g"

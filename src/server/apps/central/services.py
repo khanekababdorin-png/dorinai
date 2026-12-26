@@ -1450,6 +1450,10 @@ def _line_key(item_id, full_packs, partial):
 def check_item_record_edit(old, new, user=None):
     """T-092: the ✎ editor on an ITEM invoice. Its lines are never edited there; only the owner may use it at all; after
     «شروع رسمی» its amount is never changed there either (also not by the owner) — only through the item form."""
+    if getattr(new, "no_charge", False) != getattr(old, "no_charge", False):
+        raise BusinessError("«بدون هزینه» فقط از فرم «فروش به شعبه» و فقط به دست مالک عوض می‌شود.")   # T-095
+    if getattr(new, "no_charge", False) and new.amount != 0:
+        raise BusinessError("فاکتور «بدون هزینه» مبلغ ندارد؛ برای مبلغ، «بدون هزینه» را در فرم کالا بردارید.")
     if not old.is_items:
         return
     if user is not None and not user.is_owner:

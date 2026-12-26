@@ -412,7 +412,9 @@ def load(place, items, day=None) -> dict:
             for item_id, m in use.moves(place, min(firsts) + timedelta(days=1), max(day, timezone.localdate()), ids):
                 moves[item_id].append(m)
     from .models_swap import SwapMember
-    swapped = set(SwapMember.objects.filter(group__is_active=True, item_id__in=ids).values_list("item_id", flat=True))
+    from .swap import shares
+    # judged on the group total only when the group's shares are complete (finance review); else per item as before
+    swapped = set(shares()) & set(ids) if SwapMember.objects.filter(active=True, item_id__in=ids).exists() else set()
     return {i.pk: ItemStock(i, starts.get(i.pk), counts[i.pk], moves[i.pk], current_size(i, day), nights,
                             i.pk in swapped) for i in items}
 

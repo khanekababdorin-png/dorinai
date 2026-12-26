@@ -57,6 +57,8 @@ def count_matches(branch, day=None):
         cc, bc = cs.latest_count(day), bs.latest_count(day)
         if cc is None or bc is None or abs((cc.day - bc.day).days) > COUNT_DAYS:
             continue
+        if cs.in_swap or bs.in_swap:
+            continue                  # an interchangeable item is judged on its group total only (finance review)
         dc, db = cs.diff(cc), bs.diff(bc)
         if dc is None or db is None or dc >= 0 or db <= 0:
             continue

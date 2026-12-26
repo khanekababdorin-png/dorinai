@@ -418,6 +418,14 @@ openings. Refused in production and for any DB outside `data/dev/`. Take a backu
 | Branch stock and the owner switch per place (T-094, D-115) | `warehouse.parts.place_on` / `set_place_on`; `warehouse.stock.load` (branch moves), `ItemStock.night_gaps` / `sales_open`; count extras `stock.asks_extras` |
 | Sales use of a branch from the night files (T-094) | `warehouse.use.moves` (reads `salesfiles.services.night_rows`), dish analysis `warehouse.dishes.Book.on` / `amount_in_unit` |
 | «دسترسی باز پایلوت» (T-094): 25 % lock warning, central manager's item changes | `warehouse.purchases.pilot_open` / `plan` / `lock_warnings`; `warehouse.services.set_pilot_open` / `pilot_version` |
+| Switching branch keeps the page; the owner's heading stays (T-095, D-116) | `core.navstate.same_page` / `remember_group`; `core.context_processors._owner_active_group`, `place_switch` |
+| Dish inside dish, loops refused (T-095) | `warehouse.dishes.Book.on` (recursion), `check_loop`; shown name / hide / by hand `set_dish_info`; koobideh one save `save_koob_all` |
+| Additives stocked and counted (T-095) | `warehouse.groups.stock_groups`, `warehouse.stock.stock_items` |
+| Interchangeable items, «پشت‌چرخی» (T-095) | `warehouse.swap.shares` / `split_nights` / `group_report` / `save_back_waste`; `stock.diff_view` («شمرده شد») |
+| «+ تعریف جدید» in place (T-095) | `warehouse.quick.can_define` / `endpoint` (→ `services.save_item`) |
+| «بدون هزینه» (T-095, owner only) | `central.services.save_item_invoice(no_charge=)`, `_apply_invoice`, `check_item_record_edit` |
+| Forgotten-load hint (T-095, display only) | `warehouse.hints.missing_loads` / `count_matches` |
+| POS of one day = one card (T-095, display only) | `core.templatetags.ledger_merge.pos_days_central` / `pos_days_party` |
 | Home charts: amount axis column, one fixed colour per branch, combined set for owner / partners (T-092b) | `home.charts._layout` / `branch_css` / `weekday_chart` / `money_charts`; set built in `home.services._part2` |
 | One minimum text size and the shared look (T-089) | `static/css/app.css` `--t-min` + the T-089 design layer; rules in `docs/architecture/ui-redesign-v2.md` and `docs/UI_RULES.md` (T-091) |
 | Many days of cards / cash reports on one page (T-071, D-090) | `finance.services.SourceLedger` / `ledgers_for`; cash `branch.cash.CashWindow` / `page_window` (same formula `branch.services.figures_from` as `closing_figures`) |

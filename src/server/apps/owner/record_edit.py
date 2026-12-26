@@ -24,6 +24,7 @@ from apps.core.names import exit_labels, named
 SKIP = {"id", "created_at", "created_by", "updated_at", "updated_by", "voided_at", "voided_by", "is_void",
         "void_reason", "superseded_at", "superseded_by", "password", "client_token", "origin", "created_side",
         "status", "position", "computed_amount", "lines_json",      # T-092: an item invoice's computed amount
+        "no_charge",                                                # T-095: «بدون هزینه» only through the item form (owner)
 
         "auto_expense", "staff_split"}   # T-043: link markers (a payment↔expense pair, a split staff payment)
 

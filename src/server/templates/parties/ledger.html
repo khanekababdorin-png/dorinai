@@ -36,6 +36,8 @@
     <summary><span class="tl__date">{{ r.day|jdate }}</span><span class="tl__what">پوز {% if r.first.location %}{{ r.first.location.name }}{% else %}مرکزی{% endif %} — {{ r.parts|length|fa }} شیفت</span>
       <strong class="tl__amt num">{{ r.amount|rial }}</strong></summary>
     <div class="tl__body">{% for p in r.parts %}<div class="sumline"><span class="sumline__label"><bdi>{{ p.kind_label }}</bdi>{% if p.description %} — <bdi>{{ p.description }}</bdi>{% endif %}</span><span class="sumline__amt">{{ p.amount|rial }}</span></div>
+      {% for b in p.barats %}<p><span class="pill pill--good">تسویه مرکزی</span></p>{% endfor %}
+      <p class="tl__by">{{ p.recorded_at|jdatetime }} — <bdi>{{ p.by }}</bdi></p>
       {% owner_delete p.obj as del %}{% if del %}<p class="tl__del">{{ del }}</p>{% endif %}
       {% if p.edit_url or p.void_url %}<div class="btn-row">{% if p.edit_url %}<a class="btn btn--ghost btn--sm" href="{{ p.edit_url }}">اصلاح</a>{% endif %}{% if p.void_url %}<a class="btn btn--ghost btn--sm link--danger" href="{{ p.void_url }}">ابطال</a>{% endif %}</div>{% endif %}{% endfor %}</div>
   </details></li>

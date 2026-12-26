@@ -185,8 +185,9 @@ class OwnerMenuTests(Base):
             tabs = self.nav(html, f"بخش‌های شعبه {loc.name}")
             self.assertEqual(tabs["حساب با مرکزی"], f"/branch/{code}/central/")
             # on a page under «بیشتر» (personnel) the branch picker keeps «بیشتر» (T-086)
+            # (Superseded 1405/10/06 (2026-12-27), T-095 / D-116: the picker opens the SAME page of the other branch)
             sub = self.nav(self.client.get(f"/branch/{code}/personnel/").content.decode(), "زیرمنو")
-            self.assertEqual(sub[self.locs['fatemi'].name], "/branch/fatemi/more/")
+            self.assertEqual(sub[self.locs['fatemi'].name], "/branch/fatemi/personnel/")
 
     def test_every_owner_menu_link_opens_its_own_page(self):
         self.login(self.owner)

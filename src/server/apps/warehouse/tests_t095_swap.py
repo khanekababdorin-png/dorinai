@@ -97,6 +97,16 @@ class SwapTests(SwapBase):
         page = self.client.get("/warehouse/swaps/").content.decode()
         self.assertIn("گروه ساختگی", page)
 
+    def test_a_member_taken_out_is_switched_off_never_deleted(self):
+        from .models_swap import SwapMember
+        c = Item.objects.create(key="t-swap-d", name="مرغ ساختگی ت", unit="kg", group_id="cold")
+        swap.save_group(req(self.owner), self.g, name="گروه ساختگی", members=[(self.a, D(50)), (c, D(50))])
+        row = SwapMember.objects.get(item=self.b)
+        self.assertFalse(row.active)                                   # kept, switched off
+        self.assertNotIn(self.b.pk, swap.shares())
+        g2 = swap.save_group(req(self.owner), name="دوم", members=[(self.b, None), (Item.objects.get(key="loin"), None)])
+        self.assertTrue(SwapMember.objects.get(item=self.b, group=g2).active)   # free again for another group
+
     def test_an_item_in_one_group_only_and_two_items(self):
         c = Item.objects.create(key="t-swap-c", name="مرغ ساختگی پ", unit="kg", group_id="cold")
         with self.assertRaises(BusinessError):

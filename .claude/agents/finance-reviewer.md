@@ -322,6 +322,23 @@ Check the diff for:
      never a shortage or a guessed number = else BLOCKER.
      (d) «آنالیز غذاها» and the koobideh rows are OWNER ONLY (pages, writers, logs — koobideh logged only as «تغییر کرد»);
      no branch page shows a per-dish use; no recipe in code, tests, docs or logs = else BLOCKER.
+     (Exception D-116: the five starting values the owner gave in the T-095 prompt — migration warehouse/0010 — are
+     allowed; koobideh and every other recipe stay out of code.)
+   T-095 (owner, D-116):
+     (a) «بدون هزینه»: `CentralInvoice.no_charge` = amount 0, no debt, OWNER ONLY, item invoices only, only through
+     `central.services.save_item_invoice`; the ✎ editor (`owner/record_edit.py` SKIP + `check_item_record_edit`) never
+     changes it; amount 0 without the flag, or the flag with an amount > 0 = BLOCKER.
+     (b) Interchangeable items (`warehouse/swap.py`): the night use of a group is split by the usual shares ONLY when the
+     shares are complete; the group total stays the dish analysis; a member is switched off, never deleted; «پشت‌چرخی»
+     (`BackWaste`) lowers only the linked group's total, per place; staff never see a group or a share.
+     (c) Display merges (`core/templatetags/ledger_merge.py`) never change a record, a balance or a running total.
+     (d) [DECIDED, not built] BRANCH PURCHASE «ثبت خرید» (owner, T-095): ONE entry = lines (item, quantity, price, automatic
+     total) paid EITHER from one of THAT branch's own sources (= one expense, counted once) OR «هنوز پرداخت نشده» (= one
+     supplier invoice on the branch's supplier account, the later payment is the existing supplier payment, never a second
+     expense); the same entry adds the goods to THAT branch's stock and sets the item's price FOR THAT BRANCH only — never
+     central's price, never another branch's stock; an unknown item may be typed and never blocks; the present expense form
+     keeps working; reuse `warehouse.purchases` (plan / lines). Expense + supplier invoice for one purchase, stock counted
+     twice, or a change of central's price = BLOCKER.
 7. Also: money as float (must be integer rial), calculations in views/templates, missing data shown as 0 instead of
    «داده ثبت نشده» / «ناقص», business rules changed without a D-entry, new tests missing for changed behaviour.
 

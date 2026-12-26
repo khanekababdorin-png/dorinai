@@ -24,6 +24,7 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [ ] **owner** — T-088: after `dorin-update` to `v1.6.1`, if «سایر» → «سایت، نظرات و آمار» says «به سایت وصل نیست», run `systemctl restart dorin` once (the service reads `.env` only when it starts).
 
 ## 2. Owner checks (phone 390px / desktop)
+- [ ] T-095: desktop + phone (390px, iPhone Safari) and tablet (820px) — «آنالیز غذاها» (row editor, search, «+ تعریف جدید»), «کوبیده», «کالاهای جایگزین», branch «ضایعات» → «پشت‌چرخی», «فروش به شعبه» with «بدون هزینه» and «احتمالاً باری ثبت نشده», the merged POS card, the home charts (million toman), «آمار بازدید سایت». Claude Code saw desktop width only (window not resizable); charts not seen with data. Fill koobideh; define the interchangeable groups and link «پشت‌چرخی».
 
 - [ ] T-091b (tag `v1.8-final`): phone (iPhone Safari) + desktop — home tiles: no picture over an amount (owner, partner, branches); date tabs on windows and timelines one clean shape at 100% / 125% / 150%.
 - [ ] T-094: phone (iPhone Safari) + desktop — branch «موجودی» / «شمارش» (three inputs) / «ضایعات» as the Fatemi manager, «آنالیز غذاها», «کوبیده», «کالا و قیمت خرید» (central manager), central «ضایعات» choice, switches on «انبار»; fill koobideh and code 200; confirm code 2 (کباب بره → راسته). Claude Code could not open a browser in T-094.
@@ -108,6 +109,9 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [ ] **owner** — T-057: check on phone + desktop: card «پرداخت به تأمین‌کننده» (مرکزی / شعبه → person), person panel rows پاداش / جریمه / اضافه‌کاری.
 
 ## 4. Approved or queued work (not started)
+- [ ] (owner T-095, D-116, not built) **Branch «ثبت خرید»**: lines item / quantity / price, automatic total, paid from one of the branch's sources or «هنوز پرداخت نشده» (supplier debt); one entry = expense (or supplier invoice), branch stock and the item's branch price, nothing counted twice, never central's price; unknown items typed; reuse `warehouse.purchases`. Rule in `.claude/agents/finance-reviewer.md` T-095 (d). Own task + finance review.
+- [ ] (owner T-095, D-116, not built) **Missing invoice numbers in a branch's sales file**: one neutral line for that manager («برای کامل شدن حساب انبار») — wrong entry, or cooked and returned (dish + count become waste through the analysis); never blocks; only the owner sees counts and trend.
+- [ ] (owner T-095, not built) «+ تعریف جدید» on MONEY pages (counterparty / supplier choice in the cash report, expenses, supplier pages): those create counterparties with their own access rules (T-075 / D-095) — needs a decision which roles may create there.
 
 - [x] 1405/10/02 (2026-12-23) T-085 (D-100) — home page part 2: sales contest, sales targets, charts, central-expenses window; «سایر» emptied of the central expenses. (`/owner/old-dashboard/` kept — see the next line.)
 - [x] 1405/10/02 (2026-12-23) T-086 (D-101) — declutter: short menus + «بیشتر» pages, manager badge on «حساب با مرکزی», 14px / 44px minimum on every working page, sources / counterparty / users / «شروع از صفر» / audit / contest / cards / staff / balances / central pages decluttered (nothing removed, only moved; task file §7), `/owner/old-dashboard/` removed.
@@ -158,6 +162,7 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [ ] **proposed** — PROJECT_MASTER long-term items (STATUS §19 [PROPOSED]): owner dashboard with profit/liquidity, inventory, Sepidz import (sales files by upload: done in T-093c), POS, HR, CRM, offline mode, Python 3.15 dependency check.
 
 ## 6. Done (ticked)
+- [x] 1405/10/06 (2026-12-27) T-095 — navigation keeps its place (all roles, walking test), «آنالیز غذاها» / «کوبیده» easy, dish inside dish, additives stocked, interchangeable items + «پشت‌چرخی», «+ تعریف جدید» in warehouse lists, «بدون هزینه», forgotten-load hint, POS card, charts in million toman, site visits / clicks (D-116).
 - [x] 1405/10/05 (2026-12-26) T-094 — branch stock / count / waste with the owner switch per place, «آنالیز غذاها» (koobideh confidential), automatic sales use from the night files, «دسترسی باز پایلوت», central waste choice (D-115). Closes the stage 3 item of T-092 except «مقایسهٔ شعبه‌ها».
 - [x] 1405/10/05 (2026-12-26) T-093g — warehouse groups managed by the owner (create / rename / order / off, count method and rhythm), group-first item form, group buttons on every warehouse page, simple groups stocked and counted at Central (D-114).
 - [x] 1405/10/05 (2026-12-26) T-093c — every shortage red, guess removed, «پوزهای X» owner only, display names, messages with chosen recipients, Sepidz sales files + «تحلیل فروش», backup of new files only, free space line (D-111).

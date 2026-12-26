@@ -33,13 +33,16 @@ class SwapGroup(models.Model):
 
     def snapshot(self):
         return {"name": self.name, "is_active": self.is_active, "takes_back_waste": self.takes_back_waste,
-                "members": [[m.item_id, None if m.share is None else str(m.share)] for m in self.members.all()]}
+                "members": [[m.item_id, None if m.share is None else str(m.share)]
+                            for m in self.members.all() if m.active]}
 
 
 class SwapMember(models.Model):
     group = models.ForeignKey(SwapGroup, on_delete=models.PROTECT, related_name="members")
     item = models.OneToOneField(Item, on_delete=models.PROTECT, related_name="swap")
     share = models.DecimalField("سهم معمول (درصد)", max_digits=6, decimal_places=2, null=True, blank=True)
+    # finance review: a member taken out of its group is never deleted — it is switched off (history in the audit log)
+    active = models.BooleanField(default=True)
 
     class Meta:
         ordering = ["group", "id"]

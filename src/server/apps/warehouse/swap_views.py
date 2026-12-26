@@ -48,6 +48,8 @@ def page(request, ctx):
         return redirect(reverse("warehouse:swaps"))
     items = list(stock.stock_items())
     places = _places()
+    from .models_swap import SwapMember
+    taken = set(SwapMember.objects.filter(active=True).values_list("item_id", flat=True))
     out = []
     for g in swap.groups():
         mine = {m.item_id: m for m in g.members.all()}
@@ -58,8 +60,7 @@ def page(request, ctx):
                 reps.append({"place": access.place_label(p), "r": r})
         out.append({"g": g, "reps": reps, "prefix": f"g{g.pk}-",
                     "rows": [{"item": i, "on": i.pk in mine, "share": mine[i.pk].share if i.pk in mine else None,
-                              "taken": hasattr(i, "swap") and i.pk not in mine} for i in items]})
-    taken = {i.pk for i in items if hasattr(i, "swap")}
+                              "taken": i.pk in taken and i.pk not in mine} for i in items]})
     return render(request, "warehouse/swaps.html", {
         **ctx, "groups": out, "new_rows": [{"item": i, "taken": i.pk in taken} for i in items],
         "linked": SwapGroup.objects.filter(takes_back_waste=True).first(), "far": swap.FAR,

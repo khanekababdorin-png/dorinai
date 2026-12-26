@@ -48,6 +48,21 @@ class NoChargeTests(Base):
         self.login(self.cm)
         self.assertIn("بدون هزینه", self.client.get("/central-office/fatemi/").content.decode())
 
+    def test_generic_editor_never_touches_the_flag(self):
+        """finance review: the ✎ editor has no «بدون هزینه» field and refuses a change of it (also for the owner)."""
+        import copy
+        from apps.owner.record_edit import SKIP
+        self.assertIn("no_charge", SKIP)
+        inv = self.free()
+        new = copy.copy(inv)
+        new.no_charge, new.amount = False, 5000
+        with self.assertRaises(BusinessError):
+            central.check_item_record_edit(inv, new, self.owner)
+        plain = copy.copy(inv)
+        plain.no_charge, plain.amount = True, 5000
+        with self.assertRaises(BusinessError):
+            central.check_item_record_edit(inv, plain, self.owner)
+
     def test_not_in_the_owners_changed_list(self):
         from . import services
         self.free()

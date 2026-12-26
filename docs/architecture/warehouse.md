@@ -180,3 +180,20 @@ Business rules: docs/BUSINESS_RULES.md D-115. How it is built:
   `Layout.SHORT` (no money, `sepidz.has_money`).
 * **Pilot** (`WarehouseSetting.pilot_open`, migration `0009`): `purchases.plan` warns (`PurchaseLine.lock_warned`);
   `services.pilot_version` / `save_item(pilot=True)`; page `warehouse:cm_items`.
+
+## 8. Navigation, dishes, groups, interchangeable items, loads (T-095, D-116)
+
+Business rules: docs/BUSINESS_RULES.md D-116. How it is built:
+
+* **Place switcher** on every warehouse page of one place (`core.context_processors.place_switch`, `navstate.same_page`).
+* **Dishes**: `Dish.shown_name / by_hand / hidden`, `DishRow.sub` (unit «پرس»), `dishes.Book.on` reads inner dishes on the
+  same day (`_path` stops a loop), `check_loop` on save; `dish_views.py` + `static/js/dish.js` (row editor, searchable
+  choice from `json_script`). Migration `warehouse/0010` (schema + the owner's starting values, only where untouched).
+* **Additives stocked**: `groups.stock_groups` (the additives group once it has an item), `stock.stock_items` (every group),
+  `purchases.plan` counts an additive purchase row (`count_simple`). No deduction by central processing.
+* **Interchangeable items**: `models_swap.py` (SwapGroup, SwapMember with `active`, BackWaste), `swap.py`, page
+  `warehouse:swaps` (owner). `use.moves` splits a complete group's night use by the shares (`split_nights`);
+  `ItemStock.in_swap` → `diff_view` «شمرده شد». Migrations `warehouse/0011`, `0012`.
+* **In place**: `quick.py` (`items/quick/`), `{% quickdef %}` (`templatetags/whquick.py`), `static/js/quickdef.js`.
+* **Loads**: `CentralInvoice.no_charge` (`central/0014`), `hints.py` (display only) on the central branch page.
+

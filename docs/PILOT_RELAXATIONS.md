@@ -64,6 +64,7 @@ Off = both rows below are restricted again at once; nothing saved is changed. «
 |---|---|---|---|---|---|
 | W1 | **25 % price lock warns instead of refusing** for the central side: the purchase is saved normally (in the debt), marked `lock_warned` and listed for the owner («در انتظار شما» → «بیش از ۲۵٪»). Purchases already waiting (`PurchaseDraft`) are not changed | T-094 / D-115 | `warehouse.purchases.plan`, `lock_warnings`, `mark_lock_seen` | refuse again (send to owner) | `pilot_open` |
 | W2 | **Central manager** sets the purchase price of «ثابت» items, the pack size, and adds a goods item — a new version from TODAY (later records only), logged, listed for the owner. Never yield, additives, overhead share, screw, «آنالیز غذاها» or a selling price | T-094 / D-115 | `warehouse.services.pilot_version`, `save_item(pilot=True)`, page `warehouse:cm_items` | owner only | `pilot_open` |
+| W3 | **Central manager** defines a goods item IN PLACE («+ تعریف جدید» on purchase / sale / waste lists): name, group, unit only (never an additive); the same writer as W2 | T-095 / D-116 | `warehouse.quick.can_define` / `endpoint`, `{% quickdef %}` | owner only | `pilot_open` |
 
 ## D. Sessions and access
 

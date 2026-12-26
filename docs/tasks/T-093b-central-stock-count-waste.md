@@ -52,6 +52,7 @@ on two copies of the dev DB (old code / new code / new code with counts, waste a
 at on invented data at 390 and 1280 px before the review fixes (iPhone Safari not checked).
 **Not done:** backup + migration of the dev DB itself (`data/dev/`): the step was blocked by the permission mode; it needs
 `warehouse/0004` and `parties/0015` before the local preview opens these pages.
+(Superseded 1405/10/05 (2026-12-26): the owner agreed; backup `backups/pre-T093b/`, then `warehouse/0004` and `parties/0015` applied to the dev DB; balances the same as before.)
 
 Finance review (finance-reviewer): PASS, no blocker, 7 warnings, all corrected: half-filled count (see 4.1); saving a
 day no longer touches counts nobody changed; a wrong day is refused, never saved on today; the unit lock also covers purchases

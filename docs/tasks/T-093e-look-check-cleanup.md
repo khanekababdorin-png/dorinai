@@ -78,3 +78,5 @@ pages reached only after sending a form.
 ## 9. Next step
 Owner: phone + desktop look, then the server update. The dev database is still not migrated for T-093b (waits for the
 owner's answer).
+
+(Superseded 1405/10/05 (2026-12-26): the owner agreed; backup `backups/pre-T093b/`, then `warehouse/0004` and `parties/0015` applied to the dev DB; balances the same as before.)

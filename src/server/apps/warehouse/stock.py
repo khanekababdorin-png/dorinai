@@ -32,7 +32,7 @@ T-094 (owner) — the same engine for a BRANCH (switched on by the owner per pla
   invoice has no lines and changes no stock.
 * A return to central with an item (central.CentralReturn.stock_item): the branch's stock down, central's stock up.
 * Sales use only for nights AFTER the base: a night file of the count day or earlier never lowers that stock; it only
-  takes part in the expected stock of the count it belongs to. A month file never counts (salesfiles.night_rows).
+  takes part in the expected stock of the count it belongs to. A month file never counts (warehouse.use: night files only).
 * A missing night, or an analysis that is not complete for an item, never invents a number: the stock goes on with the
   nights there are («تا روز ... حساب شده») and the difference of a count over such days is «ناقص», never a shortage.
 * A count may also have kg in the bain-marie and skewers in the fridge (a branch's cold kg item): total = packs + partial
@@ -254,7 +254,8 @@ class ItemStock:
     def night_gaps(self, base_day, day, today=None):
         """T-094: ([missing nights], the last day up to which every night is counted) between the base and `day`. Tonight
         is not missing yet (its file comes after closing) — unless `day` is a count's day before today."""
-        from apps.salesfiles.services import START
+        from .use import sales_start
+        START = sales_start()
         today = today or timezone.localdate()
         last = day if day < today else day - timedelta(days=1)
         missing, upto, d = [], base_day, base_day + timedelta(days=1)
@@ -291,7 +292,8 @@ class ItemStock:
         """T-094: the sales use up to the end of `day` is not complete (a night without its file, or a soft analysis)."""
         if not self.branch or s.base_day is None:
             return False
-        from apps.salesfiles.services import START
+        from .use import sales_start
+        START = sales_start()
         return s.soft or any(d not in self.nights and d >= START for d in _days(s.base_day + timedelta(days=1), day))
 
     def latest_count(self, day=None):

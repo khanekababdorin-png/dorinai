@@ -17,6 +17,7 @@ from itertools import combinations
 from django.db.models import Sum
 
 from apps.core import jalali
+from . import sepidz
 from .models import Kind, Layout, SalesFile, SalesRow
 from .services import live_files
 
@@ -108,7 +109,7 @@ def build(locs, period, day: date, today: date) -> dict:
         b = Branch(loc, css[loc.pk], files, from_month, nights=0 if from_month else len(files),
                    passed=0 if from_month else sum(f.period_start < today for f in files),
                    expected=max((min(last, today - timedelta(days=1)) - first).days + 1, 0))
-        if files:
+        if any(sepidz.has_money(f.layout) for f in files):     # T-094: a short-layout file has no amounts
             b.total = 0
         with_invoices = [f for f in files if f.layout == Layout.INVOICE]
         b.invoice_nights = len(with_invoices)
@@ -127,7 +128,7 @@ def build(locs, period, day: date, today: date) -> dict:
         pk = b.location.pk
         it.qty[pk] = it.qty.get(pk, Decimal(0)) + qty
         it.money[pk] = it.money.get(pk, 0) + total
-        if not is_free:
+        if not is_free and b.total is not None:
             b.total += total
             if f.layout == Layout.INVOICE:
                 baskets[(file_id, invoice_no)].add(code)
@@ -149,7 +150,8 @@ def build(locs, period, day: date, today: date) -> dict:
     peak = max([q for i in ranked for q in i.qty.values()] or [Decimal(0)])
     for i in ranked:
         i.cells = [(b, i.qty.get(b.location.pk, Decimal(0)) if b.files else None,
-                    _width(i.qty.get(b.location.pk), peak), i.money.get(b.location.pk, 0)) for b in branches]
+                    _width(i.qty.get(b.location.pk), peak),
+                    i.money.get(b.location.pk, 0) if b.total is not None else None) for b in branches]
     worst = [i for i in reversed(ranked) if i not in ranked[:TOP]][:TOP]
     return {"first": first, "last": last, "branches": branches, "has_data": bool(by_file),
             "best": ranked[:TOP], "worst": worst, "all_items": ranked,

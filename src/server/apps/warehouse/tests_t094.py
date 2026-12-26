@@ -355,3 +355,144 @@ class KoobTests(Base):
         self.assertEqual(u.items, {secret.pk: D("0.094")})
         self.login(self.owner)
         self.assertIn("کالای ساختگی الف", self.client.get("/warehouse/dishes/koobideh/").content.decode())
+
+
+# ------------------------------------------------------------------ part C: automatic deduction from the night files
+
+import shutil  # noqa: E402
+import tempfile  # noqa: E402
+from unittest import mock  # noqa: E402
+
+from django.test import override_settings  # noqa: E402
+
+from apps.salesfiles import sepidz, services as sales  # noqa: E402
+from apps.salesfiles.models import Kind, Layout  # noqa: E402
+from apps.salesfiles.tests import book, inv, invoice_book, items_book, up  # noqa: E402
+from . import use  # noqa: E402
+
+SHORT_HEAD = ["کد", "کالا", "تعداد"]
+
+
+class SalesBase(Base):
+    def setUp(self):
+        super().setUp()
+        root = tempfile.mkdtemp(prefix="dorin-t094-")
+        self.addCleanup(shutil.rmtree, root, True)
+        s = override_settings(MEDIA_ROOT=root)
+        s.enable()
+        self.addCleanup(s.disable)
+        p = mock.patch("apps.salesfiles.services.START", self.d[11])
+        p.start()
+        self.addCleanup(p.stop)
+        self.loin.refresh_from_db()           # factor 4.4 (migration 0008)
+        # an invented dish: one sold = 1 kg of «سینه مجاز» (gram row), so the numbers stay simple
+        dishes.save_dish(req(self.owner), "9001", rows=[R3(item=self.plain, unit="gram", qty=D(1000))])
+
+    def night(self, day, *rows, code="fatemi", kind=Kind.DAY, data=None):
+        data = data or invoice_book(*[inv(c, n, "غذای آزمون", price, q) for n, (c, q, price) in enumerate(rows, 1)])
+        with self.captureOnCommitCallbacks(execute=True):
+            d = sales.add_draft(req(self.owner), location=self.br[code], f=up(data))
+            return sales.confirm(req(self.owner), location=self.br[code], choices=[(d.pk, kind, day)])[0]
+
+    def all_nights(self, first, last, skip=(), code="fatemi"):
+        d = first
+        while d <= last:
+            if d not in skip:
+                self.night(d, ("8888", 1, 1000), code=code)        # a code without analysis: deducts nothing
+            d += datetime.timedelta(days=1)
+
+
+class DeductionTests(SalesBase):
+    def test_only_nights_after_the_count(self):
+        self.bcnt(self.d[6], 5)                                   # 50 kg at the end of d6
+        for n in (9, 8, 7, 6):
+            self.night(self.d[n], ("9001", 3, 1000))             # the count day and before: nothing
+        self.assertEqual(self.btotal(), D("50"))
+        self.night(self.d[5], ("9001", 4, 1000))
+        self.assertEqual(self.btotal(), D("46"))
+
+    def test_replaced_deleted_late_and_month_files(self):
+        self.bcnt(self.d[6], 5)
+        f = self.night(self.d[4], ("9001", 4, 1000))
+        self.assertEqual(self.btotal(), D("46"))
+        f2 = self.night(self.d[4], ("9001", 1, 1000))            # the same night again: replaces
+        self.assertEqual(self.btotal(), D("49"))
+        sales.void(req(self.owner), f2, "روز اشتباه")              # deleted
+        self.assertEqual(self.btotal(), D("50"))
+        self.night(self.d[5], ("9001", 2, 1000))                 # late file: its own day
+        self.assertEqual(self.btotal(), D("48"))
+        self.night(self.d[3], ("9001", 9, 1000), kind=Kind.MONTH)   # a month file never deducts
+        self.assertEqual(self.btotal(), D("48"))
+        self.assertFalse(f.is_live is None)
+
+    def test_staff_meals_and_two_prices_count(self):
+        self.bcnt(self.d[6], 5)
+        self.night(self.d[5], ("9001", 2, 1000), ("9001", 1, 1500), ("9001", 1, 0))
+        self.assertEqual(self.btotal(), D("46"))
+
+    def test_three_layouts(self):
+        self.bcnt(self.d[6], 5)
+        self.night(self.d[5], data=invoice_book(inv("9001", 1, "غذای آزمون", 1000, 1)))
+        self.night(self.d[4], data=items_book(("9001", "غذای آزمون", 1000, 2)))
+        self.night(self.d[3], data=book([SHORT_HEAD, ["9001", "غذای آزمون", 3]]))
+        self.assertEqual(self.btotal(), D("44"))
+        f = sales.night_file(self.f, self.d[3])
+        self.assertEqual(f.layout, Layout.SHORT)
+        self.assertFalse(sepidz.has_money(f.layout))
+        self.assertFalse(f.rows.filter(is_free=True).exists())
+
+    def test_one_branchs_sales_never_touch_another(self):
+        parts.set_place_on(req(self.owner), self.br["shahin"], True)
+        self.bcnt(self.d[6], 5)
+        self.night(self.d[5], ("9001", 4, 1000), code="shahin")
+        self.assertEqual(self.btotal(), D("50"))
+
+    def test_mixed_dish_and_empty_koobideh(self):
+        self.bcnt(self.d[6], 5, item=self.loin)                   # loin packs of 10 kg? the base version: pack 3
+        before = self.btotal(item=self.loin)
+        self.night(self.d[5], ("100", 11, 1000))                 # 1 loin skewer + 1 koobideh each
+        self.assertEqual(self.btotal(item=self.loin), before - (D(11) / D("4.4")).quantize(stock.Q3))
+
+    def test_missing_analysis_and_missing_nights_are_incomplete_not_short(self):
+        self.bcnt(self.d[6], 5)
+        self.all_nights(self.d[5], self.d[2], skip=(self.d[4],))
+        c = self.bcnt(self.d[2], 1)                               # a «shortage» of 40, but a night is missing
+        self.assertIsNone(self.bs().diff(c))
+        self.night(self.d[4], ("9001", 40, 1000))
+        self.assertEqual(self.bs().diff(c), D("0"))
+        # a dish with an empty amount for the item → «ناقص»
+        dishes.save_dish(req(self.owner), "9002", rows=[R3(item=self.plain, unit="gram", qty=None)])
+        self.all_nights(self.d[1], self.d[1])
+        self.night(self.d[0], ("9002", 1, 1000))
+        c2 = self.bcnt(self.d[0], 1)
+        self.assertIsNone(self.bs().diff(c2))
+        self.assertTrue(self.bs().expected(c2.day).soft)
+
+    def test_notes_neutral_for_manager_and_owner(self):
+        self.bcnt(self.d[6], 5)
+        self.night(self.d[5], ("8888", 1, 1000))
+        rows = stock.overview(self.f, group=Item.Group.COLD)
+        n = use.notes(self.f, rows, self.mf)
+        self.assertEqual(n["unanalysed"], 1)
+        self.assertFalse(n["owner"])
+        self.login(self.mf)
+        page = self.client.get("/warehouse/fatemi/stock/?g=cold").content.decode()
+        self.assertIn("بعضی غذاهای فروخته‌شده", page)
+        self.assertNotIn("آنالیز غذاها", page.split("<main", 1)[1])
+
+    def test_no_staff_meal_reminder(self):
+        f = self.night(self.d[2], ("9001", 1, 1000))
+        self.assertTrue(sales.no_staff_meal(f))
+        f = self.night(self.d[1], ("9001", 1, 1000), ("9001", 1, 0))
+        self.assertFalse(sales.no_staff_meal(f))
+        f = self.night(self.d[3], data=book([SHORT_HEAD, ["9001", "غذای آزمون", 3]]))
+        self.assertFalse(sales.no_staff_meal(f))
+
+    def test_branch_pages_never_show_a_per_dish_use(self):
+        self.bcnt(self.d[6], 5)
+        self.night(self.d[5], ("9001", 4, 1000))
+        self.login(self.mf)
+        page = self.client.get(f"/warehouse/fatemi/stock/{self.plain.key}/").content.decode()
+        self.assertIn("مصرف فروش", page)
+        self.assertNotIn("9001", page)
+        self.assertNotIn("۹۰۰۱", page)

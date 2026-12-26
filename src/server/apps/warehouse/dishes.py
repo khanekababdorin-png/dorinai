@@ -22,7 +22,6 @@ from decimal import Decimal
 
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.db.models import Max
 from django.utils import timezone
 
 from apps.branch.services import BusinessError
@@ -124,14 +123,9 @@ class Book:
 # ------------------------------------------------------------------ the list (owner page)
 
 def file_codes():
-    """{code: newest name} of every row of a live sales file (any branch)."""
-    from apps.salesfiles.models import SalesRow
-    out = {}
-    for code, last in (SalesRow.objects.filter(file__is_live=True).values("code").annotate(last=Max("id"))
-                       .values_list("code", "last")):
-        out[code] = last
-    names = dict(SalesRow.objects.filter(pk__in=list(out.values())).values_list("code", "name"))
-    return names
+    """{code: newest name} of every row of a live sales file (any branch) — salesfiles.services.codes_seen."""
+    from apps.salesfiles.services import codes_seen
+    return codes_seen()
 
 
 def _sort_key(code):

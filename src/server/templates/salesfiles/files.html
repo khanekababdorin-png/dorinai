@@ -34,7 +34,7 @@
     {% for k, label in months %}<a href="?m={{ k }}"{% if k == month %} class="is-active" aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
   </nav>{% endif %}</div>
   {% for s in page %}
-  <a class="sumline sf-row" href="{% url 'sales:detail' request.location.code s.pk %}"><span class="sumline__label">{{ s.label }}</span><span class="sumline__amt">{{ s.total|rial }}</span></a>
+  <a class="sumline sf-row" href="{% url 'sales:detail' request.location.code s.pk %}"><span class="sumline__label">{{ s.label }}</span><span class="sumline__amt">{% if s.layout == "short" %}<span class="missing">داده ثبت نشده</span>{% else %}{{ s.total|rial }}{% endif %}</span></a>
   {% empty %}<p class="muted">هنوز فایلی ثبت نشده است.</p>{% endfor %}
   {% if page.has_other_pages %}<nav class="btn-row" aria-label="صفحه‌ها">
     {% if page.has_previous %}<a class="btn btn--ghost btn--sm" href="?page={{ page.previous_page_number }}{% if month %}&amp;m={{ month }}{% endif %}">→ قبلی</a>{% endif %}

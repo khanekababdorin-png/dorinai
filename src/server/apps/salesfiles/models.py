@@ -46,6 +46,7 @@ def draft_path(instance, filename):
 class Layout(models.TextChoices):
     INVOICE = "invoice", "لیست اقلام فاکتور ها"
     ITEMS = "items", "لیست کالاها"
+    SHORT = "short", "کد، کالا، تعداد"          # T-094: no money at all — its amounts are «داده ثبت نشده», never 0
 
 
 class Kind(models.TextChoices):

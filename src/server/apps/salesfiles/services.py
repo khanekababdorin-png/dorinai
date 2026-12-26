@@ -232,6 +232,14 @@ def save_for_day(request, *, location, draft_pk, day) -> SalesFile:
     return confirm(request, location=location, choices=[(draft_pk, Kind.DAY, day)])[0]
 
 
+def no_staff_meal(sales_file) -> bool:
+    """T-094 (owner): a night file with prices but without any zero-price row (staff meal) — a small neutral reminder
+    for the manager, never a block. The short layout has no prices, so it is never asked."""
+    from .sepidz import has_money
+    return bool(sales_file and sales_file.kind == Kind.DAY and has_money(sales_file.layout)
+                and not sales_file.rows.filter(is_free=True).exists())
+
+
 def missing_nights(loc, today=None) -> list:
     """Nights from 1 Dey 1405 to last night without a live night file, newest first. A month file does not fill them."""
     today = today or timezone.localdate()
@@ -240,10 +248,18 @@ def missing_nights(loc, today=None) -> list:
 
 
 def night_rows(loc, first: date, last: date):
-    """THE ONE source for whoever needs the sold goods of nights (later: warehouse stage 3): the rows of the live NIGHT
+    """THE ONE source for whoever needs the sold goods of nights (T-094: warehouse.use, quantities only): the rows of the live NIGHT
     files only — never a month file, never a replaced or voided one."""
     return SalesRow.objects.filter(file__is_live=True, file__kind=Kind.DAY, file__location=loc,
                                    file__period_start__range=(first, last))
+
+
+def codes_seen() -> dict:
+    """T-094: {dish code: newest name} of every row of a live file (any branch) — for «آنالیز غذاها» (owner). Codes and
+    names only, never an amount."""
+    from django.db.models import Max
+    last = dict(SalesRow.objects.filter(file__is_live=True).values("code").annotate(last=Max("id")).values_list("code", "last"))
+    return dict(SalesRow.objects.filter(pk__in=list(last.values())).values_list("code", "name"))
 
 
 def loses_invoices(old, layout) -> bool:

@@ -20,6 +20,7 @@
       {% if sfd.file %}
         <p class="sfd__state"><span class="pill pill--good">ثبت شده</span> <a class="sfd__name" href="{% url 'sales:download' request.location.code sfd.file.pk %}"><bdi>{{ sfd.file.original_name }}</bdi></a></p>
         <p class="sfd__meta">{{ sfd.file.created_at|jdatetime }} · {{ sfd.file.created_by.label }}</p>
+        {% if sfd.no_staff %}<p class="sfd__meta">در این فایل غذای پرسنل (ردیف با قیمت صفر) نیست؛ اگر داده شده، در سپیدز ثبت شود.</p>{% endif %}
       {% else %}
         <p class="sfd__state sfd__state--none">فایل فروش این روز ثبت نشده است.</p>
       {% endif %}

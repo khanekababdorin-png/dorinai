@@ -454,7 +454,8 @@ class SeparationTests(Base):
         root = Path(services.__file__).resolve().parents[1]
         # only the count of the missing nights, and (T-093f) the box of the open day in «گزارش صندوق» — display only,
         # the cash figures never read a sales file (test_cash_figures_never_read_the_sales_file)
-        allowed = {"home/services.py", "branch/views.py"}
+        # T-094 (owner): the warehouse reads the night QUANTITIES (night_rows) and the dish codes (codes_seen), never an amount
+        allowed = {"home/services.py", "branch/views.py", "warehouse/use.py", "warehouse/dishes.py"}
         for p in root.rglob("*.py"):
             rel = p.relative_to(root).as_posix()
             if rel.startswith("salesfiles/") or "tests" in rel:

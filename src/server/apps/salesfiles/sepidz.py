@@ -1,4 +1,6 @@
-"""The two Sepidz layouts, read by their header row (T-093c item 10), and the date in a file name (item 9).
+"""The Sepidz layouts, read by their header row (T-093c item 10), and the date in a file name (item 9).
+T-094 (owner): a third, short layout — only «کد»، «کالا»، «تعداد» (no money). Its rows keep 0 in the money columns only
+because the columns are required; `has_money(layout)` is False, so no page shows or adds an amount of such a file.
 
 Neither layout has a date, a branch or a total row. Amounts are rial. A row that cannot be read stops the whole file with
 its row number: a file is taken completely or not at all."""
@@ -13,7 +15,8 @@ from .models import Kind, Layout
 from .xlsx import BadWorkbook, read_sheets
 
 BAD_FILE = "این فایل خوانده نشد. فایل خراب است یا فایل اکسل (xlsx) نیست. چیزی ثبت نشد."
-BAD_LAYOUT = ("ستون‌های این فایل با خروجی سپیدز («لیست اقلام فاکتور ها» یا «لیست کالاها») یکی نیست. چیزی ثبت نشد.")
+BAD_LAYOUT = ("ستون‌های این فایل با خروجی سپیدز («لیست اقلام فاکتور ها»، «لیست کالاها» یا «کد، کالا، تعداد») یکی نیست. "
+              "چیزی ثبت نشد.")
 HEADER_SCAN = 25                      # the header row is looked for in the first rows only
 MAX_MONEY = 10 ** 15
 MAX_QTY = Decimal(10) ** 9
@@ -26,7 +29,13 @@ COLUMNS = {
     Layout.ITEMS: {"code": "کد", "name": "کالا", "unit_price": "قیمت پیشفرض", "amount": "جمع کالا",
                    "quantity": "تعداد کالا", "service": "جمع سرویس", "tax": "جمع مالیات", "discount": "جمع تخفیف",
                    "club_credit": "اعتبار مصرفی باشگاه", "total": "جمع کل"},
+    Layout.SHORT: {"code": "کد", "name": "کالا", "quantity": "تعداد"},        # T-094: checked last (the others first)
 }
+
+
+def has_money(layout):
+    """T-094: the short layout has no amounts (never read as zero)."""
+    return layout != Layout.SHORT
 # T-093b: the real export of the invoice layout writes these three titles with «جمع»
 ALSO = {Layout.INVOICE: {"discount": "جمع تخفیف", "service": "جمع سرویس", "tax": "جمع مالیات"}}
 OPTIONAL = {"daily_no", "group", "note", "club_credit"}
@@ -109,6 +118,8 @@ def parse(f) -> Parsed:
         if not any(str(cells.get(c) or "").strip() for c in cols.values()):
             continue
         row = {"line": line, "note": "", "group": "", "daily_no": "", "invoice_no": "", "club_credit": 0}
+        if layout == Layout.SHORT:          # T-094: no money columns (has_money() is False for this layout)
+            row.update({"unit_price": 0, "amount": 0, "discount": 0, "service": 0, "tax": 0, "total": 0})
         for name, col in cols.items():
             raw = cells.get(col)
             if name == "quantity":
@@ -131,7 +142,8 @@ def parse(f) -> Parsed:
             raise BusinessError(f"ردیف {jalali.to_fa_digits(line)}: کد کالا خالی است. چیزی ثبت نشد.")
         if layout == Layout.INVOICE and not row["invoice_no"]:
             raise BusinessError(f"ردیف {jalali.to_fa_digits(line)}: شماره فاکتور خالی است. چیزی ثبت نشد.")
-        row["is_free"] = row["amount"] == 0 and row["total"] == 0       # zero-price row (staff meals), shown separately
+        # zero-price row (staff meals), shown separately; the short layout has no prices, so it is never «free»
+        row["is_free"] = layout != Layout.SHORT and row["amount"] == 0 and row["total"] == 0
         out.rows.append(row)
     if not out.rows:
         raise BusinessError("این فایل هیچ ردیف فروشی ندارد. چیزی ثبت نشد.")

@@ -158,6 +158,7 @@ def day_box(request, loc, day, *, draft=None, warnings=None, error=""):
     named = next((w[2] for w in warnings or () if w[0] == "name_day"), None)
     return {"sfd": {
         "day": day, "file": f, "draft": draft, "warnings": warnings or [], "error": error,
+        "no_staff": services.no_staff_meal(f),        # T-094: a neutral reminder only
         "named": named if named and named <= today else None, "named_future": bool(named and named > today),
         "may_upload": services.can_upload(request.user, loc) and day <= today,
         "col": request.POST.get("show_col") or request.GET.get("col") or ""}}

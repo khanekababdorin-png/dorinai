@@ -34,6 +34,7 @@ PAGE_LIMIT = 200                 # the contract's maximum
 STATS_DAYS = 366                 # the contract's maximum
 BRANCHES = (("shahin", "شاهین"), ("shahrara", "شهرآرا"), ("fatemi", "فاطمی"))
 CLICK_KINDS = ("tel", "gmaps", "neshan")
+SLOT_W, BAR_W, TOP_H, BAR_H, DATE_H = 18, 9, 18, 100, 64      # T-095: the visits chart (px; narrower bars, turned dates)
 TEHRAN = ZoneInfo("Asia/Tehran")
 PERIODS = {"1m": (30, "۱ ماه"), "3m": (90, "۳ ماه"), "6m": (180, "۶ ماه"), "1y": (365, "۱ سال")}
 CUT = {"kind": 20, "branch": 100, "name": 100, "phone": 30, "message": 4000}
@@ -136,7 +137,10 @@ def clean_stats(raw):
         clicks = d.get("clicks") if isinstance(d.get("clicks"), dict) else {}
         days.append({"date": d["date"], "visits": _int(d.get("visits")),
                      "clicks": {b: sum(_int((clicks.get(b) or {}).get(k)) for k in CLICK_KINDS)
-                                if isinstance(clicks.get(b), dict) else 0 for b, _ in BRANCHES}})
+                                if isinstance(clicks.get(b), dict) else 0 for b, _ in BRANCHES},
+                     # T-095 (owner): the split per kind (phone, Google Maps, Neshan) the feed already sends
+                     "kinds": {b: {k: _int((clicks.get(b) or {}).get(k)) for k in CLICK_KINDS}
+                               if isinstance(clicks.get(b), dict) else {k: 0 for k in CLICK_KINDS} for b, _ in BRANCHES}})
     first, frm, to = _date(raw.get("first_event")), _date(raw.get("from")), _date(raw.get("to"))
     return {"first_event": first.isoformat() if first else None, "from": frm.isoformat() if frm else None,
             "to": to.isoformat() if to else None, "days": days}
@@ -232,16 +236,53 @@ def chart(stats: dict, period: str):
         day += datetime.timedelta(days=1)
     buckets = _buckets(daily, period)
     peak = max((b["visits"] for b in buckets), default=0)
+    n = max(len(buckets), 1)
     for i, b in enumerate(buckets):                       # SVG geometry (no inline style: the CSP forbids it)
-        b["pct"] = round(100 * b["visits"] / peak) if peak else 0
-        b["x"], b["y"] = (len(buckets) - 1 - i) * 10 + 1, 100 - b["pct"]     # RTL: oldest on the right
-    clicks = [{"code": c, "name": n, "total": sum((d.get("clicks") or {}).get(c, 0) for _, d in daily)} for c, n in BRANCHES]
+        b["pct"] = round(BAR_H * b["visits"] / peak) if peak else 0
+        slot = (n - 1 - i) * SLOT_W                      # RTL: oldest on the right
+        b["x"], b["cx"] = slot + (SLOT_W - BAR_W) / 2, slot + SLOT_W / 2
+        b["y"] = TOP_H + BAR_H - b["pct"]
+        b["ty"] = b["y"] - 4                              # the count above the bar
+        b["ly"] = TOP_H + BAR_H + 8                       # the date under the bar (turned)
+    visits_total = sum(d["visits"] for _, d in daily)
+    clicks = []
+    for c, name in BRANCHES:
+        row = {"code": c, "name": name, "total": sum((d.get("clicks") or {}).get(c, 0) for _, d in daily)}
+        has_kinds = bool(daily) and all("kinds" in d for _, d in daily if d.get("visits") or d.get("clicks"))
+        for k in CLICK_KINDS:
+            row[k] = sum(((d.get("kinds") or {}).get(c) or {}).get(k, 0) for _, d in daily) if has_kinds else None
+        clicks.append(row)
     top = max((c["total"] for c in clicks), default=0)
     for c in clicks:
         c["pct"] = round(100 * c["total"] / top) if top else 0
+    all_clicks = sum(c["total"] for c in clicks)
     return {"period": period, "label": label, "empty": False, "to": to, "start": start, "data_from": data_from,
-            "partial": first > start, "buckets": buckets, "peak": peak, "width": max(len(buckets), 1) * 10,
-            "visits_total": sum(d["visits"] for _, d in daily), "clicks": clicks}
+            "partial": first > start, "buckets": buckets, "peak": peak, "width": n * SLOT_W,
+            "height": TOP_H + BAR_H + DATE_H, "base_y": TOP_H + BAR_H, "daily": period == "1m",
+            "visits_total": visits_total, "clicks": clicks, "clicks_total": all_clicks,
+            # T-095 (owner): clicks per 100 visits of the period, and this week against the week before
+            "per100": round(all_clicks * 100 / visits_total, 1) if visits_total else None,
+            "week": _weeks(by_day, to, first)}
+
+
+def _weeks(by_day, to, first):
+    """{"visits": (this, previous), "clicks": (this, previous)} — the 7 days ending `to` against the 7 before; a week
+    that starts before the first recorded day is None (never shown as zero)."""
+    def total(end):
+        start = end - datetime.timedelta(days=6)
+        if start < first:
+            return None
+        v = c = 0
+        d = start
+        while d <= end:
+            x = by_day.get(d.isoformat()) or {}
+            v += x.get("visits", 0)
+            c += sum((x.get("clicks") or {}).values())
+            d += datetime.timedelta(days=1)
+        return v, c
+    this, prev = total(to), total(to - datetime.timedelta(days=7))
+    return {"visits": (this[0] if this else None, prev[0] if prev else None),
+            "clicks": (this[1] if this else None, prev[1] if prev else None)}
 
 
 def _buckets(daily, period):
@@ -249,8 +290,9 @@ def _buckets(daily, period):
     out = []
     if period == "1m":
         for day, d in daily:
-            out.append({"label": jalali.to_fa_digits(jalali.to_jalali(day)[2]), "title": jalali.format_date(day),
-                        "visits": d["visits"]})
+            jy, jm, jd = jalali.to_jalali(day)
+            out.append({"label": jalali.to_fa_digits(f"{jy}/{jm:02d}/{jd:02d}"), "title": jalali.format_date(day),
+                        "visits": d["visits"], "we": day.weekday() in (3, 4)})      # T-095: Thursday, Friday
     elif period in ("3m", "6m"):
         for i in range(0, len(daily), 7):
             chunk = daily[i:i + 7]

@@ -19,6 +19,7 @@
       <div class="chart__panel" id="chp-{{ cs.key }}-{{ ch.key }}"{% if win|length > 1 %} data-panel="sw-{{ cs.key }}-{{ first.switch }}"{% endif %}>
         {% if win|length > 1 %}<h4 class="chart__sub">{{ ch.switch_label }}</h4>{% endif %}
         <svg class="chart" viewBox="0 0 {{ ch.w }} {{ ch.h }}" role="img" aria-label="{{ ch.table_title|default:ch.title }}" focusable="false">
+          <text class="chart__unit" x="{{ ch.unit_x }}" y="20" text-anchor="middle">{{ ch.unit }}</text>{# T-095 #}
           {% for y, label in ch.ticks %}<line class="chart__grid" x1="{{ ch.plot_l }}" x2="{{ ch.plot_r }}" y1="{{ y }}" y2="{{ y }}"/><text class="chart__tick" x="{{ ch.axis_x }}" y="{{ y }}" dy="6" text-anchor="middle">{{ label }}</text>{% endfor %}
           {% for css, x, y, w, h, title in ch.bars %}<rect class="chart__bar chart__bar--{{ css }}" x="{{ x }}" y="{{ y }}" width="{{ w }}" height="{{ h }}" rx="3"><title>{{ title }}</title></rect>{% endfor %}
           <line class="chart__base" x1="{{ ch.plot_l }}" x2="{{ ch.plot_r }}" y1="{{ ch.base_y }}" y2="{{ ch.base_y }}"/>

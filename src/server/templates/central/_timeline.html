@@ -1,9 +1,16 @@
-{% load fa %}{# T-089 (owner): «حساب با مرکزی» — ONE timeline, newest on top, the same for owner, branch and central. #}
+{% load fa ledger_merge %}{# T-089 (owner): «حساب با مرکزی» — ONE timeline, newest on top, the same for owner, branch and central. #}
 {# red = invoice from central, green = payment to central with its source, own colour = goods back to central; an #}
 {# unconfirmed invoice is neutral «منتظر تأیید» and NOT in the balance. Tap = details. Needs `rows` (newest first) and `code`. #}
 {# T-093e: the detail pages belong to the branch (404 for the central manager), so the central manager gets no link to them. #}
 <ol class="timeline" aria-label="سوابق حساب با مرکزی، جدیدترین بالا">
-{% for r in rows %}{% if r.kind != "opening" %}
+{% for r in rows|pos_days_central %}{% if r.group %}{# T-095: lunch + dinner POS of one day = ONE green card #}
+  <li class="tl tl--pay tl--group"><details>
+    <summary><span class="tl__date">{{ r.date|jdate }}</span><span class="tl__what"><bdi>{{ r.first.obj.person.pos_label }}</bdi> — {{ r.parts|length|fa }} شیفت</span>
+      <strong class="tl__amt num">{{ r.amount|rial }}</strong></summary>
+    <div class="tl__body">{% for p in r.parts %}<div class="sumline"><span class="sumline__label">{% if not user.is_central_manager %}<a href="{% url 'central:payment_detail' code p.obj.pk %}"><bdi>{{ p.obj.closing.get_shift_display }}</bdi></a>{% else %}<bdi>{{ p.obj.closing.get_shift_display }}</bdi>{% endif %}</span><span class="sumline__amt">{{ p.credit|rial }}</span></div>{% owner_delete p.obj as del %}{% if del %}<p class="tl__del">{{ del }}</p>{% endif %}{% endfor %}
+      <p class="tl__by">مانده بعد از آن: {{ r.running|rial }}</p></div>
+  </details></li>
+{% elif r.kind != "opening" %}
   <li class="tl{% if r.unconfirmed %} tl--wait{% elif r.kind == 'invoice' %} tl--inv{% elif r.kind == 'return' %} tl--ret{% else %} tl--pay{% endif %}{% if r.obj.is_void or r.before_opening %} is-void{% endif %}">
     <details>
       <summary><span class="tl__date">{{ r.date|jdate }}</span>

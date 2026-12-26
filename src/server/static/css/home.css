@@ -332,6 +332,7 @@ html.hdlg-open { overflow: hidden; }
 .chart__grid { stroke: var(--h-line); stroke-width: 1; }
 .chart__base { stroke: var(--h-ink-2); stroke-width: 1.5; }
 .chart__tick, .chart__x { fill: var(--h-ink-2); font: 600 18px var(--h-font); }
+.chart__unit { fill: var(--h-ink-2); font: 700 16px var(--h-font); }   /* T-095: «میلیون تومان» on the axis */
 .chart__bar { stroke: var(--h-ivory); stroke-width: .5; }
 @media (forced-colors: active) { .chart__bar, .podium__block { forced-color-adjust: auto; } }
 

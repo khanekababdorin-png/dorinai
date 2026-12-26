@@ -7,21 +7,30 @@
   {% if chart.partial %}<p class="site-panel__note">از تاریخ {{ chart.data_from|jdate }} ثبت شده.</p>{% endif %}
   <figure class="site-chart">
     <figcaption>رشد بازدید — {{ chart.label }} <small class="muted">(جمع {{ chart.visits_total|fa }} بازدید؛ بیشترین در یک ستون {{ chart.peak|fa }})</small></figcaption>
-    <svg class="site-bars" viewBox="0 0 {{ chart.width }} 100" preserveAspectRatio="none" role="img" aria-label="نمودار بازدید {{ chart.label }}">
-      <line class="site-bars__base" x1="0" y1="100" x2="{{ chart.width }}" y2="100"></line>
-      {% for b in chart.buckets %}<rect class="site-bars__bar" x="{{ b.x }}" y="{{ b.y }}" width="8" height="{{ b.pct }}"><title>{{ b.title }}: {{ b.visits|fa }} بازدید</title></rect>{% endfor %}
-    </svg>
-    <div class="site-bars__axis"><span>{{ chart.buckets.0.title }}</span><span>{{ chart.to|jdate }}</span></div>
+    {# T-095 (owner): narrower bars, the count above each bar, the exact date under every bar (turned, one line), #}
+    {# Thursday and Friday in another colour; days before the first data are not drawn. Scrolls sideways on a phone. #}
+    <div class="site-scroll table-wrap"><svg class="site-bars" width="{{ chart.width }}" height="{{ chart.height }}" viewBox="0 0 {{ chart.width }} {{ chart.height }}" role="img" aria-label="نمودار بازدید {{ chart.label }}">
+      <line class="site-bars__base" x1="0" y1="{{ chart.base_y }}" x2="{{ chart.width }}" y2="{{ chart.base_y }}"></line>
+      {% for b in chart.buckets %}<rect class="site-bars__bar{% if b.we %} site-bars__bar--we{% endif %}" x="{{ b.x }}" y="{{ b.y }}" width="9" height="{{ b.pct }}"><title>{{ b.title }}: {{ b.visits|fa }} بازدید</title></rect>
+      <text class="site-bars__n" x="{{ b.cx }}" y="{{ b.ty }}" text-anchor="middle">{{ b.visits|fa }}</text>
+      <text class="site-bars__d" x="{{ b.cx }}" y="{{ b.ly }}" transform="rotate(-90 {{ b.cx }} {{ b.ly }})" text-anchor="end" direction="ltr" dominant-baseline="middle">{{ b.label }}</text>{% endfor %}
+    </svg></div>
+    {% if chart.daily %}<p class="site-key"><i class="key key--we" aria-hidden="true"></i> پنجشنبه و جمعه</p>{% endif %}
     <details class="site-table"><summary>جدول عددها</summary>
       <table class="table"><thead><tr><th>بازه</th><th class="num-col">بازدید</th></tr></thead>
         <tbody>{% for b in chart.buckets %}<tr><td>{{ b.title }}</td><td class="num-col">{{ b.visits|fa }}</td></tr>{% endfor %}</tbody></table>
     </details>
   </figure>
   <figure class="site-chart">
-    <figcaption>کلیک هر شعبه (تلفن، گوگل‌مپ، نشان) — {{ chart.label }}</figcaption>
+    <figcaption>کلیک هر شعبه — {{ chart.label }}</figcaption>
     <ul class="site-hbars">{% for c in chart.clicks %}
-      <li><span class="site-hbars__name">{{ c.name }}</span><svg class="site-hbars__track" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><rect class="site-hbars__fill" x="0" y="0" width="{{ c.pct }}" height="10"></rect></svg><span class="site-hbars__val">{{ c.total|fa }}</span></li>{% endfor %}
+      <li><span class="site-hbars__name">{{ c.name }}</span><svg class="site-hbars__track" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><rect class="site-hbars__fill" x="0" y="0" width="{{ c.pct }}" height="10"></rect></svg><span class="site-hbars__val">{{ c.total|fa }}</span>
+        <span class="site-kinds">{% if c.tel is None %}<span class="missing">جزئیات بعد از به‌روزرسانی بعدی</span>{% else %}تلفن {{ c.tel|fa }} · گوگل‌مپ {{ c.gmaps|fa }} · نشان {{ c.neshan|fa }}{% endif %}</span></li>{% endfor %}
     </ul>
+    {# T-095 (owner): clicks per 100 visits, this week against the week before (real data only) #}
+    <div class="sumline"><span class="sumline__label">کلیک در هر ۱۰۰ بازدید</span><span class="sumline__amt">{% if chart.per100 is None %}<span class="missing">داده ثبت نشده</span>{% else %}{{ chart.per100|floatformat:"-1"|fa }}{% endif %}</span></div>
+    <div class="sumline"><span class="sumline__label">بازدید این هفته / هفتهٔ قبل</span><span class="sumline__amt">{% if chart.week.visits.0 is None %}—{% else %}{{ chart.week.visits.0|fa }}{% endif %} / {% if chart.week.visits.1 is None %}<span class="missing">داده ثبت نشده</span>{% else %}{{ chart.week.visits.1|fa }}{% endif %}</span></div>
+    <div class="sumline"><span class="sumline__label">کلیک این هفته / هفتهٔ قبل</span><span class="sumline__amt">{% if chart.week.clicks.0 is None %}—{% else %}{{ chart.week.clicks.0|fa }}{% endif %} / {% if chart.week.clicks.1 is None %}<span class="missing">داده ثبت نشده</span>{% else %}{{ chart.week.clicks.1|fa }}{% endif %}</span></div>
   </figure>
   {% endif %}
   {% endif %}

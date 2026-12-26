@@ -18,7 +18,7 @@ from . import contest as C
 
 # viewBox: 360 wide so the 18-unit text is ≥ 16px on a 390px phone (UI rule 5); the page caps the width on desktop
 W, H = 360, 236
-PAD_T, PAD_B, PAD_L = 14, 34, 4
+PAD_T, PAD_B, PAD_L = 34, 34, 4            # T-095: room on top for the unit of the amount axis
 FONT = 18                           # = .chart__tick / .chart__x font size in the CSS (viewBox units)
 CHAR = 10.5                         # width of one Persian digit / letter at FONT (estimate, a little generous)
 STAGGER = 22                        # second row of x labels when they do not fit side by side
@@ -50,18 +50,38 @@ class Series:
     css: str                         # b1 / b2 / b3
 
 
+UNIT = "میلیون تومان"               # T-095 (owner): the axis and the tables in million toman; stored values stay rial
+
+
 def _million(v):
-    return jalali.to_fa_digits(f"{round(v / 1_000_000):,}").replace(",", "٬")
+    """rial → million toman (toman = rial ÷ 10), one decimal only when needed. Display only."""
+    t = v / 10_000_000
+    s = f"{t:,.1f}" if abs(t - round(t)) >= 0.05 else f"{round(t):,}"
+    return jalali.to_fa_digits(s.replace(".0", "") if s.endswith(".0") else s).replace(",", "٬").replace(".", "٫")
+
+
+def _mt(v):
+    """A table cell in million toman (one decimal), «داده ثبت نشده» when missing."""
+    if v is None:
+        return "داده ثبت نشده"
+    return jalali.to_fa_digits(f"{v / 10_000_000:,.1f}").replace(",", "٬").replace(".", "٫")
 
 
 def _nice(v):
+    """A round top of the axis IN RIAL whose four steps are round in million toman."""
     if v <= 0:
-        return 1_000_000
-    mag = 10 ** (len(str(int(v))) - 1)
-    for m in (1, 1.2, 1.6, 2, 2.4, 3, 4, 5, 6, 8, 10):        # each ÷ 4 gives round tick labels
+        return 10_000_000
+    return int(_nice_units(v / 10_000_000) * 10_000_000)
+
+
+def _nice_units(v):
+    if v <= 0:
+        return 1
+    mag = 10 ** (len(str(int(v))) - 1) if v >= 1 else 1
+    for m in (0.4, 0.8, 1, 1.2, 1.6, 2, 2.4, 3, 4, 5, 6, 8, 10):     # each ÷ 4 gives round tick labels
         if v <= m * mag:
-            return int(m * mag)
-    return int(10 * mag)
+            return m * mag
+    return 10 * mag
 
 
 @dataclass
@@ -82,6 +102,8 @@ class Chart:
     table_title: str = ""                            # the table window's title (default: the chart title)
     w: int = W
     h: int = H
+    unit: str = UNIT                                 # T-095: written above the amount column (right edge)
+    unit_x: float = round(W - len(UNIT) * CHAR * 0.8 / 2 - 2, 1)   # centred so the whole word stays inside
     plot_l: float = PAD_L                            # the plot (bars + grid) runs from plot_l to plot_r
     plot_r: float = W
     axis_x: float = W                                # centre of the amount column (right of plot_r)
@@ -92,18 +114,19 @@ def _y(v, top):
     return round(PAD_T + (H - PAD_B - PAD_T) * (1 - float(v) / top), 1)
 
 
-def _layout(ch, top, labels):
+def _layout(ch, top, labels, one_line=False):
     """The amount column (right, as wide as its longest label), the slots of the plot (slot 0 on the RIGHT) and the
     x labels (a second row when they would touch). Returns (centres, span)."""
     ticks = [_million(top * k / 4) for k in range(5)]
-    aw = max(len(t) for t in ticks) * CHAR + 12
+    aw = max(max(len(t) for t in ticks) * CHAR + 12, 40)
     ch.plot_r = round(W - aw, 1)
     ch.axis_x = round(W - aw / 2, 1)
     ch.ticks = [(_y(top * k / 4, top), t) for k, t in enumerate(ticks)]
     n = len(labels)
     span = (ch.plot_r - PAD_L) / n
     xs = [round(ch.plot_r - span * (i + 0.5), 1) for i in range(n)]
-    stagger = any(len(t) * CHAR > span - 6 for t in labels)
+    # T-095 (owner): weekday names stay on ONE straight line, each centred under its own bars
+    stagger = not one_line and any(len(t) * CHAR > span - 6 for t in labels)
     ch.h = H + (STAGGER if stagger else 0)
     ch.xlabels = [(x, H - PAD_B + 24 + (STAGGER if stagger and i % 2 else 0), t) for i, (x, t) in enumerate(zip(xs, labels))]
     return xs, span
@@ -132,7 +155,7 @@ def weekday_chart(sets, today_day):
     """Average sales of each weekday over the last 8 weeks of complete days (amounts only, no percentage).
     sets = [(Series, daily)] — one per branch the user may see (a manager: only their own). A branch with fewer than
     two weeks of complete reports has no bars (its legend says so); no branch with enough → «داده کافی نیست»."""
-    ch = Chart("weekday", "میانگین فروش هر روز هفته", note="هشت هفته‌ی اخیر، فقط روزهای با گزارش کامل، میلیون ریال")
+    ch = Chart("weekday", "میانگین فروش هر روز هفته", note="هشت هفته‌ی اخیر، فقط روزهای با گزارش کامل")
     usual = []
     for s, daily in sets:
         u, _ = C.weekday_usual(daily, today_day + timedelta(days=1))
@@ -144,7 +167,7 @@ def weekday_chart(sets, today_day):
         return ch
     vals = [v for _, u in usual if u for v, _ in u.values()]
     top = _nice(float(max(vals)))
-    xs, span = _layout(ch, top, [SHORT_WD[wd] for wd in SAT_FIRST])
+    xs, span = _layout(ch, top, [SHORT_WD[wd] for wd in SAT_FIRST], one_line=True)
     one = len(sets) == 1
     for i, wd in enumerate(SAT_FIRST):
         name = jalali.WEEKDAYS[wd]
@@ -159,12 +182,12 @@ def weekday_chart(sets, today_day):
         _group(ch, xs[i], span, top, group)
     if one:
         u = usual[0][1]
-        ch.table_head = ["روز هفته", "میانگین فروش", "تعداد روز"]
-        ch.table = [[jalali.WEEKDAYS[wd], _fmt(round(u[wd][0])) if wd in u else "داده ثبت نشده",
+        ch.table_head = ["روز هفته", f"میانگین فروش ({UNIT})", "تعداد روز"]
+        ch.table = [[jalali.WEEKDAYS[wd], _mt(round(u[wd][0])) if wd in u else "داده ثبت نشده",
                      jalali.to_fa_digits(u[wd][1]) if wd in u else "۰"] for wd in SAT_FIRST]
     else:
-        ch.table_head = ["روز هفته"] + [s.label for s, _ in usual]
-        ch.table = [[jalali.WEEKDAYS[wd]] + [_fmt(round(u[wd][0])) if u and wd in u else "داده ثبت نشده"
+        ch.table_head = ["روز هفته"] + [f"{s.label} ({UNIT})" for s, _ in usual]
+        ch.table = [[jalali.WEEKDAYS[wd]] + [_mt(round(u[wd][0])) if u and wd in u else "داده ثبت نشده"
                                              for _, u in usual] for wd in SAT_FIRST]
     return ch
 
@@ -206,7 +229,7 @@ def money_charts(sets):
     """Monthly sales and monthly expenses (owner + partners), three bars per month, behind ONE «فروش / هزینه» switch.
     sets = [(Series, month_rows)] with the same months. Both charts share ONE rial scale, so switching never changes
     the size of a bar. Returns [sales chart, expenses chart] (both «not enough» when no month has sales)."""
-    note = "میلیون ریال؛ هزینه = هزینه‌های روزانه‌ی شعبه (همان عدد گزارش‌ها)"
+    note = "هزینه = هزینه‌های روزانه‌ی شعبه (همان عدد گزارش‌ها)"
     sales = Chart("money-sales", "فروش و هزینه‌ی هر ماه", note=note, switch="money", switch_label="فروش")
     cost = Chart("money-cost", "فروش و هزینه‌ی هر ماه", note=note, switch="money", switch_label="هزینه")
     series = [s for s, _ in sets]
@@ -228,9 +251,9 @@ def money_charts(sets):
                 extra = f" ({jalali.to_fa_digits(r[3])} روز بدون گزارش کامل)" if idx == 2 and r[3] and v is not None else ""
                 group.append((s.css, v, f"{s.label}، {what} {C.month_label(jy, jm)}: {_fmt(v)} ریال{extra}"))
             _group(ch, xs[i], span, top, group)
-        ch.table_head = ["ماه"] + [s.label for s in series]
+        ch.table_head = ["ماه"] + [f"{s.label} ({UNIT})" for s in series]
         ch.table = [[C.month_label(jy, jm)] + [
-            _fmt(rows[i][idx]) + (f" ({jalali.to_fa_digits(rows[i][3])} روز بدون گزارش کامل)"
+            _mt(rows[i][idx]) + (f" ({jalali.to_fa_digits(rows[i][3])} روز بدون گزارش کامل)"
                                   if idx == 2 and rows[i][3] and rows[i][idx] is not None else "")
             for _, rows in sets] for i, (jy, jm, *_) in enumerate(rows0)]
     sales.table_title, cost.table_title = "فروش هر ماه", "هزینه‌ی هر ماه"

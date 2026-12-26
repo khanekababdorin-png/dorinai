@@ -1121,7 +1121,7 @@ html { overscroll-behavior-y: contain; }   /* our own pull-to-refresh replaces t
 .site-periods { margin: 6px 0 10px; }
 .site-chart { margin: 0 0 16px; }
 .site-chart figcaption { font-weight: 800; margin-bottom: 6px; }
-.site-bars { display: block; width: 100%; height: 160px; }
+.site-bars { display: block; margin-inline: auto; }   /* T-095: real size (text never stretched); scrolls on a phone */
 .site-bars__bar { fill: var(--ruby-700, #7a1630); }
 .site-bars__bar:hover { fill: var(--gold-600, #b8892b); }
 .site-bars__base { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
@@ -1796,4 +1796,12 @@ fieldset.wh-off:disabled input, fieldset.wh-off:disabled select, fieldset.wh-off
 .wh-hints { margin: 0 0 10px; }
 .wh-hint { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: 0 0 6px;
   padding: 8px 12px; border: 1px dashed #b9a98a; border-radius: 10px; background: #f3eee4; font-weight: 700; }
+/* T-095 (owner): the site visits chart — count above, turned date below, Thursday / Friday in another colour */
+.site-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 4px; }
+.site-bars__bar--we { fill: #b8892b; }
+.site-bars__n { fill: var(--ink); font-family: inherit; font-size: 11px; font-weight: 700; }
+.site-bars__d { fill: var(--ink-2); font-family: inherit; font-size: 11px; font-weight: 600; }
+.site-key { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; color: var(--ink-2); }
+.key--we { display: inline-block; width: 14px; height: 14px; border-radius: 3px; background: #b8892b; }
+.site-kinds { grid-column: 1 / -1; color: var(--ink-2); font-weight: 600; }
 

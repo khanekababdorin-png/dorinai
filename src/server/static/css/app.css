@@ -1584,6 +1584,8 @@ fieldset.wh-off:disabled input, fieldset.wh-off:disabled select, fieldset.wh-off
 .wh-factor { width: 6rem; text-align: left; }
 .wh-switch { align-items: center; gap: 8px; }
 .wh-sales { margin: 4px 0 8px; }
+.wh-kind { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.wh-kind .btn { flex: 1 1 10rem; min-height: 44px; }
 .wh-diff { min-height: 1.8em; margin: 4px 0 0; font-weight: 800; }
 .wh-old > details { border-style: dashed; }
 .wh-tldiff { display: inline-block; font-size: var(--t-min); }

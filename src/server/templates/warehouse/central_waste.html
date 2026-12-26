@@ -8,13 +8,30 @@
 {% include "warehouse/_groups.html" %}
 {% if group %}
 {% if enter %}
+{% if can_return %}{# T-094 part E: one clear choice #}
+<nav class="wh-kind" aria-label="نوع">
+  <a class="btn {% if kind == 'waste' %}btn--primary{% else %}btn--ghost{% endif %}" href="?g={{ group.code }}"{% if kind == 'waste' %} aria-current="page"{% endif %}>ضایعات جزئی</a>
+  <a class="btn {% if kind == 'return' %}btn--primary{% else %}btn--ghost{% endif %}" href="?g={{ group.code }}&amp;kind=return"{% if kind == 'return' %} aria-current="page"{% endif %}>برگشت به تأمین‌کننده</a>
+</nav>
+<p class="hint">{% if kind == 'return' %}از موجودی و از حساب تأمین‌کننده کم می‌شود.{% else %}فقط از موجودی کم می‌شود. افتِ معمولِ آماده‌سازی که در خرید حساب شده، دوباره ثبت نشود.{% endif %}</p>
+{% endif %}
+{% if kind == 'return' %}
+<form method="post" class="card form narrow" novalidate{% if ret_form.errors %} data-dirty{% endif %}>
+  <h2>برگشت به تأمین‌کننده</h2>{% csrf_token %}<input type="hidden" name="kind" value="return">
+  {% for e in ret_form.non_field_errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
+  {% for field in ret_form.hidden_fields %}{{ field }}{% endfor %}
+  {% for field in ret_form.visible_fields %}{% include "accounts/_field.html" %}{% endfor %}
+  <div class="form__actions"><button type="submit" class="btn btn--primary">ثبت برگشت</button></div>
+</form>
+{% else %}
 <form method="post" class="card form narrow" novalidate{% if form.errors %} data-dirty{% endif %}>
-  <h2>ثبت ضایعات</h2>{% csrf_token %}
+  <h2>{% if can_return %}ضایعات جزئی{% else %}ثبت ضایعات{% endif %}</h2>{% csrf_token %}<input type="hidden" name="kind" value="waste">
   {% for e in form.non_field_errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
   {% for field in form.hidden_fields %}{{ field }}{% endfor %}
   {% for field in form.visible_fields %}{% include "accounts/_field.html" %}{% endfor %}
   <div class="form__actions"><button type="submit" class="btn btn--primary">ثبت ضایعات</button></div>
 </form>
+{% endif %}
 {% endif %}
 <section class="card" aria-labelledby="wh-hist">
   <div class="card__head wh-hist__head"><h2 id="wh-hist">سوابق</h2>{% if more %}<a class="btn btn--ghost btn--sm" href="?all=1">همه‌ی روزها</a>{% endif %}</div>

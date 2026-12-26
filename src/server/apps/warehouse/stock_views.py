@@ -237,8 +237,28 @@ def waste(request, place, ctx):
     if g is None:                       # T-093g: choose the group first
         return render(request, "warehouse/central_waste.html", {**ctx, "enter": False, "rows": [], "more": False})
     enter = svc.can_write(request.user, place)
-    form = WasteForm(request.POST or None, group=g, initial={"day": timezone.localdate(), "client_token": uuid.uuid4().hex})
-    if request.method == "POST" and form.is_valid():
+    # T-094 (owner) part E: at Central ONE choice — «ضایعات جزئی» (stock only) or «برگشت به تأمین‌کننده» (stock AND the
+    # supplier's account: the T-088 / T-093b «مرجوعی بار», the same form and save as «خرید مرکزی»)
+    can_return = enter and svc.access.is_central(place) and (request.user.is_owner or request.user.is_central_manager)
+    kind = (request.POST.get("kind") if request.method == "POST" else request.GET.get("kind")) or "waste"
+    kind = kind if can_return and kind == "return" else "waste"
+    ret_form = None
+    if can_return and kind == "return":
+        from apps.central.office_views import _return_form, _return_save
+        from apps.parties import services as parties
+        ret_form = _return_form(request, parties, request.POST if request.method == "POST" else None)
+        ret_form.fields["stock_item"].queryset = svc.stock_items(g)
+        ret_form.fields["stock_item"].required = True
+        ret_form.fields["weight_kg"].required = True
+        if request.method == "POST" and ret_form.is_valid():
+            e = _return_save(request, ret_form)
+            if e is not None:
+                messages.success(request, f"برگشت «{e.stock_item.name}» به «{e.account.counterparty.name}» ثبت شد: از موجودی "
+                                          f"و از بدهی مرکزی به او کم شد (پرداخت نیست).")
+                return redirect(f"{request.path}?g={g.code}")
+    form = WasteForm(request.POST if request.method == "POST" and kind == "waste" else None, group=g,
+                     initial={"day": timezone.localdate(), "client_token": uuid.uuid4().hex})
+    if request.method == "POST" and kind == "waste" and form.is_valid():
         w = _save_waste(request, place, form)
         if w is not None:
             messages.success(request, f"ضایعات «{w.item.name}» {svc.amount_text(w.qty, w.item.is_piece)} ثبت شد و از موجودی کم شد.")
@@ -251,7 +271,8 @@ def waste(request, place, ctx):
         w.text = svc.amount_text(w.qty, w.unit == Item.Unit.PIECE)
         w.editable = svc.can_write(request.user, place, w)
     return _done(request, render(request, "warehouse/central_waste.html",
-                                 {**ctx, "enter": enter, "form": form, "rows": rows, "more": more}), g)
+                                 {**ctx, "enter": enter, "form": form, "rows": rows, "more": more,
+                                  "can_return": can_return, "kind": kind, "ret_form": ret_form}), g)
 
 
 def waste_edit(request, place, pk, ctx):

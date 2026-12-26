@@ -580,3 +580,44 @@ class PilotTests(Base):
         wsvc.set_pilot_open(req(self.owner), False)
         wsvc.set_pilot_open(req(self.owner), True)
         self.assertFalse(wsvc.official_start())
+
+
+# ------------------------------------------------------------------ part E: central waste — one choice
+
+from apps.parties import services as party_svc  # noqa: E402
+
+
+class CentralWasteChoiceTests(Base):
+    def test_partial_waste_lowers_stock_only(self):
+        self.cnt(self.d[5], 5)
+        before = self.money()
+        self.login(self.cm)
+        url = f"/warehouse/{self.kitchen.code}/waste/?g=cold"
+        r = self.client.post(url, {"kind": "waste", "item": self.plain.pk, "qty": "2", "reason": "آزمون",
+                                   "day": jalali.format_input(self.today), "client_token": "t-e-1"})
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(self.total(), D("48"))
+        self.assertEqual(self.money(), before)
+
+    def test_return_to_supplier_lowers_stock_and_account(self):
+        self.cnt(self.d[5], 5)
+        acc_before = party_svc.account(self.acc).balance
+        self.login(self.cm)
+        url = f"/warehouse/{self.kitchen.code}/waste/?g=cold&kind=return"
+        page = self.client.get(url).content.decode()
+        self.assertIn("برگشت به تأمین‌کننده", page)
+        r = self.client.post(url, {"kind": "return", "ret-account": self.acc.pk, "ret-entry_date": jalali.format_input(self.today),
+                                   "ret-stock_item": self.plain.pk, "ret-weight_kg": "3", "ret-amount": "900",
+                                   "ret-client_token": "t-e-2"})
+        self.assertEqual(r.status_code, 302, r.content.decode()[:3000] if r.status_code != 302 else "")
+        self.assertEqual(self.total(), D("47"))
+        self.assertNotEqual(party_svc.account(self.acc).balance, acc_before)
+        # an item is required in this form
+        r = self.client.post(url, {"kind": "return", "ret-account": self.acc.pk, "ret-entry_date": jalali.format_input(self.today),
+                                   "ret-amount": "900", "ret-client_token": "t-e-3"})
+        self.assertEqual(r.status_code, 200)
+
+    def test_branch_has_no_supplier_choice(self):
+        self.login(self.mf)
+        page = self.client.get("/warehouse/fatemi/waste/?g=cold&kind=return").content.decode()
+        self.assertNotIn("برگشت به تأمین‌کننده", page)

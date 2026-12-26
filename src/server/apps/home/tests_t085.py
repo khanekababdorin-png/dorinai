@@ -366,6 +366,21 @@ class CentralCostsTests(HomeBase):
         self.assertEqual((cc.total, cc.usual, cc.warn, cc.above_percent), (700_000, 500_000, True, 40))
         self.assertIn("۴۰٪ بیشتر از معمول", self.page(self.owner))
 
+    def test_t093e_full_months_without_such_exits_give_no_comparison(self):
+        """Owner's screenshot: «بیشتر از معمول» while the usual amount was 0 — no history, so no comparison or warning."""
+        from apps.branch.models import CashClosing
+        from apps.finance.models import SourceExit
+        from apps.parties.tests_t013_flow import D
+        fat = self.locs["fatemi"]
+        CashClosing.objects.create(location=fat, business_date=jd(1405, 7, 1), shift=3, created_by=self.owner)
+        SourceExit.objects.create(location=fat, source=self.exit_source("fatemi"), exit_date=D, title="C", amount=700_000,
+                                  created_by=self.owner)
+        cc = {c.location.code: c for c in self.client_ctx()["central_costs"]}["fatemi"]
+        self.assertEqual((cc.total, cc.learning, cc.usual, cc.warn, cc.above_percent), (700_000, True, None, False, None))
+        html = self.page(self.owner)
+        self.assertNotIn("بیشتر از معمول", html)
+        self.assertNotIn("معمول تا همین روز ماه", html)
+
     def client_ctx(self):
         from apps.home.tests import dq
         from apps.parties.tests_t013_flow import D

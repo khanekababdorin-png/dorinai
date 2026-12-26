@@ -8,11 +8,11 @@
 {# T-089 (owner): one big summary box (invoices, payments, balance — the sign says who owes), the date filter, then ONE #}
 {# timeline newest first; each entry its own small card with the date as a tab; tap = details; opening at the bottom #}
 <section class="sumbox">
-  <div class="sumbox__cell sumbox__cell--inv"><span class="sumbox__label">جمع فاکتورها</span><strong class="sumbox__amt num">{{ led.account.invoices|rial }}</strong></div>
-  <div class="sumbox__cell sumbox__cell--pay"><span class="sumbox__label">جمع پرداخت‌ها</span><strong class="sumbox__amt num">{{ led.account.payments|rial }}</strong></div>
-  {% if led.account.returns %}<div class="sumbox__cell sumbox__cell--ret"><span class="sumbox__label">جمع مرجوعی بار</span><strong class="sumbox__amt num">{{ led.account.returns|rial }}</strong></div>{% endif %}
+  <div class="sumbox__cell sumbox__cell--inv"><span class="sumbox__label">جمع فاکتورها</span><strong class="sumbox__amt{% if led.account.invoices|rial|length > 13 %} sumbox__amt--long{% endif %} num">{{ led.account.invoices|rial }}</strong></div>
+  <div class="sumbox__cell sumbox__cell--pay"><span class="sumbox__label">جمع پرداخت‌ها</span><strong class="sumbox__amt{% if led.account.payments|rial|length > 13 %} sumbox__amt--long{% endif %} num">{{ led.account.payments|rial }}</strong></div>
+  {% if led.account.returns %}<div class="sumbox__cell sumbox__cell--ret"><span class="sumbox__label">جمع مرجوعی بار</span><strong class="sumbox__amt{% if led.account.returns|rial|length > 13 %} sumbox__amt--long{% endif %} num">{{ led.account.returns|rial }}</strong></div>{% endif %}
   <div class="sumbox__cell sumbox__cell--bal{% if balance_signed is not None and balance_signed < 0 %} is-bad{% elif balance_signed %} is-good{% endif %}"><span class="sumbox__label">مانده فعلی</span>
-    <strong class="sumbox__amt num">{% if balance_signed is None %}<span class="missing">ناقص</span>{% else %}{{ balance_signed|signed_rial }}{% endif %}</strong></div>
+    <strong class="sumbox__amt{% if balance_signed is not None and balance_signed|signed_rial|length > 13 %} sumbox__amt--long{% endif %} num">{% if balance_signed is None %}<span class="missing">ناقص</span>{% else %}{{ balance_signed|signed_rial }}{% endif %}</strong></div>
   {% if can_write or edit_name_url %}<div class="sumbox__actions btn-row">
     {% if can_write %}<a class="btn btn--primary btn--sm" href="{{ entry_url }}?kind=invoice">+ فاکتور</a>
     {% if not acc.is_central %}<a class="btn btn--primary btn--sm" href="{{ entry_url }}?kind=payment">+ پرداخت</a>{% endif %}{% endif %}

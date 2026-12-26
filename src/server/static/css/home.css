@@ -26,7 +26,7 @@ body.home2 {
 }
 @media (min-width: 860px) { body.home2 { background-size: auto, 360px, auto; } }
 .home2 .page { max-width: 1160px; padding-bottom: 64px; }
-.home2 .app-footer { color: var(--h-gold-soft); }
+.home2 .app-footer, .home2 .app-footer small, .home2 .app-pw a { color: var(--h-gold-soft); }
 .home2 :focus-visible { outline: 3px solid var(--h-gold-hi); outline-offset: 3px; }
 .visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .home2 .missing { color: var(--h-ink-2); font-weight: 600; }
@@ -36,7 +36,7 @@ body.home2 {
 .hsec__title { margin: 14px 4px 0; font-size: 1.32rem; font-weight: 800; line-height: 1.35; color: var(--h-gold-hi);
   overflow-wrap: break-word; min-width: 0; }
 .hgrid { display: grid; gap: 0 18px; grid-template-columns: minmax(0, 1fr); }
-.hgrid--two { margin-top: 8px; align-items: start; }
+.hgrid--two { margin-top: 8px; }                 /* T-093e: neighbours have the same height (stretch) */
 @media (min-width: 860px) {
   .hgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .hgrid--one { grid-template-columns: minmax(0, 560px); }
@@ -54,7 +54,9 @@ body.home2 {
 /* T-091b (owner: «extra lines and small edges at the joint»): tab + window = ONE shape. The tab and its two curved
    feet reach 4px INTO the face (no hairline at any zoom), the face is flat along its top edge (180deg gradient, same
    colour as the tab), no white top highlight on either part (it broke at the joint), and the feet stay clear of the
-   window's rounded corner (start >= 30px). Plain gradients only: Chrome + iPhone Safari. */
+   window's rounded corner (start >= 30px). Plain gradients only: Chrome + iPhone Safari.
+   T-093e: the curve ends exactly at the foot's own edge (radius 16px in a 16px box) — before, it ended 1px earlier and
+   left a small square step at both ends. */
 .win__tab {
   position: absolute; bottom: calc(100% - 4px); inset-inline-start: 34px; height: 31px; padding: 3px 14px 0;
   border-radius: 15px 15px 0 0; background: var(--face); color: var(--tab-ink);
@@ -62,14 +64,17 @@ body.home2 {
 }
 .win__tab::before, .win__tab::after { content: ""; position: absolute; bottom: 0; width: 16px; height: 20px; }
 .win__tab::before { right: -15px;
-  background: radial-gradient(circle at 100% 0, transparent 14.6px, var(--face) 15.2px) top / 16px 16px no-repeat,
+  background: radial-gradient(circle at 100% 0, transparent 15.5px, var(--face) 16.1px) top / 16px 16px no-repeat,
               linear-gradient(var(--face), var(--face)) bottom / 100% 4px no-repeat; }
 .win__tab::after { left: -15px;
-  background: radial-gradient(circle at 0 0, transparent 14.6px, var(--face) 15.2px) top / 16px 16px no-repeat,
+  background: radial-gradient(circle at 0 0, transparent 15.5px, var(--face) 16.1px) top / 16px 16px no-repeat,
               linear-gradient(var(--face), var(--face)) bottom / 100% 4px no-repeat; }
 /* the whole window (tab included) is the tap target; inner controls sit above it */
 .win__open { position: absolute; inset: -27px 0 0; border-radius: 20px; z-index: 1; }
 .win .act, .win .switch, .win .rows a, .win .more, .win form, .win .panel a { position: relative; z-index: 2; }
+/* T-093e: here `act` is only a link / button line, not the bordered action box of app.css */
+.home2 .act { border: 0; border-radius: 0; background: none; overflow: visible; margin: 8px 0 0; }
+.home2 .act > a:not(.btn-h) { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; color: var(--h-crimson); }
 .win:has(> .win__open:active) {
   transform: translateY(6px);
   box-shadow: 0 1px 0 var(--edge), 0 3px 0 var(--edge-2), 0 10px 14px -6px var(--h-drop);
@@ -87,7 +92,7 @@ body.home2 {
    amount has its OWN full-width row under them, so nothing can ever lie on it. Its size follows the tile width
    (container units) and, as a last resort, a very long number wraps instead of running under anything. */
 .tile { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name art" "meta art" "big big";
-  grid-template-rows: auto 1fr auto; align-items: center; gap: 4px 8px; container-type: inline-size; }
+  grid-template-rows: auto 1fr auto; align-items: center; gap: 4px 8px; container-type: inline-size; height: 100%; }
 .tile__text { display: contents; }
 .tile__name { margin: 0; font-size: 1.02rem; font-weight: 700; line-height: 1.4; color: var(--h-ink-2); }
 .tile__meta { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 0; }
@@ -106,7 +111,7 @@ body.home2 {
 .tone--neg { color: var(--h-bad); }
 .tone--pos { color: var(--h-good); }
 .art { display: block; overflow: visible; filter: drop-shadow(0 8px 6px rgba(59, 6, 23, .33)); }
-.tile .art { grid-area: art; align-self: start; justify-self: end; width: 84px; margin: -8px 0 0 -4px; }
+.tile .art { grid-area: art; align-self: start; justify-self: end; width: 84px; margin: 4px 0 0; }   /* T-093e: always inside */
 @media (min-width: 860px) {
   .tile .art { width: 92px; }
   .big { font-size: 1.7rem; }
@@ -124,7 +129,7 @@ body.home2 {
 /* ---- list windows: counterparties, exits ---- */
 .win__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .win__head h2 { margin: 0; font-size: 1.2rem; font-weight: 800; line-height: 1.35; color: var(--h-crimson); }
-.win__head .art { width: 96px; flex: none; margin: -30px 0 -12px -6px; }
+.win__head .art { width: 96px; flex: none; margin: 4px 0; align-self: flex-start; }   /* T-093e: always inside */
 /* T-091b: the text side of a head may shrink (a long amount wraps, never runs under the picture) */
 .win__head > div { flex: 1 1 0; min-width: 0; container-type: inline-size; }
 .win__head > div .big { font-size: 1.6rem; font-size: clamp(1.05rem, 8.5cqi, 1.8rem); }
@@ -151,6 +156,7 @@ body.home2 {
 .rows .row { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 48px; padding: 6px 2px;
   border-bottom: 1px solid var(--h-line); color: inherit; text-decoration: none; }
 .rows li:last-child > .row { border-bottom: 0; }
+.rows .row:has(> span > small) { align-items: baseline; padding-block: 10px; }   /* T-093e: amount on the line of the name */
 .rows a.row:hover { background: rgba(216, 177, 111, .12); }
 .rows b { font-size: 1.05rem; font-weight: 800; white-space: nowrap; }
 .rows small { display: block; color: var(--h-ink-2); font-size: var(--t-min); font-weight: 400; }
@@ -163,23 +169,16 @@ body.home2 {
 .sum { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; margin: 10px 0 0;
   padding-top: 8px; border-top: 1px dashed var(--h-line); font-weight: 600; }
 .note { margin: 4px 0; font-size: var(--t-min); color: var(--h-ink-2); }
-.pend { margin: 10px 0 4px; padding: 2px 12px; border-radius: 14px; background: var(--h-paper);
-  box-shadow: inset 0 2px 5px rgba(109, 69, 23, .2); }
-.med { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; margin-inline-end: 8px;
-  font-weight: 900; color: var(--h-gold-dark); vertical-align: middle;
-  background: radial-gradient(circle at 35% 28%, var(--h-ivory), var(--h-gold) 55%, var(--h-gold-deep));
-  box-shadow: 0 2px 0 var(--h-edge-2); }
 .home2 form.inline { display: inline; margin: 0; }
 
 /* raised gold button (and ruby for an approval) */
 .btn-h { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 6px 18px;
   border: 0; border-radius: 13px; font: inherit; font-weight: 700; text-decoration: none; cursor: pointer;
-  color: var(--h-gold-dark); background: linear-gradient(var(--h-gold-hi), var(--h-gold) 60%, var(--h-gold-deep));
+  color: var(--h-ink); background: linear-gradient(var(--h-gold-hi), var(--h-gold) 60%, var(--h-edge));
   box-shadow: inset 0 1px 0 var(--h-hilite-soft), 0 3px 0 var(--h-edge-2), 0 8px 12px -4px var(--h-drop);
   transition: transform .1s ease-out, box-shadow .1s ease-out; }
+.btn-h small { color: inherit; }
 .btn-h:active { transform: translateY(3px); box-shadow: inset 0 1px 0 var(--h-hilite-soft), 0 0 0 var(--h-edge-2); }
-.btn-h--ruby { color: var(--h-ivory); background: linear-gradient(var(--h-ruby-hi), var(--h-crimson));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), 0 3px 0 var(--h-night), 0 8px 12px -4px var(--h-drop); }
 
 /* ---- the serious one: card shortages over the limit ---- */
 .win--alarm { --face: var(--h-alarm); --face-2: var(--h-alarm-2); --edge: var(--h-gold); --edge-2: var(--h-gold-dark);
@@ -187,7 +186,8 @@ body.home2 {
 .win--alarm .win__head h2 { color: var(--h-ivory); }
 .win--alarm .rule { height: 0; margin: 10px 0 2px; border-top: 3px double var(--h-gold); opacity: .8; }
 .win--alarm .rows .row { border-color: var(--h-alarm-line); }
-.win--alarm .rows small, .win--alarm .big small { color: var(--h-alarm-soft); }
+.win--alarm .big { color: var(--h-ivory); }
+.win--alarm .rows small, .win--alarm .big small, .win--alarm .note { color: var(--h-alarm-soft); }
 .win--alarm .rows b { color: var(--h-ivory); }
 
 /* ---- «منتظر شما» (owner) ---- */
@@ -270,7 +270,7 @@ html.hdlg-open { overflow: hidden; }
   .home2 .page { padding-inline: 12px; }
   .win { margin-top: 31px; padding: 10px 14px 12px; border-radius: 18px; }
   .win__tab { inset-inline-start: 30px; height: 29px; line-height: 22px; font-size: var(--t-min); }
-  .tile .art { width: 72px; margin-top: -4px; }
+  .tile .art { width: 72px; }
   .tile__name { font-size: var(--t-min); }
   .big { font-size: 1.45rem; }
   .tile .big { font-size: 1.45rem; font-size: clamp(1.05rem, 8.5cqi, 1.6rem); }
@@ -313,9 +313,6 @@ html.hdlg-open { overflow: hidden; }
 
 .hgrid--charts { gap: 0 18px; }
 @media (min-width: 860px) { .hgrid--charts { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); } }
-.switch--dark { background: var(--h-glass); border: 1px solid var(--h-glass-line); }
-.switch--dark .switch__btn { color: var(--h-gold-hi); }
-.panel__title--dark { color: var(--h-gold-soft); }
 .win--chart { padding-bottom: 6px; }
 .chart__title { margin: 0; font-size: 1.08rem; font-weight: 800; line-height: 1.4; color: var(--h-crimson); }
 /* T-092b (owner): one fixed colour per branch in every chart (charts.BRANCH_SLOT) — colour-blind-safe blue / orange /
@@ -336,7 +333,7 @@ html.hdlg-open { overflow: hidden; }
 .chart__base { stroke: var(--h-ink-2); stroke-width: 1.5; }
 .chart__tick, .chart__x { fill: var(--h-ink-2); font: 600 18px var(--h-font); }
 .chart__bar { stroke: var(--h-ivory); stroke-width: .5; }
-@media (forced-colors: active) { .chart__line, .chart__bar, .chart__dot, .podium__block { forced-color-adjust: auto; } }
+@media (forced-colors: active) { .chart__bar, .podium__block { forced-color-adjust: auto; } }
 
 /* ---- T-087: «خرج‌های نیاز به بررسی» (owner + partners) — date, amount, branch in large text; tap = details ---- */
 .flags .win__head h2 { margin: 0 0 4px; }
@@ -346,9 +343,9 @@ html.hdlg-open { overflow: hidden; }
 .flag__sum { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; min-height: 52px; padding: 10px 2px;
   cursor: pointer; list-style: none; font-size: 1.15rem; font-weight: 700; }
 .flag__sum::-webkit-details-marker { display: none; }
-.flag__amt { font-size: 1.35rem; font-weight: 850; white-space: nowrap; }
+.flag__amt { order: 1; margin-inline-start: auto; font-size: 1.35rem; font-weight: 850; white-space: nowrap; }   /* T-093e: amounts in one column, left */
 .flag__amt small { font-size: var(--t-min); font-weight: 500; }
-.flag__loc { margin-inline-start: auto; color: var(--h-crimson); }
+.flag__loc { color: var(--h-crimson); }
 .flag__body { padding: 0 2px 12px; }
 .flag__why { margin: 0 0 8px; font-weight: 700; }
 .flag__dl { margin: 0 0 10px; }

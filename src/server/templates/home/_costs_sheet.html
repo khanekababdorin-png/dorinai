@@ -3,7 +3,7 @@
 <section class="sheet" id="cc-{{ cc.location.code }}" aria-labelledby="cc-{{ cc.location.code }}-t">
   <header class="sheet__head"><h2 id="cc-{{ cc.location.code }}-t">هزینه‌های مرکزی از {{ cc.location.name }}</h2><a class="sheet__close" href="#h-cc-{{ cc.location.code }}" data-close>بستن</a></header>
   <div class="sheet__body">
-    <p class="note">خروج‌های «خروج مرکزی» شعبه {{ cc.location.name }} از اول ماه تا {{ day|jdate }} (باطل‌شده‌ها حساب نمی‌شوند). {% if cc.learning %}الگوی معمول بعد از یک ماه کامل یاد گرفته می‌شود.{% else %}معمول = میانگین همین بازه (اول ماه تا همین روز ماه) در حداکثر سه ماه کامل قبل: {{ cc.usual|rial }} ریال؛ بیش از ۲۰٪ بالاتر = هشدار.{% endif %} همه‌ی عددها به ریال.</p>
+    <p class="note">خروج‌های «خروج مرکزی» شعبه {{ cc.location.name }} از اول ماه تا {{ day|jdate }} (باطل‌شده‌ها حساب نمی‌شوند). {% if cc.learning %}هنوز سابقه‌ی کافی برای مقایسه نیست.{% else %}معمول = میانگین همین بازه (اول ماه تا همین روز ماه) در حداکثر سه ماه کامل قبل: {{ cc.usual|rial }} ریال؛ بیش از ۲۰٪ بالاتر = هشدار.{% endif %} همه‌ی عددها به ریال.</p>
     <ul class="rows">
       {% for d, v in cc.days %}<li><div class="row"><span>{{ d|jdate:"weekday" }}</span><b>{{ v|rial }}</b></div></li>
       {% empty %}<li><span class="row"><span class="missing">در این ماه هزینه‌ی مرکزی ثبت نشده</span></span></li>{% endfor %}

@@ -82,5 +82,5 @@ class CentralPageTests(Base):
         self.assertIn('target.tagName === "DETAILS"', js)
         self.assertIn("details[data-keep-open]", js)
         css = (STATIC / "css" / "app.css").read_text(encoding="utf-8")
-        for s in (".count-badge", ".inv-row__date", ".pending-box", ".history-box"):
+        for s in (".count-badge", ".pending-box", ".history-box"):
             self.assertIn(s, css)

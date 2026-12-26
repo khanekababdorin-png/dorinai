@@ -6,7 +6,7 @@
     <div class="tile__text">
       <h2 id="h-warehouse" class="tile__name">انبار</h2>
       {% if stock_remind %}<p class="big big--missing">{% if stock_remind.day %}شمارش {{ stock_remind.day|jshort:"noweek" }}{% else %}هنوز شمارش نشده{% endif %}</p>
-      {% if stock_remind.late %}<p class="tile__meta"><span class="pill">{{ stock_remind.days|fa }} روز پیش</span></p>{% endif %}
+      {% if stock_remind.late %}<p class="tile__meta"><span class="pill pill--quiet">{{ stock_remind.days|fa }} روز پیش</span></p>{% endif %}
       {% else %}<p class="big big--missing">به‌زودی</p>{% endif %}
     </div>
     {% include "home/_art.html" with art="crates" %}

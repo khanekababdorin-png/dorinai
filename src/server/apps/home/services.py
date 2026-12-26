@@ -240,7 +240,7 @@ class CentralCosts:
     location: Location
     total: int                       # month so far (1st … shown day)
     days: list                       # [(date, rial)] newest first, only days with a cost
-    learning: bool                   # True = less than one full month seen («در حال یادگیری الگو»)
+    learning: bool                   # True = no usual level yet (no full month, or nothing in them): no comparison
     usual: int | None = None         # usual total up to the same day of the month
     warn: bool = False               # more than 20% above the usual level
 
@@ -287,8 +287,9 @@ def central_costs(day, locs) -> list:
                 full.append(sum(v for d, v in per_day.items() if s <= d <= upto))
         total = sum(v for d, v in per_day.items() if d >= m_start)
         days = sorted(((d, v) for d, v in per_day.items() if d >= m_start), reverse=True)
-        cc = CentralCosts(loc, total, days, learning=not full)
-        if full:
+        # T-093e (owner's screenshot): full months without any such exit are no history to compare with either
+        cc = CentralCosts(loc, total, days, learning=not sum(full))
+        if not cc.learning:
             cc.usual = round(sum(full) / len(full))
             cc.warn = total > cc.usual * CC_WARN
         out.append(cc)

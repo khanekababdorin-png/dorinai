@@ -33,7 +33,7 @@ from django.utils import timezone
 from apps.branch.services import BusinessError
 from apps.core import audit, jalali
 from apps.core.money import format_amount
-from apps.core.names import named
+from apps.core.names import named, named_now
 from . import pricing
 from .models import Item, ItemVersion, Purchase, PurchaseDraft, PurchaseLine
 
@@ -286,7 +286,7 @@ def plan(day, inputs, *, user, purchase=None, preview=False):
                 row.special = True            # the owner records a real special price (marked)
             elif pilot_open():
                 # T-094 (owner, «دسترسی باز پایلوت»): warn, save normally, list it for the owner — never waits
-                row.warn = lock + " ثبت می‌شود و مالک آن را در «در انتظار شما» می‌بیند."
+                row.warn = lock + named_now(" ثبت می‌شود و مالک آن را در «در انتظار شما» می‌بیند.")
             else:
                 row.lock = lock
                 locks.append(lock)
@@ -528,10 +528,10 @@ def unknown_lines():
 
 
 def pilot_open() -> bool:
-    """T-094: «دسترسی باز پایلوت» (owner switch, warehouse.WarehouseSetting; on when the row is missing)."""
+    """T-094: «دسترسی باز پایلوت» (owner switch, warehouse.WarehouseSetting; migration 0009 writes it ON). A missing row
+    = off (never open by accident)."""
     from .models import WarehouseSetting
-    v = WarehouseSetting.objects.filter(pk=1).values_list("pilot_open", flat=True).first()
-    return True if v is None else bool(v)
+    return bool(WarehouseSetting.objects.filter(pk=1).values_list("pilot_open", flat=True).first())
 
 
 def lock_warnings():

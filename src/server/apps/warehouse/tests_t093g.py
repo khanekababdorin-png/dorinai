@@ -270,8 +270,11 @@ class CountMethodTests(Base):
         cup = self.simple_item(g, buy_unit="pack")
         stock.save_counts(req(self.cm), self.kitchen, self.d[6], {cup: T([], D("10"))})
         # the 25 % lock compares a pack price with the owner's price per unit × the pack size (1000 × 50)
+        from . import services as wsvc
+        wsvc.set_pilot_open(req(self.owner), False)        # T-094: the lock as it is with «دسترسی باز پایلوت» off
         with self.assertRaises(BusinessError):
             self.buy([R(item_id=cup.pk, qty=D("2"), price=5000)], day=self.d[5])
+        wsvc.set_pilot_open(req(self.owner), True)
         self.buy([R(item_id=cup.pk, qty=D("2"), price=55000)], day=self.d[5])         # 2 packs × 50
         self.assertEqual(stock.load(self.kitchen, [cup])[cup.pk].state(self.today).total, D("110"))
         stock.save_counts(req(self.cm), self.kitchen, self.d[3], {cup: T([], D("104"))})

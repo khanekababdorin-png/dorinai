@@ -49,8 +49,13 @@ def moves(place, first, last, ids):
     ids = set(ids)
     book = dishes.Book()
     per = defaultdict(lambda: [Decimal(0), False])
+    open_days = set()
     for day, code, qty in sold(place, first, last):
         u = book.on(code, day)
+        if u is None or u.koob_missing:
+            # a sold dish without analysis, or koobideh not filled yet: we cannot know which items it took, so the
+            # night is incomplete for EVERY item of the place (neutral — never which dish or which koobideh item)
+            open_days.add(day)
         if u is None or u.status == dishes.NO_STOCK:
             continue
         for item_id, a in u.items.items():
@@ -60,6 +65,9 @@ def moves(place, first, last, ids):
                 per[(item_id, day)][1] = True
             else:
                 per[(item_id, day)][0] += a * Decimal(qty)
+    for day in open_days:
+        for item_id in ids:
+            per[(item_id, day)][1] = True
     out = []
     for (item_id, day), (amount, soft) in sorted(per.items(), key=lambda kv: (kv[0][1], kv[0][0])):
         out.append((item_id, Move("use", day, -1, {}, amount.quantize(Q3), None, True, soft=soft)))

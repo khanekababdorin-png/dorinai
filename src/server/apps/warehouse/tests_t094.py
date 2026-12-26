@@ -398,7 +398,7 @@ class SalesBase(Base):
         d = first
         while d <= last:
             if d not in skip:
-                self.night(d, ("8888", 1, 1000), code=code)        # a code without analysis: deducts nothing
+                self.night(d, ("211", 1, 1000), code=code)         # «از سردخانه کم نمی‌کند»: deducts nothing
             d += datetime.timedelta(days=1)
 
 
@@ -467,6 +467,19 @@ class DeductionTests(SalesBase):
         c2 = self.bcnt(self.d[0], 1)
         self.assertIsNone(self.bs().diff(c2))
         self.assertTrue(self.bs().expected(c2.day).soft)
+
+    def test_unanalysed_dish_or_empty_koobideh_makes_the_difference_incomplete(self):
+        self.bcnt(self.d[6], 5)
+        self.night(self.d[5], ("8888", 1, 1000))                 # no analysis: nothing deducted, but «ناقص»
+        c = self.bcnt(self.d[5], 1)
+        self.assertIsNone(self.bs().diff(c))
+        self.night(self.d[4], ("5", 3, 1000))                    # koobideh not filled yet: «ناقص» for every item
+        c2 = self.bcnt(self.d[4], 1)
+        self.assertIsNone(self.bs().diff(c2))
+        self.assertEqual(self.bs().expected(c2.day).total, D("10"))     # nothing invented
+        self.login(self.mf)
+        page = self.client.get(f"/warehouse/fatemi/stock/{self.plain.key}/").content.decode()
+        self.assertNotIn("مصرف فروش", page)                      # a soft night with nothing deducted has no row
 
     def test_notes_neutral_for_manager_and_owner(self):
         self.bcnt(self.d[6], 5)

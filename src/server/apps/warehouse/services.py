@@ -323,6 +323,8 @@ def pilot_version(request, item, *, pack=None, purchase_price=None, price_type=N
     cur = pricing.version_for(item, today)
     data = {f: (getattr(cur, f) if cur is not None else None) for f in ItemVersion.DATA_FIELDS}
     if new and price_type is not None:
+        if cur is not None:              # the price type is chosen only when the item is created (no version yet)
+            raise PermissionDenied
         data["price_type"] = price_type
     if purchase_price is not None:
         if data["price_type"] != ItemVersion.PriceType.FIXED:

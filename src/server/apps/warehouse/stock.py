@@ -482,6 +482,8 @@ def history(s: ItemStock, user):
         rows.append({"day": s.start.day, "order": 3, "kind": "start", "css": "tl--open", "what": "شروع از این موجودی",
                      "obj": None, "qty": qty_of(s.start), "note": s.start.note, "by": s.start.created_by})
     for m in s.moves:
+        if m.kind == "use" and not m.loose:
+            continue                 # only marks the night «ناقص» (nothing deducted): no row of its own
         what, css = KIND_TEXT[m.kind]
         if m.kind == "back" and not s.branch:
             what = "برگشت از شعبه"
@@ -507,7 +509,7 @@ def record_url(m, user):
     from django.urls import reverse
     if m.kind == "in":              # T-094: the invoice on the branch's own page (owner, that branch's manager)
         return reverse("central:invoice_detail", args=[m.place.code, m.obj.pk]) if (
-            user.is_owner or (user.is_branch_manager and user.location_id == m.place.pk)) else ""
+            user.is_owner or user.manages_branch(m.place)) else ""
     if m.kind == "back":
         return ""
     if m.kind == "waste" and not access.is_central(m.obj.location):

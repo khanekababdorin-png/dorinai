@@ -20,6 +20,7 @@ written in this file, in code, tests or logs: the owner enters every price himse
 | Stock, count, waste of CENTRAL | read from the records, nothing stored | `apps/warehouse/stock.py`, `stock_views.py`; `StockCount`, `StockWaste`, `StockStart` | [DONE-REVIEW] T-093b |
 | Groups (owner) | create / rename / order / off, count method and rhythm per group | `warehouse.ItemGroup`, `groups.py` | [DONE-REVIEW] T-093g |
 | Branch stock / count / waste, compare, dishes | preview pages only | `apps/warehouse/views.py` | [PROPOSED] stage 3 |
+| Branch stock / count / waste (owner switch per place), dishes, sales use | same engine as central | `stock.py`, `use.py`, `dishes.py`, `PlaceSwitch`, `models_dishes.py` | [DONE-REVIEW] T-094 (compare: still preview) |
 
 ## 2. Stages
 
@@ -158,3 +159,24 @@ Business rules: docs/BUSINESS_RULES.md D-114. How it is built:
 * **Group buttons** (`templates/warehouse/_groups.html`): link mode on items / stock / count / waste / start (`?g=`),
   filter mode on «ثبت خرید» and «فروش به شعبه» (`static/js/whgroups.js`; one invoice may hold several groups). The
   choice is remembered in the cookie `wh_g` (a group code only). One usable group = no choice shown.
+
+## 7. Branch stock, dish analysis, sales use (T-094, D-115)
+
+Business rules: docs/BUSINESS_RULES.md D-115. How it is built:
+
+* **Switch** `warehouse.PlaceSwitch` (owner only, `parts.set_place_on`); `parts.PLACE` = on per place; no row: Central on,
+  a branch off. Migration `warehouse/0007` (Central + Fatemi on).
+* **Branch moves** (`stock.load`): `_sale_moves(ids, branch)` — confirmed lines in, pending `counted=False` («در راه»);
+  `_back_moves` — `CentralReturn.stock_item` (branch −, central +); waste; `use.moves` — sales use per item and night
+  (kind «use», `soft` when the analysis is incomplete). `ItemStock.nights` (days with a live night file),
+  `night_gaps` / `sales_open` (missing nights from `salesfiles.services.START`) make the difference «ناقص».
+* **Count extras**: `StockAmount.bain_kg / skewers / skewer_factor / extras`; `qty_of` adds them; `open_fields` treats an
+  empty one as «ناقص».
+* **Dishes** (`models_dishes.py`, `dishes.py`): Dish (code), DishVersion (effective_from, no_stock, superseded), DishRow
+  (item or koobideh size, unit skewer / piece / gram, qty or empty); KoobidehSize / KoobidehVersion / KoobidehRow
+  (confidential, log «تغییر کرد»). `Book.on(code, day)` → amounts per item in the item's unit. Starting data:
+  migration `warehouse/0008`.
+* **Sales files**: the warehouse reads only `night_rows` (quantities) and `codes_seen` (codes / names); third layout
+  `Layout.SHORT` (no money, `sepidz.has_money`).
+* **Pilot** (`WarehouseSetting.pilot_open`, migration `0009`): `purchases.plan` warns (`PurchaseLine.lock_warned`);
+  `services.pilot_version` / `save_item(pilot=True)`; page `warehouse:cm_items`.

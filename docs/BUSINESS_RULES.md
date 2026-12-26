@@ -856,3 +856,28 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   branch invoice may hold items of several groups (one entry, one debt). New groups are stocked, counted, wasted,
   returned, started and deleted / restored at Central with the same code as cold storage; a count belongs to one group;
   the reminder follows the group's rhythm. Branch stock and counts stay preview. «شروع رسمی» untouched (off).
+
+* [DONE-REVIEW] (owner 1405/10/05 (2026-12-26), D-115, T-094) **Branch cold storage connected to nightly sales.**
+  Branch stock, count and waste use the SAME code and rules as central. An owner-only switch per place («انبار» → «روشن
+  بودن انبار هر مکان»): Central and Fatemi on; Shahin and Shahrara preview until the owner switches them on. Branch stock =
+  last real count + item invoices confirmed by the branch − goods returned to central (with item) − waste − sales use.
+  Pending invoices = «در راه», not in stock; amount-only invoices change no stock; before the first count «داده ثبت نشده».
+  A count is the stock at the END of the chosen day (same rule as central) and may be entered later; the first count needs
+  no approval and creates no debt. Cold storage at a branch: full packs + partial pack, kg in the bain-marie, skewers in
+  the fridge (with the item's «سیخ از هر کیلو»); raw numbers stored as typed. Waste: item, amount, reason. A return to
+  central may carry item + amount: branch stock down, central stock up; the money rule of returns is unchanged. Owner only:
+  «شروع از این موجودی», full delete and restore; managers edit their own place (log hidden, owner sees it).
+  «آنالیز غذاها» (owner only, also by direct address): one table for all branches by dish CODE; each branch deducts from
+  its own stock; rows of item (skewer / piece / grams of ready goods) or koobideh skewers; factor «سیخ از هر کیلوی آماده»
+  per item (never the raw skewer weight of a dish name); new codes of the sales files appear as «بدون آنالیز»; changes
+  «از امروز به بعد» or «اصلاح از اول»; an empty dish filled later counts back. Koobideh is CONFIDENTIAL: the owner types
+  what one skewer of each size takes; until then it is not deducted; the log says only «تغییر کرد»; no recipe in code,
+  docs, tests, logs or exports. Sales use: by itself when a night file is saved / replaced / deleted; summed by code (free
+  rows count); ONLY nights after the last count; month files never; three Sepidz layouts. A missing night or an incomplete
+  analysis = shown neutrally and the count difference is «ناقص», never a shortage; a night file without a staff meal =
+  a neutral reminder. «دسترسی باز پایلوت» (ONE owner switch, on; docs/PILOT_RELAXATIONS.md W1–W2): the 25 % price
+  difference warns and saves (listed for the owner; waiting purchases unchanged); the central manager may set the purchase
+  price of «ثابت» items, add an item and set pack sizes (from today, logged, seen by the owner). Always closed: yield,
+  additives, overhead share, adjusting screw, «آنالیز غذاها»; branch managers never see the price per kg; «شروع رسمی» off.
+  Central waste: one form — «برگشت به تأمین‌کننده» (stock and the supplier's account) or «ضایعات جزئی» (stock only); a
+  loss already inside the purchase is not entered again.

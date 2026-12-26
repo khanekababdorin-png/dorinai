@@ -17,6 +17,7 @@ from django.utils import timezone
 from apps.branch.services import BusinessError
 from apps.core import jalali
 from apps.core.models import AuditLog
+from apps.core.names import named
 from . import access, parts, stock_views
 
 SAFE = ("GET", "HEAD", "OPTIONS")
@@ -136,7 +137,7 @@ def cm_items(request):
                                             buy_unit=d["buy_unit"], pilot=True)
                     services.pilot_version(request, it, pack=d.get("pack"), purchase_price=d.get("price"),
                                            price_type=d["price_type"], new=True)
-                messages.success(request, f"کالای تازه «{it.name}» ثبت شد؛ مالک آن را می‌بیند.")
+                messages.success(request, named(f"کالای تازه «{it.name}» ثبت شد؛ مالک آن را می‌بیند."))
                 return redirect("warehouse:cm_items")
         except (BusinessError, dj_forms.ValidationError) as e:
             text = " ".join(e.messages) if isinstance(e, dj_forms.ValidationError) else str(e)

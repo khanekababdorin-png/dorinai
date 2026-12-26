@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load fa assets %}
+{% load fa assets whquick %}
 {% block title %}آنالیز {{ name }}{% endblock %}
 {% block content %}
 {# T-094 (owner only): what ONE sold dish takes. Each branch deducts from its own stock. A change is a new version. #}
@@ -34,4 +34,4 @@
   <ol class="timeline">{% for a in log %}<li class="tl tl--off"><span class="tl__date">{{ a.created_at|jdatetime }}</span> <span class="tl__what">{{ a.after.from }}</span> <small>{% if a.actor %}{{ a.actor.label }}{% else %}مقدار شروع{% endif %}</small></li>{% endfor %}</ol>
 </section>{% endif %}
 {% endblock %}
-{% block extra_js %}<script src="{% asset 'js/dish.js' %}" defer></script>{% endblock %}
+{% block extra_js %}{% quickdef %}<script src="{% asset 'js/quickdef.js' %}" defer></script><script src="{% asset 'js/dish.js' %}" defer></script>{% endblock %}

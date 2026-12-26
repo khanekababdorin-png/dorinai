@@ -32,7 +32,7 @@
   {% for r in g.rows %}
     <li class="gp-row" data-gp-row>
       <div class="field gp-row__item"><label for="gp-item-{{ forloop.counter }}">کالا</label>
-        <select id="gp-item-{{ forloop.counter }}" name="g_item" data-no-choice data-gp-item data-wh-gsel>
+        <select id="gp-item-{{ forloop.counter }}" name="g_item" data-no-choice data-gp-item data-wh-gsel data-quick>
           <option value="">— انتخاب کالا —</option>
           {% for c in g.catalog %}<option value="{{ c.id }}" data-g="{{ c.group }}"{% if r.item == c.id|stringformat:"s" %} selected{% endif %}>{{ c.name }}</option>{% endfor %}
           <option value="new"{% if r.item == "new" %} selected{% endif %}>کالای دیگر (نام را بنویسید)</option>

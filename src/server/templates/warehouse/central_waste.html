@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load fa %}
+{% load fa assets whquick %}
 {% block title %}ضایعات — {{ place_name }}{% endblock %}
 {% block content %}
 {# T-093b (owner, D-112): waste of central — item, amount, reason; lowers the stock only (no money). #}
@@ -73,3 +73,4 @@
 {% endif %}
 {% endif %}
 {% endblock %}
+{% block extra_js %}{% quickdef %}<script src="{% asset 'js/quickdef.js' %}" defer></script>{% endblock %}

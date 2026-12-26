@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load fa assets %}
+{% load fa assets whquick %}
 {% block title %}کوبیده{% endblock %}
 {% block content %}
 {# T-094 (owner only, CONFIDENTIAL): what ONE koobideh skewer of each size takes. Empty until the owner types it; #}
@@ -23,4 +23,4 @@
   </div>
 </form>
 {% endblock %}
-{% block extra_js %}<script src="{% asset 'js/dish.js' %}" defer></script>{% endblock %}
+{% block extra_js %}{% quickdef %}<script src="{% asset 'js/quickdef.js' %}" defer></script><script src="{% asset 'js/dish.js' %}" defer></script>{% endblock %}

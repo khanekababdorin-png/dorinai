@@ -1,0 +1,16 @@
+{# T-095 (owner) part E: «+ تعریف جدید» in place — name, group and unit only; similar names first (static/js/quickdef.js). #}
+{% if show %}<dialog class="qd" id="quickdef" data-quickdef data-url="{{ url }}" aria-labelledby="qd-title">
+  <form method="dialog" class="qd__form" data-qd-form novalidate>
+    <input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf_token }}">
+    <h2 id="qd-title">تعریف کالای تازه</h2>
+    <div class="field"><label for="qd-name">نام</label><input id="qd-name" name="name" maxlength="100" autocomplete="off" required data-qd-name></div>
+    <div class="qd__similar" data-qd-similar hidden><p class="hint">نام‌های مشابه (برای انتخاب بزنید):</p><ul class="qd__list" data-qd-list></ul></div>
+    <div class="field"><label for="qd-group">گروه</label><select id="qd-group" name="group" data-no-choice required>{% for g in groups %}<option value="{{ g.code }}">{{ g.name }}</option>{% endfor %}</select></div>
+    <fieldset class="chips-set"><legend>واحد</legend><div class="chips">
+      <label class="chip"><input type="radio" name="unit" value="kg" checked> کیلو</label>
+      <label class="chip"><input type="radio" name="unit" value="piece"> عدد</label></div></fieldset>
+    <p class="hint">بقیهٔ اطلاعات (قیمت، بسته، …) بعداً؛ تا آن وقت «ناقص» دیده می‌شود.</p>
+    <p class="msg msg--error" data-qd-error hidden></p>
+    <div class="form__actions"><button type="button" class="btn btn--primary" data-qd-save>ذخیره و انتخاب</button><button type="button" class="btn btn--ghost" data-qd-cancel>انصراف</button></div>
+  </form>
+</dialog>{% endif %}

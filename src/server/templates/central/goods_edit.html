@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load fa assets %}
+{% load whquick fa assets %}
 {% block title %}اصلاح خرید — {{ p.entry.account.counterparty.name }}{% endblock %}
 {% block content %}
 <div class="page-head"><h1>اصلاح خرید — <bdi>{{ p.entry.account.counterparty.name }}</bdi></h1>{% include "branch/_back.html" with url=back_url %}</div>
@@ -10,4 +10,4 @@
 </section>
 {% if history %}{% include "branch/_history.html" %}{% endif %}
 {% endblock %}
-{% block extra_js %}<script src="{% asset 'js/purchase.js' %}" defer></script><script src="{% asset 'js/whgroups.js' %}" defer></script>{% endblock %}
+{% block extra_js %}{% quickdef %}<script src="{% asset 'js/quickdef.js' %}" defer></script><script src="{% asset 'js/purchase.js' %}" defer></script><script src="{% asset 'js/whgroups.js' %}" defer></script>{% endblock %}

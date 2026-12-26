@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load fa assets %}
+{% load whquick fa assets %}
 {% block title %}داشبورد مرکزی — شعبه {{ loc.name }}{% endblock %}
 {% block content %}
 {% if user.is_owner %}<nav class="nav nav--tabs" aria-label="شعب">{% for t in office_tabs %}<a href="{{ t.url }}"{% if t.active %} class="is-active" aria-current="page"{% endif %}>{{ t.label }}</a>{% endfor %}</nav>{% endif %}
@@ -107,4 +107,4 @@
   {% include "central/_timeline.html" with code=loc.code %}
 </section>
 {% endblock %}
-{% block extra_js %}{% if sale %}<script src="{% asset 'js/warehouse.js' %}" defer></script><script src="{% asset 'js/whgroups.js' %}" defer></script>{% endif %}{% endblock %}
+{% block extra_js %}{% if sale %}{% quickdef %}<script src="{% asset 'js/quickdef.js' %}" defer></script><script src="{% asset 'js/warehouse.js' %}" defer></script><script src="{% asset 'js/whgroups.js' %}" defer></script>{% endif %}{% endblock %}

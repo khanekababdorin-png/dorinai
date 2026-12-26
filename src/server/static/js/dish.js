@@ -83,9 +83,32 @@
       ul.appendChild(li);
       li._opt = o;
     });
+    if (window.dorinQuickDef) {      // T-095 part E: define a new item right here
+      var nw = document.createElement("li");
+      nw.setAttribute("role", "option");
+      nw.className = "suggest__new";
+      nw.textContent = "+ تعریف جدید" + (q.value.trim() ? " «" + q.value.trim() + "»" : "");
+      nw._new = true;
+      nw.addEventListener("mousedown", function (e) { e.preventDefault(); quick(box); });
+      ul.appendChild(nw);
+    }
     box.classList.add("suggest-host");
     box.appendChild(ul);
     q.setAttribute("aria-expanded", "true");
+  }
+  function quick(box) {
+    var id = box.closest("[data-drows]").getAttribute("data-opts");
+    var q = box.querySelector("[data-pick-q]");
+    closeList(box);
+    window.dorinQuickDef(q.value.trim(), function (item) {
+      if (!item) { q.focus(); return; }
+      var v = "i" + item.id, opt = find(id, v);
+      if (!opt && !item.existing) {
+        opt = { v: v, l: item.name, g: item.group_name || "", u: item.units, d: item.default };
+        options(id).push(opt);
+      }
+      if (opt) pick(box, opt);
+    });
   }
   function move(box, d) {
     var items = box.querySelectorAll(".suggest [role=option]");
@@ -119,7 +142,8 @@
     if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); if (!box.querySelector(".suggest")) openList(box); move(box, e.key === "ArrowDown" ? 1 : -1); }
     else if (e.key === "Enter") {
       var act = box.querySelector(".suggest [role=option].is-active");
-      if (act) { e.preventDefault(); pick(box, act._opt); }
+      if (act && act._new) { e.preventDefault(); quick(box); }
+      else if (act) { e.preventDefault(); pick(box, act._opt); }
     } else if (e.key === "Escape") closeList(box);
   });
   document.addEventListener("focusout", function (e) {

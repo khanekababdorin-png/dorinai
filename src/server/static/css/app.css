@@ -1779,3 +1779,17 @@ fieldset.wh-off:disabled input, fieldset.wh-off:disabled select, fieldset.wh-off
 .fbox input { width: 100%; text-align: center; }
 .wh-frest > summary { cursor: pointer; font-weight: 800; padding: 6px 0 10px; }
 .wh-places { margin: 0 0 10px; }
+/* T-095 part E: «+ تعریف جدید» window */
+.qd { width: min(92vw, 30rem); max-height: 88vh; border: 1px solid var(--line); border-top: 4px solid var(--gold);
+  border-radius: 14px; padding: 16px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+.qd::backdrop { background: rgba(42, 26, 31, .45); }
+.qd h2 { margin: 0 0 12px; font-size: var(--t-big, 1.25rem); color: var(--ruby-800); }
+.qd select, .qd input[type=text], .qd input:not([type]) { width: 100%; }
+.qd__list { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.qd .form__actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.suggest__new { font-weight: 800; color: var(--ruby-800); border-top: 1px solid var(--line) !important; }
+.fbox.is-off { background: #f3eee4; border-style: dashed; }
+.sw-rep { padding: 8px 0; border-top: 1px dashed var(--line); }
+.sw-rep__place { margin: 0 0 6px; font-size: 1.05rem; color: var(--ruby-800); }
+.sw-edit > summary { cursor: pointer; padding: 8px 0; }
+

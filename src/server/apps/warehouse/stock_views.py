@@ -219,6 +219,8 @@ class WasteForm(forms.Form):
             qs = (Item.objects.filter(pk=keep.pk) | qs).order_by("sort_order", "id")
         self.fields["item"].queryset = qs
         self.fields["item"].label_from_instance = lambda i: f"{i.name} ({i.get_unit_display()})"
+        if group is not None:                          # T-095 part E: «+ تعریف جدید» opens on this group
+            self.fields["item"].widget.attrs.update({"data-quick": "1", "data-quick-group": getattr(group, "code", group)})
 
 
 def _save_waste(request, place, form, waste=None):

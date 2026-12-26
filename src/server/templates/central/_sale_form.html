@@ -11,7 +11,7 @@
     {% for r in sale.rows %}
     <li class="wh-line" data-wh-line>
       <div class="field wh-line__item"><label for="sale-item-{{ forloop.counter }}">کالا</label>
-        <select id="sale-item-{{ forloop.counter }}" name="item" data-no-choice data-wh-item data-wh-gsel>
+        <select id="sale-item-{{ forloop.counter }}" name="item" data-no-choice data-wh-item data-wh-gsel data-quick="goods">
           <option value="">— انتخاب کالا —</option>
           {% for c in sale.catalog %}<option value="{{ c.id }}" data-g="{{ c.group }}"{% if c.id == r.item %} selected{% endif %}>{{ c.name }}</option>{% endfor %}
         </select></div>

@@ -38,8 +38,9 @@ ONE = {   # code: [(item key | "koob:<size>", unit, amount | None)]
     **{c: [("koob:k110", SK, "1"), ("breast-marinated", SK, "1")] for c in ("107", "401")},
     **{c: [("koob:k110", SK, "1"), ("thigh-boneless", SK, "1")] for c in ("108", "407")},
 }
-# drinks, bread, rice, salads, yogurt, tomato, dishes / containers, «ته چین اضافی» (211): nothing from cold storage
-NO_STOCK = ("124", "202", "203", "204", "205", "206", "207", "208", "209", "211", "212", "214", "215", "216", "217", "218",
+# drinks, bread, rice, butter, salads, yogurt, tomato, grilled pepper, dishes / containers, «ته چین اضافی» (211):
+# nothing from cold storage
+NO_STOCK = ("124", "202", "203", "204", "205", "206", "207", "208", "209", "210", "211", "212", "213", "214", "215", "216", "217", "218",
             "219", "220", "221", "222", "300", "301", "302", "303", "304", "306", "307", "308", "309", "310", "311", "312",
             "313", "314", "315", "316", "317", "319", "320", "321", "322", "323", "325", "326", "327", "329", "504", "505",
             "507", "508")

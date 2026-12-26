@@ -1,0 +1,10 @@
+{% load fa %}{# T-094 (owner only): the rows of a dish (or of one koobideh size): what + unit + amount. Needs values, options, units. #}
+<ul class="wh-drows">
+{% for v in values %}<li class="wh-drow">
+  <div class="field"><label for="{{ p }}r-{{ v.n }}-what">کالا</label><select id="{{ p }}r-{{ v.n }}-what" name="r-{{ v.n }}-what"><option value="">—</option>
+    {% for val, label in options %}<option value="{{ val }}"{% if v.what == val %} selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select></div>
+  <div class="field"><label for="{{ p }}r-{{ v.n }}-unit">واحد</label><select id="{{ p }}r-{{ v.n }}-unit" name="r-{{ v.n }}-unit">{% for c, l in units %}<option value="{{ c }}"{% if v.unit == c %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+  <div class="field"><label for="{{ p }}r-{{ v.n }}-qty">مقدار</label><input id="{{ p }}r-{{ v.n }}-qty" name="r-{{ v.n }}-qty" value="{{ v.qty }}" type="text" inputmode="decimal" dir="ltr" autocomplete="off"></div>
+</li>{% endfor %}
+</ul>

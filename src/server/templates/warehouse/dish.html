@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}آنالیز {{ name }}{% endblock %}
+{% block content %}
+{# T-094 (owner only): what ONE sold dish takes. Each branch deducts from its own stock. A change is a new version. #}
+{% include "warehouse/_head.html" with title=name sub="کد "|add:code %}
+{% if error %}<div class="msg msg--error" role="alert">{{ error }}</div>{% endif %}
+<form method="post" class="card wh-dishform" novalidate>{% csrf_token %}
+  <label class="wh-check"><input type="checkbox" name="no_stock" value="1"{% if no_stock %} checked{% endif %}> از سردخانه کم نمی‌کند</label>
+  {% include "warehouse/_dish_rows.html" with p="" %}
+  <p class="hint">سیخ: با «سیخ از هر کیلوی آماده» همان کالا به کیلو می‌رسد. گرم: گرم کالای آماده. مقدار خالی یعنی هنوز معلوم نیست؛ تا آن وقت از آن کالا کم نمی‌شود.</p>
+  {% if first_fill %}<input type="hidden" name="mode" value="all"><p class="hint">این غذا هنوز آنالیز نداشت؛ از اول حساب می‌شود.</p>
+  {% else %}<fieldset class="wh-modes"><legend>این تغییر از کی حساب شود؟</legend>
+    {% for c, l in modes %}<label class="wh-check"><input type="radio" name="mode" value="{{ c }}"{% if forloop.first %} checked{% endif %}> {{ l }}</label>{% endfor %}
+  </fieldset>{% endif %}
+  <div class="form__actions form__actions--bar"><button type="submit" class="btn btn--primary">ذخیره</button></div>
+</form>
+{% if log %}<section class="card" aria-labelledby="wh-dlog"><div class="card__head"><h2 id="wh-dlog">تغییرها</h2></div>
+  <ol class="timeline">{% for a in log %}<li class="tl tl--off"><span class="tl__date">{{ a.created_at|jdatetime }}</span> <span class="tl__what">{{ a.after.from }}</span> <small>{{ a.actor.label }}</small></li>{% endfor %}</ol>
+</section>{% endif %}
+{% endblock %}

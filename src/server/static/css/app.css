@@ -1567,6 +1567,23 @@ fieldset.wh-off:disabled input, fieldset.wh-off:disabled select, fieldset.wh-off
 .wh-count .sumline__amt { margin-inline-start: auto; }
 .wh-fields--count { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; margin-top: 8px; }
 .wh-fields--count .field { margin-bottom: 6px; }
+/* T-094: «خانه‌های خالی = ۰» spans the row; dish analysis (owner) — phone first, one row per line on desktop */
+.wh-zero { grid-column: 1 / -1; justify-self: start; margin-bottom: 6px; }
+.wh-dishbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+.wh-dishnew { display: flex; gap: 8px; align-items: center; }
+.wh-dishnew input { width: 7rem; }
+.wh-dish__rows { display: block; color: var(--ink-2); font-weight: 500; margin-top: 2px; }
+.wh-dish__code { color: #6b4e1f; }
+.wh-drows { list-style: none; margin: 0; padding: 0; }
+.wh-drow { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; padding: 8px 0; border-bottom: 1px dashed var(--line, #e5d8c3); }
+.wh-drow .field:first-child { grid-column: 1 / -1; }
+.wh-drow select, .wh-drow input { width: 100%; }
+@media (min-width: 720px) { .wh-drow { grid-template-columns: 2fr 1fr 1fr; } .wh-drow .field:first-child { grid-column: auto; } }
+.wh-check { display: flex; gap: 8px; align-items: center; min-height: 44px; }
+.wh-modes { border: 1px solid var(--line, #e5d8c3); border-radius: 10px; padding: 8px 12px; margin: 12px 0; }
+.wh-factor { width: 6rem; text-align: left; }
+.wh-switch { align-items: center; gap: 8px; }
+.wh-sales { margin: 4px 0 8px; }
 .wh-diff { min-height: 1.8em; margin: 4px 0 0; font-weight: 800; }
 .wh-old > details { border-style: dashed; }
 .wh-tldiff { display: inline-block; font-size: var(--t-min); }

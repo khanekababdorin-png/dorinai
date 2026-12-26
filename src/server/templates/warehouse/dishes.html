@@ -1,10 +1,29 @@
 {% extends "base.html" %}
+{% load fa %}
 {% block title %}آنالیز غذاها{% endblock %}
 {% block content %}
-{# T-091 (owner only): each dish and what it uses. Empty for now. #}
+{# T-094 (owner only): one table for every branch, by dish code — what one sold dish takes from cold storage. #}
+{# New codes of the sales files appear here by themselves under «بدون آنالیز». Nobody else opens this page. #}
 {% include "warehouse/_head.html" with title="آنالیز غذاها" %}
-<section class="card wh-empty" aria-label="غذاها">
-  <p class="wh-empty__text">هنوز غذایی ثبت نشده است.</p>
-  <button type="button" class="btn btn--primary wh-btn-off"{% if not enter %} disabled{% endif %}>افزودن غذا</button>
+<div class="wh-dishbar">
+  <a class="btn btn--ghost" href="{% url 'warehouse:koobideh' %}">کوبیده</a>
+  <form method="get" action="{% url 'warehouse:dish_new' %}" class="wh-dishnew"><label class="sr-only" for="dish-code">کد تازه</label><input id="dish-code" name="code" type="text" inputmode="numeric" dir="ltr" placeholder="کد" autocomplete="off" required><button type="submit" class="btn btn--ghost">غذای تازه</button></form>
+</div>
+{% for g in groups %}{% if g.rows %}
+<section class="card wh-list" aria-labelledby="dg-{{ g.code }}">
+  <details{% if g.code == "empty" or g.code == "partial" %} open{% endif %}>
+    <summary class="card__head"><h2 id="dg-{{ g.code }}">{{ g.label }} <span class="pill {% if g.code == 'empty' %}pill--warn{% elif g.code == 'partial' %}pill--bad{% elif g.code == 'done' %}pill--good{% else %}pill--muted{% endif %}">{{ g.rows|length|fa }}</span></h2></summary>
+    <ul class="wh-rows">{% for r in g.rows %}<li>
+      <a class="sumline wh-dish" href="{% url 'warehouse:dish' r.code %}"><span class="sumline__label"><bdi>{{ r.name }}</bdi>{% if r.text %}<small class="wh-dish__rows"><bdi>{{ r.text }}</bdi></small>{% endif %}{% if r.later %}<small class="hint">تغییر از {{ r.later.0.effective_from|jdate }}</small>{% endif %}</span><span class="sumline__amt wh-dish__code"><bdi>{{ r.code|fa }}</bdi></span></a>
+    </li>{% endfor %}</ul>
+  </details>
+</section>
+{% endif %}{% empty %}{% endfor %}
+<section class="card" aria-labelledby="wh-factors">
+  <div class="card__head"><h2 id="wh-factors">سیخ از هر کیلوی آماده</h2></div>
+  <form method="post" class="wh-factors">{% csrf_token %}<input type="hidden" name="action" value="factors">
+    <ul class="wh-rows">{% for f in factors %}<li class="sumline"><label class="sumline__label" for="f-{{ f.item.pk }}"><bdi>{{ f.item.name }}</bdi></label><input class="wh-factor" id="f-{{ f.item.pk }}" name="f-{{ f.item.pk }}" value="{{ f.value }}" type="text" inputmode="decimal" dir="ltr" autocomplete="off"></li>{% endfor %}</ul>
+    <div class="form__actions"><button type="submit" class="btn btn--primary">ذخیره</button></div>
+  </form>
 </section>
 {% endblock %}

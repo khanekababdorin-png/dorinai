@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}کوبیده{% endblock %}
+{% block content %}
+{# T-094 (owner only, CONFIDENTIAL): what ONE koobideh skewer of each size takes. Empty until the owner types it; #}
+{# until then koobideh is not deducted. The change log writes only «تغییر کرد». #}
+{% include "warehouse/_head.html" with title="کوبیده" sub="فقط مالک" %}
+{% for s in sizes %}
+<section class="card" aria-labelledby="kb-{{ s.size.pk }}">
+  <details{% if s.error or not s.rows %} open{% endif %}>
+    <summary class="card__head"><h2 id="kb-{{ s.size.pk }}">یک سیخ {{ s.size.name }} {% if s.rows %}<span class="pill pill--good">ثبت شده</span>{% else %}<span class="pill pill--warn">خالی</span>{% endif %}</h2></summary>
+    {% if s.error %}<div class="msg msg--error" role="alert">{{ s.error }}</div>{% endif %}
+    <form method="post" novalidate>{% csrf_token %}<input type="hidden" name="size" value="{{ s.size.pk }}">
+      {% include "warehouse/_dish_rows.html" with values=s.values p="kb"|add:s.size.code %}
+      {% if s.rows %}<fieldset class="wh-modes"><legend>این تغییر از کی حساب شود؟</legend>
+        {% for c, l in modes %}<label class="wh-check"><input type="radio" name="mode" value="{{ c }}"{% if forloop.first %} checked{% endif %}> {{ l }}</label>{% endfor %}
+      </fieldset>{% else %}<input type="hidden" name="mode" value="all">{% endif %}
+      <div class="form__actions"><button type="submit" class="btn btn--primary">ذخیره</button></div>
+    </form>
+  </details>
+</section>
+{% endfor %}
+{% endblock %}

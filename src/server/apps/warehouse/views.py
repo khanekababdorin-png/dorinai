@@ -413,7 +413,23 @@ def compare(request):
 
 @warehouse_view("dishes", "dishes")
 def dishes(request):
-    return render(request, "warehouse/dishes.html", _ctx(request, "dishes", back=reverse("warehouse:home")))
+    """T-094 (owner only): «آنالیز غذاها» — warehouse.dish_views / warehouse.dishes."""
+    from . import dish_views
+    return dish_views.dishes(request, _ctx(request, "dishes"))
+
+
+@warehouse_view("dish", "dishes")
+def dish(request, dish_code=None):
+    from . import dish_views
+    return dish_views.dish(request, dish_code if dish_code is not None else request.GET.get("code", ""),
+                           _ctx(request, "dishes"))
+
+
+@warehouse_view("koobideh", "dishes")
+def koobideh(request):
+    """T-094 (owner only, confidential)."""
+    from . import dish_views
+    return dish_views.koobideh(request, _ctx(request, "dishes"))
 
 
 @warehouse_view("item", "items")

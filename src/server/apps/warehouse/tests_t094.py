@@ -265,3 +265,93 @@ class AccessTests(Base):
         self.assertTrue(PlaceSwitch.objects.get(location=self.f).stock_on)
         self.assertFalse(PlaceSwitch.objects.get(location=self.br["shahin"]).stock_on)
         self.assertTrue(PlaceSwitch.objects.get(location=self.kitchen).stock_on)
+
+
+# ------------------------------------------------------------------ part B: «آنالیز غذاها» (owner only)
+
+from . import dishes  # noqa: E402
+from .models import Dish, DishVersion, KoobidehSize  # noqa: E402
+
+R3 = dishes.RowIn
+
+
+class DishTests(Base):
+    def test_seed_data(self):
+        self.assertEqual(Item.objects.get(key="breast-plain").name, "سینه مجاز")
+        self.assertEqual(Item.objects.get(key="loin").skewers_per_kg, D("4.4"))
+        self.assertEqual(Item.objects.get(key="wing").skewers_per_kg, D("3.5"))
+        book = dishes.Book()
+        day = self.today
+        self.assertEqual(book.on("1", day).items, {self.loin.pk: D(1) / D("4.4")})
+        self.assertEqual(book.on("36", day).items, {self.breast.pk: D("0.8") / D(3)})
+        self.assertEqual(book.on("6", day).items, {self.chicken.pk: D(1)})
+        self.assertEqual(book.on("25", day).items, {Item.objects.get(key="stew-meat").pk: D("0.18")})
+        self.assertEqual(book.on("211", day).status, dishes.NO_STOCK)
+        u200 = book.on("200", day)
+        self.assertEqual(u200.status, dishes.PARTIAL)
+        self.assertIsNone(u200.items[self.plain.pk])
+        u100 = book.on("100", day)                       # sirloin + koobideh: koobideh empty, not deducted
+        self.assertTrue(u100.koob_missing)
+        self.assertEqual(u100.items, {self.loin.pk: D(1) / D("4.4")})
+        self.assertIsNone(book.on("24", day))            # not given by the owner: «بدون آنالیز»
+        self.assertFalse(dishes.KoobidehVersion.objects.exists())   # koobideh stays EMPTY
+
+    def test_only_the_owner(self):
+        for u in (self.cm, self.partner, self.acct, self.mf):
+            self.login(u)
+            for url in ("/warehouse/dishes/", "/warehouse/dishes/1/", "/warehouse/dishes/new/?code=9",
+                        "/warehouse/dishes/koobideh/"):
+                self.assertEqual(self.client.get(url).status_code, 404, (u.username, url))
+                self.assertIn(self.client.post(url, {"x": "1"}).status_code, (403, 404))
+            with self.assertRaises(PermissionDenied):
+                dishes.save_dish(req(u), "999", rows=[R3(item=self.loin, unit="skewer", qty=D(1))])
+            with self.assertRaises(PermissionDenied):
+                dishes.save_koob(req(u), KoobidehSize.objects.first(), rows=[])
+        self.login(self.owner)
+        for url in ("/warehouse/dishes/", "/warehouse/dishes/1/", "/warehouse/dishes/koobideh/"):
+            self.assertEqual(self.client.get(url).status_code, 200, url)
+
+    def test_versions_today_or_from_start(self):
+        v1 = dishes.save_dish(req(self.owner), "900", rows=[R3(item=self.loin, unit="skewer", qty=D(1))], mode="today")
+        self.assertIsNone(v1.effective_from)              # a new dish always counts back
+        dishes.save_dish(req(self.owner), "900", rows=[R3(item=self.loin, unit="skewer", qty=D(2))], mode="today")
+        book = dishes.Book()
+        self.assertEqual(book.on("900", self.d[3]).items[self.loin.pk], D(1) / D("4.4"))
+        self.assertEqual(book.on("900", self.today).items[self.loin.pk], D(2) / D("4.4"))
+        dishes.save_dish(req(self.owner), "900", rows=[R3(item=self.loin, unit="skewer", qty=D(3))], mode="all")
+        book = dishes.Book()
+        self.assertEqual(book.on("900", self.d[3]).items[self.loin.pk], D(3) / D("4.4"))
+        self.assertEqual(DishVersion.objects.filter(dish__code="900", superseded_at__isnull=True).count(), 1)
+
+    def test_owner_page_saves_and_new_codes_appear(self):
+        self.login(self.owner)
+        r = self.client.post("/warehouse/dishes/new/?code=777", {
+            "r-0-what": f"i{self.chicken.pk}", "r-0-unit": "piece", "r-0-qty": "۲", "r-1-what": "", "r-1-unit": "", "r-1-qty": ""})
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(dishes.Book().on("777", self.today).items, {self.chicken.pk: D(2)})
+        r = self.client.post("/warehouse/dishes/", {"action": "factors", f"f-{self.loin.pk}": "5"})
+        self.assertEqual(Item.objects.get(pk=self.loin.pk).skewers_per_kg, D(5))
+
+    def test_wrong_units_are_refused(self):
+        with self.assertRaises(BusinessError):
+            dishes.save_dish(req(self.owner), "901", rows=[R3(item=self.chicken, unit="gram", qty=D(100))])
+        with self.assertRaises(BusinessError):
+            dishes.save_dish(req(self.owner), "901", rows=[R3(item=self.loin, unit="piece", qty=D(1))])
+
+
+class KoobTests(Base):
+    def test_confidential_rows_and_log(self):
+        secret = Item.objects.create(key="t-secret-a", name="کالای ساختگی الف", unit="kg", group_id="cold")
+        size = KoobidehSize.objects.get(code="k110")
+        dishes.save_koob(req(self.owner), size, rows=[R3(item=secret, unit="gram", qty=D("47"))], mode="today")
+        log = AuditLog.objects.get(action="warehouse.koob")
+        text = f"{log.summary} {log.before} {log.after}"
+        self.assertNotIn("47", text)
+        self.assertNotIn("کالای ساختگی الف", text)
+        self.assertNotIn(str(secret.pk), str(log.after))
+        u = dishes.Book().on("5", self.today)            # one koobideh 110
+        self.assertEqual(u.items, {secret.pk: D("0.047")})
+        u = dishes.Book().on("105", self.today)          # two
+        self.assertEqual(u.items, {secret.pk: D("0.094")})
+        self.login(self.owner)
+        self.assertIn("کالای ساختگی الف", self.client.get("/warehouse/dishes/koobideh/").content.decode())

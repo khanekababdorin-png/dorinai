@@ -484,3 +484,7 @@ class PlaceSwitch(models.Model):
     def snapshot(self):
         return {"location": self.location_id, "stock_on": self.stock_on}
 
+
+
+from .models_dishes import (Dish, DishRow, DishVersion, KoobidehRow, KoobidehSize,  # noqa: E402,F401  T-094 part B
+                            KoobidehVersion, Unit3)

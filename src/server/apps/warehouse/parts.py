@@ -21,7 +21,7 @@ PARTS = {
     "count": PLACE,      # شمارش — the same
     "waste": PLACE,      # ضایعات — the same
     "compare": False,    # مقایسه‌ی شعبه‌ها (owner only)
-    "dishes": False,     # آنالیز غذاها (owner only)
+    "dishes": True,      # آنالیز غذاها (owner only) — T-094: ON
     "purchase": True,    # central shortcut «خرید کالا» → the central purchase page (office:purchases) — ON in T-093b
     "sale": True,        # central shortcut «فروش به شعبه» → the existing branch invoice page (office:branch) — T-092: ON
 }

@@ -283,17 +283,17 @@ class DishTests(Base):
         book = dishes.Book()
         day = self.today
         self.assertEqual(book.on("1", day).items, {self.loin.pk: D(1) / D("4.4")})
-        self.assertEqual(book.on("36", day).items, {self.breast.pk: D("0.8") / D(3)})
+        self.assertEqual(book.on("36", day).items, {self.breast.pk: D("0.8") / D("2.9")})   # T-095: 2.9 (owner)
         self.assertEqual(book.on("6", day).items, {self.chicken.pk: D(1)})
         self.assertEqual(book.on("25", day).items, {Item.objects.get(key="stew-meat").pk: D("0.18")})
         self.assertEqual(book.on("211", day).status, dishes.NO_STOCK)
-        u200 = book.on("200", day)
-        self.assertEqual(u200.status, dishes.PARTIAL)
-        self.assertIsNone(u200.items[self.plain.pk])
+        u200 = book.on("200", day)                       # T-095 (owner): 31 g from the start
+        self.assertEqual(u200.status, dishes.DONE)
+        self.assertEqual(u200.items[self.plain.pk], D("0.031"))
         u100 = book.on("100", day)                       # sirloin + koobideh: koobideh empty, not deducted
         self.assertTrue(u100.koob_missing)
         self.assertEqual(u100.items, {self.loin.pk: D(1) / D("4.4")})
-        self.assertIsNone(book.on("24", day))            # not given by the owner: «بدون آنالیز»
+        self.assertIsNone(book.on("9024", day))          # a code nobody gave: «بدون آنالیز» (24 filled in T-095)
         self.assertFalse(dishes.KoobidehVersion.objects.exists())   # koobideh stays EMPTY
 
     def test_only_the_owner(self):

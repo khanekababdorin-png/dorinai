@@ -1733,3 +1733,49 @@ fieldset.wh-off:disabled input, fieldset.wh-off:disabled select, fieldset.wh-off
 .wh-grouplist > li.is-off .sumline__label { color: var(--ink-2); }
 .wh-reminds { list-style: none; margin: 0 0 8px; padding: 0; }
 .wh-reminds > li { margin: 0 0 4px; }
+
+/* ---- T-095 (owner): «آنالیز غذاها» / «کوبیده» row editor, chips, compact skewer boxes ---- */
+[data-drow][hidden], [data-dish-row][hidden], [data-rows-box][hidden] { display: none !important; }
+.drows__head, .drow { display: grid; grid-template-columns: minmax(0, 1fr) 7.5rem 6.5rem 2.75rem; gap: 8px; align-items: center; }
+.drows__head { padding: 0 2px 4px; font-weight: 800; color: var(--ink-2); border-bottom: 1px solid var(--line); margin-bottom: 6px; }
+.drows__list { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 8px; }
+.drow input, .drow select { width: 100%; }
+.drow__unit.is-fixed { background: #f3eee4; }
+.drow__del { min-height: var(--tap); border: 1.5px solid var(--line); border-radius: 10px; background: #fff;
+  font-size: 1.4rem; line-height: 1; color: var(--ruby-800); cursor: pointer; }
+.drow__del:hover, .drow__del:focus-visible { background: var(--gold-soft); }
+.pick { position: relative; }
+.pick.is-bad .pick__q { border-color: #b3261e; background: #fff5f4; }
+.pick .suggest small { color: var(--ink-2); font-weight: 600; }
+.suggest__none { padding: 10px 12px; color: var(--ink-2); }
+@media (max-width: 560px) {
+  .drows__head { display: none; }
+  .drow { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 2.75rem; padding: 8px; border: 1px solid var(--line);
+    border-inline-start: 5px solid var(--gold); border-radius: 12px; background: #fff; }
+  .drow__what { grid-column: 1 / -1; }
+}
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; }
+.chip { display: inline-flex; align-items: center; gap: 8px; min-height: var(--tap); padding: 0 16px; border: 1.5px solid var(--line);
+  border-radius: 999px; background: #fff; font-weight: 700; color: var(--ink); text-decoration: none; cursor: pointer; }
+.chip input[type=radio] { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.chip:has(input:checked), .chip.is-on { background: var(--burgundy-800); color: #fff; border-color: var(--burgundy-900); }
+.chip:has(input:focus-visible) { outline: 3px solid var(--gold); outline-offset: 2px; }
+.chips-set { border: 0; margin: 0 0 8px; padding: 0; }
+.chips-set legend { font-weight: 800; margin-bottom: 6px; }
+.wh-inline { display: flex; gap: 8px; align-items: center; }
+.wh-inline input { flex: 1 1 auto; min-width: 0; }
+.wh-dfind .chips { margin: 10px 0 0; }
+.wh-koobline { display: flex; align-items: center; justify-content: space-between; gap: 10px; text-decoration: none;
+  color: inherit; border-inline-start: 6px solid var(--gold); font-weight: 800; }
+.wh-dishadd > summary { list-style: none; display: inline-flex; }
+.wh-dishadd > summary::-webkit-details-marker { display: none; }
+.wh-dishadd[open] > summary { margin-bottom: 8px; }
+.wh-dishmore form + form { margin-top: 10px; }
+.fgrid { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 10.5rem), 1fr)); }
+.fbox { display: flex; flex-direction: column; justify-content: space-between; gap: 6px; padding: 8px 10px; min-height: 6rem;
+  border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.fbox label { font-weight: 800; line-height: 1.35; }
+.fbox input { width: 100%; text-align: center; }
+.wh-frest > summary { cursor: pointer; font-weight: 800; padding: 6px 0 10px; }
+.wh-places { margin: 0 0 10px; }

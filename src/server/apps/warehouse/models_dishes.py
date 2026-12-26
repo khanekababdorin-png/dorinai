@@ -15,12 +15,18 @@ class Unit3(models.TextChoices):
     SKEWER = "skewer", "سیخ"
     PIECE = "piece", "عدد"
     GRAM = "gram", "گرم آماده"
+    PORTION = "portion", "پرس"          # T-095: a dish inside a dish (count or fraction of the inner dish)
 
 
 class Dish(models.Model):
     """A dish of the sales files, by its code. A code that appears in a file but has no row here is «بدون آنالیز»."""
     code = models.CharField("کد غذا", max_length=40, unique=True)
     name = models.CharField("نام", max_length=200, blank=True)
+    # T-095 (owner): the name the owner typed for the page (empty = the best name of the sales files); a dish added by
+    # hand; a dish no longer sold is hidden from the list (its records stay, nothing is deleted).
+    shown_name = models.CharField("نام نمایشی", max_length=200, blank=True)
+    by_hand = models.BooleanField(default=False)
+    hidden = models.BooleanField("دیگر فروخته نمی‌شود", default=False)
     created_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -60,10 +66,13 @@ class KoobidehSize(models.Model):
 
 class DishRow(models.Model):
     """One row of a dish version: an item (unit skewer / piece / gram of ready goods) or a number of koobideh skewers of
-    one size (`koob`). `qty` null = not known yet (the dish then is incomplete for that item, never zero)."""
+    one size (`koob`). `qty` null = not known yet (the dish then is incomplete for that item, never zero).
+    T-095: or another dish (`sub`, unit «پرس», a count or a fraction) — read at the day of use, so a change of the inner
+    dish changes every dish that contains it; loops are refused when saving (dishes.save_dish)."""
     version = models.ForeignKey(DishVersion, on_delete=models.PROTECT, related_name="rows")
     item = models.ForeignKey(Item, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     koob = models.ForeignKey(KoobidehSize, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    sub = models.ForeignKey(Dish, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     unit = models.CharField(max_length=8, choices=Unit3.choices, default=Unit3.SKEWER)
     qty = models.DecimalField(max_digits=10, decimal_places=3, null=True, blank=True)
     sort_order = models.PositiveIntegerField(default=0)
@@ -71,9 +80,10 @@ class DishRow(models.Model):
     class Meta:
         ordering = ["version", "sort_order", "id"]
         constraints = [
-            models.CheckConstraint(name="wh_dishrow_item_or_koob",
-                                   condition=(Q(item__isnull=False) & Q(koob__isnull=True)) |
-                                             (Q(item__isnull=True) & Q(koob__isnull=False))),
+            models.CheckConstraint(name="wh_dishrow_one_kind",          # T-095: item, koobideh or a dish
+                                   condition=(Q(item__isnull=False) & Q(koob__isnull=True) & Q(sub__isnull=True)) |
+                                             (Q(item__isnull=True) & Q(koob__isnull=False) & Q(sub__isnull=True)) |
+                                             (Q(item__isnull=True) & Q(koob__isnull=True) & Q(sub__isnull=False))),
             models.CheckConstraint(name="wh_dishrow_qty_positive", condition=Q(qty__isnull=True) | Q(qty__gt=0)),
         ]
 

@@ -1,23 +1,26 @@
 {% extends "base.html" %}
-{% load fa %}
+{% load fa assets %}
 {% block title %}کوبیده{% endblock %}
 {% block content %}
 {# T-094 (owner only, CONFIDENTIAL): what ONE koobideh skewer of each size takes. Empty until the owner types it; #}
-{# until then koobideh is not deducted. The change log writes only «تغییر کرد». #}
+{# until then koobideh is not deducted. The change log writes only «تغییر کرد». T-095: every size on one page, one save, #}
+{# the same row editor as a dish, grams the default unit. #}
 {% include "warehouse/_head.html" with title="کوبیده" %}
-{% for s in sizes %}
-<section class="card" aria-labelledby="kb-{{ s.size.pk }}">
-  <details{% if s.error or not s.rows %} open{% endif %}>
-    <summary class="card__head"><h2 id="kb-{{ s.size.pk }}">یک سیخ {{ s.size.name }} {% if s.rows %}<span class="pill pill--good">ثبت شده</span>{% else %}<span class="pill pill--warn">خالی</span>{% endif %}</h2></summary>
-    {% if s.error %}<div class="msg msg--error" role="alert">{{ s.error }}</div>{% endif %}
-    <form method="post" novalidate>{% csrf_token %}<input type="hidden" name="size" value="{{ s.size.pk }}">
-      {% include "warehouse/_dish_rows.html" with values=s.values p="kb"|add:s.size.code %}
-      {% if s.rows %}<fieldset class="wh-modes"><legend>این تغییر از کی حساب شود؟</legend>
-        {% for c, l in modes %}<label class="wh-check"><input type="radio" name="mode" value="{{ c }}"{% if forloop.first %} checked{% endif %}> {{ l }}</label>{% endfor %}
-      </fieldset>{% else %}<input type="hidden" name="mode" value="all">{% endif %}
-      <div class="form__actions"><button type="submit" class="btn btn--primary">ذخیره</button></div>
-    </form>
-  </details>
-</section>
-{% endfor %}
+{% if error %}<div class="msg msg--error" role="alert">{{ error }}</div>{% endif %}
+{{ options|json_script:"koob-opts" }}
+<form method="post" class="wh-koobform" novalidate>{% csrf_token %}
+  {% for s in sizes %}
+  <section class="card" aria-labelledby="kb-{{ s.size.pk }}">
+    <div class="card__head"><h2 id="kb-{{ s.size.pk }}">یک سیخ {{ s.size.name }} {% if s.rows %}<span class="pill pill--good">ثبت شده</span>{% else %}<span class="pill pill--warn">خالی</span>{% endif %}</h2></div>
+    {% include "warehouse/_dish_rows.html" with values=s.values p=s.prefix opts="koob-opts" %}
+  </section>
+  {% endfor %}
+  <div class="card">
+    {% if any_filled %}<fieldset class="chips-set"><legend>از کی حساب شود؟</legend><div class="chips">
+      {% for c, l in modes %}<label class="chip"><input type="radio" name="mode" value="{{ c }}"{% if forloop.first %} checked{% endif %}> {{ l }}</label>{% endfor %}
+    </div></fieldset>{% else %}<input type="hidden" name="mode" value="all">{% endif %}
+    <div class="form__actions form__actions--bar"><button type="submit" class="btn btn--primary">ذخیره</button></div>
+  </div>
+</form>
 {% endblock %}
+{% block extra_js %}<script src="{% asset 'js/dish.js' %}" defer></script>{% endblock %}

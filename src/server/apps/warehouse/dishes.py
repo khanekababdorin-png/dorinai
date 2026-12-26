@@ -67,6 +67,12 @@ class Use:
     status: str                                    # none / empty / partial / done
     items: dict = field(default_factory=dict)
     koob_missing: bool = False                     # a koobideh size without its (confidential) rows: not deducted
+    sub_missing: bool = False                      # T-095: an inner dish without analysis (or an empty count)
+
+    @property
+    def only_koob(self):
+        """T-095: incomplete ONLY because the koobideh section is still empty (the list shows them as one line)."""
+        return self.koob_missing and not self.sub_missing and all(a is not None for a in self.items.values())
 
 
 class Book:
@@ -74,6 +80,7 @@ class Book:
 
     def __init__(self):
         self.items = {i.pk: i for i in Item.objects.all()}
+        self.codes = dict(Dish.objects.values_list("pk", "code"))          # T-095: inner dishes by id
         self.dishes = defaultdict(list)
         for v in (DishVersion.objects.filter(superseded_at__isnull=True).select_related("dish")
                   .prefetch_related("rows")):
@@ -82,8 +89,11 @@ class Book:
         for v in KoobidehVersion.objects.filter(superseded_at__isnull=True).prefetch_related("rows"):
             self.koob[v.size_id].append(v)
 
-    def on(self, code, day) -> Use | None:
-        """None = the code has no analysis at all on that day («بدون آنالیز»)."""
+    def on(self, code, day, _path=()) -> Use | None:
+        """None = the code has no analysis at all on that day («بدون آنالیز»). T-095: an inner dish is read on the same
+        day (several levels); a loop (refused when saving) is read as «not known», never followed."""
+        if code in _path:
+            return None
         v = _in_force(self.dishes.get(code, ()), day)
         if v is None:
             return None
@@ -92,9 +102,24 @@ class Book:
         rows = list(v.rows.all())
         if not rows:
             return None
-        out, missing_koob = defaultdict(Decimal), False
+        out, missing_koob, missing_sub = defaultdict(Decimal), False, False
         unknown = set()
         for r in rows:
+            if r.sub_id:
+                su = self.on(self.codes.get(r.sub_id), day, _path + (code,))
+                if su is None or r.qty is None:
+                    missing_sub = True
+                    continue
+                if su.status == NO_STOCK:
+                    continue
+                missing_koob = missing_koob or su.koob_missing
+                missing_sub = missing_sub or su.sub_missing
+                for iid, a in su.items.items():
+                    if a is None:
+                        unknown.add(iid)
+                    else:
+                        out[iid] += a * Decimal(r.qty)
+                continue
             if r.koob_id:
                 kv = _in_force(self.koob.get(r.koob_id, ()), day)
                 krows = list(kv.rows.all()) if kv is not None else []
@@ -116,8 +141,8 @@ class Book:
         items = dict(out)
         for i in unknown:
             items[i] = None
-        status = PARTIAL if (unknown or missing_koob) else DONE
-        return Use(status, items, missing_koob)
+        status = PARTIAL if (unknown or missing_koob or missing_sub) else DONE
+        return Use(status, items, missing_koob, missing_sub)
 
 
 # ------------------------------------------------------------------ the list (owner page)
@@ -128,24 +153,50 @@ def file_codes():
     return codes_seen()
 
 
+def best_names():
+    """T-095: {code: best name of the stored live files} (salesfiles.services.best_names) — codes and names only."""
+    from apps.salesfiles.services import best_names as _best
+    return _best()
+
+
 def _sort_key(code):
     return (0, int(code), code) if code.isdigit() else (1, 0, code)
 
 
-def dish_list(book=None):
-    """[{code, name, status, version, rows}] — the table + every code found in a file (no row = «بدون آنالیز»)."""
+def shown_name(code, dish=None, best=None):
+    """T-095 (owner): the name a dish is shown with — the owner's own name, else the best name of the stored sales
+    files (never a bare number), else the name kept on the dish, else «کد ۳۰، بدون نام»."""
+    from apps.core.jalali import to_fa_digits
+    from apps.salesfiles.services import _is_number
+    if dish is not None and dish.shown_name:
+        return dish.shown_name
+    if best and best.get(code):
+        return best[code]
+    if dish is not None and dish.name and not _is_number(dish.name, code):
+        return dish.name
+    return f"کد {to_fa_digits(code)}، بدون نام"
+
+
+def dish_list(book=None, *, hidden=False):
+    """[{code, name, status, version, rows}] — the table + every code found in a file (no row = «بدون آنالیز»).
+    T-095: hidden dishes only with hidden=True (they stay in the table and keep counting)."""
+    from apps.salesfiles.services import best_names
     book = book or Book()
     today = timezone.localdate()
     names = file_codes()
+    best = best_names()
     dishes = {d.code: d for d in Dish.objects.all()}
     out = []
     for code in sorted(set(dishes) | set(names), key=_sort_key):
         d = dishes.get(code)
+        if bool(d is not None and d.hidden) != hidden:
+            continue
         v = _in_force(book.dishes.get(code, ()), today)
         later = [x for x in book.dishes.get(code, ()) if x.effective_from and x.effective_from > today]
         use = book.on(code, today)
         status = EMPTY if use is None else use.status
-        out.append({"code": code, "name": (names.get(code) or (d.name if d else "") or code), "status": status,
+        out.append({"code": code, "name": shown_name(code, d, best), "status": status,
+                    "only_koob": bool(use is not None and use.status == PARTIAL and use.only_koob),
                     "version": v, "rows": list(v.rows.all()) if v is not None else [], "later": later,
                     "dish": d, "in_files": code in names})
     return out
@@ -159,6 +210,8 @@ def describe_rows(rows):
         q = "خالی" if r.qty is None else to_fa_digits(format(Decimal(r.qty).normalize(), "f")).replace(".", "٫")
         if r.koob_id:
             bits.append(f"{q} سیخ کوبیده {r.koob.name}")
+        elif getattr(r, "sub_id", None):
+            bits.append(f"{q} پرس {shown_name(r.sub.code, r.sub)}")
         else:
             bits.append(f"{q} {r.get_unit_display()} {r.item.name}")
     return " + ".join(bits)
@@ -172,19 +225,22 @@ class RowIn:
     koob: KoobidehSize | None = None
     unit: str = Unit3.SKEWER
     qty: Decimal | None = None
+    sub: Dish | None = None                       # T-095: a dish inside this dish
 
 
-def _check_rows(rows, *, allow_koob=True, allow_empty_qty=True):
+def _check_rows(rows, *, allow_koob=True, allow_empty_qty=True, allow_sub=False):
     seen = set()
     for r in rows:
-        if (r.item is None) == (r.koob is None):
-            raise BusinessError("هر ردیف یا یک کالای سردخانه دارد یا سیخ کوبیده.")
+        if sum(x is not None for x in (r.item, r.koob, r.sub)) != 1:
+            raise BusinessError("هر ردیف یکی از این‌ها را دارد: یک کالا، سیخ کوبیده یا یک غذا.")
         if r.koob is not None and not allow_koob:
             raise BusinessError("کوبیده در ردیف‌های کوبیده نمی‌آید.")
+        if r.sub is not None and not allow_sub:
+            raise BusinessError("اینجا فقط کالا می‌آید.")
         if r.item is not None:
-            if not r.item.is_goods:
+            if not usable_item(r.item):
                 raise BusinessError("کالا را از فهرست کالاهای انبار انتخاب کنید.")
-            if r.unit not in Unit3.values:
+            if r.unit not in (Unit3.SKEWER, Unit3.PIECE, Unit3.GRAM):
                 raise BusinessError("واحد را انتخاب کنید: سیخ، عدد یا گرم آماده.")
             if r.unit == Unit3.PIECE and not r.item.is_piece:
                 raise BusinessError(f"«{r.item.name}» کیلویی است؛ واحد آن سیخ یا گرم آماده است.")
@@ -194,10 +250,35 @@ def _check_rows(rows, *, allow_koob=True, allow_empty_qty=True):
             raise BusinessError("مقدار باید بیشتر از صفر باشد (یا خالی بماند).")
         if r.qty is None and not allow_empty_qty:
             raise BusinessError("مقدار هر ردیف را بنویسید.")
-        key = ("k", r.koob.pk) if r.koob is not None else ("i", r.item.pk)
+        key = ("k", r.koob.pk) if r.koob is not None else ("d", r.sub.pk) if r.sub is not None else ("i", r.item.pk)
         if key in seen:
             raise BusinessError("یک کالا دو بار آمده است؛ هر کالا یک ردیف.")
         seen.add(key)
+
+
+def usable_item(item):
+    """T-095 part C (owner): a dish may use an item of EVERY warehouse group (spices, dry goods, disposables, additives),
+    one item for central and the branches."""
+    return item is not None
+
+
+def _contains(code, target, graph, path=()):
+    if code == target:
+        return True
+    if code in path:
+        return False
+    return any(_contains(c, target, graph, path + (code,)) for c in graph.get(code, ()))
+
+
+def check_loop(code, subs):
+    """T-095: refuse a dish that would contain itself (directly or through other dishes, any version, any level)."""
+    graph = defaultdict(set)
+    for vcode, scode in (DishRow.objects.filter(version__superseded_at__isnull=True, sub__isnull=False)
+                         .values_list("version__dish__code", "sub__code")):
+        graph[vcode].add(scode)
+    for s in subs:
+        if s.code == code or _contains(s.code, code, graph):
+            raise BusinessError(f"«{shown_name(s.code, s)}» خودش این غذا را دارد؛ غذا نمی‌تواند خودش را داشته باشد.")
 
 
 def _supersede(qs, user, now):
@@ -215,7 +296,8 @@ def _start_day(mode, has_live, today):
 
 
 def _rows_snapshot(rows):
-    return [{"item": r.item.pk if r.item else None, "koob": r.koob.code if r.koob else None, "unit": r.unit,
+    return [{"item": r.item.pk if r.item else None, "koob": r.koob.code if r.koob else None,
+             "dish": r.sub.code if getattr(r, "sub", None) else None, "unit": r.unit,
              "qty": None if r.qty is None else str(r.qty)} for r in rows]
 
 
@@ -226,10 +308,12 @@ def save_dish(request, code, *, name="", rows, no_stock=False, mode=TODAY) -> Di
     if not code:
         raise BusinessError("کد غذا را بنویسید.")
     rows = [] if no_stock else list(rows)
-    _check_rows(rows)
+    _check_rows(rows, allow_sub=True)
+    check_loop(code, [r.sub for r in rows if r.sub is not None])
     if not no_stock and not rows:
         raise BusinessError("حداقل یک ردیف بنویسید، یا «از سردخانه کم نمی‌کند» را بزنید.")
-    dish, _ = Dish.objects.get_or_create(code=code, defaults={"name": (name or "")[:200], "created_by": request.user})
+    dish, _ = Dish.objects.select_for_update().get_or_create(code=code, defaults={"name": (name or "")[:200],
+                                                                                  "created_by": request.user})
     if name and not dish.name:
         dish.name = name[:200]
         dish.save(update_fields=["name"])
@@ -241,11 +325,12 @@ def save_dish(request, code, *, name="", rows, no_stock=False, mode=TODAY) -> Di
     cur = _in_force(list(live), today)
     if cur is not None:
         before = {"no_stock": cur.no_stock, "rows": _rows_snapshot(
-            [RowIn(r.item, r.koob, r.unit, r.qty) for r in cur.rows.select_related("item", "koob")])}
+            [RowIn(r.item, r.koob, r.unit, r.qty, r.sub) for r in cur.rows.select_related("item", "koob", "sub")])}
     _supersede(live if start is None else live.filter(effective_from__gte=today), request.user, now)
     v = DishVersion.objects.create(dish=dish, effective_from=start, no_stock=bool(no_stock), created_by=request.user)
     for n, r in enumerate(rows):
-        DishRow.objects.create(version=v, item=r.item, koob=r.koob, unit=r.unit if r.item else Unit3.SKEWER,
+        DishRow.objects.create(version=v, item=r.item, koob=r.koob, sub=r.sub,
+                               unit=r.unit if r.item else (Unit3.PORTION if r.sub else Unit3.SKEWER),
                                qty=r.qty, sort_order=n)
     when = "اصلاح از اول" if start is None else "از امروز به بعد"
     audit.log(request, "warehouse.dish", obj=v, before=before,
@@ -271,6 +356,68 @@ def save_koob(request, size: KoobidehSize, *, rows, mode=TODAY) -> KoobidehVersi
     audit.log(request, "warehouse.koob", obj=v, summary="کوبیده تغییر کرد",
               after={"koob": "تغییر کرد"})
     return v
+
+
+def _koob_same(size, rows):
+    today = timezone.localdate()
+    v = _in_force(list(KoobidehVersion.objects.filter(size=size, superseded_at__isnull=True)), today)
+    old = [] if v is None else [(r.item_id, r.unit, Decimal(r.qty)) for r in v.rows.all()]
+    return old == [(r.item.pk, r.unit, Decimal(r.qty)) for r in rows]
+
+
+@transaction.atomic
+def save_koob_all(request, per_size, *, mode=TODAY) -> int:
+    """T-095 (owner): every koobideh size on ONE page with ONE save. `per_size` = {size: [RowIn]}. A size whose rows did
+    not change is left as it is; a size left empty stays empty (not deducted). Returns the number of sizes saved.
+    CONFIDENTIAL as save_koob: the log says only «تغییر کرد»."""
+    _owner(request.user)
+    n = 0
+    for size, rows in per_size.items():
+        rows = list(rows)
+        if _koob_same(size, rows) or (not rows and not KoobidehVersion.objects.filter(
+                size=size, superseded_at__isnull=True).exists()):
+            continue
+        if not rows:
+            raise BusinessError(f"کوبیده {size.name}: ردیف‌ها را پاک نکنید؛ برای تغییر، مقدار تازه را بنویسید.")
+        save_koob(request, size, rows=rows, mode=mode)
+        n += 1
+    return n
+
+
+@transaction.atomic
+def set_dish_info(request, code, *, shown_name_text=None, hidden=None, by_hand_name=None) -> Dish:
+    """T-095 (owner): the shown name of a dish, «دیگر فروخته نمی‌شود» (hide / show again; records stay), or a dish added
+    by hand (code + name; «بدون آنالیز» until filled). Logged with before / after."""
+    _owner(request.user)
+    code = (code or "").strip()[:40]
+    if not code:
+        raise BusinessError("کد غذا را بنویسید.")
+    d = Dish.objects.select_for_update().filter(code=code).first()
+    if by_hand_name is not None:
+        name = by_hand_name.strip()[:200]
+        if not name:
+            raise BusinessError("نام غذا را بنویسید.")
+        if d is not None and (d.shown_name or d.versions.exists() or d.by_hand):
+            raise BusinessError(f"کد {code} از قبل هست؛ آن را از فهرست باز کنید.")
+        if d is None:
+            d = Dish.objects.create(code=code, name=name, shown_name=name, by_hand=True, created_by=request.user)
+            audit.log(request, "warehouse.dish.info", obj=d, after={"code": code, "shown_name": name, "by_hand": True},
+                      summary=f"غذای تازه کد {code}")
+            return d
+        shown_name_text = name
+    if d is None:
+        d = Dish.objects.create(code=code, created_by=request.user)
+    before = {"shown_name": d.shown_name, "hidden": d.hidden}
+    if shown_name_text is not None:
+        d.shown_name = shown_name_text.strip()[:200]
+    if hidden is not None:
+        d.hidden = bool(hidden)
+    after = {"shown_name": d.shown_name, "hidden": d.hidden}
+    if after != before:
+        d.save(update_fields=["shown_name", "hidden"])
+        audit.log(request, "warehouse.dish.info", obj=d, before=before, after={"code": code, **after},
+                  summary=f"غذای کد {code}")
+    return d
 
 
 @transaction.atomic

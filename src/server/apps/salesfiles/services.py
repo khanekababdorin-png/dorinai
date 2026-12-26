@@ -262,6 +262,26 @@ def codes_seen() -> dict:
     return dict(SalesRow.objects.filter(pk__in=list(last.values())).values_list("code", "name"))
 
 
+def _is_number(name, code):
+    t = (name or "").strip().translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789"))
+    return not t or t.isdigit() or t == str(code)
+
+
+def best_names() -> dict:
+    """T-095 (owner): {dish code: the best name of the stored live files} — the newest name that is not only a number
+    (a row named «30» is not a name); a code whose every name is a number is left out (the page writes «کد ۳۰، بدون
+    نام»). Codes and names only, never an amount."""
+    from django.db.models import Max
+    out, newest = {}, {}
+    for code, name, last in (SalesRow.objects.filter(file__is_live=True).values("code", "name")
+                             .annotate(last=Max("id")).values_list("code", "name", "last")):
+        if _is_number(name, code):
+            continue
+        if last > newest.get(code, 0):
+            out[code], newest[code] = name.strip(), last
+    return out
+
+
 def loses_invoices(old, layout) -> bool:
     """The live file has the invoices and the new one does not: the page says so before the person confirms."""
     return bool(old and old.layout == Layout.INVOICE and layout == Layout.ITEMS)

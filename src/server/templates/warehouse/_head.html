@@ -1,5 +1,5 @@
 {# T-091 (owner): the head of every warehouse page — back, title, ONE short label «به‌زودی» (no other explanation). #}
 {# T-092: a part that is ON (live=True) has no «به‌زودی». #}
-{% if back %}{% include "branch/_back.html" with url=back %}{% endif %}
-<div class="page-head wh-head"><h1>{{ title }}{% if sub %} <small class="wh-head__sub">{{ sub }}</small>{% endif %}</h1>{% if not live %}<span class="pill wh-soon">به‌زودی</span>{% endif %}</div>
+{% load fa %}{% if back %}{% include "branch/_back.html" with url=back %}{% endif %}
+<div class="page-head wh-head"><h1>{{ title }}{% if sub %} <small class="wh-head__sub">{{ sub|fa }}</small>{% endif %}</h1>{% if not live %}<span class="pill wh-soon">به‌زودی</span>{% endif %}</div>
 {% if place_switch %}<nav class="subtabs wh-places" aria-label="محل">{% for p in place_switch %}<a href="{{ p.url }}"{% if p.active %} class="is-active" aria-current="page"{% endif %}>{{ p.label }}</a>{% endfor %}</nav>{% endif %}{# T-095: same page, another place #}

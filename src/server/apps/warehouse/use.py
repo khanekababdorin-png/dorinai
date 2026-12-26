@@ -52,7 +52,7 @@ def moves(place, first, last, ids):
     open_days = set()
     for day, code, qty in sold(place, first, last):
         u = book.on(code, day)
-        if u is None or u.koob_missing:
+        if u is None or u.koob_missing or u.sub_missing:
             # a sold dish without analysis, or koobideh not filled yet: we cannot know which items it took, so the
             # night is incomplete for EVERY item of the place (neutral — never which dish or which koobideh item)
             open_days.add(day)
@@ -94,7 +94,7 @@ def notes(place, rows, user):
             unanalysed.add(code)
         elif u.koob_missing or u.status == dishes.PARTIAL:
             koob = koob or u.koob_missing
-            if not u.koob_missing:
+            if not u.only_koob:
                 unanalysed.add(code)
     return {"upto": min(ups) if ups else None, "missing": missing, "unanalysed": len(unanalysed), "koob": koob,
             "owner": bool(getattr(user, "is_owner", False))}

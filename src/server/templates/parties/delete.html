@@ -56,6 +56,6 @@
   {% if error %}<div class="msg msg--error" role="alert">{{ error }}</div>{% endif %}
   <div class="field"><label for="del-reason">دلیل حذف</label><input id="del-reason" type="text" name="reason" maxlength="300" required autocomplete="off" value="{{ request.POST.reason }}"></div>
   <div class="field"><label for="del-name">برای تأیید، نام طرف‌حساب را بنویسید: <strong><bdi>{{ cp.name }}</bdi></strong></label><input id="del-name" type="text" name="confirm_name" required autocomplete="off"></div>
-  <div class="form__actions"><button type="submit" class="btn btn--primary link--danger">حذف کامل طرف‌حساب و سوابق آن</button></div>
+  <div class="form__actions"><button type="submit" class="btn btn--danger">حذف کامل طرف‌حساب و سوابق آن</button></div>
 </form>
 {% endblock %}

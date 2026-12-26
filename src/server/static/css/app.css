@@ -861,6 +861,7 @@ select.is-choice { display: none; }
    dark rows (items right, amount left, the date as a small tab on top), the history behind ONE button at the bottom */
 .pending-box { margin: 0 0 14px; }
 .btn-row + .pending-box { margin-top: 10px; }
+.acct-actions .box__part--forms { background: none; margin: 0; padding: 0; }
 .pending-box > summary, .history-box > summary { list-style: none; display: inline-flex; align-items: center; gap: 8px;
   cursor: pointer; min-height: 44px; font-weight: 800; }
 .pending-box > summary::-webkit-details-marker, .history-box > summary::-webkit-details-marker { display: none; }
@@ -1435,7 +1436,8 @@ label, dt, th, .lrow__main, .entry-row__title, .party-list__name { font-weight: 
 
 @media (max-width: 420px) {
   .sumbox__amt, .emp-top__amt { font-size: 1.5rem; }
-  .tl__what { flex-basis: 100%; order: 3; }
+  .tl__what { flex-basis: 8rem; }                 /* T-093e: name right, amount left, also on a phone */
+  .tl__amt { margin-right: auto; }                /* .num is ltr, so not margin-inline-start */
 }
 .sumbox__amt--long { font-size: clamp(1rem, 8.6cqi, 1.5rem); white-space: nowrap; }      /* T-093e: 11 digits and more stay in the box */
 

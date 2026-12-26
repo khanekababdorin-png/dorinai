@@ -10,6 +10,6 @@
     {% if balance.central_staff %}<div><dt>پرداخت به پرسنل مرکزی از کارت‌های شعبه (مساعده / تسویه حقوق)</dt><dd>{{ balance.central_staff|rial }}</dd></div>{% endif %}
     {% if balance.central_expenses %}<div><dt>هزینه‌های مرکزی پرداخت‌شده از منابع شعبه («خروج مرکزی»)</dt><dd>{{ balance.central_expenses|rial }}</dd></div>{% endif %}
   </dl>
-  {% if user.is_owner %}<p><a class="btn btn--ghost btn--sm" href="{% url 'owner:central_transfer' request.location.code %}">ثبت حواله‌ی مرکزی (فقط مالک)</a>
+  {% if user.is_owner %}<p class="btn-row"><a class="btn btn--ghost btn--sm" href="{% url 'owner:central_transfer' request.location.code %}">ثبت حواله‌ی مرکزی (فقط مالک)</a>
     <a class="btn btn--ghost btn--sm" href="{% url 'owner:central_opening' request.location.code %}">{% if balance.opening_obj %}اصلاح{% else %}ثبت{% endif %} مانده افتتاحیه (فقط مالک)</a></p>{% endif %}
 </div>

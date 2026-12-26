@@ -115,6 +115,9 @@ class Item(models.Model):
                                       verbose_name="خروجی دوم")
     is_active = models.BooleanField("فعال", default=True)
     sort_order = models.PositiveIntegerField("ترتیب", default=0)
+    # T-094 (owner): «سیخ از هر کیلوی آماده» — how many skewers one ready kg gives. Used for skewer rows of «آنالیز
+    # غذاها» and for skewers counted in a branch fridge. Owner only (warehouse.dishes); empty = skewers are not converted.
+    skewers_per_kg = models.DecimalField("سیخ از هر کیلوی آماده", max_digits=8, decimal_places=3, null=True, blank=True)
     created_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
@@ -122,6 +125,8 @@ class Item(models.Model):
 
     class Meta:
         ordering = ["-is_active", "sort_order", "id"]
+        constraints = [models.CheckConstraint(name="wh_item_skewers_positive",
+                                              condition=Q(skewers_per_kg__isnull=True) | Q(skewers_per_kg__gt=0))]
 
     def __str__(self):
         return self.name
@@ -375,13 +380,24 @@ class StockAmount(models.Model):
     # T-093g: the count method of the group when this was typed (packs: packs + partial; number / weight: `packs` is
     # empty and `partial` is the whole amount). Kept, so a later change of the group's method never changes its meaning.
     method = models.CharField("روش شمارش", max_length=8, choices=ItemGroup.Method.choices, default=ItemGroup.Method.PACKS)
+    # T-094 (owner): a branch's cold storage is also counted in the bain-marie (kg) and as skewers in the fridge. Raw
+    # numbers as typed (null = the field was not shown); `skewer_factor` = the «سیخ از هر کیلو» used when the skewers
+    # were typed, so a later change of the factor never changes a typed count.
+    bain_kg = models.DecimalField("کیلو در بن‌ماری", max_digits=12, decimal_places=3, null=True, blank=True)
+    skewers = models.DecimalField("سیخ در یخچال", max_digits=12, decimal_places=3, null=True, blank=True)
+    skewer_factor = models.DecimalField(max_digits=8, decimal_places=3, null=True, blank=True)
+    extras = models.BooleanField(default=False)          # True = the two extra fields were asked (a branch's cold item)
 
     class Meta:
         abstract = True
 
     def _amount_snapshot(self):
-        return {"item": self.item_id, "location": self.location_id, "day": self.day.isoformat(), "unit": self.unit,
-                "packs": self.packs, "partial": None if self.partial is None else str(self.partial), "method": self.method}
+        s = lambda x: None if x is None else str(x)      # noqa: E731
+        out = {"item": self.item_id, "location": self.location_id, "day": self.day.isoformat(), "unit": self.unit,
+               "packs": self.packs, "partial": s(self.partial), "method": self.method}
+        if self.extras:
+            out.update({"bain_kg": s(self.bain_kg), "skewers": s(self.skewers), "skewer_factor": s(self.skewer_factor)})
+        return out
 
 
 class StockVoidable(models.Model):
@@ -452,3 +468,19 @@ class StockStart(StockAmount):
 
     def snapshot(self):
         return {**self._amount_snapshot(), "batch": self.batch, "note": self.note, "is_undo": self.is_undo}
+
+
+# ------------------------------------------------------------------ T-094 (owner): branch stock
+
+class PlaceSwitch(models.Model):
+    """OWNER ONLY — is the stock / count / waste of this place live? One row per place (warehouse.parts.is_on). Without a
+    row: Central on (as since T-093b), a branch off (the T-091 preview). Migration warehouse/0007: Central and Fatemi on,
+    Shahin and Shahrara off until the owner switches them on."""
+    location = models.OneToOneField("core.Location", on_delete=models.PROTECT, related_name="wh_switch")
+    stock_on = models.BooleanField("انبار روشن", default=False)
+    changed_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    changed_at = models.DateTimeField(null=True, blank=True)
+
+    def snapshot(self):
+        return {"location": self.location_id, "stock_on": self.stock_on}
+

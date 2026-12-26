@@ -245,8 +245,9 @@ def return_form(request, pk=None):
     if ret and (ret.is_void or not can_edit_day(request.user, loc, ret.return_date)):
         messages.error(request, edit_window_message() if not ret.is_void else "این سند باطل شده است.")
         return redirect("central:return_detail", location_code=loc.code, pk=ret.pk)
-    initial = {k: getattr(ret, k) for k in services.RETURN_FIELDS} if ret else {"return_date": timezone.localdate()}
-    form = ReturnForm(request.POST or None, initial=initial)
+    initial = {k: getattr(ret, k) for k in services.RETURN_FIELDS + ("stock_item", "stock_qty")} if ret else {
+        "return_date": timezone.localdate()}
+    form = ReturnForm(request.POST or None, initial=initial, keep=ret.stock_item_id if ret else None)
     back = reverse("central:return_detail", kwargs={"location_code": loc.code, "pk": ret.pk}) if ret else _home(loc)
     if request.method == "POST" and form.is_valid():
         try:
@@ -254,7 +255,9 @@ def return_form(request, pk=None):
         except BusinessError as e:
             form.add_error(None, str(e))
         else:
-            messages.success(request, f"برگشت کالا {ret.number} ثبت شد و از بدهی شعبه به مرکزی کم شد (بدون پرداخت).")
+            messages.success(request, f"برگشت کالا {ret.number} ثبت شد و از بدهی شعبه به مرکزی کم شد (بدون پرداخت)."
+                             + (f" «{ret.stock_item.name}» از موجودی شعبه کم و به موجودی مرکزی اضافه شد."
+                                if ret.stock_item_id else ""))
             return redirect("central:return_detail", location_code=loc.code, pk=ret.pk)
     return render(request, "finance/owner_form.html", {
         "form": form, "back_url": back,

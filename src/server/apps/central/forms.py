@@ -45,6 +45,32 @@ class ReturnForm(forms.Form):
                                    widget=forms.TextInput(attrs={"dir": "ltr", "autocomplete": "off"}))
     note = forms.CharField(label="توضیحات (اختیاری)", max_length=500, required=False,
                            widget=forms.Textarea(attrs={"rows": 2, "autocomplete": "off"}))
+    # T-094 (owner): OPTIONAL — the item and its amount: the branch's stock goes down, central's goes up. The debt part
+    # above works exactly as before.
+    stock_item = forms.ModelChoiceField(label="کالا (اختیاری، برای موجودی)", queryset=None, required=False,
+                                        empty_label="— بدون کالا —")
+
+    def __init__(self, *args, keep=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        from apps.warehouse.forms import QtyField
+        from apps.warehouse.stock import stock_items
+        from apps.warehouse.models import Item
+        qs = stock_items()
+        if keep is not None:
+            qs = (Item.objects.filter(pk=keep) | qs)
+        self.fields["stock_item"].queryset = qs.order_by("group__sort_order", "sort_order", "id")
+        self.fields["stock_item"].label_from_instance = lambda i: f"{i.name} ({i.get_unit_display()})"
+        self.fields["stock_qty"] = QtyField(label="مقدار کالا (کیلو، یا عدد برای کالای عددی)")
+        self.order_fields(["return_date", "category", "description", "amount", "stock_item", "stock_qty", "external_ref", "note"])
+
+    def clean(self):
+        d = super().clean()
+        item, qty = d.get("stock_item"), d.get("stock_qty")
+        if item and qty is None and "stock_qty" not in self.errors:
+            self.add_error("stock_qty", "مقدار کالا را بنویسید (یا کالا را خالی بگذارید).")
+        if qty is not None and not item:
+            self.add_error("stock_item", "کالا را انتخاب کنید (یا مقدار را خالی بگذارید).")
+        return d
 
 
 class TransferForm(forms.Form):

@@ -1,6 +1,12 @@
 {% load fa %}{# T-093b: the inputs of one item — full packs per pack size, then the partial pack. Needs `r`. #}
 {# T-093g: a group counted «فقط تعداد» / «فقط وزن» has no pack fields: one field = the whole amount. #}
+{# T-094: a branch's cold kg item also has «کیلو در بن‌ماری» and, with a «سیخ از هر کیلو», «سیخ در یخچال» (raw, as typed). #}
 <div class="wh-fields wh-fields--count">
 {% for f in r.fields %}<div class="field"><label for="{{ f.name }}">بستهٔ کامل <small>({{ f.plain|kg }} {% if r.item.is_piece %}عددی{% else %}کیلویی{% endif %})</small></label><input id="{{ f.name }}" name="{{ f.name }}" value="{{ f.value }}" type="text" inputmode="numeric" dir="ltr" autocomplete="off" data-size="{{ f.plain }}"><input type="hidden" name="{{ f.sname }}" value="{{ f.size }}"></div>{% endfor %}
 <div class="field"><label for="q-{{ r.item.pk }}">{% if r.item.group.single_total %}مقدار کل{% else %}بستهٔ نیمه‌کاره{% endif %} <small>({% if r.item.is_piece %}عدد{% else %}کیلو{% endif %})</small></label><input id="q-{{ r.item.pk }}" name="q-{{ r.item.pk }}" value="{{ r.partial }}" type="text" inputmode="{% if r.item.is_piece %}numeric{% else %}decimal{% endif %}" dir="ltr" autocomplete="off" data-size="1"></div>
+{% if r.extras %}
+<div class="field"><label for="b-{{ r.item.pk }}">بن‌ماری <small>(کیلو)</small></label><input id="b-{{ r.item.pk }}" name="b-{{ r.item.pk }}" value="{{ r.bain }}" type="text" inputmode="decimal" dir="ltr" autocomplete="off" data-size="1"></div>
+{% if r.factor %}<div class="field"><label for="k-{{ r.item.pk }}">سیخ در یخچال <small>(هر کیلو {{ r.factor|kg }} سیخ)</small></label><input id="k-{{ r.item.pk }}" name="k-{{ r.item.pk }}" value="{{ r.skewers }}" type="text" inputmode="decimal" dir="ltr" autocomplete="off" data-size="{{ r.factor_size }}"></div>{% endif %}
+{% endif %}
+{% if r.fields|length or r.extras %}<button type="button" class="btn btn--ghost btn--sm wh-zero" data-zero-rest>خانه‌های خالیِ این کالا = ۰</button>{% endif %}
 </div>

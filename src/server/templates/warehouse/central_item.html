@@ -2,12 +2,13 @@
 {% load fa %}
 {% block title %}{{ item_name }} — {{ place_name }}{% endblock %}
 {% block content %}
-{# T-093b: one item of central — the stock on top, then ONE timeline of everything that moved it, newest first. #}
+{# T-093b: one item of central (T-094: or of a switched-on branch) — the stock on top, then ONE timeline of everything that moved it, newest first. #}
 {% include "warehouse/_head.html" with title=item_name sub=place_name %}
 <section class="card" aria-label="موجودی {{ item_name }}">
   <div class="sumline{% if not transit %} sumline--real{% endif %}"><span class="sumline__label">موجودی{% if state.known and state.qty.packs %} <small>{{ state.qty.packs_text }}</small>{% endif %}</span>{% if state.known %}<span class="sumline__amt{% if state.total < 0 %} is-bad{% endif %}">{{ state.qty.total_text }}</span>{% else %}<span class="sumline__amt missing">{{ state.missing }}</span>{% endif %}</div>
-  {% if transit %}<div class="sumline sumline--real"><span class="sumline__label">در راه <small>از موجودی کم شده؛ شعبه هنوز تأیید نکرده</small></span><span class="sumline__amt">{{ transit.qty.total_text }}</span></div>{% endif %}
+  {% if transit %}<div class="sumline sumline--real"><span class="sumline__label">در راه <small>{% if central %}از موجودی کم شده؛ شعبه هنوز تأیید نکرده{% else %}شعبه هنوز تأیید نکرده؛ در موجودی نیست{% endif %}</small></span><span class="sumline__amt">{{ transit.qty.total_text }}</span></div>{% endif %}
   {% if state.gaps %}<p class="sumline__note">مقدار آماده‌ی یک خرید یا مرجوعی ({{ state.gaps.0.day|jdate }}) نوشته نشده است؛ با کامل کردن آن یا شمارش بعدی، موجودی دوباره حساب می‌شود.</p>
+  {% elif state.base_day and not central and state.missing_nights %}<p class="sumline__note">فروش تا پایان {{ state.upto|jdate }} حساب شده است؛ فایل فروش {{ state.missing_nights|length|fa }} شب نیامده.</p>
   {% elif state.known and state.total < 0 %}<p class="sumline__note">بیشتر از موجودی خارج شده است؛ خرید یا شمارشی کم است.</p>{% endif %}
 </section>
 <section class="card" aria-labelledby="wh-hist">
@@ -20,8 +21,8 @@
     <div class="tl__body">
       {% if r.qty and r.qty.packs %}<p>{{ r.qty.packs_text }}{% if r.open %} — یک خانه خالی ماند{% endif %}</p>{% elif r.open %}<p>یک خانه خالی ماند</p>{% endif %}
       {% if r.note %}<p><bdi>{{ r.note }}</bdi></p>{% endif %}
-      <p class="tl__by">ثبت: <bdi>{{ r.by.label }}</bdi></p>
-      {% if r.kind == "count" and not user.is_accountant %}<p><a href="{% url 'warehouse:count' place.code %}?date={{ r.day|jinput }}">شمارش این روز</a></p>{% elif r.url %}<p><a href="{{ r.url }}">{% if r.kind == "sale" %}دیدن فاکتور{% else %}اصلاح{% endif %}</a></p>{% endif %}
+      <p class="tl__by">{% if r.kind == "use" %}از فایل فروش همان شب{% else %}ثبت: <bdi>{{ r.by.label }}</bdi>{% endif %}</p>
+      {% if r.kind == "count" and not user.is_accountant %}<p><a href="{% url 'warehouse:count' place.code %}?date={{ r.day|jinput }}">شمارش این روز</a></p>{% elif r.url %}<p><a href="{{ r.url }}">{% if r.kind == "sale" or r.kind == "in" %}دیدن فاکتور{% else %}اصلاح{% endif %}</a></p>{% endif %}
       {% owner_delete r.del as del %}{% if del %}<p class="tl__del">{{ del }}</p>{% endif %}
     </div></details></li>
   {% empty %}<li class="tl tl--empty">هنوز سابقه‌ای نیست.</li>{% endfor %}

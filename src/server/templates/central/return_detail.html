@@ -14,6 +14,7 @@
     <div><dt>نوع اقلام</dt><dd>{{ ret.get_category_display }}</dd></div>
     <div><dt>شرح</dt><dd><bdi>{{ ret.description }}</bdi></dd></div>
     <div><dt>مبلغ</dt><dd>{{ ret.amount|rial }} ریال{% owner_pencil ret %}</dd></div>
+    {% if ret.stock_item %}<div><dt>کالا (موجودی)</dt><dd><bdi>{{ ret.stock_item.name }}</bdi> — {{ ret.stock_qty|kg }} {{ ret.stock_item.get_unit_display }}</dd></div>{% endif %}
     {% if ret.external_ref %}<div><dt>شماره‌ی سند برگشت / مرجع</dt><dd><bdi>{{ ret.external_ref }}</bdi></dd></div>{% endif %}
     <div><dt>ثبت‌کننده</dt><dd>{{ ret.created_by.label }} — {{ ret.created_at|jdatetime }}</dd></div>
     {% if ret.updated_at %}<div><dt>آخرین ویرایش</dt><dd>{{ ret.updated_by.label }} — {{ ret.updated_at|jdatetime }}</dd></div>{% endif %}

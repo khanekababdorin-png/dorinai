@@ -518,15 +518,18 @@ class AccessTests(Base):
                 stock.start_from(req(u), self.kitchen, self.d[1], {self.plain: T1(1)})
 
     def test_branches_stay_the_preview(self):
-        for u in (self.owner, self.mgr["fatemi"]):
+        # T-094: a branch whose owner switch is off (Shahin) stays the preview; Fatemi is live (tests_t094)
+        shahin = Location.objects.get(code="shahin")
+        mgr = self.mgr["shahin"]
+        for u in (self.owner, mgr):
             self.login(u)
             for page in ("stock", "count", "waste"):
-                r = self.client.get(f"/warehouse/fatemi/{page}/")
+                r = self.client.get(f"/warehouse/shahin/{page}/")
                 self.assertIn("به‌زودی", r.content.decode())
-                self.assertEqual(self.client.post(f"/warehouse/fatemi/{page}/", {"x": "1"}).status_code, 403)
-            self.assertEqual(self.client.get("/warehouse/fatemi/start/").status_code, 404)
+                self.assertEqual(self.client.post(f"/warehouse/shahin/{page}/", {"x": "1"}).status_code, 403)
+            self.assertEqual(self.client.get("/warehouse/shahin/start/").status_code, 404)
         with self.assertRaises(BusinessError):
-            stock.load(self.loc, [self.plain])
+            stock.load(shahin, [self.plain])
 
     def test_no_yield_additive_or_price_on_central_pages(self):
         a = self.additive("افزودنی ۱")

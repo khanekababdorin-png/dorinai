@@ -3,7 +3,9 @@ path accepts warehouse data, every number is a dash, every input is switched off
 T-093b (owner, D-112): stock, count and waste are LIVE for Central only (apps/warehouse/tests_t093b.py); this file keeps
 checking every branch, compare and dishes as the preview.
 T-092 (owner, D-108): the parts «items» (owner) and «sale» (central side) are ON; every other part stays as in T-091
-(apps/warehouse/tests_t092.py tests the two live parts)."""
+(apps/warehouse/tests_t092.py tests the two live parts).
+T-094 (owner): stock / count / waste are live per place (owner switch: Central and Fatemi on) and «آنالیز غذاها» is on
+(apps/warehouse/tests_t094.py); Shahin, Shahrara and «مقایسهٔ شعبه‌ها» stay the preview checked here."""
 import re
 
 from django.test import TestCase
@@ -16,7 +18,7 @@ from . import access, parts
 PW = "Dorin-Test-Pass-91!"
 OWNER_ONLY = ["/warehouse/items/", "/warehouse/items/new/", "/warehouse/items/changed/", "/warehouse/compare/",
               "/warehouse/dishes/"]
-LIVE = ("/warehouse/items/",)          # T-092: pages of a part that is ON (prefix)
+LIVE = ("/warehouse/items/", "/warehouse/fatemi/")   # T-092, T-094: pages of a part that is ON
 INPUT = re.compile(r"<(input|select|textarea|button)\b", re.I)
 DIGITS = re.compile(r"[0-9۰-۹]")
 
@@ -56,15 +58,17 @@ class Base(TestCase):
 class SwitchTests(Base):
     def test_every_part_is_off_and_nobody_may_enter(self):
         self.assertTrue(parts.PARTS)
-        self.assertEqual({k for k, v in parts.PARTS.items() if v is True}, {"items", "sale", "purchase"})       # T-092, T-093b
-        self.assertEqual({k for k, v in parts.PARTS.items() if v == parts.CENTRAL}, {"stock", "count", "waste"})     # T-093b
-        self.assertFalse(any(parts.is_on(p, b) for p in ("stock", "count", "waste", "compare", "dishes")
-                             for b in [None, *self.br.values()]))
+        self.assertEqual({k for k, v in parts.PARTS.items() if v is True}, {"items", "sale", "purchase"})   # T-092, T-093b
+        self.assertEqual({k for k, v in parts.PARTS.items() if v == parts.PLACE}, {"stock", "count", "waste"})       # T-094
+        off = [self.br["shahrara"], self.br["shahin"]]
+        self.assertFalse(any(parts.is_on(p, b) for p in ("stock", "count", "waste", "compare", "dishes") for b in [None, *off]))
+        self.assertTrue(all(parts.is_on(p, b) for p in ("stock", "count", "waste") for b in (self.kitchen, self.br["fatemi"])))
         for u in (self.owner, self.partner, self.central, self.acct, *self.mgr.values()):
             for part in parts.PARTS:
                 for place in [None, self.kitchen, *self.br.values()]:
                     allowed = (part == "items" and u is self.owner) or (
-                        part in ("sale", "purchase", "stock", "count", "waste") and place == self.kitchen and u in (self.owner, self.central))
+                        part in ("sale", "purchase", "stock", "count", "waste") and place == self.kitchen and u in (self.owner, self.central)) or (
+                        part in ("stock", "count", "waste") and place == self.br["fatemi"] and u in (self.owner, self.mgr["fatemi"]))
                     self.assertEqual(access.can_enter(u, part, place), allowed, (u.username, part, place))
 
     def test_items_are_names_only(self):
@@ -170,7 +174,7 @@ class LookTests(Base):
                 inside_off = main.rfind('<fieldset class="wh-off" disabled>', 0, m.start()) > main.rfind(
                     "</fieldset>", 0, m.start())
                 self.assertTrue("disabled" in tag or inside_off, (url, tag))
-        page = self.client.get(f"/warehouse/{self.br['fatemi'].code}/stock/").content.decode()
+        page = self.client.get(f"/warehouse/{self.br['shahin'].code}/stock/").content.decode()
         self.assertEqual(page.count('wh-dash" aria-label="ثبت نشده">—<'), 12)
 
     def test_count_fields_differ_between_central_and_branch(self):

@@ -260,6 +260,12 @@ class CentralReturn(VoidableModel):
     amount = models.BigIntegerField("مبلغ (ریال)")
     external_ref = models.CharField("شماره‌ی سند برگشت / فاکتور مرجع", max_length=64, blank=True)
     note = models.CharField("توضیحات", max_length=500, blank=True)
+    # T-094 (owner): OPTIONAL item + amount (in the item's unit: kg or pieces) of the goods sent back. Set = the goods
+    # leave the branch's stock and come back into central's stock (warehouse.stock reads it). The debt effect is exactly
+    # as before and never depends on it.
+    stock_item = models.ForeignKey("warehouse.Item", null=True, blank=True, on_delete=models.PROTECT, related_name="+",
+                                   verbose_name="کالا (اختیاری)")
+    stock_qty = models.DecimalField("مقدار (کیلو یا عدد)", max_digits=12, decimal_places=3, null=True, blank=True)
     updated_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     updated_at = models.DateTimeField(null=True, blank=True)
 
@@ -274,7 +280,8 @@ class CentralReturn(VoidableModel):
     def snapshot(self):
         return {"number": self.number, "date": self.return_date.isoformat(), "category": self.category,
                 "description": self.description, "amount": self.amount, "external_ref": self.external_ref,
-                "note": self.note, "is_void": self.is_void, "void_reason": self.void_reason}
+                "note": self.note, "is_void": self.is_void, "void_reason": self.void_reason,
+                "stock_item": self.stock_item_id, "stock_qty": None if self.stock_qty is None else str(self.stock_qty)}
 
 
 class CentralPayment(VoidableModel):

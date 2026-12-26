@@ -20,7 +20,8 @@ from apps.core.models import AuditLog
 from . import access, parts, stock_views
 
 SAFE = ("GET", "HEAD", "OPTIONS")
-POST_PAGES = frozenset({"items", "item", "pending", "count", "waste", "waste_edit", "start", "groups", "group"})   # every other page: GET only
+POST_PAGES = frozenset({"items", "item", "pending", "count", "waste", "waste_edit", "start", "groups", "group",
+                        "switches", "dishes", "dish", "koobideh"})   # every other page: GET only
 
 
 def warehouse_view(page, part):
@@ -58,7 +59,7 @@ def _place_tiles(user, place):
     """The tiles of one place's page, in the same order everywhere."""
     c = place.code
     tiles = [("موجودی", reverse("warehouse:stock", args=[c]), "stock"),             # T-093g: every group
-             ("شمارش" if access.is_central(place) else "شمارش هفتگی", reverse("warehouse:count", args=[c]), "count"),
+             ("شمارش", reverse("warehouse:count", args=[c]), "count"),
              ("ضایعات", reverse("warehouse:waste", args=[c]), "waste")]
     return [{"label": l, "url": u} for l, u, page in tiles if access.can_open(user, page, place)]
 
@@ -82,11 +83,27 @@ def home(request):
         tiles = [("کالاها و قیمت‌ها", reverse("warehouse:items"), "items"), ("گروه‌ها", reverse("warehouse:groups"), "items"),
                  ("موجودی", reverse("warehouse:places"), "stock"),
                  ("مقایسهٔ شعبه‌ها", reverse("warehouse:compare"), "compare"), ("آنالیز غذاها", reverse("warehouse:dishes"), "dishes")]
+        switches = [{"place": p, "label": access.place_label(p), "on": parts.place_on(p)} for p in access.all_places()]
         return render(request, "warehouse/hub.html", _ctx(request, "stock", tiles=[
-            {"label": l, "url": x, "soon": not parts.is_on(p, central)} for l, x, p in tiles], **extra))
+            {"label": l, "url": x, "soon": not parts.is_on(p, central)} for l, x, p in tiles], switches=switches, **extra))
     if u.is_partner or u.is_accountant:
         return places(request)
     return _place_page(request, access.places_for(u)[0])
+
+
+@warehouse_view("switches", "items")
+def switches(request):
+    """T-094 (owner only, access.OWNER_PAGES): «روشن بودن انبار هر مکان» — POST only, one place at a time."""
+    if request.method != "POST":
+        return redirect("warehouse:home")
+    place = next((p for p in access.all_places() if p.code == request.POST.get("place")), None)
+    if place is None:
+        raise Http404
+    on = request.POST.get("on") == "1"
+    parts.set_place_on(request, place, on)
+    messages.success(request, f"انبار {access.place_label(place)} {'روشن' if on else 'خاموش'} شد"
+                     + ("؛ سوابق دست نخورد." if not on else "."))
+    return redirect("warehouse:home")
 
 
 @warehouse_view("places", "stock")

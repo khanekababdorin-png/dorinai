@@ -30,6 +30,12 @@
   }
   document.querySelectorAll("[data-stock-count] .wh-item").forEach(function (item) {
     item.addEventListener("input", function () { update(item); });
+    /* T-094: one tap writes ۰ in the empty fields of THIS item only (what the person chose, never done by itself) */
+    var zero = item.querySelector("[data-zero-rest]");
+    if (zero) zero.addEventListener("click", function () {
+      item.querySelectorAll("input[data-size]").forEach(function (i) { if (!String(i.value).trim()) i.value = "۰"; });
+      update(item);
+    });
     if (Array.prototype.some.call(item.querySelectorAll("input[data-size]"), function (i) { return i.value; })) {
       if (item.querySelector("[data-diff]").textContent.trim() === "") update(item);
     }

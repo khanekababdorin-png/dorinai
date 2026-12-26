@@ -1,6 +1,7 @@
 """T-093b (owner, D-112): the LIVE warehouse pages of CENTRAL — stock, one item, count, waste, the owner's «شروع از این
 موجودی» — and the owner's summary. views.py sends central here; a branch keeps the T-091 preview. Rules: warehouse.stock
-(the one place); access: warehouse.access through views.warehouse_view."""
+(the one place); access: warehouse.access through views.warehouse_view.
+T-094 (owner): the SAME pages for every switched-on branch (one template, one engine, D-023)."""
 import uuid
 
 from django import forms
@@ -54,6 +55,11 @@ def parse_typed(post, sheet):
                     raise BusinessError(f"«{it.name}»: اندازه‌ی بسته عوض شده است؛ صفحه را دوباره باز کنید.")
                 t.packs.append((size, int(v) if v is not None else None))
             t.partial = pricing.parse_qty(post.get(f"q-{it.pk}"))
+            if r.get("extras"):                     # T-094: bain-marie kg + skewers in the fridge (raw, as typed)
+                t.extras, t.factor = True, r["factor"]
+                t.bain = pricing.parse_qty(post.get(f"b-{it.pk}"))
+                if r["factor"] is not None:
+                    t.skewers = pricing.parse_qty(post.get(f"k-{it.pk}"))
         except pricing.LineError as e:
             raise BusinessError(f"«{it.name}»: {e}")
         out[it] = t
@@ -80,7 +86,17 @@ def sheet(place, day, *, post=None, with_count=True, group=None):
             fields.append({"name": f"p-{s.item.pk}-{n}", "sname": f"s-{s.item.pk}-{n}", "size": size, "plain": _num(size),
                            "value": (post.get(f"p-{s.item.pk}-{n}", "") if post is not None else
                                      "" if typed is None else typed)})
+        extras = svc.asks_extras(place, s.item)
+        factor = None
+        if extras:      # the factor a typed count was made with; otherwise the item's present factor
+            factor = cur.skewer_factor if (cur is not None and cur.extras and cur.skewer_factor) else s.item.skewers_per_kg
+
+        def typed(name, value):
+            return post.get(name, "") if post is not None else _num(value)
         out.append({"item": s.item, "s": s, "sizes": sizes, "fields": fields, "state": st, "count": cur,
+                    "extras": extras, "factor": factor, "factor_size": (1 / factor) if factor else None,
+                    "bain": typed(f"b-{s.item.pk}", cur.bain_kg if cur is not None and cur.extras else None),
+                    "skewers": typed(f"k-{s.item.pk}", cur.skewers if cur is not None and cur.extras else None),
                     "computed": _num(st.total) if st.known and not (with_count and s.in_old_records(day)) else "",
                     "partial": post.get(f"q-{s.item.pk}", "") if post is not None else _num(cur.partial if cur else None),
                     "diff": None if not cur else {"note": OPEN_TEXT} if svc.open_fields(cur) else svc.diff_view(s, cur),
@@ -116,7 +132,12 @@ def stock(request, place, ctx):
     g = _pick(request, ctx, _view_groups())
     rows = svc.overview(place, group=g) if g is not None else []
     remind = groups.reminder(place, g) if g is not None else None
-    return _done(request, render(request, "warehouse/central_stock.html", {**ctx, "rows": rows, "remind": remind}), g)
+    sales = None
+    if not svc.access.is_central(place) and g is not None:      # T-094: how far the night files are counted
+        from . import use
+        sales = use.notes(place, rows, request.user)
+    return _done(request, render(request, "warehouse/central_stock.html",
+                                 {**ctx, "rows": rows, "remind": remind, "sales": sales}), g)
 
 
 def stock_item(request, place, key, ctx):

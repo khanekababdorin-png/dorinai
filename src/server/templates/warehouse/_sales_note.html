@@ -1,0 +1,6 @@
+{% load fa %}{# T-094: a branch's stock page — how far the night sales files are counted. Neutral, never a block. #}
+<div class="wh-sales">
+  {% if sales.upto %}<p class="wh-last">فروش تا پایان {{ sales.upto|jdate }} حساب شده است.</p>{% endif %}
+  {% if sales.missing %}<p class="hint">فایل فروش {{ sales.missing|length|fa }} شب نیامده{% if sales.missing|length <= 3 %}: {% for d in sales.missing %}{{ d|jdate }}{% if not forloop.last %}، {% endif %}{% endfor %}{% endif %}. شمارش این روزها «ناقص» دیده می‌شود.</p>{% endif %}
+  {% if sales.unanalysed or sales.koob %}<p class="hint">{% if sales.owner %}{% if sales.unanalysed %}{{ sales.unanalysed|fa }} غذای فروخته‌شده آنالیز کامل ندارد{% endif %}{% if sales.unanalysed and sales.koob %}؛ {% endif %}{% if sales.koob %}کوبیده هنوز وارد نشده{% endif %} — <a href="{% url 'warehouse:dishes' %}">آنالیز غذاها</a>{% else %}بعضی غذاهای فروخته‌شده هنوز در حساب انبار نیامده‌اند.{% endif %}</p>{% endif %}
+</div>

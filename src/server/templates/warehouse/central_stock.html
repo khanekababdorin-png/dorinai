@@ -9,6 +9,7 @@
 {% if group %}
 <section class="card wh-list" aria-label="موجودی کالاها">
   {% include "warehouse/_remind.html" %}
+  {% if sales %}{% include "warehouse/_sales_note.html" %}{% endif %}
   {% include "warehouse/_stock_rows.html" %}
 </section>
 {% if user.is_owner and group.is_active %}<p><a class="btn btn--ghost" href="{% url 'warehouse:start' place.code %}?g={{ group.code }}">شروع از این موجودی</a></p>{% endif %}

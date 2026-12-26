@@ -14,6 +14,7 @@ urlpatterns = [
     path("items/pending/", v.pending, name="pending"),           # owner only (T-093a)
     path("groups/", v.groups_page, name="groups"),               # owner only (T-093g)
     path("groups/<int:pk>/", v.group_page, name="group"),        # owner only (T-093g)
+    path("switches/", v.switches, name="switches"),              # owner only (T-094)
     path("compare/", v.compare, name="compare"),                 # owner only
     path("dishes/", v.dishes, name="dishes"),                    # owner only
     path("<slug:code>/", v.place, name="place"),

@@ -12,4 +12,13 @@
   {% include "warehouse/_stock_rows.html" with rows=stock_rows place=stock_place show_diff=True %}
 </section>
 {% endif %}
+{# T-094 (owner): the stock / count / waste of each place, live or preview — one switch per place #}
+<section class="card wh-list" aria-labelledby="wh-switch">
+  <div class="card__head"><h2 id="wh-switch">روشن بودن انبار هر مکان</h2></div>
+  <ul class="wh-rows">{% for x in switches %}<li><form method="post" action="{% url 'warehouse:switches' %}" class="sumline wh-switch">{% csrf_token %}
+    <input type="hidden" name="place" value="{{ x.place.code }}"><input type="hidden" name="on" value="{% if x.on %}0{% else %}1{% endif %}">
+    <span class="sumline__label">{{ x.label }} <span class="pill {% if x.on %}pill--good{% else %}pill--muted{% endif %}">{% if x.on %}روشن{% else %}پیش‌نمایش{% endif %}</span></span>
+    <button type="submit" class="btn btn--sm {% if x.on %}btn--ghost{% else %}btn--primary{% endif %}">{% if x.on %}خاموش کن{% else %}روشن کن{% endif %}</button>
+  </form></li>{% endfor %}</ul>
+</section>
 {% endblock %}

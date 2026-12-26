@@ -387,6 +387,15 @@ def save_return(request, *, location, ret: CentralReturn | None, data: dict) -> 
         ret.updated_by, ret.updated_at = request.user, timezone.now()
     for k in RETURN_FIELDS:
         setattr(ret, k, data[k].strip() if isinstance(data[k], str) else data[k])
+    item, qty = data.get("stock_item"), data.get("stock_qty")     # T-094: optional goods (stock only, never money)
+    if item is not None or qty is not None:
+        if item is None or not item.is_goods:
+            raise BusinessError("کالای برگشتی را از فهرست کالاهای انبار انتخاب کنید.")
+        if qty is None or qty <= 0:
+            raise BusinessError("مقدار کالای برگشتی را بنویسید (یا کالا را خالی بگذارید).")
+        if item.is_piece and qty != qty.to_integral_value():
+            raise BusinessError(f"«{item.name}»: تعداد عدد باید عدد صحیح باشد.")
+    ret.stock_item, ret.stock_qty = item, qty
     ret.save()
     audit.log(request, action, obj=ret, location=location, before=before, after=ret.snapshot(),
               summary=f"برگشت کالا به مرکزی {ret.number}: {format_amount(ret.amount)} ریال — {ret.description}")

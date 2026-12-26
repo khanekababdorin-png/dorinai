@@ -4,8 +4,8 @@
 {% block content %}
 {# T-093b (owner only, D-112): like the T-089 button of the money accounts — the day, the stock at its END, old and new #}
 {# stock, confirm. Older records stay visible; the last start can be undone. #}
-<div data-stay-top>{% if item %}{% include "warehouse/_head.html" with title="شروع از این موجودی" sub=item.name %}{% else %}{% include "warehouse/_head.html" with title="شروع از این موجودی" sub=place_name %}{% endif %}</div>
-{% if preview %}
+<div data-stay-top>{% if item %}{% include "warehouse/_head.html" with title="شروع از این موجودی" sub=item.name %}{% elif group %}{% include "warehouse/_head.html" with title="شروع از این موجودی" sub=group.name %}{% else %}{% include "warehouse/_head.html" with title="شروع از این موجودی" sub=place_name %}{% endif %}</div>
+{% if choose %}{% include "warehouse/_groups.html" %}{% elif preview %}
 <section class="card start-preview" role="status" id="start-preview">
   <h2>پیش از تأیید ببینید</h2>
   <p class="pill pill--warn start-preview__state">هنوز ثبت نشده</p>
@@ -19,7 +19,7 @@
 {% else %}
 <div class="wh-dayline">{% include "branch/_datechip.html" %}<span class="hint">موجودی پایان همین روز را بنویسید</span></div>
 {% if error %}<div class="msg msg--error" role="alert">{{ error }}</div>{% endif %}
-<form method="post" action="{{ request.path }}" novalidate>{% csrf_token %}<input type="hidden" name="action" value="preview"><input type="hidden" name="day" value="{{ day|jinput }}">
+<form method="post" action="{{ request.get_full_path }}" novalidate>{% csrf_token %}<input type="hidden" name="action" value="preview"><input type="hidden" name="day" value="{{ day|jinput }}">
 <ul class="wh-items wh-count">
 {% for r in rows %}<li class="wh-item"><h2 class="wh-item__name"><bdi>{{ r.item.name }}</bdi></h2>{% include "warehouse/_count_fields.html" %}</li>{% endfor %}
 </ul>

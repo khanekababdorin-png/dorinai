@@ -300,19 +300,28 @@ def load(place, items, day=None) -> dict:
     return {i.pk: ItemStock(i, starts.get(i.pk), counts[i.pk], moves[i.pk], current_size(i, day)) for i in items}
 
 
-def cold_items(include_inactive=False):
-    qs = Item.objects.filter(group=Item.Group.COLD)
+def stock_items(group=None, include_inactive=False):
+    """T-093g: the stocked items — every group but the additives; `group` (a group or a code) = only that group.
+    Entry forms (include_inactive=False) offer only active items of switched-on groups."""
+    qs = Item.objects.exclude(group=Item.Group.ADDITIVE).select_related("group")
+    if group is not None:
+        qs = qs.filter(group=group)
     if not include_inactive:
-        qs = qs.filter(is_active=True)
-    return qs.order_by("-is_active", "sort_order", "id")
+        qs = qs.filter(is_active=True, group__is_active=True)
+    return qs.order_by("-is_active", "group__sort_order", "sort_order", "id")
 
 
-def overview(place, day=None):
+def cold_items(include_inactive=False):
+    """The cold-storage items (T-093b name, kept for its callers)."""
+    return stock_items(Item.Group.COLD, include_inactive)
+
+
+def overview(place, day=None, group=None):
     """Every item with its stock on `day`, the goods on their way and the latest count with its shortage / surplus.
-    A deactivated item stays in the list while it still has stock."""
+    A deactivated item stays in the list while it still has stock. T-093g: `group` = only that group."""
     day = day or timezone.localdate()
     out = []
-    data = load(place, cold_items(include_inactive=True), day)
+    data = load(place, stock_items(group, include_inactive=True), day)
     for s in data.values():
         st, last = s.state(day), s.latest_count(day)
         if not s.item.is_active and not st.total and not s.transit:
@@ -336,17 +345,12 @@ def diff_view(s, count):
             "css": "is-bad" if d < 0 else "is-good"}
 
 
-def last_count_day(place, day=None):
-    return (StockCount.objects.filter(location=place, is_void=False, day__lte=day or timezone.localdate())
-            .order_by("-day").values_list("day", flat=True).first())
-
-
-def count_reminder(place, today=None):
-    """{"day", "days", "late"} — `late`: the last count is more than REMIND_DAYS old (a neutral reminder only)."""
-    today = today or timezone.localdate()
-    d = last_count_day(place, today)
-    n = (today - d).days if d else None
-    return {"day": d, "days": n, "late": n is not None and n > REMIND_DAYS}
+def count_reminder(place, today=None, group=None):
+    """T-093g: the reminder follows the rhythm of the group (warehouse.groups.reminder); default «سردخانه»."""
+    from . import groups
+    from .models import ItemGroup
+    group = group or ItemGroup.objects.get(code=Item.Group.COLD)
+    return groups.reminder(place, group, today)
 
 
 KIND_TEXT = {"purchase": ("خرید", "tl--pay"), "sale": ("فروش به شعبه", "tl--inv"), "return": ("مرجوعی به تأمین‌کننده", "tl--ret"),
@@ -426,8 +430,8 @@ def _require_owner(user):
 
 
 def _check_item(item):
-    if item is None or not item.is_cold:
-        raise BusinessError("کالا را از فهرست سردخانه انتخاب کنید.")
+    if item is None or not item.is_goods:          # T-093g: every group but the additives
+        raise BusinessError("کالا را از فهرست کالاهای انبار انتخاب کنید.")
 
 
 # ------------------------------------------------------------------ writing: counts
@@ -449,11 +453,21 @@ class Typed:
 def _check_typed(item, t):
     if item.is_piece and t.partial is not None and t.partial != t.partial.to_integral_value():
         raise BusinessError(f"«{item.name}»: تعداد عدد باید عدد صحیح باشد.")
+    if item.group.single_total and any(n is not None for _s, n in t.packs):
+        raise BusinessError(f"«{item.name}»: این گروه «{item.group.get_count_method_display()}» شمرده می‌شود؛ "
+                            f"صفحه را دوباره باز کنید.")
+
+
+def method_of(item):
+    """T-093g: the count method an amount of this item is typed with now (its group's method)."""
+    return item.group.count_method
 
 
 def sizes_for(s: ItemStock, day):
     """The pack sizes a count of `day` asks for: the one in use, then every other size that is still in stock or was
     already typed that day."""
+    if s.item.group.single_total:              # T-093g: «فقط تعداد» / «فقط وزن» — one number, no packs
+        return []
     now = current_size(s.item, day)
     known = set()
     st = s.expected(day)
@@ -487,13 +501,13 @@ def save_counts(request, place, day, typed: dict) -> list:
                 continue
         if cur is None:
             cur = StockCount.objects.create(location=place, item=item, day=day, unit=item.unit, packs=packs,
-                                            partial=t.partial, created_by=request.user)
+                                            partial=t.partial, method=method_of(item), created_by=request.user)
             before, action, word = None, "stock.count.create", "شمارش"
         else:
             if not can_write(request.user, place, cur):
                 raise BusinessError(named(f"شمارش «{item.name}» این روز را مالک ثبت کرده است؛ فقط خودش اصلاح می‌کند."))
             before, action, word = cur.snapshot(), "stock.count.update", "اصلاح شمارش"
-            cur.packs, cur.partial, cur.unit = packs, t.partial, item.unit
+            cur.packs, cur.partial, cur.unit, cur.method = packs, t.partial, item.unit, method_of(item)
             cur.updated_by, cur.updated_at = request.user, timezone.now()
             cur.save()
         audit.log(request, action, obj=cur, location=place, before=before, after=cur.snapshot(),
@@ -576,13 +590,14 @@ def can_undo(start) -> bool:
     return start is not None and not start.is_undo
 
 
-def _write_start(request, place, item, *, day, packs, partial, note, batch="", is_undo=False, unit=None):
+def _write_start(request, place, item, *, day, packs, partial, note, batch="", is_undo=False, unit=None, method=None):
     now = timezone.now()
     old = StockStart.objects.select_for_update().filter(location=place, item=item, superseded_at__isnull=True).first()
     if old is not None:
         old.superseded_at, old.superseded_by = now, request.user
         old.save(update_fields=["superseded_at", "superseded_by"])
     return StockStart.objects.create(location=place, item=item, day=day, unit=unit or item.unit, packs=packs, partial=partial,
+                                     method=method or method_of(item),
                                      note=(note or "").strip()[:300], batch=batch, previous=old, is_undo=is_undo,
                                      created_by=request.user), old
 
@@ -658,7 +673,7 @@ def undo_start(request, place, starts, *, reason, confirm) -> int:
         prev, new = st.previous, None
         if prev is not None:
             new, _old = _write_start(request, place, st.item, day=prev.day, packs=prev.packs, partial=prev.partial,
-                                     unit=prev.unit, note=f"برگشت: {reason}", is_undo=True)
+                                     unit=prev.unit, method=prev.method, note=f"برگشت: {reason}", is_undo=True)
         else:
             st.superseded_at, st.superseded_by = timezone.now(), request.user
             st.save(update_fields=["superseded_at", "superseded_by"])
@@ -670,10 +685,12 @@ def undo_start(request, place, starts, *, reason, confirm) -> int:
     return n
 
 
-def last_batch(place):
-    """The current starts of the owner's last start of several items at once, or []."""
-    last = (StockStart.objects.filter(location=place, superseded_at__isnull=True, is_undo=False).exclude(batch="")
-            .order_by("-id").first())
+def last_batch(place, group=None):
+    """The current starts of the owner's last start of several items at once, or []. T-093g: of one group."""
+    qs = StockStart.objects.filter(location=place, superseded_at__isnull=True, is_undo=False).exclude(batch="")
+    if group is not None:
+        qs = qs.filter(item__group=group)
+    last = qs.order_by("-id").first()
     if last is None:
         return []
     return list(StockStart.objects.filter(batch=last.batch, superseded_at__isnull=True).select_related("item"))

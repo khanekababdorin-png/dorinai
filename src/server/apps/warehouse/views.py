@@ -20,7 +20,7 @@ from apps.core.models import AuditLog
 from . import access, parts, stock_views
 
 SAFE = ("GET", "HEAD", "OPTIONS")
-POST_PAGES = frozenset({"items", "item", "pending", "count", "waste", "waste_edit", "start"})   # every other page: GET only
+POST_PAGES = frozenset({"items", "item", "pending", "count", "waste", "waste_edit", "start", "groups", "group"})   # every other page: GET only
 
 
 def warehouse_view(page, part):
@@ -57,8 +57,8 @@ def _ctx(request, part, place=None, **extra):
 def _place_tiles(user, place):
     """The tiles of one place's page, in the same order everywhere."""
     c = place.code
-    tiles = [("موجودی سردخانه" if access.is_central(place) else "موجودی", reverse("warehouse:stock", args=[c]), "stock"),
-             ("شمارش هفتگی", reverse("warehouse:count", args=[c]), "count"),
+    tiles = [("موجودی", reverse("warehouse:stock", args=[c]), "stock"),             # T-093g: every group
+             ("شمارش" if access.is_central(place) else "شمارش هفتگی", reverse("warehouse:count", args=[c]), "count"),
              ("ضایعات", reverse("warehouse:waste", args=[c]), "waste")]
     return [{"label": l, "url": u} for l, u, page in tiles if access.can_open(user, page, place)]
 
@@ -76,9 +76,11 @@ def home(request):
         central = next((p for p in access.all_places() if access.is_central(p)), None)     # T-093b: central's stock here
         extra = {}
         if central is not None and parts.is_on("stock", central):
-            from . import stock as svc
-            extra = {"stock_place": central, "stock_rows": svc.overview(central), "remind": svc.count_reminder(central)}
-        tiles = [("کالاها و قیمت‌ها", reverse("warehouse:items"), "items"), ("موجودی", reverse("warehouse:places"), "stock"),
+            from . import groups, stock as svc
+            extra = {"stock_place": central, "stock_rows": svc.overview(central),
+                     "reminds": [{"group": g, "r": groups.reminder(central, g)} for g in groups.goods_groups()]}
+        tiles = [("کالاها و قیمت‌ها", reverse("warehouse:items"), "items"), ("گروه‌ها", reverse("warehouse:groups"), "items"),
+                 ("موجودی", reverse("warehouse:places"), "stock"),
                  ("مقایسهٔ شعبه‌ها", reverse("warehouse:compare"), "compare"), ("آنالیز غذاها", reverse("warehouse:dishes"), "dishes")]
         return render(request, "warehouse/hub.html", _ctx(request, "stock", tiles=[
             {"label": l, "url": x, "soon": not parts.is_on(p, central)} for l, x, p in tiles], **extra))
@@ -186,13 +188,76 @@ def items(request):
             messages.success(request, "«شروع رسمی» روشن شد." if on else "«شروع رسمی» خاموش شد.")
         return redirect("warehouse:items")
     from .models import WarehouseSetting
-    from . import purchases
-    from .models import Item
-    return render(request, "warehouse/items.html", _ctx(
-        request, "items", rows=services.item_rows(), additive_rows=services.item_rows(group=Item.Group.ADDITIVE),
+    from . import groups, purchases
+    # T-093g: the groups first, as large buttons; tapping one shows only its items (remembered between pages)
+    usable = [g for g in groups.all_groups() if g.is_active or g.items.exists()]
+    g, usable = groups.choose(request, usable)
+    response = render(request, "warehouse/items.html", _ctx(
+        request, "items", gbar=groups.bar(request, usable, g), group=g,
+        rows=services.item_rows(group=g) if g is not None else [],
         pending_count=purchases.pending_count(), official=services.official_start(),
         setting=WarehouseSetting.objects.filter(pk=1).select_related("changed_by").first(),
         changed_count=len(services.changed_invoices()), form=OfficialStartForm(), back=reverse("warehouse:home")))
+    return groups.remember(response, g, request)
+
+
+@warehouse_view("groups", "items")
+def groups_page(request):
+    """T-093g — «گروه‌ها» (owner only): every group with its item count, order, state, count method and rhythm; a new
+    group. Nobody else opens it (access.OWNER_PAGES, 404)."""
+    from . import groups
+    from .forms import GroupForm
+    from .models import ItemGroup
+    form = GroupForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        d = form.cleaned_data
+        try:
+            g = groups.save_group(request, None, name=d["name"], count_method=d["count_method"],
+                                  count_rhythm=d["count_rhythm"])
+        except BusinessError as e:
+            form.add_error(None, str(e))
+        else:
+            messages.success(request, f"گروه «{g.name}» ساخته شد.")
+            return redirect("warehouse:groups")
+    from django.db.models import Count, Q
+    rows = ItemGroup.objects.annotate(n=Count("items", filter=Q(items__is_active=True))).order_by("sort_order", "id")
+    return render(request, "warehouse/groups.html", _ctx(request, "items", rows=rows, form=form,
+                                                         back=reverse("warehouse:home")))
+
+
+@warehouse_view("group", "items")
+def group_page(request, pk):
+    """T-093g — one group (owner only): rename, order, switch off / on, count method and rhythm; delete when empty."""
+    from . import groups
+    from .forms import GroupForm
+    from .models import ItemGroup
+    g = get_object_or_404(ItemGroup, pk=pk)
+    if request.method == "POST" and request.POST.get("action") == "delete":
+        try:
+            name = g.name
+            groups.delete_group(request, g)
+        except BusinessError as e:
+            messages.error(request, str(e))
+            return redirect("warehouse:group", pk=g.pk)
+        messages.success(request, f"گروه خالی «{name}» حذف شد.")
+        return redirect("warehouse:groups")
+    form = GroupForm(request.POST or None, group=g)
+    if request.method == "POST" and form.is_valid():
+        d = form.cleaned_data
+        try:
+            groups.save_group(request, g, name=d["name"], sort_order=d.get("sort_order"), is_active=d["is_active"],
+                              count_method=d["count_method"], count_rhythm=d["count_rhythm"])
+        except BusinessError as e:
+            form.add_error(None, str(e))
+        else:
+            messages.success(request, f"گروه «{d['name']}» ذخیره شد.")
+            return redirect("warehouse:groups")
+    from .models import Item, StockCount
+    counted = StockCount.objects.filter(item__group=g).exists()
+    log = AuditLog.objects.filter(object_type="ItemGroup", object_id=str(g.pk)).select_related("actor").order_by("-id")[:20]
+    return render(request, "warehouse/group.html", _ctx(
+        request, "items", g=g, form=form, n_items=Item.objects.filter(group=g).count(), counted=counted, log=log,
+        back=reverse("warehouse:groups")))
 
 
 def _item_initial(item, version):
@@ -223,24 +288,31 @@ def item(request, pk=None):
     T-093a: group (cold / additive; a new item takes the group of the list it came from), buying unit, «second output»,
     and — cold items — the owner-only additive rows (each row: additive + amount for 100 kg bought; the price of a row
     is the additive's latest purchase price, or its starting price). An additive: name, buying unit, starting price."""
-    from . import pricing, services
+    from . import groups as wg, pricing, services
     from .forms import ItemForm, parse_additive_rows
-    from .models import Item, ItemVersion
+    from .models import Item, ItemGroup, ItemVersion
     from django import forms as dj_forms
-    obj = get_object_or_404(Item, pk=pk) if pk else None
-    group = obj.group if obj else (Item.Group.ADDITIVE if request.GET.get("group") == "additive" else Item.Group.COLD)
-    additive = group == Item.Group.ADDITIVE
+    obj = get_object_or_404(Item.objects.select_related("group"), pk=pk) if pk else None
+    asked = request.GET.get("group") or ""
+    start_group = obj.group_id if obj else (
+        asked if ItemGroup.objects.filter(code=asked, is_active=True).exists() else Item.Group.COLD)
     today = timezone.localdate()
     current = pricing.version_for(obj, today) if obj else None
-    form = ItemForm(request.POST or None, item=obj, group=group,
-                    initial=_item_initial(obj, current) if obj else
-                    {"unit": Item.Unit.KG, "is_active": True, "effective_date": today, "buy_unit": Item.BuyUnit.KG,
-                     "name": (request.GET.get("name") or "")[:100]})
+    init = _item_initial(obj, current) if obj else {
+        "unit": Item.Unit.KG, "is_active": True, "effective_date": today, "buy_unit": Item.BuyUnit.KG,
+        "name": (request.GET.get("name") or "")[:100]}
+    init["group"] = start_group
+    form = ItemForm(request.POST or None, item=obj, group=start_group, initial=init)
+    # T-093g: the group chosen on the form decides which fields count (cold / additive / a simple group)
+    chosen = (request.POST.get("group") or start_group) if request.method == "POST" else (
+        form.data.get("group") or start_group)
+    kind = form.kind_of(chosen)
+    additive = kind == Item.Group.ADDITIVE
     rows_post = None
     if request.method == "POST" and form.is_valid():
         d = form.cleaned_data
         try:
-            rows_post = [] if additive else parse_additive_rows(request.POST)
+            rows_post = parse_additive_rows(request.POST) if kind == Item.Group.COLD else []
         except dj_forms.ValidationError as e:
             form.add_error(None, e.messages[0])
     if request.method == "POST" and form.is_valid():
@@ -249,18 +321,26 @@ def item(request, pk=None):
         if additive:          # an additive has only a starting price per buying unit
             data = {f: (d.get(f) if f == "purchase_price" else None) for f in ItemVersion.DATA_FIELDS}
             data["price_type"] = ""
+        elif kind == "goods":  # T-093g: a simple group — no yield, no additives, no usual piece weight
+            for f in ("yield_kg", "additives_cost", "piece_kg"):
+                data[f] = None
         try:
             from django.db import transaction
             with transaction.atomic():
+                g = chosen
+                if chosen == ItemForm.NEW_GROUP:          # created together with the item (undone if the item fails)
+                    g = wg.save_group(request, None, name=d["new_group"])
                 saved = services.save_item(request, obj, name=d["name"], unit=d.get("unit") or Item.Unit.KG,
-                                           is_active=d["is_active"], group=group, buy_unit=d["buy_unit"],
-                                           second_output=None if additive else d.get("second_output"))
+                                           is_active=d["is_active"], group=g, buy_unit=d["buy_unit"],
+                                           second_output=d.get("second_output") if kind == Item.Group.COLD else None)
                 v = services.add_version(request, saved, effective_date=d["effective_date"], data=data,
                                          note=d.get("note", ""), additive_rows=None if additive else rows_post)
         except BusinessError as e:
             form.add_error(None, str(e))
         else:
             text = f"«{saved.name}» ذخیره شد." if (v is not None or obj is None) else f"«{saved.name}»: قیمت‌ها تغییری نکرد."
+            if obj is not None and obj.group_id != saved.group_id:
+                text = f"«{saved.name}» به گروه «{saved.group.name}» رفت؛ سوابق، موجودی و فاکتورهای قبلی همان‌طور ماند. " + text
             if not additive:
                 p, inp = pricing.priced(saved, pricing.version_for(saved, today), today)
                 if p.unit_price is None:
@@ -272,13 +352,13 @@ def item(request, pk=None):
                     text += " قیمت فروش هنوز محاسبه نمی‌شود؛ خالی است: " + "، ".join(names) + "."
             messages.success(request, text)
             return redirect("warehouse:item", pk=saved.pk)
-    versions = list(ItemVersion.objects.filter(item=obj).select_related("created_by").order_by("-id")) if obj else []
+    versions = list(ItemVersion.objects.filter(item=obj).select_related("created_by", "item__group").order_by("-id")) if obj else []
     for v in versions:
-        if not additive:
+        if not obj.is_additive:
             v.price = pricing.price_of(v, obj.unit)
             v.rows_count = v.additive_rows.count()
     price = inp = None
-    if obj and not additive:
+    if obj and not obj.is_additive:
         price, inp = pricing.priced(obj, current, today)
     if rows_post is not None:
         rows = [{"id": a.pk, "amount": x} for a, x in rows_post]
@@ -286,14 +366,17 @@ def item(request, pk=None):
         rows = [{"id": r.additive_id, "amount": r.amount} for r in (current.additive_rows.all() if current else [])]
     log = (AuditLog.objects.filter(object_type="Item", object_id=str(obj.pk)).select_related("actor")[:20]) if obj else []
     from . import purchases
+    kinds = [{"code": g.code, "kind": form.kind_of(g.code), "unit": g.fixed_unit or ""} for g in form.group_list]
+    chosen_group = next((g for g in form.group_list if g.code == chosen), None)
     return render(request, "warehouse/item.html", _ctx(
         request, "items", item=obj, item_name=obj.name if obj else ("افزودنی تازه" if additive else "کالای تازه"),
         form=form, current=current, price=price, inputs=inp, versions=versions, log=log, additive=additive,
-        additives=[] if additive else _additive_choices(today), add_rows=rows + [{"id": None, "amount": ""}] * 2,
+        kind=kind, group_kinds=kinds, fixed_unit=(chosen_group.fixed_unit if chosen_group and not additive else ""),
+        additives=_additive_choices(today), add_rows=rows + [{"id": None, "amount": ""}] * 2,
         buy_price=pricing.latest_purchase(obj, today) if obj else (None, None),
-        yield_stat=purchases.yield_stats(obj) if obj and not additive else None,
+        yield_stat=purchases.yield_stats(obj) if obj and obj.is_cold else None,
         today_input=jalali.format_input(today),
-        back=reverse("warehouse:items")))
+        back=reverse("warehouse:items") + (f"?g={obj.group_id}" if obj else "")))
 
 
 @warehouse_view("changed", "items")

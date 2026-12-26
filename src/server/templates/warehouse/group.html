@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}{{ g.name }} — گروه‌ها{% endblock %}
+{% block content %}
+{# T-093g (owner only): one group — rename, order, on / off (never for «سردخانه» / «افزودنی‌ها»), how and when it is #}
+{# counted (a change applies to later counts only), delete only when it has no item. #}
+{% include "warehouse/_head.html" with title=g.name live=True %}
+<form method="post" class="card form" novalidate{% if form.errors %} data-dirty{% endif %}>
+  {% csrf_token %}
+  {% for e in form.non_field_errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
+  {% include "accounts/_field.html" with field=form.name %}
+  {% include "accounts/_field.html" with field=form.sort_order %}
+  {% if form.is_active %}<label class="check"><input type="checkbox" name="{{ form.is_active.html_name }}" value="on"{% if form.is_active.value %} checked{% endif %}> {{ form.is_active.label }}</label>
+  <p class="hint">خاموش: در فرم‌های ثبت دیده نمی‌شود؛ سوابق قبلی می‌مانند و دیده می‌شوند.</p>
+  {% else %}<p class="hint">این گروه خاموش یا حذف نمی‌شود؛ فقط نامش عوض می‌شود.</p>{% endif %}
+  {% include "warehouse/_group_count.html" %}
+  {% if form.count_method and counted %}<p class="hint">روش تازهٔ شمارش فقط برای شمارش‌های بعدی است؛ شمارش‌های قبلی همان‌طور می‌مانند.</p>{% endif %}
+  <div class="form__actions form__actions--bar"><button type="submit" class="btn btn--primary">ذخیره</button></div>
+</form>
+
+<section class="card">
+  <p class="sumline"><span class="sumline__label">کالاهای این گروه</span><span class="sumline__amt">{{ n_items|fa }}</span></p>
+  {% if n_items %}<p><a class="btn btn--ghost" href="{% url 'warehouse:items' %}?g={{ g.code }}">دیدن کالاها</a></p>{% endif %}
+  {% if not g.is_system and not n_items %}
+  <form method="post" novalidate>{% csrf_token %}<input type="hidden" name="action" value="delete">
+    <button type="submit" class="btn btn--ghost">حذف این گروه خالی</button></form>
+  {% elif not g.is_system %}<p class="hint">گروهی که کالا دارد حذف نمی‌شود؛ می‌توانید خاموشش کنید.</p>{% endif %}
+</section>
+
+{% if log %}<section class="card"><details class="fold fold--top"><summary><h2 class="fold__h">سابقه</h2></summary>
+  <ul class="lrows">{% for l in log %}<li class="lrow"><span class="lrow__main"><bdi>{{ l.summary|audit_text }}</bdi></span><span class="lrow__side muted">{{ l.created_at|jdatetime }} — {{ l.actor.label }}</span></li>{% endfor %}</ul></details></section>{% endif %}
+{% endblock %}

@@ -66,6 +66,17 @@ def sale_on():
     return parts.is_on("sale")
 
 
+def _form_groups(request, catalog):
+    """T-093g: the group buttons of an item form (filter mode: they only filter the item lists of the page, so one
+    invoice may hold items of several groups and nothing typed is lost). The groups of the items in `catalog`."""
+    from apps.warehouse import groups
+    from apps.warehouse.models import ItemGroup
+    codes = {c.get("group") for c in catalog if c.get("group")}
+    usable = [g for g in ItemGroup.objects.filter(code__in=codes).order_by("sort_order", "id")]
+    chosen, usable = groups.choose(request, usable)
+    return groups.bar(request, usable, chosen, mode="filter")
+
+
 def _sale_ctx(request, *, inv=None, post=None, error=""):
     """The item form: catalog (price per kg / piece, pack, pack amount, purchase price — never the screw, yield,
     additives or overhead; this page is central side / owner only), rows, «شروع رسمی». A line the invoice already has
@@ -79,6 +90,7 @@ def _sale_ctx(request, *, inv=None, post=None, error=""):
         for l in inv.current_lines().select_related("version"):
             p = pricing.price_of(l.version, l.unit)
             cat[l.item_id] = {"id": l.item_id, "name": l.item.name, "unit": l.unit, "piece": l.unit == Item.Unit.PIECE,
+                              "group": l.item.group_id,
                               "pack": str(l.pack_size.normalize()) if l.pack_size else "",
                               "unit_price": l.unit_price or "", "pack_amount": l.pack_amount or "",
                               "per_kg": p.per_kg or "",
@@ -94,6 +106,7 @@ def _sale_ctx(request, *, inv=None, post=None, error=""):
         rows.append({"item": "", "packs": "", "partial": ""})
     from apps.warehouse.services import official_start
     return {"catalog": list(cat.values()), "rows": rows, "official": official_start(), "error": error,
+            "gbar": _form_groups(request, cat.values()),
             "date": (post.get("invoice_date") if post is not None else None) or jalali.format_input(day),
             "typed": post.get("final_amount", "") if post is not None else (
                 format_amount(inv.amount) if inv is not None and inv.amount_changed else ""),
@@ -414,8 +427,8 @@ def _return_form(request, parties, data, entry=None):
     import uuid
     from apps.parties.forms import SupplierReturnForm
     from apps.parties.models import PartyAccount
-    from apps.warehouse.models import Item                    # T-093b: optional item of the return (cold storage only)
-    items = Item.objects.filter(group=Item.Group.COLD, is_active=True)
+    from apps.warehouse.models import Item                    # T-093b: optional item of the return (never an additive)
+    items = Item.objects.filter(is_active=True, group__is_active=True).exclude(group=Item.Group.ADDITIVE)   # T-093g
     if entry is None:
         return SupplierReturnForm(data, accounts=parties.central_purchase_accounts(), deliveries=parties.return_deliveries(),
                                   items=items.order_by("sort_order", "id"),
@@ -578,8 +591,9 @@ def _goods_ctx(request, *, purchase=None, post=None, error="", locks=None, simil
         day = timezone.localdate()
     blank = {"item": "", "name": "", "qty": "", "price": "", "second": "", "rfull": "", "rpart": "", "srfull": "", "srpart": ""}
     rows = rows + [dict(blank) for _ in range(max(3 - len(rows), 1))]
+    catalog = wp.form_catalog(day)
     return {"date": date, "account": acc, "ref": ref, "token": token, "message": message, "rows": rows,
-            "catalog": wp.form_catalog(day), "accounts": parties.central_purchase_accounts(),
+            "catalog": catalog, "gbar": _form_groups(request, catalog), "accounts": parties.central_purchase_accounts(),
             "error": error, "locks": locks or [], "similar": similar, "purchase": purchase,
             "calc_url": reverse("office:goods_calc"), "is_owner": request.user.is_owner}
 

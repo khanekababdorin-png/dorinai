@@ -13,7 +13,7 @@ from apps.core.models import Location
 
 from . import parts
 
-OWNER_PAGES = frozenset({"items", "item", "changed", "compare", "dishes", "pending"})
+OWNER_PAGES = frozenset({"items", "item", "changed", "compare", "dishes", "pending", "groups", "group"})   # T-093g: groups
 PLACE_PAGES = frozenset({"place", "stock", "stock_item", "count", "waste"})
 CENTRAL_OWNER_PAGES = frozenset({"start"})        # T-093b: «شروع از این موجودی» of central's stock
 CENTRAL_WRITE_PAGES = frozenset({"waste_edit"})   # T-093b: correct one waste record (owner, central manager)

@@ -18,6 +18,7 @@ written in this file, in code, tests or logs: the owner enters every price himse
 | Purchase price + additives cost | the ONE calculation for page and stored line | `warehouse.pricing.inputs_for` / `latest_purchase` / `beyond_lock` | [DONE-REVIEW] T-093a |
 | «ثبت خرید» (central purchase by item) | `Purchase` (one supplier invoice entry) + `PurchaseLine` + `PurchaseDraft` | `warehouse.purchases`; pages `office:purchases` / `goods_edit` / `goods_void` / `goods_calc`; owner `warehouse:pending` | [DONE-REVIEW] T-093a |
 | Stock, count, waste of CENTRAL | read from the records, nothing stored | `apps/warehouse/stock.py`, `stock_views.py`; `StockCount`, `StockWaste`, `StockStart` | [DONE-REVIEW] T-093b |
+| Groups (owner) | create / rename / order / off, count method and rhythm per group | `warehouse.ItemGroup`, `groups.py` | [DONE-REVIEW] T-093g |
 | Branch stock / count / waste, compare, dishes | preview pages only | `apps/warehouse/views.py` | [PROPOSED] stage 3 |
 
 ## 2. Stages
@@ -129,3 +130,31 @@ Business rules: docs/BUSINESS_RULES.md D-112. How it is built:
 * **`StockStart`**: one current row per item (constraint); a new start supersedes the old one; `batch` groups a start of the
   whole place; undo writes the previous start again (T-089 pattern).
 * **Stage 3** (branches): set the switch per place; moves of a branch = confirmed invoice lines in, the sales file out.
+
+## 6. Groups managed by the owner (T-093g, D-114)
+
+Business rules: docs/BUSINESS_RULES.md D-114. How it is built:
+
+* **`ItemGroup`** (code, name, order, on / off, count method, count rhythm). `Item.group` is a link BY CODE (column and
+  values unchanged, PROTECT). Codes `cold` («سردخانه») and `additive` («افزودنی‌ها») are the two system groups:
+  renamed yes, switched off / deleted never. Every other group is a simple goods group. Migrations `warehouse/0005`
+  (table + the two rows, `method` on counts / starts) and `0006` (`ItemVersion.simple`). No other group is created by code.
+* **Writers** (owner only): `warehouse/groups.py` `save_group` / `delete_group` (only an empty, non-system group);
+  pages «گروه‌ها» `warehouse:groups` / `warehouse:group` (access.OWNER_PAGES → 404 for everyone else).
+* **Kinds**: `Item.is_cold` (yield, additives list, second output, packs from the yield), `is_additive` (owner only,
+  never sold or stocked), `is_goods` (every group but the additives: sold, stocked, counted at Central).
+* **Price rule** (`pricing.price_of`): the SAME formula. A version made in a simple group (`ItemVersion.simple`) reads an
+  empty yield as no loss and an empty additives cost as none; a piece item without a usual piece weight is priced per
+  piece. The rule sits on the version, so a later group move never re-prices a stored line. A simple item bought per
+  pack: purchase price ÷ pack size = price per unit; the owner's price per unit × pack size = price per buying unit
+  (also the 25 % lock reference). The buying unit no longer changes once an item has purchases.
+* **Moving an item** (`services.check_move`): records untouched; refused with a message when the additives list is in
+  force, a second-output link exists, the stock unit would not fit the group's count method, a sold / stocked item
+  would go to the additives, or an additive with purchases / in an additives list would become goods.
+* **Stock**: `stock.stock_items(group)`; a simple purchase row adds `purchases.count_simple` (quantity in the counting
+  unit, or packs × pack size; otherwise typed). Counts of a group with «فقط تعداد» / «فقط وزن» have no pack fields
+  (`packs = []`, `partial` = the whole amount); `StockCount.method` keeps the method an old count was typed with.
+* **Reminder** (`groups.reminder`): weekly (> 7 days) or the end of the last Jalali month; per group.
+* **Group buttons** (`templates/warehouse/_groups.html`): link mode on items / stock / count / waste / start (`?g=`),
+  filter mode on «ثبت خرید» and «فروش به شعبه» (`static/js/whgroups.js`; one invoice may hold several groups). The
+  choice is remembered in the cookie `wh_g` (a group code only). One usable group = no choice shown.

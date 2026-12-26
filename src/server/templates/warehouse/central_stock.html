@@ -3,10 +3,14 @@
 {% block title %}موجودی — {{ place_name }}{% endblock %}
 {% block content %}
 {# T-093b (owner, D-112): central's stock, read from the records (warehouse.stock). Tap = the item's history. #}
-{% include "warehouse/_head.html" with title="موجودی سردخانه" sub=place_name %}
+{# T-093g: the groups first; the stock of the chosen group only, with the count reminder of that group's rhythm. #}
+{% if group %}{% include "warehouse/_head.html" with title="موجودی "|add:group.name sub=place_name %}{% else %}{% include "warehouse/_head.html" with title="موجودی" sub=place_name %}{% endif %}
+{% include "warehouse/_groups.html" %}
+{% if group %}
 <section class="card wh-list" aria-label="موجودی کالاها">
   {% include "warehouse/_remind.html" %}
   {% include "warehouse/_stock_rows.html" %}
 </section>
-{% if user.is_owner %}<p><a class="btn btn--ghost" href="{% url 'warehouse:start' place.code %}">شروع از این موجودی</a></p>{% endif %}
+{% if user.is_owner and group.is_active %}<p><a class="btn btn--ghost" href="{% url 'warehouse:start' place.code %}?g={{ group.code }}">شروع از این موجودی</a></p>{% endif %}
+{% endif %}
 {% endblock %}

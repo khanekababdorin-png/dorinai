@@ -7,7 +7,8 @@
 {% if stock_place %}
 <section class="card wh-list" aria-labelledby="wh-central">
   <div class="card__head"><h2 id="wh-central">موجودی مرکزی</h2></div>
-  {% include "warehouse/_remind.html" %}
+  {# T-093g: one line per group (its own rhythm) #}
+  {% for x in reminds %}{% if reminds|length > 1 %}{% include "warehouse/_remind.html" with remind=x.r label=x.group.name %}{% else %}{% include "warehouse/_remind.html" with remind=x.r %}{% endif %}{% endfor %}
   {% include "warehouse/_stock_rows.html" with rows=stock_rows place=stock_place show_diff=True %}
 </section>
 {% endif %}

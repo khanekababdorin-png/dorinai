@@ -140,20 +140,51 @@ def count_output(item, version, output_qty, real_full=None, real_partial=None) -
     elif output_qty is not None:
         c.ready_kg = (Decimal(output_qty) * Decimal(c.yield_kg) / HUNDRED).quantize(Q3)
         if item.is_piece:
-            total = int((c.ready_kg / Decimal(c.piece_kg)).to_integral_value(rounding=ROUND_FLOOR))
-            if c.pack_size:
-                c.calc_full = total // int(c.pack_size)
-                c.calc_partial = Decimal(total - c.calc_full * int(c.pack_size))
-            else:
-                c.calc_full, c.calc_partial = 0, Decimal(total)
+            _split(c, int((c.ready_kg / Decimal(c.piece_kg)).to_integral_value(rounding=ROUND_FLOOR)))
         else:
-            if c.pack_size:
-                c.calc_full = int((c.ready_kg / c.pack_size).to_integral_value(rounding=ROUND_FLOOR))
-                c.calc_partial = (c.ready_kg - c.calc_full * c.pack_size).quantize(Q3)
-            else:
-                c.calc_full, c.calc_partial = 0, c.ready_kg
-        if c.calc_partial is not None and c.calc_partial == 0:
-            c.calc_partial = None
+            _split(c, c.ready_kg)
+    return _apply_real(item, c, real_full, real_partial)
+
+
+def _split(c, total):
+    """Full packs + one partial pack of `total` (kg, or whole pieces) — the same split for every group."""
+    if c.piece:
+        total = int(total)
+        if c.pack_size:
+            c.calc_full = total // int(c.pack_size)
+            c.calc_partial = Decimal(total - c.calc_full * int(c.pack_size))
+        else:
+            c.calc_full, c.calc_partial = 0, Decimal(total)
+    else:
+        if c.pack_size:
+            c.calc_full = int((total / c.pack_size).to_integral_value(rounding=ROUND_FLOOR))
+            c.calc_partial = (total - c.calc_full * c.pack_size).quantize(Q3)
+        else:
+            c.calc_full, c.calc_partial = 0, Decimal(total).quantize(Q3)
+    if c.calc_partial is not None and c.calc_partial == 0:
+        c.calc_partial = None
+
+
+def count_simple(item, version, qty, real_full=None, real_partial=None) -> Count_:
+    """T-093g: what one purchase row of a SIMPLE goods item adds to the stock (no yield, no processing): the quantity
+    itself when it is bought in the unit it is counted in; a pack bought = the pack size; otherwise nothing is computed
+    (`missing`) and the central side types the real count, as for a cold item without a yield."""
+    c = Count_(piece=item.is_piece, pack_size=pricing.pack_size_of(item, version))
+    total = None
+    if item.buy_unit == item.unit:
+        total = Decimal(qty)
+    elif item.buy_unit == Item.BuyUnit.PACK and c.pack_size:
+        total = Decimal(qty) * c.pack_size
+    else:
+        c.missing = "واحد خرید با واحد شمارش یکی نیست" if item.buy_unit != Item.BuyUnit.PACK else "اندازهٔ بسته ثبت نشده"
+    if total is not None and item.is_piece and total != total.to_integral_value():
+        c.missing, total = "تعداد عدد صحیح نیست", None
+    if total is not None:
+        _split(c, total)
+    return _apply_real(item, c, real_full, real_partial)
+
+
+def _apply_real(item, c, real_full, real_partial):
     if real_full is None and real_partial is None:
         c.real_full, c.real_partial = c.calc_full, c.calc_partial
     else:
@@ -233,8 +264,8 @@ def plan(day, inputs, *, user, purchase=None, preview=False):
         version = pricing.version_for(item, day) if item is not None else None
         price, kind, owner_missing, reference, lock = ri.price, PurchaseLine.PriceKind.TYPED, False, None, ""
         if item is not None and pricing.uses_owner_price(item, version):
-            if version.purchase_price is not None:
-                price, kind = version.purchase_price, PurchaseLine.PriceKind.FIXED
+            if pricing.owner_buy_price(item, version) is not None:
+                price, kind = pricing.owner_buy_price(item, version), PurchaseLine.PriceKind.FIXED
             else:
                 owner_missing = True          # «ثابت» but the owner has not defined the price: typed + notice
         elif item is not None:
@@ -255,7 +286,10 @@ def plan(day, inputs, *, user, purchase=None, preview=False):
             else:
                 row.lock = lock
                 locks.append(lock)
-        if item is not None and item.is_cold:
+        # T-093g: the counting rule follows the price version of the purchase day (a simple-rule version = no yield),
+        # so editing an old purchase after a group move counts its rows exactly as before
+        simple_rule = item is not None and (version.simple if version is not None else pricing.is_simple(item))
+        if item is not None and item.is_goods and not simple_rule and (item.is_cold or version is not None):
             try:
                 second_qty = ri.second if (item.second_output_id and ri.second) else None
                 if second_qty is not None and second_qty > ri.qty:
@@ -272,6 +306,11 @@ def plan(day, inputs, *, user, purchase=None, preview=False):
                                                            ri.second_real_partial))
             except BusinessError as e:
                 errors.append(str(e))
+        elif item is not None and item.is_goods:          # T-093g: a simple-rule version
+            try:
+                row.count = count_simple(item, version, ri.qty, ri.real_full, ri.real_partial)
+            except BusinessError as e:
+                errors.append(str(e))
     if not rows and not errors:
         errors.append("حداقل یک ردیف کالا با مقدار و قیمت بنویسید.")
     return rows, errors, locks
@@ -284,9 +323,9 @@ def total_of(rows):
 
 
 def description_of(rows) -> str:
-    """The entry's شرح: cold item names only — an additive or a new name is only counted (branch managers may read
-    central supplier entries; no additive name may reach them)."""
-    names = [r.name for r in rows if r.item is not None and r.item.is_cold]
+    """The entry's شرح: goods item names only (T-093g: every group but the additives) — an additive or a new name is
+    only counted (branch managers may read central supplier entries; no additive name may reach them)."""
+    names = [r.name for r in rows if r.item is not None and r.item.is_goods]
     others = len(rows) - len(names)
     text = "خرید کالا: " + ("، ".join(names) if names else "")
     if others:
@@ -587,14 +626,15 @@ def form_catalog(day):
     freq = dict(PurchaseLine.live().filter(item__isnull=False, parent__isnull=True,
                                            purchase__entry__entry_date__gte=since)
                 .values("item").annotate(n=Count("id")).values_list("item", "n")) if since else {}
-    items = list(Item.objects.filter(is_active=True).select_related("second_output"))
+    items = list(Item.objects.filter(is_active=True, group__is_active=True).select_related("second_output", "group"))
     items.sort(key=lambda i: (-freq.get(i.pk, 0), 0 if i.is_cold else 1, i.sort_order, i.pk))
     out = []
     for it in items:
         v = pricing.version_for(it, day)
         fixed = pricing.uses_owner_price(it, v)
-        out.append({"id": it.pk, "name": it.name, "group": it.group, "unit": it.get_buy_unit_display(),
-                    "fixed": fixed, "owner_price": v.purchase_price if fixed and v.purchase_price is not None else "",
+        own = pricing.owner_buy_price(it, v) if fixed else None
+        out.append({"id": it.pk, "name": it.name, "group": it.group_id, "unit": it.get_buy_unit_display(),
+                    "stock": it.is_goods, "fixed": fixed, "owner_price": own if own is not None else "",
                     "second": it.second_output.name if it.second_output_id else "", "frequent": bool(freq.get(it.pk))})
     return out
 
@@ -611,7 +651,8 @@ def preview_json(day, rows, *, user, purchase=None):
             if c is not None:
                 d[key] = {"text": count_text(Count_(real_full=c.calc_full, real_partial=c.calc_partial, piece=c.piece)),
                           "full": c.calc_full, "partial": None if c.calc_partial is None else str(c.calc_partial),
-                          "piece": c.piece, "missing": c.missing, "has_pack": bool(c.pack_size)}
+                          "piece": c.piece, "missing": c.missing, "has_pack": bool(c.pack_size),
+                          "simple": bool(r.item is not None and not r.item.is_cold)}
         out.append(d)
     total = total_of([r for r in planned if r.amount is not None]) if planned else None
     return {"rows": out, "total": total, "errors": errors, "locks": locks}

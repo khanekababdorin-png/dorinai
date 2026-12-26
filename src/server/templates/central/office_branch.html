@@ -107,4 +107,4 @@
   {% include "central/_timeline.html" with code=loc.code %}
 </section>
 {% endblock %}
-{% block extra_js %}{% if sale %}<script src="{% asset 'js/warehouse.js' %}" defer></script>{% endif %}{% endblock %}
+{% block extra_js %}{% if sale %}<script src="{% asset 'js/warehouse.js' %}" defer></script><script src="{% asset 'js/whgroups.js' %}" defer></script>{% endif %}{% endblock %}

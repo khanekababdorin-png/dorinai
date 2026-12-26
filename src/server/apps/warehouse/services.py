@@ -19,7 +19,7 @@ from apps.core.money import format_amount
 from . import pricing
 from decimal import Decimal
 
-from .models import Item, ItemVersion, VersionAdditive, WarehouseSetting
+from .models import Item, ItemGroup, ItemVersion, VersionAdditive, WarehouseSetting
 
 
 def _require_owner(user):
@@ -79,29 +79,93 @@ def _check_second_output(item, second):
         raise BusinessError("این کالا خودش «خروجی دوم» کالای دیگری است؛ نمی‌تواند خروجی دوم داشته باشد.")
 
 
+def _group_of(group, item):
+    """An ItemGroup from a code / group / None (None = the item's own group, a new item: «سردخانه»)."""
+    if isinstance(group, ItemGroup):
+        group = group.code                       # always read again (on / off may have changed meanwhile)
+    code = group or (item.group_id if item is not None else ItemGroup.COLD)
+    g = ItemGroup.objects.filter(code=code).first()
+    if g is None:
+        raise BusinessError("گروه کالا نامعتبر است.")
+    return g
+
+
+def rows_in_force(item, day=None) -> bool:
+    """The item has an additives list now or from a later date (the version in force today or any later one)."""
+    from django.db.models import Q
+    day = day or timezone.localdate()
+    cur = pricing.version_for(item, day)
+    later = ItemVersion.objects.filter(item=item, effective_date__gt=day)
+    return VersionAdditive.objects.filter(Q(version__in=later) | Q(version=cur)).exists() if cur is not None else \
+        VersionAdditive.objects.filter(version__in=later).exists()
+
+
+def check_move(item, old, new):
+    """T-093g (owner): moving an item to another group keeps its history, prices, stock and old invoices exactly as
+    they were. A move that would make its present stock, its additives list or a link meaningless is STOPPED with a
+    clear message (never guessed). Raises BusinessError."""
+    from .models import PurchaseLine
+    from .stock import has_records
+    n = f"«{item.name}»"
+    if not new.is_active:
+        raise BusinessError(f"گروه «{new.name}» خاموش است؛ اول آن را روشن کنید.")
+    if new.is_additive:                      # an additive is never sold or stocked
+        if item.invoice_lines.exists():
+            raise BusinessError(f"{n} به شعبه فروخته شده است؛ به «{new.name}» نمی‌رود (فروش به شعبه بی‌معنا می‌شد).")
+        if has_records(item):
+            raise BusinessError(f"{n} موجودی و سابقهٔ انبار دارد؛ در «{new.name}» موجودی نگه داشته نمی‌شود، پس جابه‌جا نمی‌شود.")
+    if old.is_additive:
+        if VersionAdditive.objects.filter(additive=item).exists():
+            raise BusinessError(f"{n} در فهرست افزودنی کالاهای سردخانه آمده است؛ اول آن را از آن فهرست‌ها بردارید.")
+        if PurchaseLine.objects.filter(item=item).exists():
+            raise BusinessError(f"{n} خرید دارد و آن خریدها شمارش بسته ندارند؛ در گروه کالا موجودی‌اش بی‌معنا می‌شد. "
+                                f"یک کالای تازه در گروه «{new.name}» تعریف کنید.")
+    if old.is_cold and not new.is_cold:
+        if item.second_output_id or Item.objects.filter(second_output=item).exists():
+            raise BusinessError(f"{n} «خروجی دوم» دارد یا خروجی دوم کالای دیگری است (فقط در سردخانه)؛ اول آن پیوند را بردارید.")
+        if rows_in_force(item):
+            raise BusinessError(f"{n} فهرست افزودنی دارد (فقط در سردخانه)؛ اول ردیف‌های افزودنی را خالی کنید و ذخیره کنید، "
+                                f"بعد گروه را عوض کنید.")
+    unit = new.fixed_unit
+    if unit and item.unit != unit and has_records(item):
+        raise BusinessError(f"{n} با واحد «{item.get_unit_display()}» موجودی و سابقه دارد و گروه «{new.name}» "
+                            f"«{new.get_count_method_display()}» شمرده می‌شود؛ موجودی‌اش بی‌معنا می‌شد، پس جابه‌جا نمی‌شود.")
+
+
 @transaction.atomic
 def save_item(request, item: Item | None, *, name, unit, is_active=True, group=None, buy_unit=None,
               second_output=None):
     """T-093a: + group, buying unit and the «second output» link (cold items only). An additive is always sold in
-    nothing (its `unit` stays kg; only its buying unit matters)."""
+    nothing (its `unit` stays kg; only its buying unit matters).
+    T-093g: `group` = one of the owner's groups (code or ItemGroup). A new item goes only into a switched-on group; a
+    group with a fixed count unit («فقط تعداد» / «فقط وزن») sets the unit. An existing item may move to another group
+    (check_move); its records are never touched."""
     _require_owner(request.user)
     name = (name or "").strip()
     if not name:
         raise BusinessError("نام کالا را بنویسید.")
-    group = group or (item.group if item is not None else Item.Group.COLD)
-    if group not in Item.Group.values:
-        raise BusinessError("گروه کالا نامعتبر است.")
+    g = _group_of(group, item)
     buy_unit = buy_unit or (item.buy_unit if item is not None else Item.BuyUnit.KG)
     if buy_unit not in Item.BuyUnit.values:
         raise BusinessError("واحد خرید را انتخاب کنید.")
-    if group == Item.Group.ADDITIVE:
+    if g.is_additive:
         unit, second_output = Item.Unit.KG, None
+    elif not g.is_cold:
+        second_output = None                     # «خروجی دوم» belongs to cold storage
+    moving = item is not None and item.group_id != g.code
+    if (item is None or moving) and not g.is_active:
+        raise BusinessError(f"گروه «{g.name}» خاموش است؛ اول آن را روشن کنید.")
+    if moving:
+        check_move(item, item.group, g)
+    if g.fixed_unit and not g.is_additive:
+        unit = g.fixed_unit
     if unit not in Item.Unit.values:
         raise BusinessError("واحد را انتخاب کنید (کیلو یا عدد).")
-    if item is not None and item.group != group and (
-            item.invoice_lines.exists() or Item.objects.filter(second_output=item).exists()
-            or VersionAdditive.objects.filter(additive=item).exists()):
-        raise BusinessError("گروه این کالا عوض نمی‌شود چون در فاکتور، فهرست افزودنی یا «خروجی دوم» به کار رفته است.")
+    if item is not None and item.buy_unit != buy_unit:
+        from .models import PurchaseLine        # T-093g: an old purchase price is never read in another buying unit
+        if PurchaseLine.objects.filter(item=item).exists():
+            raise BusinessError("واحد خرید این کالا عوض نمی‌شود چون خرید دارد (قیمت‌های قبلی با واحد دیگر خوانده می‌شد)؛ "
+                                "یک کالای تازه تعریف کنید.")
     if item is not None and item.unit != unit:
         from .stock import has_records          # T-093b: a count in kg is never read as pieces (or the other way)
         if has_records(item):
@@ -110,23 +174,26 @@ def save_item(request, item: Item | None, *, name, unit, is_active=True, group=N
     if item is None:
         last = Item.objects.order_by("-sort_order").values_list("sort_order", flat=True).first() or 0
         item = Item.objects.create(key=_next_key(), name=name[:100], unit=unit, is_active=bool(is_active),
-                                   sort_order=last + 10, created_by=request.user, group=group, buy_unit=buy_unit,
+                                   sort_order=last + 10, created_by=request.user, group=g, buy_unit=buy_unit,
                                    second_output=second_output)
         audit.log(request, "warehouse.item.create", obj=item, after=log_snapshot(item),
-                  summary="افزودنی تازه ثبت شد" if item.is_additive else f"کالای تازه: {item.name}")
+                  summary="افزودنی تازه ثبت شد" if item.is_additive else f"کالای تازه: {item.name} (گروه {g.name})")
         return item
     item = Item.objects.select_for_update().get(pk=item.pk)
     before = item.snapshot()
+    old_group = item.group
     item.name, item.unit, item.is_active = name[:100], unit, bool(is_active)
-    item.group, item.buy_unit, item.second_output = group, buy_unit, second_output
+    item.group, item.buy_unit, item.second_output = g, buy_unit, second_output
     if item.snapshot() == before:
         return item
     item.updated_by, item.updated_at = request.user, timezone.now()
     item.save()
     what = "غیرفعال شد" if before["is_active"] and not item.is_active else (
         "دوباره فعال شد" if not before["is_active"] and item.is_active else "اصلاح شد")
+    if before["group"] != item.group_id:
+        what = f"از گروه «{old_group.name}» به «{g.name}» رفت"
     audit.log(request, "warehouse.item.update", obj=item, before=_redact(item, before), after=log_snapshot(item),
-              summary=f"کالا «{item.name}» {what}" if not item.is_additive else f"یک افزودنی {what}")
+              summary=f"یک افزودنی {what}" if item.is_additive else f"کالا «{item.name}» {what}")
     return item
 
 
@@ -184,10 +251,11 @@ def add_version(request, item: Item, *, effective_date, data: dict, note="", add
     cur_rows = version_rows(cur)
     rows = cur_rows if additive_rows is None else clean_additive_rows(additive_rows, item)
     rows_changed = _rows_key(rows) != _rows_key(cur_rows)
-    if cur is not None and not rows_changed and all(getattr(cur, f) == clean[f] for f in ItemVersion.DATA_FIELDS):
+    if cur is not None and not rows_changed and cur.simple == pricing.is_simple(item) and all(
+            getattr(cur, f) == clean[f] for f in ItemVersion.DATA_FIELDS):
         return None                                  # same data as the version already in force: nothing new
     v = ItemVersion.objects.create(item=item, effective_date=effective_date, note=(note or "").strip()[:300],
-                                   created_by=request.user, **clean)
+                                   created_by=request.user, simple=pricing.is_simple(item), **clean)
     for n, (add, amount) in enumerate(rows):
         VersionAdditive.objects.create(version=v, additive=add, amount=amount, sort_order=n)
     after = v.snapshot()
@@ -197,7 +265,8 @@ def add_version(request, item: Item, *, effective_date, data: dict, note="", add
         summary = f"قیمت شروع یک افزودنی از {jalali.format_date(effective_date)} ثبت شد"
     else:
         p, _inp = pricing.priced(item, v, effective_date)
-        price = (f"قیمت فروش هر کیلو {format_amount(p.per_kg)} ریال" if p.per_kg is not None
+        price = (f"قیمت فروش هر {'عدد' if item.is_piece else 'کیلو'} {format_amount(p.unit_price)} ریال"
+                 if p.unit_price is not None
                  else "بدون قیمت محاسبه‌شده (" + "، ".join(p.missing) + ")")
         summary = (f"نسخهٔ تازهٔ «{item.name}» از {jalali.format_date(effective_date)} — {price}"
                    + (" — فهرست افزودنی‌ها تغییر کرد" if rows_changed else ""))
@@ -207,11 +276,12 @@ def add_version(request, item: Item, *, effective_date, data: dict, note="", add
 
 
 def item_rows(day=None, group=Item.Group.COLD):
-    """Owner list: every item of `group` with the version in force on `day` (default today) and its price
-    (warehouse.pricing.priced — the same calculation as everywhere). Additives: their current price per buying unit."""
+    """Owner list: every item of `group` (a code or a group) with the version in force on `day` (default today) and
+    its price (warehouse.pricing.priced — the same calculation as everywhere). Additives: their current price per buying
+    unit."""
     day = day or timezone.localdate()
     out = []
-    for it in Item.objects.filter(group=group).order_by("-is_active", "sort_order", "id"):
+    for it in Item.objects.filter(group=group).select_related("group").order_by("-is_active", "sort_order", "id"):
         v = pricing.version_for(it, day)
         if it.is_additive:
             p, pday = pricing.latest_purchase(it, day)

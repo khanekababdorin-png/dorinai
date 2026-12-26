@@ -3,7 +3,10 @@
 {% block title %}ضایعات — {{ place_name }}{% endblock %}
 {% block content %}
 {# T-093b (owner, D-112): waste of central — item, amount, reason; lowers the stock only (no money). #}
-{% include "warehouse/_head.html" with title="ضایعات" sub=place_name %}
+{% if group %}{% include "warehouse/_head.html" with title="ضایعات "|add:group.name sub=place_name %}{% else %}{% include "warehouse/_head.html" with title="ضایعات" sub=place_name %}{% endif %}
+{# T-093g: the groups first; the form and the records of the chosen group only #}
+{% include "warehouse/_groups.html" %}
+{% if group %}
 {% if enter %}
 <form method="post" class="card form narrow" novalidate{% if form.errors %} data-dirty{% endif %}>
   <h2>ثبت ضایعات</h2>{% csrf_token %}
@@ -24,4 +27,5 @@
   {% empty %}<li class="tl tl--empty">هنوز ضایعاتی ثبت نشده است.</li>{% endfor %}
   </ol>
 </section>
+{% endif %}
 {% endblock %}

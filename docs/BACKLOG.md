@@ -26,6 +26,7 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 ## 2. Owner checks (phone 390px / desktop)
 
 - [ ] T-091b (tag `v1.8-final`): phone (iPhone Safari) + desktop — home tiles: no picture over an amount (owner, partner, branches); date tabs on windows and timelines one clean shape at 100% / 125% / 150%.
+- [ ] T-093g: phone (iPhone Safari) + desktop — «انبار» → «گروه‌ها», «کالاها و قیمت‌ها» group buttons, item form (group first, «+ گروه تازه»), group buttons on «ثبت خرید» / «فروش به شعبه» / موجودی / شمارش / ضایعات; then add the real groups (e.g. disposables, dry goods). Claude Code could not open a browser in T-093g.
 - [ ] T-093f: phone (iPhone Safari) + desktop — «گزارش صندوق» → box «فایل فروش» under «مصرف ذغال»: one real Sepidz file of each layout, replace, a file named with another date; type a number, upload, the number must stay. After the first night on the server: the file in `D:\dorinai\backups\server\sales-files\<branch>\<1405-MM>\`.
 - [ ] T-093e: phone (iPhone Safari) + desktop — home tiles at 100 / 125 / 150 %, «همه‌ی روزها», void records, long amounts.
 - [ ] T-093b: phone (iPhone Safari) + desktop — «انبار» → مرکزی: first count, difference while typing, «ثبت ضایعات», history of an item, «مرجوعی بار» with an item, «شروع از این موجودی» and its undo, owner delete + restore
@@ -147,6 +148,7 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [ ] **decided** — deployment pieces still open: DNS record `app`, PostgreSQL install, public website to the VPS (D-022) (STATUS §19).
 
 ## 5. Technical follow-ups (proposed, need approval)
+- [ ] **proposed** — T-093g finance-reviewer WARN (older behaviour): refuse a price version dated on or before the item's latest purchase day when it changes the rule (group move / yield), so editing an old purchase never recounts it.
 
 - [ ] **proposed** — T-036 finance-reviewer WARNs: tests for `removable=False` and the stored-lines branch of `_person_group`; optional `select_related` in `current_person_lines`.
 - [ ] **proposed** — T-036: pending counts still include voided exits/expenses never decided.
@@ -155,6 +157,7 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [ ] **proposed** — PROJECT_MASTER long-term items (STATUS §19 [PROPOSED]): owner dashboard with profit/liquidity, inventory, Sepidz import (sales files by upload: done in T-093c), POS, HR, CRM, offline mode, Python 3.15 dependency check.
 
 ## 6. Done (ticked)
+- [x] 1405/10/05 (2026-12-26) T-093g — warehouse groups managed by the owner (create / rename / order / off, count method and rhythm), group-first item form, group buttons on every warehouse page, simple groups stocked and counted at Central (D-114).
 - [x] 1405/10/05 (2026-12-26) T-093c — every shortage red, guess removed, «پوزهای X» owner only, display names, messages with chosen recipients, Sepidz sales files + «تحلیل فروش», backup of new files only, free space line (D-111).
 - [x] 1405/10/04 (2026-12-25) T-093a — warehouse stage 2 first half: item groups / additives (owner only), «ثبت خرید» (one supplier invoice, no payment), latest purchase price stored on branch lines, 25 % lock, packs from the yield, second output, goods and debt together (D-110). Part of the T-092 proposed «stage 2» item (central purchase) done; central stock left for T-093b.
 - [x] 1405/10/04 (2026-12-25) T-092b — combined home charts with the axis outside the bars (manager: own branch only), «آمار بازدید سایت» link + button + message, exits window always A F M O H, central debt of ticked counterparties for branch managers (D-109); dev DB backed up and migrated.

@@ -95,7 +95,7 @@ class ItemsAndAdditivesTests(Base):
             "effective_date": jalali.format_input(self.today), "purchase_price": "300"})
         self.assertEqual(r.status_code, 302)
         a = Item.objects.get(name="افزودنی ۲")
-        self.assertEqual((a.group, a.buy_unit), (Item.Group.ADDITIVE, "liter"))
+        self.assertEqual((a.group_id, a.buy_unit), (Item.Group.ADDITIVE, "liter"))      # T-093g: group = a link by code
         self.assertEqual(pricing.version_for(a, self.today).purchase_price, 300)
         self.assertFalse(AuditLog.objects.filter(summary__contains="افزودنی ۲").exists())
         self.assertFalse(AuditLog.objects.filter(after__icontains="افزودنی ۲").exists())
@@ -433,7 +433,7 @@ class OwnerPagesTests(Base):
         self.buy([R(name="کالای تازه ۶", qty=Decimal("1"), price=100)])
         wp.send_to_owner(req(self.cm), account=self.acc2, day=self.today, rows=[R(item_id=a.pk, qty=Decimal("1"), price=900)])
         self.login(self.owner)
-        r = self.client.get(reverse("warehouse:items"))
+        r = self.client.get(reverse("warehouse:items") + "?g=additive")     # T-093g: the groups first
         self.assertContains(r, "افزودنی ۱")
         self.assertContains(r, "در انتظار شما")
         r = self.client.get(reverse("warehouse:item", args=[self.breast.pk]))

@@ -837,3 +837,22 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   the owner's PC (only files of the last 14 days are sent; the complete list is always checked); on the PC the same
   readable folders in `backups\server\sales-files`, every date folder complete through links. No effect on any money
   figure, stock or balance (D-111 unchanged). «شروع رسمی» stays off.
+
+* [DONE-REVIEW] (owner 1405/10/05 (2026-12-26), D-114, T-093g) **Warehouse groups managed by the owner.**
+  Only the owner creates, renames, orders and switches off groups («انبار» → «گروه‌ها»; everyone else 404, also by direct
+  address). «سردخانه» and «افزودنی‌ها» keep every rule they had (yield, additives list, second output, packs; additives
+  owner only, never sold, never in branch pages, cold lists or stock); they can be renamed, never switched off or deleted.
+  No group is created by code. A group with items (active or not) is never deleted; switched off = hidden from entry
+  forms, old records stay visible; only an empty group may be deleted. Each group has a count method (full packs +
+  partial pack / number only / weight only; number and weight fix the unit of its items) and a rhythm (weekly / end of the
+  Jalali month); a change applies to later counts only — every count keeps the method it was typed with. Item form: the
+  group is the first field (choose or type a new one). A simple group needs name, buying unit, pack size if any, price
+  type and starting price, overhead share and screw; its price uses the SAME formula with an empty yield / additives cost
+  having no effect (per piece for a piece item without a piece weight; a pack bought = price ÷ pack size per unit). The
+  rule is kept on each price version, so moving an item never re-prices an old invoice line. Moving an item keeps its
+  history, prices, stock and old invoices; a move that would make its stock, additives list or a link meaningless is
+  stopped with a message. The buying unit no longer changes once an item has purchases. Every warehouse page with items
+  shows the groups first (large buttons, choice remembered; one usable group = no choice); one supplier purchase or one
+  branch invoice may hold items of several groups (one entry, one debt). New groups are stocked, counted, wasted,
+  returned, started and deleted / restored at Central with the same code as cold storage; a count belongs to one group;
+  the reminder follows the group's rhythm. Branch stock and counts stay preview. «شروع رسمی» untouched (off).

@@ -1,0 +1,9 @@
+{# T-093g (owner): the groups first, as large buttons. `gbar` = warehouse.groups.bar(). link mode: each button opens #}
+{# this page for that group (?g=, remembered for the next pages); filter mode: the buttons only filter the item lists #}
+{# of the form below (static/js/whgroups.js) — nothing typed is lost and one invoice may hold items of several groups. #}
+{% if gbar.show %}<nav class="wh-groups" aria-label="گروه‌ها"{% if gbar.mode == "filter" %} data-wh-groups{% endif %}>
+{% for g in gbar.groups %}{% if gbar.mode == "filter" %}<button type="button" class="wh-group{% if g == gbar.chosen %} is-on{% endif %}" data-wh-g="{{ g.code }}" aria-pressed="{% if g == gbar.chosen %}true{% else %}false{% endif %}">{{ g.name }}</button>
+{% else %}<a class="wh-group{% if g == gbar.chosen %} is-on{% endif %}{% if not g.is_active %} wh-group--off{% endif %}" href="?g={{ g.code }}"{% if g == gbar.chosen %} aria-current="page"{% endif %}>{{ g.name }}{% if not g.is_active %}<small>خاموش</small>{% endif %}</a>{% endif %}{% endfor %}
+{% if gbar.mode == "filter" %}<button type="button" class="wh-group{% if not gbar.chosen %} is-on{% endif %}" data-wh-g="" aria-pressed="{% if gbar.chosen %}false{% else %}true{% endif %}">همه</button>{% endif %}
+</nav>
+{% if not gbar.chosen and gbar.mode == "link" %}<p class="wh-groups-hint">یک گروه را بزنید.</p>{% endif %}{% endif %}

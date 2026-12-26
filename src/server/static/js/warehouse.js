@@ -35,7 +35,23 @@
     var LABELS = { purchase_price: "قیمت خرید هر کیلو", yield_kg: "کیلوی آماده از ۱۰۰ کیلو",
       additives_cost: "هزینهٔ افزودنی‌ها", overhead: "سهم هزینهٔ مرکزی", screw_percent: "پیچ تنظیم",
       piece_kg: "وزن معمول یک عدد" };
-    function unit() { var u = f("unit"); return u ? u.value : "kg"; }
+    // T-093g: the group is the first field; it decides which fields count (cold / goods = a simple group / additive)
+    // and, for «فقط تعداد» / «فقط وزن», the unit. «+ گروه تازه» = a simple group, its name typed right here.
+    var gsel = f("group"), kinds = {};
+    try { JSON.parse((document.getElementById("wh-groups") || {}).textContent || "[]").forEach(function (g) { kinds[g.code] = g; }); } catch (e) {}
+    function kind() { var g = gsel ? kinds[gsel.value] : null; return g ? g.kind : (gsel && gsel.value === "__new" ? "goods" : "cold"); }
+    function fixedUnit() { var g = gsel ? kinds[gsel.value] : null; return g ? g.unit : ""; }
+    function unit() { var fu = fixedUnit(); if (fu) return fu; var u = f("unit"); return u ? u.value : "kg"; }
+    function shapeGroup() {
+      var k = kind(), fu = fixedUnit();
+      form.querySelectorAll("[data-kinds]").forEach(function (el) { el.hidden = el.getAttribute("data-kinds").split(" ").indexOf(k) < 0; });
+      var nb = form.querySelector("[data-wh-newgroup]"); if (nb) nb.hidden = !(gsel && gsel.value === "__new");
+      var ub = form.querySelector("[data-wh-unitbox]"), un = form.querySelector("[data-wh-unitnote]");
+      if (ub) ub.hidden = k === "additive" || !!fu;
+      if (un) { un.hidden = !fu || k === "additive"; un.textContent = fu ? "واحد شمارش این گروه: " + (fu === "piece" ? "عدد" : "کیلو") : ""; }
+      form.querySelectorAll("[data-price-label]").forEach(function (el) { el.hidden = el.getAttribute("data-price-label") !== k; });
+      return k;
+    }
     // T-093a (owner only page): additive rows → their sum with each additive's current price (latest purchase, else
     // the starting price); «روز» items use the latest purchase price when there is one (same rule as the server).
     var adds = {};
@@ -56,10 +72,13 @@
       return { any: any, sum: missing.length ? null : rial(total), missing: missing };
     }
     function update() {
+      var k = shapeGroup(), simple = k === "goods";
       var piece = unit() === "piece";
       form.querySelectorAll("[data-wh-kg-only]").forEach(function (el) { el.hidden = piece; });
-      form.querySelectorAll("[data-wh-piece-only]").forEach(function (el) { el.hidden = !piece; });
-      var ar = additiveRows();
+      form.querySelectorAll("[data-wh-piece-only]").forEach(function (el) { el.hidden = !piece || simple; });
+      form.querySelectorAll("[data-wh-pieces-pack]").forEach(function (el) { el.hidden = !piece; });
+      if (k === "additive") return;
+      var ar = simple ? { any: false, sum: null, missing: [] } : additiveRows();
       var typedWrap = form.querySelector("[data-wh-typed-additives]");
       if (typedWrap) typedWrap.hidden = ar.any;
       var sumOut = form.querySelector("[data-wh-add-sum]"), addMiss = form.querySelector("[data-wh-add-missing]");
@@ -67,22 +86,24 @@
       if (addMiss) { addMiss.hidden = !ar.missing.length; addMiss.textContent = ar.missing.length ? "قیمت ندارد: " + ar.missing.join("، ") : ""; }
       var ptype = f("price_type") ? f("price_type").value : "";
       var v = { purchase_price: (ptype !== "fixed" && livePurchase !== null) ? livePurchase : amountNum(f("purchase_price").value),
-        additives_cost: ar.any ? ar.sum : amountNum(f("additives_cost").value),
-        overhead: amountNum(f("overhead").value), yield_kg: num(f("yield_kg").value),
-        screw_percent: num(f("screw_percent").value, true), piece_kg: num(f("piece_kg").value) };
+        additives_cost: simple ? 0 : (ar.any ? ar.sum : amountNum(f("additives_cost").value)),
+        overhead: amountNum(f("overhead").value), yield_kg: simple ? 100 : num(f("yield_kg").value),
+        screw_percent: num(f("screw_percent").value, true), piece_kg: simple ? null : num(f("piece_kg").value) };
       var missing = [];
       ["purchase_price", "yield_kg", "additives_cost", "overhead", "screw_percent"].forEach(function (k) {
         if (v[k] === null || isNaN(v[k])) missing.push(LABELS[k]);
       });
       if (v.yield_kg === 0) missing.push(LABELS.yield_kg);
-      if (piece && (v.piece_kg === null || isNaN(v.piece_kg))) missing.push(LABELS.piece_kg);
+      if (piece && !simple && (v.piece_kg === null || isNaN(v.piece_kg))) missing.push(LABELS.piece_kg);
       var perKg = null;
       if (missing.filter(function (m) { return m !== LABELS.piece_kg; }).length === 0) {
         perKg = rial(((100 * v.purchase_price + v.additives_cost) / v.yield_kg + v.overhead) * (1 + v.screw_percent / 100));
       }
-      if (label) label.textContent = "قیمت فروش هر کیلو آماده";
+      // T-093g: a simple group is priced per its own unit (a piece item: per piece, the same formula)
+      if (label) label.textContent = simple ? (piece ? "قیمت فروش هر عدد" : "قیمت فروش هر کیلو") : "قیمت فروش هر کیلو آماده";
       if (out) out.textContent = perKg === null ? "—" : money(perKg);
-      if (pieceOut) {
+      if (pieceOut && simple) { pieceOut.hidden = true; }
+      else if (pieceOut) {
         pieceOut.hidden = !piece;
         var strong = pieceOut.querySelector("strong");
         if (strong) strong.textContent = (perKg === null || v.piece_kg === null || isNaN(v.piece_kg)) ? "—" : money(rial(perKg * v.piece_kg));

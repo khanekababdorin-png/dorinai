@@ -5,27 +5,33 @@
 {# T-092 (owner only, D-108): name right, selling price left (per kg; per piece for a piece item); «—» when data is #}
 {# missing (tap = the item's form, which says what is missing). No price is ever written in code. #}
 {% include "warehouse/_head.html" with title="کالاها و قیمت‌ها" live=True %}
-<section class="card wh-list" aria-label="کالاها">
+{# T-093g: the groups first (large buttons, the choice is remembered); «گروه‌ها» = the owner's group page #}
+<p class="wh-groups-link"><a class="btn btn--ghost" href="{% url 'warehouse:groups' %}">گروه‌ها</a></p>
+{% include "warehouse/_groups.html" %}
+{% if group and group.is_additive %}
+{# T-093a (owner only): additives — name right, current price per buying unit left (latest purchase, else the starting price) #}
+<section class="card wh-list" aria-label="{{ group.name }}">
+  {% if rows %}
+  <div class="wh-listhead" aria-hidden="true"><span>افزودنی</span><span>قیمت هر واحد خرید <small>(ریال)</small></span></div>
+  <ul class="wh-rows">{% for r in rows %}<li{% if not r.item.is_active %} class="is-off"{% endif %}><a class="sumline" href="{% url 'warehouse:item' r.item.pk %}">
+    <span class="sumline__label">{{ r.item.name }}{% if not r.item.is_active %} <span class="pill pill--muted">غیرفعال</span>{% endif %}
+      <small class="wh-unitnote">هر {{ r.item.get_buy_unit_display }}{% if r.from_purchase %} · از آخرین خرید{% else %} · قیمت شروع{% endif %}</small></span>
+    {% if r.buy_price is None %}<span class="sumline__amt wh-dash" aria-label="داده ثبت نشده">—</span>{% else %}<span class="sumline__amt">{{ r.buy_price|rial }}</span>{% endif %}</a></li>{% endfor %}</ul>
+  {% else %}<p class="hint">هنوز افزودنی تعریف نشده است.</p>{% endif %}
+  <div class="form__actions"><a class="btn btn--primary" href="{% url 'warehouse:item_new' %}?group={{ group.code }}">+ افزودنی تازه</a></div>
+</section>
+{% elif group %}
+<section class="card wh-list" aria-label="{{ group.name }}">
+  {% if rows %}
   <div class="wh-listhead" aria-hidden="true"><span>کالا</span><span>قیمت فروش <small>(ریال)</small></span></div>
   <ul class="wh-rows">{% for r in rows %}<li{% if not r.item.is_active %} class="is-off"{% endif %}><a class="sumline" href="{% url 'warehouse:item' r.item.pk %}">
     <span class="sumline__label">{{ r.item.name }}{% if not r.item.is_active %} <span class="pill pill--muted">غیرفعال</span>{% endif %}
       <small class="wh-unitnote">{% if r.item.is_piece %}هر عدد{% else %}هر کیلو{% endif %}{% if r.version.price_type %} · {{ r.version.get_price_type_display|named }}{% endif %}</small></span>
     {% if r.price.unit_price is None %}<span class="sumline__amt wh-dash" aria-label="داده ثبت نشده">—</span>{% else %}<span class="sumline__amt">{{ r.price.unit_price|rial }}</span>{% endif %}</a></li>{% endfor %}</ul>
-  <div class="form__actions"><a class="btn btn--primary" href="{% url 'warehouse:item_new' %}">+ کالای تازه</a></div>
+  {% else %}<p class="hint">این گروه هنوز کالا ندارد.</p>{% endif %}
+  {% if group.is_active %}<div class="form__actions"><a class="btn btn--primary" href="{% url 'warehouse:item_new' %}?group={{ group.code }}">+ کالای تازه</a></div>{% endif %}
 </section>
-
-{# T-093a (owner only): additives — name right, current price per buying unit left (latest purchase, else the starting price) #}
-<section class="card wh-list" aria-labelledby="wh-add-h">
-  <h2 id="wh-add-h">افزودنی‌ها</h2>
-  {% if additive_rows %}
-  <div class="wh-listhead" aria-hidden="true"><span>افزودنی</span><span>قیمت هر واحد خرید <small>(ریال)</small></span></div>
-  <ul class="wh-rows">{% for r in additive_rows %}<li{% if not r.item.is_active %} class="is-off"{% endif %}><a class="sumline" href="{% url 'warehouse:item' r.item.pk %}">
-    <span class="sumline__label">{{ r.item.name }}{% if not r.item.is_active %} <span class="pill pill--muted">غیرفعال</span>{% endif %}
-      <small class="wh-unitnote">هر {{ r.item.get_buy_unit_display }}{% if r.from_purchase %} · از آخرین خرید{% else %} · قیمت شروع{% endif %}</small></span>
-    {% if r.buy_price is None %}<span class="sumline__amt wh-dash" aria-label="داده ثبت نشده">—</span>{% else %}<span class="sumline__amt">{{ r.buy_price|rial }}</span>{% endif %}</a></li>{% endfor %}</ul>
-  {% else %}<p class="hint">هنوز افزودنی تعریف نشده است.</p>{% endif %}
-  <div class="form__actions"><a class="btn btn--ghost" href="{% url 'warehouse:item_new' %}?group=additive">+ افزودنی تازه</a></div>
-</section>
+{% endif %}
 
 <a class="card wh-entry" href="{% url 'warehouse:pending' %}"><span class="wh-entry__name">در انتظار شما (خرید)</span><span class="pill {% if pending_count %}pill--warn{% else %}pill--muted{% endif %}">{{ pending_count|fa }}</span></a>
 

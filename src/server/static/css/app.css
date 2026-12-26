@@ -1692,3 +1692,25 @@ fieldset.wh-off:disabled input, fieldset.wh-off:disabled select, fieldset.wh-off
 .sf-months { margin: 0; }
 .sf-nights a { font-weight: 600; }
 .sf-hint { margin: 6px 0 0; color: var(--ink-2); font-weight: 600; }
+
+/* T-093g (owner): warehouse groups — the groups first, as large buttons (one row per phone line pair); the chosen one
+   is dark ruby with ivory text. The group field of the item form is the first, big field. */
+.wh-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); gap: 10px; margin: 0 0 14px; }
+.wh-group { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 4rem;
+  padding: 8px 14px; border: 2px solid var(--logo-gold); border-radius: 12px; background: var(--surface); color: var(--ruby-800);
+  font: inherit; font-size: 1.2rem; font-weight: 800; line-height: 1.3; text-decoration: none; text-align: center; cursor: pointer; }
+.wh-group small { font-size: var(--t-min); font-weight: 700; color: #6b4e1f; }
+.wh-group:hover { background: var(--gold-soft); }
+.wh-group:focus-visible { outline: 3px solid var(--ruby-700); outline-offset: 2px; }
+.wh-group.is-on { background: var(--ruby-800); border-color: var(--ruby-800); color: #fffaf0; }
+.wh-group.is-on small { color: #fffaf0; }
+.wh-group--off { border-style: dashed; background: #f4efe4; }
+.wh-groups-hint { margin: 0 0 14px; font-weight: 700; color: var(--ink-2); }
+@media (max-width: 520px) { .wh-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.wh-groupfield { border-inline-start: 6px solid var(--logo-gold); }
+.field--big label { font-size: 1.15rem; font-weight: 800; color: var(--ruby-800); }
+.field--big select { width: 100%; min-height: 3.4rem; font-size: 1.2rem; font-weight: 800; }
+.wh-grouplist .sumline__label small { display: block; font-weight: 600; color: var(--ink-2); font-size: var(--t-min); }
+.wh-grouplist > li.is-off .sumline__label { color: var(--ink-2); }
+.wh-reminds { list-style: none; margin: 0 0 8px; padding: 0; }
+.wh-reminds > li { margin: 0 0 4px; }

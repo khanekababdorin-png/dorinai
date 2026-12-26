@@ -1,14 +1,17 @@
 {% extends "base.html" %}
 {% load fa assets %}
-{% block title %}شمارش هفتگی — {{ place_name }}{% endblock %}
+{% block title %}شمارش{% if group %} {{ group.name }}{% endif %} — {{ place_name }}{% endblock %}
 {% block content %}
 {# T-093b (owner, D-112): the count of central. The computed stock beside the typed one, the difference right under it #}
 {# (static/js/stock.js shows it at once; the server computes it again). An empty item is not counted, never zero. #}
-{% include "warehouse/_head.html" with title="شمارش هفتگی" sub=place_name %}
-<div class="wh-dayline">{% include "branch/_datechip.html" %}<span class="hint">موجودی پایان همین روز</span></div>
+{# T-093g: a count belongs to ONE group (the buttons on top); its form posts only that group's items (?g=). #}
+{% if group %}{% include "warehouse/_head.html" with title="شمارش "|add:group.name sub=place_name %}{% else %}{% include "warehouse/_head.html" with title="شمارش" sub=place_name %}{% endif %}
+{% include "warehouse/_groups.html" %}
+{% if group %}
+<div class="wh-dayline">{% include "branch/_datechip.html" %}<span class="hint">موجودی پایان همین روز · {{ group.get_count_method_display }}</span></div>
 {% include "warehouse/_remind.html" %}
 {% if error %}<div class="msg msg--error" role="alert">{{ error }}</div>{% endif %}
-{% if any_open %}<form method="post" action="{{ request.path }}" novalidate data-stock-count{% if error %} data-dirty{% endif %}>{% csrf_token %}<input type="hidden" name="day" value="{{ day|jinput }}">{% endif %}
+{% if any_open %}<form method="post" action="{{ request.path }}?g={{ group.code }}" novalidate data-stock-count{% if error %} data-dirty{% endif %}>{% csrf_token %}<input type="hidden" name="day" value="{{ day|jinput }}">{% endif %}
 <ul class="wh-items wh-count">
 {% for r in rows %}
   <li class="wh-item" data-computed="{{ r.computed }}" data-unit="{% if r.item.is_piece %}عدد{% else %}کیلو{% endif %}">
@@ -30,9 +33,10 @@
     <summary><span class="tl__date">{{ d.day|jdate }}</span><span class="tl__what">{{ d.rows|length|fa }} کالا</span>
       <strong>{% if d.short %}<span class="is-bad">{{ d.short|fa }} کسری</span>{% endif %}{% if d.short and d.over %} · {% endif %}{% if d.over %}<span class="is-good">{{ d.over|fa }} اضافه</span>{% endif %}</strong></summary>
     <div class="tl__body"><ul class="wh-rows">{% for x in d.rows %}<li><div class="sumline"><span class="sumline__label"><bdi>{{ x.item.name }}</bdi> <small>{% include "warehouse/_diff.html" with d=x.diff %}{% if x.open %} یک خانه خالی ماند{% endif %}</small></span><span class="sumline__amt">{{ x.qty.total_text }} {% owner_delete x.count %}</span></div></li>{% endfor %}</ul>
-      <p><a href="?date={{ d.day|jinput }}">{% if enter %}دیدن یا اصلاح این روز{% else %}دیدن این روز{% endif %}</a></p></div></details></li>
+      <p><a href="?date={{ d.day|jinput }}&amp;g={{ group.code }}">{% if enter %}دیدن یا اصلاح این روز{% else %}دیدن این روز{% endif %}</a></p></div></details></li>
   {% empty %}<li class="tl tl--empty">هنوز شمارشی نیست.</li>{% endfor %}
   </ol>
 </section>
+{% endif %}
 {% endblock %}
 {% block extra_js %}<script src="{% asset 'js/stock.js' %}" defer></script>{% endblock %}

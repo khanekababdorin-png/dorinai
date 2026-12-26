@@ -81,6 +81,18 @@ class Price:
         return self.per_piece if self._piece else self.per_kg
 
 
+def is_simple(item) -> bool:
+    """T-093g: an item of a simple goods group (not cold storage, not an additive). Its price uses the SAME formula; an
+    empty yield counts as 100 kg ready from 100 kg and an empty additives cost as none, so they have no effect; a piece
+    item without a usual piece weight is priced per piece (its purchase price is per piece)."""
+    return item is not None and item.is_goods and not item.is_cold
+
+
+def per_pack(item, version) -> bool:
+    """T-093g: a simple-rule version of an item bought per pack (its prices are per unit, purchases per pack)."""
+    return version is not None and version.simple and item.buy_unit == Item.BuyUnit.PACK
+
+
 def price_of(version, unit=None, *, purchase=_KEEP, additives=_KEEP, additives_label=None) -> Price:
     """Prices of one version (None + the missing fields when data is not enough). T-093a: `purchase` / `additives`
     replace the version's own purchase price / additives cost (inputs_for gives them; a branch invoice line gives the
@@ -91,14 +103,21 @@ def price_of(version, unit=None, *, purchase=_KEEP, additives=_KEEP, additives_l
         p.missing = ["مشخصات کالا ثبت نشده"]
         p.pack_missing = list(p.missing)
         return p
-    vals = {f: getattr(version, f) for f in ItemVersion.PRICE_FIELDS}
+    simple = version.simple          # the rule the version was made with (never the item's current group)
+    vals ={f: getattr(version, f) for f in ItemVersion.PRICE_FIELDS}
     if purchase is not _KEEP:
         vals["purchase_price"] = purchase
     if additives is not _KEEP:
         vals["additives_cost"] = additives
+    if simple:              # T-093g: the same formula; an empty yield / additives cost has no effect
+        if vals["yield_kg"] is None:
+            vals["yield_kg"] = HUNDRED
+        if vals["additives_cost"] is None:
+            vals["additives_cost"] = 0
+    per_unit = simple and p._piece and version.piece_kg is None      # T-093g: priced per piece directly
     p.missing = [(additives_label or LABELS[f]) if f == "additives_cost" else LABELS[f]
                  for f in ItemVersion.PRICE_FIELDS if vals[f] is None]
-    if p._piece and version.piece_kg is None:
+    if p._piece and version.piece_kg is None and not per_unit:
         p.missing.append(LABELS["piece_kg"])
     if p._piece:
         p.pack_missing = [] if version.pack_pieces else [LABELS["pack_pieces"]]
@@ -107,9 +126,12 @@ def price_of(version, unit=None, *, purchase=_KEEP, additives=_KEEP, additives_l
     if all(vals[f] is not None for f in ItemVersion.PRICE_FIELDS):
         exact = ((HUNDRED * vals["purchase_price"] + vals["additives_cost"]) / Decimal(vals["yield_kg"])
                  + vals["overhead"]) * (1 + Decimal(vals["screw_percent"]) / HUNDRED)
-        p.per_kg = rial(exact)
-        if p._piece and version.piece_kg is not None:
-            p.per_piece = rial(p.per_kg * Decimal(version.piece_kg))
+        if per_unit:
+            p.per_piece = rial(exact)
+        else:
+            p.per_kg = rial(exact)
+            if p._piece and version.piece_kg is not None:
+                p.per_piece = rial(p.per_kg * Decimal(version.piece_kg))
     unit_price = p.unit_price
     if unit_price is not None and not p.pack_missing:
         p.pack = rial(unit_price * (Decimal(version.pack_pieces) if p._piece else Decimal(version.pack_kg)))
@@ -207,16 +229,23 @@ def total_of(lines) -> int | None:
     return sum(l.amount for l in lines)
 
 
+def sale_items():
+    """T-093g: the items «فروش به شعبه» offers: active items of every switched-on group but the additives."""
+    return (Item.objects.filter(is_active=True, group__is_active=True).exclude(group=Item.Group.ADDITIVE)
+            .select_related("group").order_by("group__sort_order", "sort_order", "id"))
+
+
 def catalog(day, *, show_purchase=False):
-    """What the sale form needs for the live total, per ACTIVE COLD-STORAGE item (never an additive), priced on `day`
+    """What the sale form needs for the live total, per ACTIVE GOODS item (never an additive; T-093g: every switched-on
+    group, each row carries its group code for the group buttons), priced on `day`
     with inputs_for (the same calculation the saved line uses). NEVER the screw, the yield, the additives or the
     overhead (only the owner sees those, on «کالاها و قیمت‌ها»). `show_purchase`: central manager / owner only."""
     out = []
-    for it in Item.objects.filter(is_active=True, group=Item.Group.COLD).order_by("sort_order", "id"):
+    for it in sale_items():
         v = version_for(it, day)
         inp = inputs_for(it, v, day)
         pr = price_of(v, it.unit, purchase=inp.purchase, additives=inp.additives, additives_label=ADDITIVES_MISSING)
-        row = {"id": it.pk, "name": it.name, "unit": it.unit, "piece": it.is_piece,
+        row = {"id": it.pk, "name": it.name, "unit": it.unit, "piece": it.is_piece, "group": it.group_id,
                "pack": str(v.pack_pieces if it.is_piece else v.pack_kg) if v and (v.pack_pieces if it.is_piece else v.pack_kg) else "",
                "unit_price": (pr.per_piece if it.is_piece else pr.per_kg) or "", "pack_amount": pr.pack or "",
                "per_kg": pr.per_kg or ""}
@@ -233,8 +262,20 @@ def _is_fixed(version):
 
 
 def uses_owner_price(item, version) -> bool:
-    """«ثابت» cold item: the purchase price is ALWAYS the owner's (never typed when the owner has defined it)."""
-    return item is not None and item.is_cold and _is_fixed(version)
+    """«ثابت» goods item (T-093g: every group but the additives): the purchase price is ALWAYS the owner's (never typed
+    when the owner has defined it)."""
+    return item is not None and item.is_goods and _is_fixed(version)
+
+
+def owner_buy_price(item, version):
+    """The owner's «ثابت» price per BUYING unit (what a purchase row is priced with). T-093g: a simple item bought per
+    pack = the owner's price per unit × the pack size (None when the pack size is not recorded)."""
+    if version is None or version.purchase_price is None:
+        return None
+    if per_pack(item, version):
+        size = pack_size_of(item, version)
+        return rial(Decimal(version.purchase_price) * size) if size else None
+    return version.purchase_price
 
 
 def latest_purchase(item, day, exclude_purchase=None):
@@ -273,7 +314,14 @@ def reference_price(item, day, exclude_purchase=None):
     """What a typed purchase price is compared with (25 % lock) and what a «روز» item / additive is priced with:
     the latest purchase day's price, else the owner's starting price. None = no earlier price."""
     p = latest_purchase_price(item, day, exclude_purchase)
-    return p if p is not None else starting_price(item, day)
+    if p is not None:
+        return p
+    p = starting_price(item, day)
+    v = version_for(item, day)
+    if p is not None and per_pack(item, v):
+        size = pack_size_of(item, v)        # T-093g: the owner's price is per unit
+        p = rial(Decimal(p) * size) if size else None
+    return p
 
 
 def additives_cost_for(version, day):
@@ -294,6 +342,21 @@ def additives_cost_for(version, day):
     return (None if missing else rial(total)), missing
 
 
+def pack_size_of(item, version):
+    """The pack size of the version in the item's unit (kg, or pieces), or None."""
+    if version is None:
+        return None
+    raw = version.pack_pieces if item.is_piece else version.pack_kg
+    return Decimal(raw) if raw else None
+
+
+def per_unit_of_pack(item, version, pack_price):
+    """T-093g: a simple item bought per pack is priced per unit = the pack's purchase price ÷ the pack size (rounded once,
+    half up). None when the pack size is not recorded (the owner's starting price is used instead)."""
+    size = pack_size_of(item, version)
+    return rial(Decimal(pack_price) / size) if size else None
+
+
 @dataclass
 class Inputs:
     purchase: int | None
@@ -310,8 +373,10 @@ def inputs_for(item, version, day) -> Inputs:
     else:
         purchase, pday = latest_purchase(item, day)
         src = "purchase"
+        if purchase is not None and per_pack(item, version):
+            purchase = per_unit_of_pack(item, version, purchase)     # T-093g: bought per pack, priced per unit
         if purchase is None:
-            purchase, src = (version.purchase_price if version is not None else None), "owner"
+            purchase, src, pday = (version.purchase_price if version is not None else None), "owner", None
     if purchase is None:
         src = ""
     additives, missing = additives_cost_for(version, day)

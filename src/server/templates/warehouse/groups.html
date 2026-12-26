@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}گروه‌ها{% endblock %}
+{% block content %}
+{# T-093g (owner only): the warehouse groups — name right, number of active items left; tap = rename, order, on / off, #}
+{# count method and rhythm. A new group at the bottom. Nobody else opens this page (404). #}
+{% include "warehouse/_head.html" with title="گروه‌ها" live=True %}
+<section class="card wh-list" aria-label="گروه‌ها">
+  <div class="wh-listhead" aria-hidden="true"><span>گروه</span><span>کالا</span></div>
+  <ul class="wh-rows wh-grouplist">{% for g in rows %}<li{% if not g.is_active %} class="is-off"{% endif %}><a class="sumline" href="{% url 'warehouse:group' g.pk %}">
+    <span class="sumline__label">{{ g.name }}{% if not g.is_active %} <span class="pill pill--muted">خاموش</span>{% endif %}
+      <small>{% if g.is_additive %}فقط شما · فروش و موجودی ندارد{% else %}{{ g.get_count_method_display }} · {{ g.get_count_rhythm_display }}{% endif %}</small></span>
+    <span class="sumline__amt">{{ g.n|fa }}</span></a></li>{% endfor %}</ul>
+</section>
+
+<form method="post" class="card form" novalidate{% if form.errors %} data-dirty{% endif %}>
+  <h2>گروه تازه</h2>{% csrf_token %}
+  {% for e in form.non_field_errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
+  {% include "accounts/_field.html" with field=form.name %}
+  {% include "warehouse/_group_count.html" %}
+  <div class="form__actions"><button type="submit" class="btn btn--primary">ساختن گروه</button></div>
+</form>
+{% endblock %}

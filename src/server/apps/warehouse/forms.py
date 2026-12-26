@@ -45,7 +45,9 @@ class QtyField(forms.CharField):
 
 
 class ItemForm(forms.Form):
-    """Name / unit / active of the item + the price data (a change = a new version from «از تاریخ»)."""
+    """Group / name / unit / active of the item + the price data (a change = a new version from «از تاریخ»).
+    T-093g: which fields count depends on the group — cold storage: all; a simple group: buying unit, pack size, price
+    type, starting price, overhead share, screw; additives: buying unit and starting price (warehouse.views.item)."""
     name = forms.CharField(label="نام کالا", max_length=100, widget=forms.TextInput(attrs={"autocomplete": "off"}))
     unit = forms.ChoiceField(label="واحد", choices=Item.Unit.choices)
     is_active = forms.BooleanField(label="فعال", required=False, initial=True)
@@ -72,20 +74,38 @@ class ItemForm(forms.Form):
     second_output = forms.ModelChoiceField(label="خروجی دوم (اختیاری)", required=False, queryset=Item.objects.none(),
                                            empty_label="— ندارد —")
 
+    # T-093g (owner): the group is the FIRST field — one of the owner's groups, or a new group typed right here
+    NEW_GROUP = "__new"
+    group = forms.ChoiceField(label="گروه", choices=(), required=False)     # empty = the group the page opened with
+    new_group = forms.CharField(label="نام گروه تازه", max_length=60, required=False,
+                                widget=forms.TextInput(attrs={"autocomplete": "off"}))
+
     def __init__(self, *args, item=None, group=Item.Group.COLD, **kwargs):
+        from .models import ItemGroup
         super().__init__(*args, **kwargs)
-        self.group = group
+        self.group_code = group
+        groups =[g for g in ItemGroup.objects.order_by("sort_order", "id")
+                  if g.is_active or (item is not None and g.code == item.group_id)]
+        self.group_list = groups
+        self.fields["group"].choices = [(g.code, g.name + ("" if g.is_active else " (خاموش)")) for g in groups] + [
+            (self.NEW_GROUP, "+ گروه تازه")]
+        self.fields["unit"].required = False          # a group with a fixed unit sets it (warehouse.services.save_item)
         qs = Item.objects.filter(group=Item.Group.COLD, is_active=True)
         if item is not None:
             qs = (qs | Item.objects.filter(pk=item.second_output_id)).exclude(pk=item.pk) if item.second_output_id                 else qs.exclude(pk=item.pk)
         self.fields["second_output"].queryset = qs.order_by("sort_order", "id")
-        if group == Item.Group.ADDITIVE:
-            self.fields["purchase_price"].label = "قیمت شروع هر واحد خرید (ریال)"
-            self.fields["name"].label = "نام افزودنی"
-            for f in ("unit", "second_output"):
-                self.fields[f].required = False
-        else:
-            self.fields["purchase_price"].label = "قیمت خرید هر کیلو (ریال) — «روز»: فقط تا اولین خرید"
+        self.fields["second_output"].required = False
+        self.fields["purchase_price"].label = "قیمت خرید (ریال)"
+
+    def clean(self):
+        d = super().clean()
+        if d.get("group") == self.NEW_GROUP and not (d.get("new_group") or "").strip():
+            self.add_error("new_group", "نام گروه تازه را بنویسید.")
+        return d
+
+    def kind_of(self, code):
+        """cold / additive / goods (a simple group) of a chosen group code («+ گروه تازه» = goods)."""
+        return code if code in (Item.Group.COLD, Item.Group.ADDITIVE) else "goods"
 
 
 def parse_additive_rows(post):
@@ -108,6 +128,46 @@ def parse_additive_rows(post):
             raise forms.ValidationError(f"ردیف افزودنی {jalali.to_fa_digits(n + 1)}: مقدار را بنویسید.")
         out.append((lookup[a], amount))
     return out
+
+
+class GroupForm(forms.Form):
+    """T-093g (owner): one warehouse group — name, order, on / off, how and when it is counted."""
+    name = forms.CharField(label="نام گروه", max_length=60, widget=forms.TextInput(attrs={"autocomplete": "off"}))
+    sort_order = forms.IntegerField(label="ترتیب (عدد کمتر = اول)", min_value=0, max_value=99999, required=False,
+                                    widget=forms.TextInput(attrs={"inputmode": "numeric", "dir": "ltr", "autocomplete": "off"}))
+    is_active = forms.BooleanField(label="روشن (در فرم‌های ثبت دیده می‌شود)", required=False, initial=True)
+    count_method = forms.ChoiceField(label="روش شمارش", choices=(), widget=forms.RadioSelect)
+    count_rhythm = forms.ChoiceField(label="زمان شمارش", choices=(), widget=forms.RadioSelect)
+
+    def __init__(self, *args, group=None, **kwargs):
+        from .models import ItemGroup
+        initial = kwargs.pop("initial", None) or {}
+        if group is not None:
+            initial = {"name": group.name, "sort_order": group.sort_order, "is_active": group.is_active,
+                       "count_method": group.count_method, "count_rhythm": group.count_rhythm, **initial}
+        else:
+            initial = {"count_method": ItemGroup.Method.PACKS, "count_rhythm": ItemGroup.Rhythm.WEEKLY, "is_active": True,
+                       **initial}
+        super().__init__(*args, initial=initial, **kwargs)
+        self.group = group
+        self.fields["count_method"].choices = ItemGroup.Method.choices
+        self.fields["count_rhythm"].choices = ItemGroup.Rhythm.choices
+        if group is None:
+            del self.fields["sort_order"], self.fields["is_active"]
+        elif group.is_system:
+            del self.fields["is_active"]             # «سردخانه» / «افزودنی‌ها» are never switched off
+        if group is not None and group.is_additive:  # additives are never counted
+            del self.fields["count_method"], self.fields["count_rhythm"]
+
+    def clean(self):
+        d = super().clean()
+        g = self.group
+        if g is not None:
+            if "is_active" not in self.fields:
+                d["is_active"] = True
+            if g.is_additive:
+                d["count_method"], d["count_rhythm"] = g.count_method, g.count_rhythm
+        return d
 
 
 class OfficialStartForm(forms.Form):

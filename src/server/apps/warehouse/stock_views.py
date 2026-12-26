@@ -14,7 +14,7 @@ from apps.branch.services import BusinessError
 from apps.core import jalali
 from apps.core.fields import JalaliDateField
 from apps.core.models import AuditLog
-from . import pricing, stock as svc
+from . import groups, pricing, stock as svc
 from .forms import QtyField
 from .models import Item, StockWaste
 
@@ -64,9 +64,10 @@ def _num(x):
     return "" if x is None else format(x.normalize(), "f")
 
 
-def sheet(place, day, *, post=None, with_count=True):
-    """The rows of the count / start form: every active item with its pack sizes, the computed stock and what was typed."""
-    items = list(svc.cold_items())
+def sheet(place, day, *, post=None, with_count=True, group=None):
+    """The rows of the count / start form: every active item with its pack sizes, the computed stock and what was typed.
+    T-093g: `group` = the items of that group only (a count belongs to one group)."""
+    items = list(svc.stock_items(group))
     out = []
     for s in svc.load(place, items, day).values():
         cur = s.counts.get(day) if with_count else None
@@ -90,13 +91,36 @@ def sheet(place, day, *, post=None, with_count=True):
 
 # ------------------------------------------------------------------ stock
 
+def _view_groups():
+    """Groups shown on a page that only LOOKS (stock): switched-on goods groups + a switched-off one that still has
+    items (its old records stay visible)."""
+    from .models import ItemGroup
+    return [g for g in ItemGroup.objects.exclude(code=ItemGroup.ADDITIVE).order_by("sort_order", "id")
+            if g.is_active or g.items.exists()]
+
+
+def _pick(request, ctx, usable):
+    """The chosen group (T-093g) + the group buttons in the context. None = the person has to choose first."""
+    chosen, usable = groups.choose(request, usable)
+    ctx["gbar"] = groups.bar(request, usable, chosen)
+    ctx["group"] = chosen
+    return chosen
+
+
+def _done(request, response, group):
+    return groups.remember(response, group, request)
+
+
 def stock(request, place, ctx):
-    rows = svc.overview(place)
-    return render(request, "warehouse/central_stock.html", {**ctx, "rows": rows, "remind": svc.count_reminder(place)})
+    ctx = dict(ctx)
+    g = _pick(request, ctx, _view_groups())
+    rows = svc.overview(place, group=g) if g is not None else []
+    remind = groups.reminder(place, g) if g is not None else None
+    return _done(request, render(request, "warehouse/central_stock.html", {**ctx, "rows": rows, "remind": remind}), g)
 
 
 def stock_item(request, place, key, ctx):
-    item = get_object_or_404(Item, key=key, group=Item.Group.COLD)
+    item = get_object_or_404(Item.objects.exclude(group=Item.Group.ADDITIVE), key=key)
     s = svc.load(place, [item])[item.pk]
     rows = svc.history(s, request.user)
     show_all = request.GET.get("all") == "1"
@@ -108,12 +132,16 @@ def stock_item(request, place, key, ctx):
 # ------------------------------------------------------------------ count
 
 def count(request, place, ctx):
+    ctx = dict(ctx)
+    g = _pick(request, ctx, groups.goods_groups())
+    if g is None:                       # T-093g: choose the group first (a count belongs to one group)
+        return render(request, "warehouse/central_count.html", {**ctx, "rows": [], "days": {"rows": []}})
     day = _day(request)
     user = request.user
     enter = svc.can_write(user, place)
     error = None
-    if request.method == "POST":
-        rows = sheet(place, day, post=request.POST)
+    if request.method == "POST":            # the form posts to ?g=<its group>: only that group's items are read
+        rows = sheet(place, day, post=request.POST, group=g)
         try:
             _posted_day(request)
             typed = parse_typed(request.POST, rows)
@@ -130,20 +158,21 @@ def count(request, place, ctx):
             if half:
                 messages.warning(request, f"ناقص: {'، '.join(half)}. یک خانه خالی مانده است؛ تا پر شدن آن در موجودی حساب نمی‌شود "
                                           "(نداریم = ۰).")
-            return redirect(f"{request.path}?date={jalali.format_input(day)}")
+            return redirect(f"{request.path}?date={jalali.format_input(day)}&g={g.code}")
     else:
-        rows = sheet(place, day)
+        rows = sheet(place, day, group=g)
     for r in rows:
         r["locked"] = not enter or (r["count"] is not None and not svc.can_write(user, place, r["count"]))
-    return render(request, "warehouse/central_count.html", {
+    return _done(request, render(request, "warehouse/central_count.html", {
         **ctx, "enter": enter, "rows": rows, "day": day, "is_today": day == timezone.localdate(), "error": error,
-        "any_open": any(not r["locked"] for r in rows), "days": _count_days(place, request), "remind": svc.count_reminder(place)})
+        "any_open": any(not r["locked"] for r in rows), "days": _count_days(place, request, g),
+        "remind": groups.reminder(place, g)}), g)
 
 
-def _count_days(place, request):
-    """The counts, one entry per day, newest first."""
+def _count_days(place, request, group=None):
+    """The counts of one group, one entry per day, newest first."""
     days = {}
-    for s in svc.load(place, svc.cold_items(include_inactive=True)).values():
+    for s in svc.load(place, svc.stock_items(group, include_inactive=True)).values():
         for c in s.counts.values():
             days.setdefault(c.day, []).append({"count": c, "item": s.item, "qty": svc.qty_of(c), "open": svc.open_fields(c),
                                                "diff": svc.diff_view(s, c)})
@@ -162,12 +191,11 @@ class WasteForm(forms.Form):
     day = JalaliDateField(label="تاریخ")
     client_token = forms.CharField(widget=forms.HiddenInput, max_length=64, required=False)
 
-    def __init__(self, *args, keep=None, **kwargs):
+    def __init__(self, *args, keep=None, group=None, **kwargs):
         super().__init__(*args, **kwargs)
-        qs = svc.cold_items()
+        qs = svc.stock_items(group)                    # T-093g: the items of the chosen group
         if keep is not None:
-            qs = (Item.objects.filter(pk=keep.pk) | Item.objects.filter(group=Item.Group.COLD, is_active=True)).order_by(
-                "sort_order", "id")
+            qs = (Item.objects.filter(pk=keep.pk) | qs).order_by("sort_order", "id")
         self.fields["item"].queryset = qs
         self.fields["item"].label_from_instance = lambda i: f"{i.name} ({i.get_unit_display()})"
 
@@ -183,28 +211,34 @@ def _save_waste(request, place, form, waste=None):
 
 
 def waste(request, place, ctx):
+    ctx = dict(ctx)
+    g = _pick(request, ctx, groups.goods_groups())
+    if g is None:                       # T-093g: choose the group first
+        return render(request, "warehouse/central_waste.html", {**ctx, "enter": False, "rows": [], "more": False})
     enter = svc.can_write(request.user, place)
-    form = WasteForm(request.POST or None, initial={"day": timezone.localdate(), "client_token": uuid.uuid4().hex})
+    form = WasteForm(request.POST or None, group=g, initial={"day": timezone.localdate(), "client_token": uuid.uuid4().hex})
     if request.method == "POST" and form.is_valid():
         w = _save_waste(request, place, form)
         if w is not None:
             messages.success(request, f"ضایعات «{w.item.name}» {svc.amount_text(w.qty, w.item.is_piece)} ثبت شد و از موجودی کم شد.")
-            return redirect(request.path)
-    qs = StockWaste.objects.filter(location=place, is_void=False).select_related("item", "created_by")
+            return redirect(f"{request.path}?g={g.code}")
+    qs = StockWaste.objects.filter(location=place, is_void=False, item__group=g).select_related("item", "created_by")
     show_all = request.GET.get("all") == "1"
     rows = list(qs if show_all else qs[:RECENT + 1])
     more, rows = not show_all and len(rows) > RECENT, rows if show_all else rows[:RECENT]
     for w in rows:
         w.text = svc.amount_text(w.qty, w.unit == Item.Unit.PIECE)
         w.editable = svc.can_write(request.user, place, w)
-    return render(request, "warehouse/central_waste.html", {**ctx, "enter": enter, "form": form, "rows": rows, "more": more})
+    return _done(request, render(request, "warehouse/central_waste.html",
+                                 {**ctx, "enter": enter, "form": form, "rows": rows, "more": more}), g)
 
 
 def waste_edit(request, place, pk, ctx):
     w = get_object_or_404(StockWaste.objects.select_related("item", "created_by"), pk=pk, location=place, is_void=False)
     if not svc.can_write(request.user, place, w):
         raise Http404
-    form = WasteForm(request.POST or None, keep=w.item, initial={"item": w.item_id, "qty": w.qty, "reason": w.reason, "day": w.day})
+    form = WasteForm(request.POST or None, keep=w.item, group=w.item.group,
+                     initial={"item": w.item_id, "qty": w.qty, "reason": w.reason, "day": w.day})
     if request.method == "POST" and form.is_valid() and _save_waste(request, place, form, w) is not None:
         messages.success(request, "ضایعات اصلاح شد؛ موجودی هم با آن درست شد.")
         return redirect("warehouse:waste", code=place.code)
@@ -224,16 +258,21 @@ def _log(request, model, pk):
 def start(request, place, key, ctx):
     """One item (`key`) or the whole place: the day, the stock at its end, old and new stock, confirm; undo."""
     from apps.owner.restart_views import UndoForm
-    item = get_object_or_404(Item, key=key, group=Item.Group.COLD) if key else None
+    ctx = dict(ctx)
+    item = get_object_or_404(Item.objects.exclude(group=Item.Group.ADDITIVE), key=key) if key else None
+    g = item.group if item is not None else _pick(request, ctx, groups.goods_groups())
+    if g is None:                       # T-093g: the whole place = the whole of ONE group
+        return render(request, "warehouse/central_start.html", {**ctx, "rows": [], "choose": True,
+                                                                "back": reverse("warehouse:stock", args=[place.code])})
     action = request.POST.get("action", "")
     day = _day(request)
     filled = request.POST if action in ("preview", "confirm", "edit") else None
-    rows = [r for r in sheet(place, day, post=filled, with_count=False) if item is None or r["item"] == item]
+    rows = [r for r in sheet(place, day, post=filled, with_count=False, group=g) if item is None or r["item"] == item]
     if item is not None and not rows:
         raise Http404                       # a deactivated item is not started any more
     undo = UndoForm(request.POST if action == "undo" else None)
     current = svc.current_start(place, item) if item else None
-    starts = ([current] if svc.can_undo(current) else []) if item else svc.last_batch(place)
+    starts = ([current] if svc.can_undo(current) else []) if item else svc.last_batch(place, g)
     error, preview = None, None
     if request.method == "POST":
         try:
@@ -246,22 +285,23 @@ def start(request, place, key, ctx):
                     done = svc.start_from(request, place, day, typed, note=request.POST.get("note", ""))
                     messages.success(request, f"{jalali.to_fa_digits(len(done))} کالا از این موجودی شروع شد؛ سوابق قبلی دست نخورد "
                                               "و قابل برگشت است.")
-                    return redirect(request.path)
+                    return redirect(request.get_full_path())
                 preview = svc.start_preview(request, place, day, typed)
             elif action == "undo" and undo.is_valid():
                 n = svc.undo_start(request, place, starts, reason=undo.cleaned_data["reason"], confirm=undo.cleaned_data["confirm"])
                 messages.success(request, f"شروع {jalali.to_fa_digits(n)} کالا برگشت داده شد.")
-                return redirect(request.path)
+                return redirect(request.get_full_path())
         except BusinessError as e:
             if action == "undo":
                 undo.add_error(None, str(e))
             else:
                 error = str(e)
     hidden = [(k, v) for k, v in request.POST.items() if k not in ("csrfmiddlewaretoken", "action")] if preview else []
-    return render(request, "warehouse/central_start.html", {
+    return _done(request, render(request, "warehouse/central_start.html", {
         **ctx, "item": item, "rows": rows, "day": day, "is_today": day == timezone.localdate(),
         "error": error, "preview": preview, "hidden": hidden, "undo": undo,
         "undo_items": [s.item for s in starts], "zero": request.POST.get("zero") == "1", "note": request.POST.get("note", ""),
         "log": AuditLog.objects.filter(action__in=("stock.start", "stock.start_undo"), location=place)
         .select_related("actor").order_by("-id")[:10],
-        "back": reverse("warehouse:stock_item", args=[place.code, item.key]) if item else reverse("warehouse:stock", args=[place.code])})
+        "back": reverse("warehouse:stock_item", args=[place.code, item.key]) if item else reverse("warehouse:stock", args=[place.code])}),
+        g if item is None else None)

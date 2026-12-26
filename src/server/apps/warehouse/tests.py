@@ -115,7 +115,7 @@ class RefusedTests(Base):
         for url in self.place_pages(self.kitchen.code):
             self.assertEqual(self.client.get(url).status_code, 200, url)
         page = self.client.get("/warehouse/").content.decode()
-        for label in ("خرید کالا", "فروش به شعبه", "موجودی سردخانه", "شمارش هفتگی", "ضایعات"):
+        for label in ("خرید کالا", "فروش به شعبه", "موجودی", "شمارش", "ضایعات"):      # T-093g: every group
             self.assertIn(label, page)
         main = page.split("<main", 1)[1]
         self.assertIn('href="/central-office/purchases/"', main)             # T-093b: «خرید کالا» is on

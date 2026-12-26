@@ -17,14 +17,82 @@ from django.db.models import Q
 USER = settings.AUTH_USER_MODEL
 
 
+class ItemGroup(models.Model):
+    """T-093g (owner): the groups of the warehouse, managed by the owner only (warehouse.groups). Two groups exist from
+    the start and keep every rule they had: «سردخانه» (code `cold`: yield, additives list, second output, packs from the
+    yield) and «افزودنی‌ها» (code `additive`: bought by Central, priced into cold items, owner only, never sold, never
+    stocked). They can be renamed, never switched off or deleted. Every other group is a simple goods group (sold to the
+    branches, stocked and counted at Central like cold storage). Each group has its count method and count rhythm; the
+    method an old count was typed with is kept on the count itself (StockCount.method), so a change applies to later
+    counts only. Switched off = hidden from entry forms; old records stay. Only an empty group may be deleted."""
+    COLD, ADDITIVE = "cold", "additive"
+    SYSTEM = (COLD, ADDITIVE)
+
+    class Method(models.TextChoices):
+        PACKS = "packs", "بستهٔ کامل + بستهٔ نیمه‌کاره"
+        NUMBER = "number", "فقط تعداد"
+        WEIGHT = "weight", "فقط وزن"
+
+    class Rhythm(models.TextChoices):
+        WEEKLY = "weekly", "هفتگی"
+        MONTH_END = "month_end", "پایان هر ماه شمسی"
+
+    code = models.SlugField("کد", max_length=40, unique=True)
+    name = models.CharField("نام گروه", max_length=60)
+    sort_order = models.PositiveIntegerField("ترتیب", default=0)
+    is_active = models.BooleanField("روشن", default=True)
+    count_method = models.CharField("روش شمارش", max_length=8, choices=Method.choices, default=Method.PACKS)
+    count_rhythm = models.CharField("زمان شمارش", max_length=10, choices=Rhythm.choices, default=Rhythm.WEEKLY)
+    created_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    updated_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["sort_order", "id"]
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def is_system(self):
+        return self.code in self.SYSTEM
+
+    @property
+    def is_cold(self):
+        return self.code == self.COLD
+
+    @property
+    def is_additive(self):
+        return self.code == self.ADDITIVE
+
+    @property
+    def is_goods(self):
+        """Sold to the branches, stocked and counted (every group but the additives)."""
+        return self.code != self.ADDITIVE
+
+    @property
+    def fixed_unit(self):
+        """«فقط تعداد» → every item of the group is counted in pieces, «فقط وزن» → in kg; packs: the item chooses."""
+        return {self.Method.NUMBER: "piece", self.Method.WEIGHT: "kg"}.get(self.count_method)
+
+    @property
+    def single_total(self):
+        return self.count_method != self.Method.PACKS
+
+    def snapshot(self):
+        return {"code": self.code, "name": self.name, "sort_order": self.sort_order, "is_active": self.is_active,
+                "count_method": self.count_method, "count_rhythm": self.count_rhythm}
+
+
 class Item(models.Model):
     class Unit(models.TextChoices):
         KG = "kg", "کیلو"
         PIECE = "piece", "عدد"
 
-    class Group(models.TextChoices):          # T-093a (owner): more groups later
-        COLD = "cold", "سردخانه"
-        ADDITIVE = "additive", "افزودنی"
+    class Group:                               # T-093a codes; T-093g: the groups themselves are ItemGroup rows
+        COLD = ItemGroup.COLD
+        ADDITIVE = ItemGroup.ADDITIVE
 
     class BuyUnit(models.TextChoices):        # T-093a: the unit the central side BUYS in (quantity of a purchase row)
         KG = "kg", "کیلو"
@@ -37,7 +105,9 @@ class Item(models.Model):
     unit = models.CharField("واحد", max_length=8, choices=Unit.choices, default=Unit.KG)
     # T-093a (owner): group and buying unit. ONLY «سردخانه» items appear in «فروش به شعبه», the branch pages and the
     # cold-storage lists; «افزودنی» items are bought by Central and priced into the cold items (owner only).
-    group = models.CharField("گروه", max_length=12, choices=Group.choices, default=Group.COLD, db_index=True)
+    # T-093g: a link to the owner's groups by their code (the column and its values stay exactly as before).
+    group = models.ForeignKey(ItemGroup, to_field="code", db_column="group", on_delete=models.PROTECT,
+                              related_name="items", default=ItemGroup.COLD, verbose_name="گروه")
     buy_unit = models.CharField("واحد خرید", max_length=8, choices=BuyUnit.choices, default=BuyUnit.KG)
     # T-093a (owner): a general «second output» link set by the owner: when THIS item is bought, part of the raw kg may
     # go to the other item (one raw price for both; each item has its own yield, additives and packs).
@@ -62,15 +132,21 @@ class Item(models.Model):
 
     @property
     def is_additive(self):
-        return self.group == self.Group.ADDITIVE
+        return self.group_id == ItemGroup.ADDITIVE
 
     @property
     def is_cold(self):
-        return self.group == self.Group.COLD
+        """Cold storage only: yield, additives list, second output, packs from the yield (T-093a)."""
+        return self.group_id == ItemGroup.COLD
+
+    @property
+    def is_goods(self):
+        """T-093g: sold to the branches, stocked and counted — every group but the additives."""
+        return self.group_id != ItemGroup.ADDITIVE
 
     def snapshot(self):
         return {"key": self.key, "name": self.name, "unit": self.unit, "is_active": self.is_active,
-                "sort_order": self.sort_order, "group": self.group, "buy_unit": self.buy_unit,
+                "sort_order": self.sort_order, "group": self.group_id, "buy_unit": self.buy_unit,
                 "second_output": self.second_output_id}
 
 
@@ -93,6 +169,9 @@ class ItemVersion(models.Model):
     overhead = models.BigIntegerField("سهم هزینهٔ مرکزی هر کیلو آماده (ریال)", null=True, blank=True)
     screw_percent = models.DecimalField("پیچ تنظیم (درصد)", max_digits=6, decimal_places=2, null=True, blank=True)
     note = models.CharField("توضیح", max_length=300, blank=True)
+    # T-093g: the price rule of this version — True = made while the item was in a simple group (an empty yield /
+    # additives cost has no effect). Kept on the version, so a later group move never re-prices an old invoice line.
+    simple = models.BooleanField(default=False)
     created_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -293,13 +372,16 @@ class StockAmount(models.Model):
     unit = models.CharField("واحد", max_length=8, choices=Item.Unit.choices)
     packs = models.JSONField("بسته‌های کامل", default=list)
     partial = models.DecimalField("بستهٔ نیمه‌کاره", max_digits=12, decimal_places=3, null=True, blank=True)
+    # T-093g: the count method of the group when this was typed (packs: packs + partial; number / weight: `packs` is
+    # empty and `partial` is the whole amount). Kept, so a later change of the group's method never changes its meaning.
+    method = models.CharField("روش شمارش", max_length=8, choices=ItemGroup.Method.choices, default=ItemGroup.Method.PACKS)
 
     class Meta:
         abstract = True
 
     def _amount_snapshot(self):
         return {"item": self.item_id, "location": self.location_id, "day": self.day.isoformat(), "unit": self.unit,
-                "packs": self.packs, "partial": None if self.partial is None else str(self.partial)}
+                "packs": self.packs, "partial": None if self.partial is None else str(self.partial), "method": self.method}
 
 
 class StockVoidable(models.Model):

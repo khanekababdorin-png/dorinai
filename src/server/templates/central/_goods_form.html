@@ -27,13 +27,14 @@
       <input id="gp-date" name="purchase_date" type="text" class="jdate" dir="ltr" autocomplete="off" readonly value="{{ g.date }}"></div>
   </div>
 
+  {% include "warehouse/_groups.html" with gbar=g.gbar %}
   <ol class="gp-rows" data-gp-rows>
   {% for r in g.rows %}
     <li class="gp-row" data-gp-row>
       <div class="field gp-row__item"><label for="gp-item-{{ forloop.counter }}">کالا</label>
-        <select id="gp-item-{{ forloop.counter }}" name="g_item" data-no-choice data-gp-item>
+        <select id="gp-item-{{ forloop.counter }}" name="g_item" data-no-choice data-gp-item data-wh-gsel>
           <option value="">— انتخاب کالا —</option>
-          {% for c in g.catalog %}<option value="{{ c.id }}"{% if r.item == c.id|stringformat:"s" %} selected{% endif %}>{{ c.name }}</option>{% endfor %}
+          {% for c in g.catalog %}<option value="{{ c.id }}" data-g="{{ c.group }}"{% if r.item == c.id|stringformat:"s" %} selected{% endif %}>{{ c.name }}</option>{% endfor %}
           <option value="new"{% if r.item == "new" %} selected{% endif %}>کالای دیگر (نام را بنویسید)</option>
         </select></div>
       <div class="field gp-row__name" data-gp-name-box{% if r.item != "new" %} hidden{% endif %}><label for="gp-name-{{ forloop.counter }}">نام کالا</label>

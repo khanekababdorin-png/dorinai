@@ -6,13 +6,14 @@
   {% if sale.error %}<div class="msg msg--error" role="alert">{{ sale.error }}</div>{% endif %}
   <div class="field"><label for="sale-date">تاریخ فاکتور</label>
     <input id="sale-date" name="invoice_date" type="text" class="jdate" dir="ltr" autocomplete="off" readonly value="{{ sale.date }}"></div>
+  {% include "warehouse/_groups.html" with gbar=sale.gbar %}
   <ol class="wh-lines" data-wh-lines>
     {% for r in sale.rows %}
     <li class="wh-line" data-wh-line>
       <div class="field wh-line__item"><label for="sale-item-{{ forloop.counter }}">کالا</label>
-        <select id="sale-item-{{ forloop.counter }}" name="item" data-no-choice data-wh-item>
+        <select id="sale-item-{{ forloop.counter }}" name="item" data-no-choice data-wh-item data-wh-gsel>
           <option value="">— انتخاب کالا —</option>
-          {% for c in sale.catalog %}<option value="{{ c.id }}"{% if c.id == r.item %} selected{% endif %}>{{ c.name }}</option>{% endfor %}
+          {% for c in sale.catalog %}<option value="{{ c.id }}" data-g="{{ c.group }}"{% if c.id == r.item %} selected{% endif %}>{{ c.name }}</option>{% endfor %}
         </select></div>
       <div class="wh-line__qty">
         <div class="field"><label for="sale-packs-{{ forloop.counter }}">بستهٔ کامل</label>

@@ -1287,9 +1287,10 @@ def price_lines(invoice_date, inputs, invoice=None):
         had = {l.item_id: l for l in invoice.current_lines().select_related("version")}
     seen, out = set(), []
     for n, li in enumerate(inputs, start=1):
-        item = Item.objects.filter(pk=li.item_id).first()
+        item = Item.objects.filter(pk=li.item_id).select_related("group").first()
+        # T-093g: every goods group may be sold (never an additive); a switched-off group takes no new line
         if item is None or (not item.is_active and item.pk not in had and not li.fixed) or (
-                not item.is_cold and item.pk not in had):           # a stored proposal keeps its items
+                not (item.is_goods and item.group.is_active) and item.pk not in had):   # a stored proposal keeps its items
             raise BusinessError(f"ردیف {jalali.to_fa_digits(n)}: کالا را از فهرست انتخاب کنید.")
         if item.pk in seen:
             raise BusinessError(f"«{item.name}» دو بار آمده است؛ هر کالا یک ردیف (بسته‌ها را با هم بنویسید).")

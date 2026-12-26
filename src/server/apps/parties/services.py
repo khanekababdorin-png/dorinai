@@ -952,8 +952,8 @@ def save_entry(request, *, acc, entry=None, kind, entry_date, amount, descriptio
         weight_kg, return_of, stock_item = None, None, None
     stock_qty = None
     if stock_item is not None:
-        if not stock_item.is_cold:
-            raise BusinessError("کالای مرجوعی را از فهرست سردخانه انتخاب کنید.")
+        if not stock_item.is_goods:          # T-093g: every stocked group (never an additive)
+            raise BusinessError("کالای مرجوعی را از فهرست کالاهای انبار انتخاب کنید.")
         if weight_kg is None:
             raise BusinessError("برای کم شدن از موجودی، وزن کالا را هم بنویسید (یا کالا را خالی بگذارید).")
         if entry is not None and (entry.stock_item_id, entry.weight_kg) == (stock_item.pk, weight_kg):

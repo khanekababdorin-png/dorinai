@@ -46,7 +46,7 @@
         q(li, "[data-gp-second-name2]").textContent = c.second;
       }
       if (!(c && c.second)) second.querySelector("input").value = "";
-      q(li, "[data-gp-fix]").hidden = !(c && c.group === "cold");
+      q(li, "[data-gp-fix]").hidden = !(c && c.stock);          // T-093g: every stocked group
     }
 
     function refreshRows() {           // the filled rows + one empty row; «+ کالای دیگر» adds more
@@ -95,7 +95,7 @@
             var cnt = q(li, "[data-gp-count]");
             if (r.count) {
               cnt.textContent = r.count.missing ? (c ? c.name + ": " : "") + r.count.missing + " — تعداد بسته را در «شمارش واقعی» بنویسید."
-                : "آماده" + (c ? " (" + c.name + ")" : "") + ": " + r.count.text + (r.count.has_pack ? "" : " (اندازه‌ی بسته ثبت نشده)");
+                : (r.count.simple ? "به موجودی" : "آماده") + (c ? " (" + c.name + ")" : "") + ": " + r.count.text + (r.count.has_pack ? "" : " (اندازه‌ی بسته ثبت نشده)");
               var pu = q(li, "[data-gp-punit]"); if (pu) pu.textContent = r.count.piece ? "(عدد)" : "(کیلو)";
               var rf = q(li, "[data-gp-rf]"), rp = q(li, "[data-gp-rp]");
               if (rf) rf.placeholder = r.count.full === null ? "" : toFa(r.count.full);

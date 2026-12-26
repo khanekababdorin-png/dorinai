@@ -56,12 +56,13 @@ def item_list():
     """The items of the (still switched-off) stock / count / waste preview pages. T-092: read from the owner's item
     list (warehouse.models.Item, active ones) — the names above are only the starting data (migration 0002)."""
     from .models import Item
-    rows = [{"key": i.key, "name": i.name}          # T-093a: cold-storage items only (never an additive)
-            for i in Item.objects.filter(is_active=True, group=Item.Group.COLD).order_by("sort_order", "id")]
+    rows = [{"key": i.key, "name": i.name}          # T-093a: never an additive (T-093g: every switched-on group)
+            for i in Item.objects.filter(is_active=True, group__is_active=True).exclude(group=Item.Group.ADDITIVE)
+            .order_by("group__sort_order", "sort_order", "id")]
     return rows or [{"key": k, "name": n} for k, n in ITEMS]
 
 
 def item_name(key):
     from .models import Item
-    it = Item.objects.filter(key=key, group=Item.Group.COLD).first()
+    it = Item.objects.filter(key=key).exclude(group=Item.Group.ADDITIVE).first()
     return it.name if it else ITEM_NAMES.get(key)

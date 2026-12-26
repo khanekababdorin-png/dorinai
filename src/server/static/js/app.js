@@ -447,6 +447,19 @@
     if (back && window.history.length > 1) {
       e.preventDefault();
       window.history.back();
+      return;
+    }
+    // T-095 (owner): «بازگشت» goes ONE step back — when the page the user came from is the button's own page (any
+    // section, date or tab of it), the browser's back is used, so the same section, date and scroll come back.
+    var bb = e.target.closest("a.btn-back[href]");
+    if (bb && document.referrer && window.history.length > 1) {
+      try {
+        var ref = new URL(document.referrer);
+        if (ref.origin === location.origin && ref.pathname === bb.pathname && ref.pathname !== location.pathname) {
+          e.preventDefault();
+          window.history.back();
+        }
+      } catch (x) {}
     }
   });
 

@@ -3,7 +3,7 @@ import re
 from django.urls import reverse
 from django.utils import timezone
 
-from apps.core import jalali
+from apps.core import jalali, navstate
 
 from apps.core.models import Location
 from apps.core.names import ACCOUNTANT
@@ -68,8 +68,11 @@ def nav(request):
     owner_tabs = []
     if u is not None and u.is_authenticated and u.is_owner:
         # T-024 (owner menu): the items of the active heading, as tabs on the same page
-        groups = owner_groups(_branch_section(loc, current), cache=menu_cache)
+        here = (request.path, request.GET) if (loc is not None and loc.kind == Location.Kind.BRANCH) else None
+        groups = owner_groups(_branch_section(loc, current), cache=menu_cache, here=here)
         active_g = _owner_active_group(groups, current, request)
+        if active_g is not None:
+            navstate.remember_group(request, group_key(active_g["label"]))
         if active_g is not None and len(active_g["items"]) > 1:
             kitchen = loc is not None and loc.kind == Location.Kind.KITCHEN   # T-050: central staff = central dashboard
             owner_tabs = [{"label": l, "url": url,
@@ -82,13 +85,30 @@ def nav(request):
                       "active": (n["url"] == reverse("owner:more")) if on_more else (
                           active_g is not None and n["label"] == active_g["label"])}
                      for n in nav_items]
-    switch = partner_switch(u, loc, request.path) if u is not None else []
+    switch = partner_switch(u, loc, request.path, request.GET) if u is not None else []
     q = selected_day_query(request)
     if q:          # T-072 (owner): a day chosen on this page stays when moving to the cash report / a card (any branch)
         for item in nav_items + owner_tabs + tabs + switch:
             item["url"] = with_day(item["url"], q)
     return {"nav_items": nav_items, "owner_tabs": owner_tabs, "branch_tabs": tabs, "partner_switch": switch,
-            "unread_messages": menu_cache.get("inbox", 0)}
+            "place_switch": place_switch(u, request, current), "unread_messages": menu_cache.get("inbox", 0)}
+
+
+def place_switch(u, request, current):
+    """T-095 (owner): on a warehouse page of one place, the other places this user may open — each opens the SAME
+    page of that place (navstate.same_page). Nothing for a user with one place."""
+    if u is None or not u.is_authenticated or not current.startswith("warehouse:"):
+        return []
+    here = navstate.code_of(request.path)
+    if here is None:
+        return []
+    from apps.warehouse import access
+    places = access.places_for(u)
+    if len(places) < 2:
+        return []
+    return [{"label": access.place_label(p), "active": p.code == here,
+             "url": navstate.same_page(request.path, request.GET, p.code, reverse("warehouse:place", args=[p.code]))}
+            for p in places]
 
 
 DAY_PAGES = re.compile(r"^/branch/[^/]+/(cash|cards)/(\d+/)?$")     # T-072: pages that open on a chosen day
@@ -111,11 +131,16 @@ def with_day(url, q):
     return url + q if q and "?" not in url and DAY_PAGES.match(url) else url
 
 
-def partner_switch(u, loc, path):
-    """T-059 (owner, D-071): the partner's compact switcher at the top — each live branch + «مرکزی»."""
+def partner_switch(u, loc, path, query=None):
+    """T-059 (owner, D-071): the partner's compact switcher at the top — each live branch + «مرکزی».
+    T-095 (owner): another branch opens the SAME page of that branch (navstate.same_page), else its cash report."""
     on_branch = loc is not None and loc.kind == Location.Kind.BRANCH
+
+    def to(l):
+        base = reverse("branch:cash", args=[l.code])
+        return navstate.same_page(path, query, l.code, base) if on_branch else base
     if u.is_authenticated and getattr(u, "is_accountant", False):     # T-077 (D-097): same switcher, view only
-        out = [{"label": l.name, "url": reverse("branch:cash", args=[l.code]), "active": on_branch and loc.pk == l.pk}
+        out = [{"label": l.name, "url": to(l), "active": on_branch and loc.pk == l.pk}
                for l in Location.objects.filter(kind=Location.Kind.BRANCH, is_active=True, branch_ops_enabled=True)]
         out.append({"label": "مرکزی", "url": reverse("accountant:central_debts"),
                     "active": path.startswith(("/accountant/central-debts/", "/accountant/invoices/"))})
@@ -123,7 +148,7 @@ def partner_switch(u, loc, path):
     if not (u.is_authenticated and u.is_partner):
         return []
     out = [{"label": "داشبورد", "url": reverse("home:dashboard"), "active": path.startswith("/home/")}]   # T-084
-    out += [{"label": l.name, "url": reverse("branch:cash", args=[l.code]), "active": on_branch and loc.pk == l.pk}
+    out += [{"label": l.name, "url": to(l), "active": on_branch and loc.pk == l.pk}
             for l in Location.objects.filter(kind=Location.Kind.BRANCH, is_active=True, branch_ops_enabled=True)]
     out.append({"label": "مرکزی", "url": reverse("office:home"), "active": not on_branch and (
         path.startswith("/central-office/") or (loc is not None and loc.kind == Location.Kind.KITCHEN))})
@@ -138,15 +163,37 @@ def _same_area(path, url):
 
 def _owner_active_group(groups, current, request):
     """T-028: the cash report page belongs to the heading «گزارش صندوق»; any other branch page (request.location)
-    belongs to «شعب و مرکزی», whatever app serves it."""
+    belongs to «شعب و مرکزی», whatever app serves it.
+    T-095 (owner bug: «بیشتر» → «تحلیل فروش» → a branch jumped to «شعب و مرکزی»): a page may belong to SEVERAL
+    headings (a branch's sales files are under «تحلیل فروش» and under the branch's «بیشتر»). Every heading that claims
+    the page is a candidate; the heading the owner came from (remembered in the session) wins when it is one of them,
+    else the old order decides. A page no heading claims keeps the heading the owner came from."""
+    by_name = {g["label"]: g for g in groups}
+    cands = []
     if current.startswith(("branch:cash", "owner:cash")):
-        return next(g for g in groups if g["label"] == "گزارش صندوق")
+        cands.append(by_name["گزارش صندوق"])
+    for g in groups:                               # an exact menu item of this heading
+        if any(url.split("?")[0] == request.path for _, url, _ in g["items"]) and g not in cands:
+            cands.append(g)
     if getattr(request, "location", None) is not None or request.path.startswith("/central-office/"):
-        return next(g for g in groups if g["label"] == "شعب و مرکزی")      # by name (T-028 added a heading)
+        g = by_name["شعب و مرکزی"]
+        if g not in cands:
+            cands.append(g)
     for g in groups:
-        if current.startswith(g["prefixes"]):
+        if current.startswith(g["prefixes"]) and g not in cands:
+            cands.append(g)
+    came = navstate.remembered_group(request)
+    for g in cands:
+        if group_key(g["label"]) == came:
             return g
-    return None
+    if cands:
+        return cands[0]
+    return next((g for g in groups if group_key(g["label"]) == came), None)
+
+
+def group_key(label):
+    """A heading's name without its count («پیام‌ها (۳)» → «پیام‌ها»): the remembered heading survives a new count."""
+    return re.sub(r"\s*\(.*\)\s*$", "", label or "")
 
 
 def _branch_section(loc, current):
@@ -162,7 +209,7 @@ def _branch_section(loc, current):
 BRANCHES_DEFAULT_SECTION = 2        # T-067: «شعب و مرکزی» → a branch opens its «حساب با مرکزی» (not the cash report)
 
 
-def owner_groups(section=None, cache=None):
+def owner_groups(section=None, cache=None, here=None):
     """T-024 (owner decision 4, 1405/09/24; T-028: + «گزارش صندوق»): the owner's menu headings; every heading is one page whose items
     are tabs. [{"label", "items": [(label, url, url-name prefixes)], "prefixes": all prefixes, "paths": url paths}]
     T-067 (owner bug): under «شعب و مرکزی» picking another branch keeps the section the owner is on (e.g. «حساب با
@@ -181,7 +228,9 @@ def owner_groups(section=None, cache=None):
     live = cache["live"]
     unread, unread_old, site_new = cache["counts"]
     idx = BRANCHES_DEFAULT_SECTION if section is None else section
-    branches = [(loc.name, branch_tab_items(loc)[min(idx, 3)][1], ("branch:",)) for loc in live]
+    # T-095 (owner): on a branch page the other branches open the SAME page (only the branch changes)
+    branches = [(loc.name, navstate.same_page(here[0], here[1], loc.code, branch_tab_items(loc)[min(idx, 3)][1])
+                 if here else branch_tab_items(loc)[min(idx, 3)][1], ("branch:",)) for loc in live]
     # T-028 (owner): «گزارش صندوق» → pick branch → the branch's cash report page (the same page as the manager's).
     cash = [(loc.name, reverse("branch:cash", args=[loc.code]), ("branch:cash",)) for loc in live]   # T-086: short
     raw = [

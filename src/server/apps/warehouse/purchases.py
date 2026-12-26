@@ -22,7 +22,7 @@
 * Additives: names may appear in this form (Central buys them) but never in the entry's description (branch managers
   can read central supplier entries), never in a log.
 """
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from decimal import ROUND_FLOOR, Decimal
 
 from django.core.exceptions import PermissionDenied

@@ -1,10 +1,8 @@
 """Owner dashboard: sales and expenses of the three branches on one page. Nothing else (by decision)."""
-from datetime import timedelta
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
-from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 from django.utils import timezone
@@ -14,7 +12,6 @@ from apps.branch import services
 from apps.core import jalali
 from apps.core.audit import ACTION_LABELS
 from apps.core.models import AuditLog, Location
-from apps.sitefeed.services import unseen_count as site_unseen_count
 
 
 @owner_required

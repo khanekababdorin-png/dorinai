@@ -25,7 +25,7 @@ from django.utils import timezone
 from apps.branch import services as branch_services
 from apps.branch.models import CashClosingPersonLine, Expense
 from apps.branch.services import BusinessError, soft, check_edit_day
-from apps.core.db import lock_location, sum_amount
+from apps.core.db import lock_location
 from apps.core import audit, jalali
 from apps.core.deleted import hide_deleted
 from apps.core.models import Location
@@ -852,10 +852,6 @@ class DebtSummary:
     def total(self):
         """Signed Σ of the branch balances: + = branches owe central (central's receivable)."""
         return sum(b.balance for _, b in self.rows)
-
-    @property
-    def total_abs(self):
-        return abs(self.total)
 
     @property
     def missing(self):

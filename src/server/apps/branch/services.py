@@ -22,7 +22,7 @@ from decimal import Decimal, InvalidOperation
 
 from django.conf import settings
 from django.db import models, transaction
-from django.db.models import Case, Count, Exists, F, OuterRef, Q, Sum, Value, When
+from django.db.models import Case, Count, F, Q, Sum, Value, When
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
@@ -348,12 +348,6 @@ class DaySummary:
     def sales_complete(self):
         real = set(self.shifts) - set(self.auto_shifts)
         return FULL in real or real >= set(SPLIT)
-
-    @property
-    def entered_shift_labels(self):
-        """T-029a: labels of the shifts with a real report (auto-created ones left out), e.g. ["شیفت اول"]."""
-        real = set(self.shifts) - set(self.auto_shifts)
-        return [CashClosing.Shift(v).label for v in SPLIT if v in real]
 
     @property
     def missing_shift_labels(self):

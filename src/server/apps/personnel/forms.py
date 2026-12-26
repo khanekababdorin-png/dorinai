@@ -1,6 +1,5 @@
 from django import forms
 
-from apps.core import jalali
 from apps.core.fields import AmountField, JalaliDateField
 from apps.core.names import named
 from .models import Employee, Half
@@ -85,47 +84,6 @@ class ReactivateForm(forms.Form):
     start_date = JalaliDateField(label="تاریخ شروع دوباره‌ی کار")
     start_half = _half("شروع از", START_HALF, Half.AM)
     reason = forms.CharField(label="توضیحات (اختیاری)", max_length=300, required=False, widget=forms.TextInput(attrs=_TXT))
-
-
-class DaysField(forms.IntegerField):
-    """Day counts: Persian or Latin digits, styled text input with a numeric keypad (large tap target on phones)."""
-
-    def __init__(self, **kw):
-        kw.setdefault("min_value", 0)
-        kw.setdefault("max_value", 31)
-        kw.setdefault("widget", forms.TextInput(attrs={"inputmode": "numeric", "dir": "ltr", "autocomplete": "off"}))
-        super().__init__(**kw)
-
-    def to_python(self, value):
-        return super().to_python(jalali.to_ascii_digits(value or "").strip())
-
-
-class HalfDaysField(forms.DecimalField):
-    """T-042 (owner, D-051): off / leave days in half-day steps (۰٫۵); Persian digits and «٫» or «/» accepted."""
-
-    def __init__(self, **kw):
-        kw.setdefault("min_value", 0)
-        kw.setdefault("max_value", 31)
-        kw.setdefault("decimal_places", 1)
-        kw.setdefault("max_digits", 4)
-        kw.setdefault("initial", 0)
-        kw.setdefault("widget", forms.TextInput(attrs={"inputmode": "decimal", "dir": "ltr", "autocomplete": "off"}))
-        super().__init__(**kw)
-
-    def to_python(self, value):
-        raw = jalali.to_ascii_digits(str(value if value is not None else "")).strip()
-        return super().to_python(raw.replace("٫", ".").replace("/", ".").replace(",", "."))
-
-    def validate(self, value):
-        super().validate(value)
-        if value is not None and (value * 2) % 1:
-            raise forms.ValidationError("با گام نیم‌روز وارد کنید (مثل ۱ یا ۱٫۵).")
-
-    def prepare_value(self, value):
-        if value is None or value == "":
-            return value
-        t = str(value)
-        return t[:-2] if t.endswith(".0") else t
 
 
 # (Superseded 1405/09/26 (2026-12-17), T-052 / D-062: AttendanceForm (T-042 counts) and AbsenceForm (T-051 absence

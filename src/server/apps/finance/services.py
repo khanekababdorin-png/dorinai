@@ -21,7 +21,6 @@ EVERY shortfall is a plain red «کسری»; no text calls a part of it expected
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
-from django.conf import settings
 from django.db import transaction
 from django.db.models import Max, Sum
 from django.utils import timezone
@@ -516,10 +515,6 @@ class PartnerExitBox:
     def rows(self):
         """[(label, amount)] with each title's own label (e.g. «خروج A», «خروج مرکزی»; T-010)."""
         return [(exit_label(c), v) for c, v in self.by_title.items()]
-
-    @property
-    def title_names(self):
-        return " + ".join(exit_label(c).removeprefix("خروج ") for c in self.titles)
 
 
 def counted_exits(qs):

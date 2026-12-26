@@ -7,7 +7,7 @@
   form with the central counterparty, POS rows of the cash report).
 * Prices (warehouse.pricing, one place): «ثابت» cold item → the owner's price (not editable); «روز» item / additive /
   any item without a type → typed on each purchase. An item that is not in the list → name + quantity + price typed.
-* 25 % lock (fixed rule, not a setting): a typed «روز» / additive price more than 25 % away from the last purchase day
+* 25 % lock (fixed rule; T-094: under the owner switch «دسترسی باز پایلوت» the central side is warned and saves): a typed «روز» / additive price more than 25 % away from the last purchase day
   (or the owner's starting price) is refused for the central side — correct it or send it to the owner
   (PurchaseDraft, not in any debt until the owner approves). The owner may save a real special price (marked). No
   earlier price = no check. An edited purchase is left out of its own comparison.
@@ -105,6 +105,7 @@ class RowPlan:
     special: bool = False
     reference: int | None = None
     lock: str = ""
+    warn: str = ""                     # T-094 pilot: beyond the lock, saved with this warning (owner sees it)
     count: Count_ | None = None
     child: "RowPlan | None" = None
     second_item: Item | None = None
@@ -283,6 +284,9 @@ def plan(day, inputs, *, user, purchase=None, preview=False):
         if lock:
             if getattr(user, "is_owner", False):
                 row.special = True            # the owner records a real special price (marked)
+            elif pilot_open():
+                # T-094 (owner, «دسترسی باز پایلوت»): warn, save normally, list it for the owner — never waits
+                row.warn = lock + " ثبت می‌شود و مالک آن را در «در انتظار شما» می‌بیند."
             else:
                 row.lock = lock
                 locks.append(lock)
@@ -367,6 +371,7 @@ def _create_line(request, purchase, r, parent, order):
         purchase=purchase, item=r.item, typed_name="" if r.item else r.name, parent=parent, version=r.version,
         buy_unit=r.item.buy_unit if r.item else Item.BuyUnit.KG, qty=r.qty, price=r.price, amount=r.amount or 0,
         price_kind=r.price_kind, owner_price_missing=r.owner_price_missing, special_price=r.special,
+        lock_warned=bool(r.warn),
         reference_price=r.reference, output_qty=c.output_qty, yield_kg=c.yield_kg, ready_kg=c.ready_kg,
         pack_size=c.pack_size, piece_kg=c.piece_kg, calc_full_packs=c.calc_full, calc_partial=c.calc_partial,
         real_full_packs=c.real_full, real_partial=c.real_partial, sort_order=order, created_by=request.user)
@@ -522,6 +527,27 @@ def unknown_lines():
             .order_by("-purchase__entry__entry_date", "-id"))
 
 
+def pilot_open() -> bool:
+    """T-094: «دسترسی باز پایلوت» (owner switch, warehouse.WarehouseSetting; on when the row is missing)."""
+    from .models import WarehouseSetting
+    v = WarehouseSetting.objects.filter(pk=1).values_list("pilot_open", flat=True).first()
+    return True if v is None else bool(v)
+
+
+def lock_warnings():
+    """T-094: purchases the central side saved beyond the 25 % lock under the pilot switch, not seen by the owner yet."""
+    return (PurchaseLine.live().filter(lock_warned=True, lock_seen_at__isnull=True, parent__isnull=True)
+            .select_related("item", "purchase__entry__account__counterparty", "created_by")
+            .order_by("-purchase__entry__entry_date", "-id"))
+
+
+def mark_lock_seen(request, line):
+    _require_owner(request.user)
+    if PurchaseLine.objects.filter(pk=line.pk, lock_warned=True, lock_seen_at__isnull=True).update(lock_seen_at=timezone.now()):
+        audit.log(request, "warehouse.purchase.lock_seen", obj=line.purchase, after={"line": line.pk},
+                  summary="مالک خرید بیش از ۲۵٪ (دسترسی باز پایلوت) را دید")
+
+
 def fixed_notices():
     return (PurchaseLine.live().filter(owner_price_missing=True, notice_seen_at__isnull=True, parent__isnull=True)
             .select_related("item", "purchase__entry__account__counterparty")
@@ -534,7 +560,7 @@ def pending_drafts():
 
 
 def pending_count() -> int:
-    return unknown_lines().count() + fixed_notices().count() + pending_drafts().count()
+    return unknown_lines().count() + fixed_notices().count() + pending_drafts().count() + lock_warnings().count()
 
 
 @transaction.atomic
@@ -646,7 +672,7 @@ def preview_json(day, rows, *, user, purchase=None):
     for r in planned:
         d = {"n": r.n, "amount": r.amount, "price": r.price if r.price_kind == PurchaseLine.PriceKind.FIXED else None,
              "fixed": r.price_kind == PurchaseLine.PriceKind.FIXED, "owner_missing": r.owner_price_missing,
-             "lock": r.lock, "special": r.special, "count": None}
+             "lock": r.lock or r.warn, "special": r.special, "count": None}
         for key, c in (("count", r.count), ("second", r.child.count if r.child else None)):
             if c is not None:
                 d[key] = {"text": count_text(Count_(real_full=c.calc_full, real_partial=c.calc_partial, piece=c.piece)),

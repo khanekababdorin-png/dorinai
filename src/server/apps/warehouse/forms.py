@@ -170,6 +170,36 @@ class GroupForm(forms.Form):
         return d
 
 
+class CmItemForm(forms.Form):
+    """T-094 (pilot): a new item by the central manager — name, group (goods groups only), unit, buying unit, price type,
+    the purchase price of a «ثابت» item and the pack size. Nothing else of the price data."""
+    name = forms.CharField(label="نام کالا", max_length=100)
+    group = forms.ChoiceField(label="گروه")
+    unit = forms.ChoiceField(label="واحد", choices=[("kg", "کیلو"), ("piece", "عدد")])
+    buy_unit = forms.ChoiceField(label="واحد خرید", choices=[])
+    price_type = forms.ChoiceField(label="نوع قیمت", choices=[("daily", "روز (در هر خرید نوشته می‌شود)"), ("fixed", "ثابت")])
+    price = None
+    pack = None
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        from apps.core.fields import AmountField
+        from .groups import goods_groups
+        from .models import Item
+        self.fields["group"].choices = [(g.code, g.name) for g in goods_groups()]
+        self.fields["buy_unit"].choices = Item.BuyUnit.choices
+        self.fields["price"] = AmountField(label="قیمت خرید «ثابت» (ریال، هر کیلو یا هر عدد)", required=False)
+        self.fields["pack"] = QtyField(label="اندازهٔ بسته (کیلو، یا تعداد برای کالای عددی)")
+
+    def clean(self):
+        d = super().clean()
+        if d.get("price") is not None and d.get("price_type") != "fixed":
+            self.add_error("price", "قیمت خرید فقط برای کالای «ثابت» اینجا نوشته می‌شود.")
+        if d.get("unit") == "piece" and d.get("pack") is not None and d["pack"] != d["pack"].to_integral_value():
+            self.add_error("pack", "تعداد در هر بسته باید عدد صحیح باشد.")
+        return d
+
+
 class OfficialStartForm(forms.Form):
     on = forms.BooleanField(required=False)
     confirm = forms.BooleanField(label="می‌دانم که بعد از روشن شدن، مبلغ فاکتور کالا دیگر دستی نوشته نمی‌شود.",

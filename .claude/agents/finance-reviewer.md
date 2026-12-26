@@ -270,6 +270,14 @@ Check the diff for:
      from the reference is refused for the central side (nothing saved); owner may save (marked `special_price`); no
      reference = no check; an edited purchase left out of its own comparison; a `PurchaseDraft` is never in a debt until
      the owner approves. A setting or a bypass for non-owners = BLOCKER.
+     T-094 (owner, D-115, pilot) — the ONLY allowed exception: while the owner switch «دسترسی باز پایلوت»
+     (`WarehouseSetting.pilot_open`, owner-only writer `services.set_pilot_open`) is on, a central-side price beyond the
+     lock is SAVED normally with `PurchaseLine.lock_warned=True` (never `special_price`) and listed for the owner
+     (`purchases.lock_warnings`); off = refused exactly as before. Any other bypass, a non-owner writer of the switch, a
+     warned line that is not marked, or an existing `PurchaseDraft` changed by the switch = BLOCKER. Same switch: the
+     central manager may write ONLY `purchase_price` of a «ثابت» item and the pack size (`services.pilot_version`, a new
+     version from today, every other field copied) and add a goods item (`save_item(pilot=True)`, never an additive, a
+     move or a second output); yield, additives, overhead share and screw stay owner only and never reach its page.
      (e) Additives owner-only: `VersionAdditive` rows and their sum never reach the central manager, branches, partner or
      accountant (catalog, `line_rows`, preview JSON, entry description, templates); logs write only «changed» for the
      rows and no additive name = else BLOCKER.
@@ -288,7 +296,8 @@ Check the diff for:
      app reads its amounts (stock, cash, cards, central, parties, contest, charts of the cash report); any import of
      salesfiles in a money or stock module, or a sales-file total added to a cash-report figure = BLOCKER (allowed today:
      `home/services.py` — only the NUMBER of missing nights; T-093f / D-113: `branch/views.py` `_sales_box` — the box of the
-     open day in «گزارش صندوق», display only: file name, time, person, open link; never an amount or a row). Later the warehouse may read `salesfiles.services.night_rows`.
+     open day in «گزارش صندوق», display only: file name, time, person, open link; never an amount or a row; T-094 / D-115:
+     `warehouse/use.py` — the QUANTITIES of `night_rows`, and `warehouse/dishes.py` — dish codes / names of `codes_seen`).
      (d) Never counted twice: one live file per branch + period (constraint); the same night replaces; a month file is
      never added to the night files (`salesfiles.analysis.sources` is the ONE place) = else BLOCKER.
    T-093b (owner, D-112) — stock of central (`apps/warehouse/stock.py`, the ONE calculation):
@@ -302,6 +311,17 @@ Check the diff for:
      of one item + day are impossible.
      (e) Access: branches never see central's stock; partner and accountant look only; «شروع» and delete are owner only;
      yield, additives, overhead share and the adjusting percent never appear on these pages. Branch parts stay preview.
+   T-094 (owner, D-115) — branch stock and the sales use (same engine, `stock.py` + `use.py`):
+     (a) A branch is live only while its owner switch is on (`PlaceSwitch`); branch stock = base + CONFIRMED item invoice
+     lines − returns to central with an item − waste − sales use; a pending invoice is «در راه», never in the stock; an
+     amount-only invoice moves no stock. Same rules (a)–(d) as central.
+     (b) `CentralReturn.stock_item` / `stock_qty` move goods only (branch down, central up): the return's debt effect must
+     not depend on them = else BLOCKER.
+     (c) Sales use is READ from `salesfiles.services.night_rows` (quantities only, live night files, never a month file,
+     never an amount) and only for nights after the item's base; a missing night or an incomplete analysis = «ناقص»,
+     never a shortage or a guessed number = else BLOCKER.
+     (d) «آنالیز غذاها» and the koobideh rows are OWNER ONLY (pages, writers, logs — koobideh logged only as «تغییر کرد»);
+     no branch page shows a per-dish use; no recipe in code, tests, docs or logs = else BLOCKER.
 7. Also: money as float (must be integer rial), calculations in views/templates, missing data shown as 0 instead of
    «داده ثبت نشده» / «ناقص», business rules changed without a D-entry, new tests missing for changed behaviour.
 

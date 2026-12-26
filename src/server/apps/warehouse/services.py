@@ -22,9 +22,35 @@ from decimal import Decimal
 from .models import Item, ItemGroup, ItemVersion, VersionAdditive, WarehouseSetting
 
 
-def _require_owner(user):
-    if not getattr(user, "is_owner", False):
-        raise PermissionDenied
+def _require_owner(user, pilot=False):
+    """Owner only. T-094 `pilot=True`: also the central manager while «دسترسی باز پایلوت» is on (callers: the pilot_*
+    functions below, which pass only the fields the pilot opens)."""
+    if getattr(user, "is_owner", False):
+        return
+    if pilot and getattr(user, "is_central_manager", False) and pilot_open():
+        return
+    raise PermissionDenied
+
+
+def pilot_open() -> bool:
+    from .purchases import pilot_open as _on
+    return _on()
+
+
+@transaction.atomic
+def set_pilot_open(request, on: bool):
+    """OWNER ONLY: «دسترسی باز پایلوت». Off = the 25 % lock refuses the central side again and the central manager's
+    item page closes (404). Records already saved are never touched."""
+    _require_owner(request.user)
+    s, _ = WarehouseSetting.objects.select_for_update().get_or_create(pk=1)
+    if s.pilot_open == bool(on):
+        return s
+    before = s.snapshot()
+    s.pilot_open, s.changed_by, s.changed_at = bool(on), request.user, timezone.now()
+    s.save()
+    audit.log(request, "warehouse.pilot_open", obj=s, before=before, after=s.snapshot(),
+              summary=f"«دسترسی باز پایلوت» {'روشن' if on else 'خاموش'} شد")
+    return s
 
 
 def official_start() -> bool:
@@ -134,17 +160,22 @@ def check_move(item, old, new):
 
 @transaction.atomic
 def save_item(request, item: Item | None, *, name, unit, is_active=True, group=None, buy_unit=None,
-              second_output=None):
+              second_output=None, pilot=False):
     """T-093a: + group, buying unit and the «second output» link (cold items only). An additive is always sold in
     nothing (its `unit` stays kg; only its buying unit matters).
     T-093g: `group` = one of the owner's groups (code or ItemGroup). A new item goes only into a switched-on group; a
     group with a fixed count unit («فقط تعداد» / «فقط وزن») sets the unit. An existing item may move to another group
-    (check_move); its records are never touched."""
-    _require_owner(request.user)
+    (check_move); its records are never touched.
+    T-094 `pilot`: the central manager adds a goods item (never an additive, never a move, never a second output)."""
+    _require_owner(request.user, pilot)
+    if pilot and not request.user.is_owner and item is not None:
+        raise PermissionDenied
     name = (name or "").strip()
     if not name:
         raise BusinessError("نام کالا را بنویسید.")
     g = _group_of(group, item)
+    if pilot and not request.user.is_owner and (g.is_additive or second_output is not None):
+        raise PermissionDenied
     buy_unit = buy_unit or (item.buy_unit if item is not None else Item.BuyUnit.KG)
     if buy_unit not in Item.BuyUnit.values:
         raise BusinessError("واحد خرید را انتخاب کنید.")
@@ -225,12 +256,13 @@ def version_rows(version):
 
 
 @transaction.atomic
-def add_version(request, item: Item, *, effective_date, data: dict, note="", additive_rows=None):
+def add_version(request, item: Item, *, effective_date, data: dict, note="", additive_rows=None, pilot=False):
     """A new price version from `effective_date`. Empty fields are allowed (the item then has no computed price).
     Returns the new version, or None when nothing differs from the version in force on that date.
     T-093a: `additive_rows` [(additive, amount)] — None = keep the rows of the version in force; [] = no rows (the typed
-    additives cost is used again). The audit log says only «changed» about the rows, never their content."""
-    _require_owner(request.user)
+    additives cost is used again). The audit log says only «changed» about the rows, never their content.
+    T-094 `pilot`: only from pilot_version (the central manager: pack size / fixed purchase price, from today)."""
+    _require_owner(request.user, pilot)
     if effective_date is None:
         raise BusinessError("تاریخ شروع این تغییر را انتخاب کنید.")
     clean = {f: data.get(f) for f in ItemVersion.DATA_FIELDS}
@@ -273,6 +305,33 @@ def add_version(request, item: Item, *, effective_date, data: dict, note="", add
     audit.log(request, "warehouse.item.version", obj=v, before=cur.snapshot() if cur else None, after=after,
               summary=summary)
     return v
+
+
+PILOT_FIELDS = ("purchase_price", "pack_kg", "pack_pieces")
+
+
+@transaction.atomic
+def pilot_version(request, item, *, pack=None, purchase_price=None, price_type=None, new=False):
+    """T-094 (pilot, «دسترسی باز پایلوت»): the central manager's change of ONE item, from TODAY (later records only): the
+    pack size, and the purchase price of a «ثابت» item (a new item: also its price type). Every other price field — yield,
+    additives, overhead share, adjusting screw — is copied unchanged from the version in force and never sent to the
+    page. The owner sees each change (log + «در انتظار شما»)."""
+    _require_owner(request.user, pilot=True)
+    if item.is_additive:
+        raise PermissionDenied
+    today = timezone.localdate()
+    cur = pricing.version_for(item, today)
+    data = {f: (getattr(cur, f) if cur is not None else None) for f in ItemVersion.DATA_FIELDS}
+    if new and price_type is not None:
+        data["price_type"] = price_type
+    if purchase_price is not None:
+        if data["price_type"] != ItemVersion.PriceType.FIXED:
+            raise BusinessError(f"قیمت خرید «{item.name}» «روز» است و در هر خرید نوشته می‌شود.")
+        data["purchase_price"] = purchase_price
+    if pack is not None:
+        data["pack_pieces" if item.is_piece else "pack_kg"] = int(pack) if item.is_piece else pack
+    return add_version(request, item, effective_date=today, data=data, note="مدیر مرکزی (دسترسی باز پایلوت)",
+                       pilot=True)
 
 
 def item_rows(day=None, group=Item.Group.COLD):

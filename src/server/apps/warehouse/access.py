@@ -58,6 +58,9 @@ def can_open(user, page, place=None):
         return user.is_owner
     if page == "home":
         return sees_warehouse(user)
+    if page == "cm_items":                      # T-094 pilot: «کالا و قیمت خرید» (owner, central manager; pilot switch)
+        from .purchases import pilot_open
+        return (user.is_owner or user.is_central_manager) and pilot_open()
     if page == "places":                        # the place chooser (owner, partner, accountant)
         return user.is_owner or user.is_partner or user.is_accountant
     if page in CENTRAL_OWNER_PAGES:

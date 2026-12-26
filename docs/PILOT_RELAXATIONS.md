@@ -55,6 +55,16 @@ is never blocked by `soft()` (D-040). Items marked «separate» are NOT covered 
 | C2 | Backfill period: managers may enter from 1405/09/01 up to today | T-006 / D-024 | `BRANCH_BACKFILL_FROM` / `BRANCH_BACKFILL_UNTIL` (default until 1405/09/27 (2026-12-18)) | ends by itself after the date | env |
 |  | (Superseded 1405/09/28 (2026-12-19), owner D-079 / T-063: the period has **no end date** — managers may record and edit past days from `BRANCH_BACKFILL_FROM` (1405/09/01) until the owner explicitly closes it. Code: `branch.services.backfill_period` (`BRANCH_BACKFILL_UNTIL = "open"`, the new default). Close again (owner approval): set `DORIN_BRANCH_BACKFILL_UNTIL` to an end date, or empty = off; tests that rely on old days open the period themselves.) | | | | env |
 
+## W. Warehouse — ONE owner switch «دسترسی باز پایلوت» (T-094, D-115)
+
+Switch: `warehouse.WarehouseSetting.pilot_open` (owner only, «کالاها و قیمت‌ها»; ON since 1405/10/05 (2026-12-26)).
+Off = both rows below are restricted again at once; nothing saved is changed. «شروع رسمی» is separate and stays off.
+
+| # | Relaxation (now) | Since | Code | After the pilot | Switch |
+|---|---|---|---|---|---|
+| W1 | **25 % price lock warns instead of refusing** for the central side: the purchase is saved normally (in the debt), marked `lock_warned` and listed for the owner («در انتظار شما» → «بیش از ۲۵٪»). Purchases already waiting (`PurchaseDraft`) are not changed | T-094 / D-115 | `warehouse.purchases.plan`, `lock_warnings`, `mark_lock_seen` | refuse again (send to owner) | `pilot_open` |
+| W2 | **Central manager** sets the purchase price of «ثابت» items, the pack size, and adds a goods item — a new version from TODAY (later records only), logged, listed for the owner. Never yield, additives, overhead share, screw, «آنالیز غذاها» or a selling price | T-094 / D-115 | `warehouse.services.pilot_version`, `save_item(pilot=True)`, page `warehouse:cm_items` | owner only | `pilot_open` |
+
 ## D. Sessions and access
 
 | # | Item | Now (in code) | After the pilot (owner) | Switch |

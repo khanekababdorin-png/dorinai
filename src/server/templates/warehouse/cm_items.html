@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}کالا و قیمت خرید{% endblock %}
+{% block content %}
+{# T-094 (pilot, «دسترسی باز پایلوت»): the central manager — pack size, the purchase price of «ثابت» items, a new item. #}
+{# From today on, for later records only; the owner sees every change. Never yield, additives, overhead, screw or a selling price. #}
+{% include "warehouse/_head.html" with title="کالا و قیمت خرید" sub="از امروز به بعد" %}
+<section class="card wh-list" aria-label="کالاها">
+  <ul class="wh-rows">{% for r in rows %}<li>
+    <form method="post" class="wh-cmrow" novalidate>{% csrf_token %}<input type="hidden" name="act" value="row"><input type="hidden" name="item" value="{{ r.item.pk }}">
+      <p class="wh-cmrow__name"><bdi>{{ r.item.name }}</bdi> <small class="muted">{{ r.item.group.name }} · {{ r.item.get_unit_display }}</small></p>
+      <div class="wh-fields">
+        <div class="field"><label for="pk-{{ r.item.pk }}">بسته ({% if r.item.is_piece %}تعداد{% else %}کیلو{% endif %})</label><input id="pk-{{ r.item.pk }}" name="pack" value="{% if r.pack %}{{ r.pack|kg }}{% endif %}" type="text" inputmode="decimal" dir="ltr" autocomplete="off"></div>
+        {% if r.fixed %}<div class="field"><label for="pr-{{ r.item.pk }}">قیمت خرید «ثابت» (ریال)</label><input id="pr-{{ r.item.pk }}" name="price" value="{{ r.price|default_if_none:'' }}" type="text" inputmode="numeric" dir="ltr" autocomplete="off" data-amount></div>{% else %}<p class="hint">قیمت «روز»: در هر خرید نوشته می‌شود.</p>{% endif %}
+      </div>
+      <button type="submit" class="btn btn--ghost btn--sm">ذخیره</button>
+    </form>
+  </li>{% endfor %}</ul>
+</section>
+<section class="card" aria-labelledby="cm-new">
+  <details{% if form.errors %} open{% endif %}><summary class="card__head"><h2 id="cm-new">کالای تازه</h2></summary>
+  <form method="post" class="form" novalidate>{% csrf_token %}<input type="hidden" name="act" value="new">
+    {% if form.non_field_errors %}<div class="msg msg--error" role="alert">{{ form.non_field_errors.0 }}</div>{% endif %}
+    <div class="wh-fields">{% for f in form %}<div class="field"><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{% for e in f.errors %}<p class="field__error">{{ e }}</p>{% endfor %}</div>{% endfor %}</div>
+    <div class="form__actions"><button type="submit" class="btn btn--primary">ثبت کالا</button></div>
+  </form></details>
+</section>
+{% endblock %}

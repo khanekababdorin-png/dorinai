@@ -37,6 +37,24 @@
   </li>{% endfor %}</ul>{% else %}<p class="hint">چیزی در انتظار نیست.</p>{% endif %}
 </section>
 
+{# T-094 (pilot): saved by the central side beyond the 25 % lock — never waited; the owner looks #}
+<section class="card" aria-labelledby="wp-lock">
+  <h2 id="wp-lock">بیش از ۲۵٪ (ثبت‌شده با دسترسی باز پایلوت)</h2>
+  {% if lock_warnings %}<ul class="wh-wait">{% for l in lock_warnings %}<li>
+    <p class="sumline"><span class="sumline__label">{{ l.item.name }} — {{ l.qty.normalize|fa }} {{ l.item.get_buy_unit_display }}
+      <small class="wh-unitnote"><bdi>{{ l.purchase.entry.account.counterparty.name }}</bdi> — {{ l.purchase.entry.entry_date|jdate }} — قیمت قبلی {{ l.reference_price|rial }}</small></span>
+      <span class="sumline__amt">{{ l.price|rial }}</span></p>
+    <form method="post" novalidate>{% csrf_token %}<input type="hidden" name="line" value="{{ l.pk }}">
+      <a class="btn btn--ghost" href="{% url 'office:goods_edit' l.purchase.pk %}">دیدن خرید</a>
+      <button type="submit" name="act" value="lock_seen" class="btn btn--primary">دیدم</button></form>
+  </li>{% endfor %}</ul>{% else %}<p class="hint">چیزی نیست.</p>{% endif %}
+</section>
+
+<section class="card" aria-labelledby="wp-cm">
+  <h2 id="wp-cm">تغییرهای مدیر مرکزی در کالاها</h2>
+  {% if cm_changes %}<ol class="timeline">{% for a in cm_changes %}<li class="tl tl--off"><span class="tl__date">{{ a.created_at|jdatetime }}</span> <span class="tl__what"><bdi>{{ a.summary }}</bdi></span> <small>{{ a.actor.label }}</small></li>{% endfor %}</ol>{% else %}<p class="hint">چیزی نیست.</p>{% endif %}
+</section>
+
 <section class="card" aria-labelledby="wp-fixed">
   <h2 id="wp-fixed">«ثابت» بدون قیمت شما</h2>
   {% if notices %}<ul class="wh-wait">{% for l in notices %}<li>

@@ -644,6 +644,8 @@ def _goods_saved_message(request, obj, edited=False):
                                f"همراه با کالاها اصلاح شد (مقدار قبلی در سوابق ماند).") if edited else
                      (f"خرید {format_amount(e.amount)} ریال از «{e.account.counterparty.name}» ({jalali.format_date(e.entry_date)}) "
                       f"ثبت شد؛ بدهی مرکزی به او همین مقدار زیاد شد. هیچ پرداختی ثبت نشد."))
+    if any(l.lock_warned for l in obj.current_lines()):          # T-094 pilot: saved, never waits
+        messages.warning(request, f"قیمت یکی از کالاها بیش از ۲۵٪ با قیمت قبلی فرق دارد؛ خرید ثبت شد و {OWNER} آن را می‌بیند.")
     if any(l.owner_price_missing for l in obj.current_lines()):
         messages.warning(request, f"قیمت ثابت یکی از کالاها را {OWNER} هنوز تعیین نکرده؛ قیمت تایپ‌شده ثبت شد و {OWNER} آن را می‌بیند.")
 

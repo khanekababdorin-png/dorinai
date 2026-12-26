@@ -278,6 +278,10 @@ class LatestPriceTests(Base):
 
 
 class LockTests(Base):
+    def setUp(self):
+        super().setUp()
+        services.set_pilot_open(req(self.owner), False)      # T-094: the lock as it is with «دسترسی باز پایلوت» off
+
     def test_central_manager_blocked_owner_special_no_reference_no_check(self):
         self.version(self.breast, purchase_price=None)
         p = self.buy([R(item_id=self.breast.pk, qty=Decimal("10"), price=1000)], day=self.yday)   # no earlier price
@@ -427,6 +431,10 @@ class AccessTests(Base):
 
 
 class OwnerPagesTests(Base):
+    def setUp(self):
+        super().setUp()
+        services.set_pilot_open(req(self.owner), False)      # T-094: the lock as it is with «دسترسی باز پایلوت» off
+
     def test_owner_pages_render_and_actions(self):
         a = self.additive("افزودنی ۱", 200)
         self.version(self.breast, rows=[(a, Decimal("2"))])

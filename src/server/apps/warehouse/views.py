@@ -21,7 +21,7 @@ from . import access, parts, stock_views
 
 SAFE = ("GET", "HEAD", "OPTIONS")
 POST_PAGES = frozenset({"items", "item", "pending", "count", "waste", "waste_edit", "start", "groups", "group",
-                        "switches", "dishes", "dish", "koobideh"})   # every other page: GET only
+                        "switches", "dishes", "dish", "koobideh", "cm_items"})   # every other page: GET only
 
 
 def warehouse_view(page, part):
@@ -106,6 +106,55 @@ def switches(request):
     return redirect("warehouse:home")
 
 
+@warehouse_view("cm_items", "purchase")
+def cm_items(request):
+    """T-094 (pilot, «دسترسی باز پایلوت»): the central manager sets the pack size and the purchase price of «ثابت»
+    items and adds an item — from today, logged, the owner sees it. Never yield, additives, overhead share, screw or a
+    selling price (access: «cm_items», 404 when the switch is off)."""
+    from . import services
+    from .forms import CmItemForm, QtyField
+    from .models import Item, ItemVersion
+    from apps.core.fields import AmountField
+    from django import forms as dj_forms
+    today = timezone.localdate()
+    form = CmItemForm(request.POST if request.POST.get("act") == "new" else None)
+    if request.method == "POST":
+        act = request.POST.get("act")
+        try:
+            if act == "row":
+                item = get_object_or_404(Item.objects.exclude(group=Item.Group.ADDITIVE), pk=request.POST.get("item") or 0)
+                pack = QtyField(whole=item.is_piece).clean(request.POST.get("pack"))
+                price = AmountField(required=False).clean(request.POST.get("price")) if request.POST.get("price") else None
+                v = services.pilot_version(request, item, pack=pack, purchase_price=price)
+                messages.success(request, f"«{item.name}» از امروز ذخیره شد." if v else f"«{item.name}»: تغییری نبود.")
+                return redirect("warehouse:cm_items")
+            if act == "new" and form.is_valid():
+                d = form.cleaned_data
+                from django.db import transaction
+                with transaction.atomic():
+                    it = services.save_item(request, None, name=d["name"], unit=d["unit"], group=d["group"],
+                                            buy_unit=d["buy_unit"], pilot=True)
+                    services.pilot_version(request, it, pack=d.get("pack"), purchase_price=d.get("price"),
+                                           price_type=d["price_type"], new=True)
+                messages.success(request, f"کالای تازه «{it.name}» ثبت شد؛ مالک آن را می‌بیند.")
+                return redirect("warehouse:cm_items")
+        except (BusinessError, dj_forms.ValidationError) as e:
+            text = " ".join(e.messages) if isinstance(e, dj_forms.ValidationError) else str(e)
+            if act == "new":
+                form.add_error(None, text)
+            else:
+                messages.error(request, text)
+    from . import pricing, stock
+    rows = []
+    for it in stock.stock_items():
+        v = pricing.version_for(it, today)
+        rows.append({"item": it, "fixed": bool(v and v.price_type == ItemVersion.PriceType.FIXED),
+                     "price": v.purchase_price if v else None,
+                     "pack": (v.pack_pieces if it.is_piece else v.pack_kg) if v else None})
+    return render(request, "warehouse/cm_items.html", _ctx(request, "purchase", rows=rows, form=form,
+                                                           back=reverse("warehouse:home")))
+
+
 @warehouse_view("places", "stock")
 def places(request):
     target = "warehouse:place" if request.user.is_partner else "warehouse:stock"
@@ -121,6 +170,8 @@ def _place_page(request, place):
         shortcuts = [{"label": "خرید کالا", "url": reverse("office:purchases"),
                       "enter": access.can_enter(u, "purchase", place)},
                      {"label": "فروش به شعبه", "url": reverse("office:home"), "enter": access.can_enter(u, "sale", place)}]
+        if access.can_open(u, "cm_items"):         # T-094 pilot
+            shortcuts.append({"label": "کالا و قیمت خرید", "url": reverse("warehouse:cm_items"), "enter": True})
     back = reverse("warehouse:home") if (u.is_partner or u.is_owner) else None
     return render(request, "warehouse/place.html", _ctx(request, "stock", place, tiles=_place_tiles(u, place),
                                                         shortcuts=shortcuts, back=back))
@@ -194,6 +245,11 @@ def items(request):
     item invoices whose amount was changed."""
     from . import services
     from .forms import OfficialStartForm
+    if request.method == "POST" and request.POST.get("pilot") in ("0", "1"):      # T-094: «دسترسی باز پایلوت»
+        on = request.POST["pilot"] == "1"
+        services.set_pilot_open(request, on)
+        messages.success(request, f"«دسترسی باز پایلوت» {'روشن' if on else 'خاموش'} شد.")
+        return redirect("warehouse:items")
     if request.method == "POST":
         f = OfficialStartForm(request.POST)
         f.is_valid()
@@ -212,7 +268,7 @@ def items(request):
     response = render(request, "warehouse/items.html", _ctx(
         request, "items", gbar=groups.bar(request, usable, g), group=g,
         rows=services.item_rows(group=g) if g is not None else [],
-        pending_count=purchases.pending_count(), official=services.official_start(),
+        pending_count=purchases.pending_count(), official=services.official_start(), pilot=purchases.pilot_open(),
         setting=WarehouseSetting.objects.filter(pk=1).select_related("changed_by").first(),
         changed_count=len(services.changed_invoices()), form=OfficialStartForm(), back=reverse("warehouse:home")))
     return groups.remember(response, g, request)
@@ -475,6 +531,8 @@ def pending(request):
                 messages.success(request, "ردیف به کالا وصل شد.")
             elif act == "seen":
                 purchases.mark_seen(request, get_object_or_404(PurchaseLine, pk=request.POST.get("line")))
+            elif act == "lock_seen":                  # T-094 pilot
+                purchases.mark_lock_seen(request, get_object_or_404(PurchaseLine, pk=request.POST.get("line")))
         except BusinessError as e:
             messages.error(request, str(e))
         return redirect("warehouse:pending")
@@ -487,5 +545,8 @@ def pending(request):
         d.total = purchases.total_of(planned)
     return render(request, "warehouse/pending.html", _ctx(
         request, "items", drafts=drafts, unknown=purchases.unknown_lines(), notices=purchases.fixed_notices(),
+        lock_warnings=purchases.lock_warnings(),
+        cm_changes=AuditLog.objects.filter(action__in=("warehouse.item.create", "warehouse.item.version"),
+                                           actor__role="central_manager").select_related("actor").order_by("-id")[:30],
         items=Item.objects.filter(is_active=True).order_by("group", "sort_order", "id"),
         back=reverse("warehouse:items")))

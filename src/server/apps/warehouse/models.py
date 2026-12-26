@@ -208,13 +208,17 @@ class ItemVersion(models.Model):
 
 class WarehouseSetting(models.Model):
     """ONE row (pk=1): «شروع رسمی». Off: the central manager may type the final amount of an item invoice. On: nobody
-    types an amount for an item invoice any more (also not the owner); mistakes are corrected only by item / packs."""
+    types an amount for an item invoice any more (also not the owner); mistakes are corrected only by item / packs.
+    T-094 (owner): «دسترسی باز پایلوت» (`pilot_open`, owner only, on): the 25 % price lock warns instead of refusing
+    (the purchase is saved and listed for the owner), and the central manager may set the purchase price of «ثابت»
+    items, add an item and set pack sizes (later records only, logged). docs/PILOT_RELAXATIONS.md E1–E2."""
     official_start = models.BooleanField("شروع رسمی", default=False)
+    pilot_open = models.BooleanField("دسترسی باز پایلوت", default=True)
     changed_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     changed_at = models.DateTimeField(null=True, blank=True)
 
     def snapshot(self):
-        return {"official_start": self.official_start}
+        return {"official_start": self.official_start, "pilot_open": self.pilot_open}
 
 
 class VersionAdditive(models.Model):
@@ -282,6 +286,9 @@ class PurchaseLine(models.Model):
     price_kind = models.CharField(max_length=8, choices=PriceKind.choices)
     owner_price_missing = models.BooleanField(default=False)     # «ثابت» without the owner's price: typed (notice)
     special_price = models.BooleanField(default=False)           # beyond the 25 % lock, approved by the owner
+    # T-094 (pilot, «دسترسی باز پایلوت»): beyond the 25 % lock, saved by the central side with a warning; the owner sees it
+    lock_warned = models.BooleanField(default=False)
+    lock_seen_at = models.DateTimeField(null=True, blank=True)
     reference_price = models.BigIntegerField(null=True, blank=True)    # what the 25 % lock compared with (info)
     output_qty = models.DecimalField("کیلوی خام این محصول", max_digits=12, decimal_places=3, null=True, blank=True)
     yield_kg = models.DecimalField(max_digits=8, decimal_places=3, null=True, blank=True)       # used (owner only)

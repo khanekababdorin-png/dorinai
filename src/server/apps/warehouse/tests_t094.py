@@ -496,3 +496,87 @@ class DeductionTests(SalesBase):
         self.assertIn("مصرف فروش", page)
         self.assertNotIn("9001", page)
         self.assertNotIn("۹۰۰۱", page)
+
+
+# ------------------------------------------------------------------ part D: «دسترسی باز پایلوت» (owner switch)
+
+from . import purchases as wp, services as wsvc  # noqa: E402
+from .models import ItemVersion, PurchaseDraft, PurchaseLine  # noqa: E402
+from .tests_t093a import R  # noqa: E402
+
+
+class PilotTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.buy([R(item_id=self.plain.pk, qty=D("10"), price=1000)], day=self.d[5])     # reference 1000
+
+    def test_switch_is_on_and_owner_only(self):
+        self.assertTrue(wp.pilot_open())
+        with self.assertRaises(PermissionDenied):
+            wsvc.set_pilot_open(req(self.cm), False)
+        self.login(self.cm)
+        self.assertEqual(self.client.post(reverse("warehouse:items"), {"pilot": "0"}).status_code, 404)
+        self.assertTrue(wp.pilot_open())
+
+    def test_beyond_25_percent_warns_and_saves(self):
+        drafts = PurchaseDraft.objects.count()
+        before = self.invoices()
+        p = self.buy([R(item_id=self.plain.pk, qty=D("10"), price=2000)], day=self.d[2])
+        self.assertEqual(self.invoices(), before + 20000)                 # saved normally, in the debt
+        line = p.current_lines().get()
+        self.assertTrue(line.lock_warned)
+        self.assertFalse(line.special_price)
+        self.assertEqual(PurchaseDraft.objects.count(), drafts)           # nothing waits
+        self.assertIn(line, list(wp.lock_warnings()))
+        wp.mark_lock_seen(req(self.owner), line)
+        self.assertNotIn(line, list(wp.lock_warnings()))
+
+    def test_switch_off_refuses_again(self):
+        wsvc.set_pilot_open(req(self.owner), False)
+        with self.assertRaises(wp.PriceLocked):
+            self.buy([R(item_id=self.plain.pk, qty=D("10"), price=2000)], day=self.d[2])
+        self.login(self.cm)
+        self.assertEqual(self.client.get(reverse("warehouse:cm_items")).status_code, 404)
+
+    def test_central_manager_fixed_price_pack_and_new_item(self):
+        loin_v = self.version(self.loin, price_type="fixed", purchase_price=5000, yield_kg=D("70"), overhead=321)
+        self.assertIsNotNone(loin_v)
+        v = wsvc.pilot_version(req(self.cm), self.loin, pack=D("4"), purchase_price=6000)
+        self.assertEqual((v.purchase_price, v.pack_kg, v.yield_kg, v.overhead, v.effective_date),
+                         (6000, D("4"), D("70"), 321, self.today))          # every other field copied, from today
+        with self.assertRaises(BusinessError):                              # «روز»: price typed on each purchase
+            wsvc.pilot_version(req(self.cm), self.plain, purchase_price=1)
+        self.login(self.cm)
+        page = self.client.get(reverse("warehouse:cm_items")).content.decode().split("<main", 1)[1]
+        for secret in ("بازده", "افزودنی", "سهم هزینه", "پیچ", "321", "۳۲۱"):
+            self.assertNotIn(secret, page)
+        r = self.client.post(reverse("warehouse:cm_items"), {"act": "new", "name": "کالای آزمون تازه", "group": "cold",
+                                                            "unit": "kg", "buy_unit": "kg", "price_type": "fixed",
+                                                            "price": "7000", "pack": "2.5"})
+        self.assertEqual(r.status_code, 302)
+        it = Item.objects.get(name="کالای آزمون تازه")
+        nv = ItemVersion.objects.get(item=it)
+        self.assertEqual((nv.price_type, nv.purchase_price, nv.pack_kg, nv.yield_kg), ("fixed", 7000, D("2.5"), None))
+        self.login(self.owner)
+        self.assertIn("کالای آزمون تازه", self.client.get(reverse("warehouse:pending")).content.decode())
+
+    def test_central_manager_never_touches_owner_fields_or_additives(self):
+        with self.assertRaises(PermissionDenied):
+            wsvc.add_version(req(self.cm), self.loin, effective_date=self.today, data={"yield_kg": D("1")})
+        with self.assertRaises(PermissionDenied):
+            wsvc.save_item(req(self.cm), self.loin, name="x", unit="kg", pilot=True)
+        with self.assertRaises(PermissionDenied):
+            wsvc.save_item(req(self.cm), None, name="x", unit="kg", group="additive", pilot=True)
+        for u in (self.mf, self.partner, self.acct):
+            self.login(u)
+            self.assertIn(self.client.get(reverse("warehouse:cm_items")).status_code, (403, 404))
+        self.login(self.cm)
+        for url in (reverse("warehouse:items"), reverse("warehouse:item", args=[self.loin.pk]),
+                    reverse("warehouse:dishes"), reverse("warehouse:koobideh"), reverse("warehouse:groups")):
+            self.assertEqual(self.client.get(url).status_code, 404, url)
+
+    def test_official_start_untouched(self):
+        self.assertFalse(wsvc.official_start())
+        wsvc.set_pilot_open(req(self.owner), False)
+        wsvc.set_pilot_open(req(self.owner), True)
+        self.assertFalse(wsvc.official_start())

@@ -46,10 +46,13 @@ def moves(place, first, last, ids):
     from .stock import Move
     if first > last:
         return []
+    from . import swap
     ids = set(ids)
     book = dishes.Book()
     per = defaultdict(lambda: [Decimal(0), False])
     open_days = set()
+    shares = swap.shares()                      # T-095: members of complete interchangeable groups
+    wanted = ids | (set(shares) if shares and ids & set(shares) else set())
     for day, code, qty in sold(place, first, last):
         u = book.on(code, day)
         if u is None or u.koob_missing or u.sub_missing:
@@ -59,17 +62,21 @@ def moves(place, first, last, ids):
         if u is None or u.status == dishes.NO_STOCK:
             continue
         for item_id, a in u.items.items():
-            if item_id not in ids:
+            if item_id not in wanted:
                 continue
             if a is None:
                 per[(item_id, day)][1] = True
             else:
                 per[(item_id, day)][0] += a * Decimal(qty)
     for day in open_days:
-        for item_id in ids:
+        for item_id in wanted:
             per[(item_id, day)][1] = True
+    if shares and ids & set(shares):
+        per = swap.split_nights(per, shares)
     out = []
     for (item_id, day), (amount, soft) in sorted(per.items(), key=lambda kv: (kv[0][1], kv[0][0])):
+        if item_id not in ids:
+            continue
         out.append((item_id, Move("use", day, -1, {}, amount.quantize(Q3), None, True, soft=soft)))
     return out
 

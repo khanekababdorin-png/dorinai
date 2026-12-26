@@ -1,0 +1,6 @@
+{% load fa %}{# T-095 (owner only): the items of an interchangeable group — tick + usual share (percent). #}
+<p class="hint">سهم‌ها جمعاً ۱۰۰ باشد؛ تا آن وقت مصرف هر کالا همان آنالیز خودش است.</p>
+<ul class="fgrid">{% for r in rows %}<li class="fbox{% if r.taken %} is-off{% endif %}">
+  <label class="wh-check"><input type="checkbox" name="{{ p }}m-{{ r.item.pk }}" value="1"{% if r.on %} checked{% endif %}{% if r.taken %} disabled{% endif %}> <bdi>{{ r.item.name }}</bdi></label>
+  {% if r.taken %}<small class="muted">در گروه دیگر</small>{% else %}<input name="{{ p }}s-{{ r.item.pk }}" value="{% if r.share is not None %}{{ r.share|floatformat:'-2'|fa }}{% endif %}" type="text" inputmode="decimal" dir="ltr" placeholder="٪" aria-label="سهم {{ r.item.name }}" autocomplete="off">{% endif %}
+</li>{% endfor %}</ul>

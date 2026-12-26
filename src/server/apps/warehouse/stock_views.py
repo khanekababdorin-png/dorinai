@@ -231,8 +231,55 @@ def _save_waste(request, place, form, waste=None):
         return None
 
 
+class BackWasteForm(forms.Form):
+    """T-095 part D: a branch's «پشت‌چرخی» — only kg, on the day it is thrown away."""
+    day = JalaliDateField(label="تاریخ")
+    kg = QtyField(label="کیلو", required=True)
+    client_token = forms.CharField(widget=forms.HiddenInput, required=False)
+
+
+def back_waste(request, place, ctx):
+    """T-095 (owner) part D: «پشت‌چرخی» of a branch. The manager enters kg only; nothing about where it is deducted."""
+    from . import swap
+    from .models_swap import BackWaste
+    enter = svc.can_write(request.user, place)
+    form = BackWasteForm(request.POST if request.method == "POST" and request.POST.get("act") == "back" else None,
+                         initial={"day": timezone.localdate(), "client_token": uuid.uuid4().hex})
+    if request.method == "POST" and enter:
+        act = request.POST.get("act")
+        try:
+            if act == "back" and form.is_valid():
+                swap.save_back_waste(request, place, day=form.cleaned_data["day"], kg=form.cleaned_data["kg"],
+                                     client_token=form.cleaned_data.get("client_token") or None)
+                messages.success(request, "پشت‌چرخی ثبت شد.")
+                return redirect(f"{request.path}?kind=back")
+            if act in ("void", "restore"):
+                w = get_object_or_404(BackWaste, pk=request.POST.get("pk") or 0, location=place)
+                if act == "void":
+                    swap.void_back_waste(request, w, request.POST.get("reason"))
+                else:
+                    swap.restore_back_waste(request, w)
+                messages.success(request, "انجام شد.")
+                return redirect(f"{request.path}?kind=back")
+        except BusinessError as e:
+            form.add_error(None, str(e))
+    qs = BackWaste.objects.filter(location=place).select_related("created_by")
+    if not request.user.is_owner:
+        qs = qs.filter(is_void=False)
+    rows = list(qs[:RECENT * 2])
+    for w in rows:
+        w.text = svc.amount_text(w.kg, False)
+        w.can_void = not w.is_void and (request.user.is_owner or w.created_by_id == request.user.pk) and enter
+    return render(request, "warehouse/central_waste.html", {**ctx, "enter": enter, "kind": "back", "back_form": form,
+                                                           "back_rows": rows, "rows": [], "has_back": True})
+
+
 def waste(request, place, ctx):
     ctx = dict(ctx)
+    has_back = not svc.access.is_central(place)          # T-095 part D: «پشت‌چرخی» at a branch
+    if has_back and (request.POST.get("kind") if request.method == "POST" else request.GET.get("kind")) == "back":
+        return back_waste(request, place, ctx)
+    ctx["has_back"] = has_back
     g = _pick(request, ctx, groups.stock_groups())
     if g is None:                       # T-093g: choose the group first
         return render(request, "warehouse/central_waste.html", {**ctx, "enter": False, "rows": [], "more": False})

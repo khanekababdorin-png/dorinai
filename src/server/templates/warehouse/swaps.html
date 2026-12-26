@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}کالاهای جایگزین{% endblock %}
+{% block content %}
+{# T-095 (owner only) part D: interchangeable items. The group TOTAL is judged; the split is an estimate from the #}
+{# usual share. Staff never see this page, a group or a share. #}
+{% include "warehouse/_head.html" with title="کالاهای جایگزین" live=True %}
+{% for x in groups %}
+<section class="card" aria-labelledby="sw-{{ x.g.pk }}">
+  <div class="card__head"><h2 id="sw-{{ x.g.pk }}">{{ x.g.name }}{% if not x.g.is_active %} <span class="pill pill--muted">خاموش</span>{% endif %}{% if x.g.takes_back_waste %} <span class="pill">پشت‌چرخی</span>{% endif %}</h2></div>
+  {% for rp in x.reps %}<div class="sw-rep">
+    <h3 class="sw-rep__place">{{ rp.place }}</h3>
+    {% if not rp.r %}<p class="muted">هنوز همهٔ کالاهای گروه با هم شمرده نشده‌اند.</p>
+    {% else %}
+    <div class="sumline"><span class="sumline__label">شمارش {{ rp.r.day|jdate }} — کل گروه</span><span class="sumline__amt">{% if rp.r.diff is None %}<span class="missing">ناقص</span>{% elif rp.r.diff == 0 %}<span class="is-good">درست</span>{% elif rp.r.diff < 0 %}<span class="is-bad">کسری {{ rp.r.diff|floatformat:"-3"|cut:"-"|fa }} {% if x.g.members.all.0.item.is_piece %}عدد{% else %}کیلو{% endif %}</span>{% else %}<span class="is-good">اضافه {{ rp.r.diff|floatformat:"-3"|fa }} {% if x.g.members.all.0.item.is_piece %}عدد{% else %}کیلو{% endif %}</span>{% endif %}</span></div>
+    {% if rp.r.back_kg %}<p class="hint">پشت‌چرخی این دوره: {{ rp.r.back_kg|floatformat:"-3"|fa }} کیلو (از کل گروه کم شد)</p>{% endif %}
+    <ul class="wh-rows">{% for l in rp.r.lines %}<li class="sumline"><span class="sumline__label"><bdi>{{ l.item.name }}</bdi> <small>معمول {% if l.usual is None %}—{% else %}{{ l.usual|floatformat:"-2"|fa }}٪{% endif %}</small></span><span class="sumline__amt">{% if l.real is None %}<span class="missing">—</span>{% else %}{{ l.real|floatformat:"-1"|fa }}٪{% endif %}{% if l.far %} <span class="pill pill--bad">دور از معمول</span>{% endif %}</span></li>{% endfor %}</ul>
+    {% endif %}
+  </div>{% endfor %}
+  <details class="sw-edit"><summary><strong>تغییر گروه</strong></summary>
+    <form method="post">{% csrf_token %}<input type="hidden" name="act" value="edit"><input type="hidden" name="pk" value="{{ x.g.pk }}">
+      <div class="field"><label for="g{{ x.g.pk }}-name">نام</label><input id="g{{ x.g.pk }}-name" name="g{{ x.g.pk }}-name" value="{{ x.g.name }}" maxlength="100" required></div>
+      {% include "warehouse/_swap_rows.html" with rows=x.rows p=x.prefix %}
+      <div class="chips"><label class="chip"><input type="radio" name="g{{ x.g.pk }}-active" value="1"{% if x.g.is_active %} checked{% endif %}> روشن</label><label class="chip"><input type="radio" name="g{{ x.g.pk }}-active" value="0"{% if not x.g.is_active %} checked{% endif %}> خاموش</label></div>
+      <button type="submit" class="btn btn--primary">ذخیره</button>
+    </form>
+  </details>
+</section>
+{% empty %}<p class="card muted">هنوز گروهی ساخته نشده است.</p>{% endfor %}
+<details class="card"><summary><strong>+ گروه تازه</strong></summary>
+  <form method="post">{% csrf_token %}<input type="hidden" name="act" value="new">
+    <div class="field"><label for="n-name">نام</label><input id="n-name" name="n-name" maxlength="100" required></div>
+    {% include "warehouse/_swap_rows.html" with rows=new_rows p="n-" %}
+    <button type="submit" class="btn btn--primary">ساختن</button>
+  </form>
+</details>
+<section class="card" aria-labelledby="sw-back">
+  <div class="card__head"><h2 id="sw-back">پشت‌چرخی از کدام گروه کم شود؟</h2></div>
+  <form method="post">{% csrf_token %}<input type="hidden" name="act" value="link">
+    <div class="chips"><label class="chip"><input type="radio" name="back_group" value=""{% if not linked %} checked{% endif %}> هیچ‌کدام</label>
+      {% for x in groups %}<label class="chip"><input type="radio" name="back_group" value="{{ x.g.pk }}"{% if linked.pk == x.g.pk %} checked{% endif %}> {{ x.g.name }}</label>{% endfor %}</div>
+    <button type="submit" class="btn btn--primary">ذخیره</button>
+  </form>
+</section>
+{% endblock %}

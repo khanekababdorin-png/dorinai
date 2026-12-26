@@ -211,6 +211,7 @@ class ItemStock:
     moves: list
     current_size: Decimal | None = None
     nights: set | None = None                           # T-094: a branch — the days that have a live night file
+    in_swap: bool = False                               # T-095: in an interchangeable group (judged on the group total)
 
     @property
     def branch(self):
@@ -410,7 +411,10 @@ def load(place, items, day=None) -> dict:
         if firsts:
             for item_id, m in use.moves(place, min(firsts) + timedelta(days=1), max(day, timezone.localdate()), ids):
                 moves[item_id].append(m)
-    return {i.pk: ItemStock(i, starts.get(i.pk), counts[i.pk], moves[i.pk], current_size(i, day), nights) for i in items}
+    from .models_swap import SwapMember
+    swapped = set(SwapMember.objects.filter(group__is_active=True, item_id__in=ids).values_list("item_id", flat=True))
+    return {i.pk: ItemStock(i, starts.get(i.pk), counts[i.pk], moves[i.pk], current_size(i, day), nights,
+                            i.pk in swapped) for i in items}
 
 
 def stock_items(group=None, include_inactive=False):
@@ -448,6 +452,10 @@ def overview(place, day=None, group=None):
 def diff_view(s, count):
     """What the pages show of a count's difference: {"text", "css"} or a short reason instead of a number."""
     d = s.diff(count)
+    if d is not None and s.in_swap:
+        # T-095 (owner): an interchangeable item is judged on its group TOTAL (owner page), never per item; the pages
+        # say only that it was counted (staff never see the group)
+        return {"note": "شمرده شد"}
     if d is None:
         if s.in_old_records(count.day):
             return {"note": "پیش از شروع"}

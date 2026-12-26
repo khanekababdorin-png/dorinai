@@ -22,7 +22,7 @@ from . import access, parts, stock_views
 
 SAFE = ("GET", "HEAD", "OPTIONS")
 POST_PAGES = frozenset({"items", "item", "pending", "count", "waste", "waste_edit", "start", "groups", "group",
-                        "switches", "dishes", "dish", "koobideh", "cm_items"})   # every other page: GET only
+                        "switches", "dishes", "dish", "koobideh", "cm_items", "swaps"})   # every other page: GET only
 
 
 def warehouse_view(page, part):
@@ -83,7 +83,13 @@ def home(request):
                      "reminds": [{"group": g, "r": groups.reminder(central, g)} for g in groups.stock_groups()]}
         tiles = [("کالاها و قیمت‌ها", reverse("warehouse:items"), "items"), ("گروه‌ها", reverse("warehouse:groups"), "items"),
                  ("موجودی", reverse("warehouse:places"), "stock"),
-                 ("مقایسهٔ شعبه‌ها", reverse("warehouse:compare"), "compare"), ("آنالیز غذاها", reverse("warehouse:dishes"), "dishes")]
+                 ("مقایسهٔ شعبه‌ها", reverse("warehouse:compare"), "compare"), ("آنالیز غذاها", reverse("warehouse:dishes"), "dishes"),
+                 ("کالاهای جایگزین", reverse("warehouse:swaps"), "items")]          # T-095 part D
+        from . import swap
+        far = swap.far_count()            # T-095 part D: a real share far from the usual one (owner only)
+        if far:
+            tiles = [(f"{l} ({jalali.to_fa_digits(far)} دور از معمول)" if p == "items" and x == reverse("warehouse:swaps")
+                      else l, x, p) for l, x, p in tiles]
         switches = [{"place": p, "label": access.place_label(p), "on": parts.place_on(p)} for p in access.all_places()]
         return render(request, "warehouse/hub.html", _ctx(request, "stock", tiles=[
             {"label": l, "url": x, "soon": not parts.is_on(p, central)} for l, x, p in tiles], switches=switches, **extra))
@@ -551,3 +557,10 @@ def pending(request):
                                            actor__role="central_manager").select_related("actor").order_by("-id")[:30],
         items=Item.objects.filter(is_active=True).order_by("group", "sort_order", "id"),
         back=reverse("warehouse:items")))
+
+
+@warehouse_view("swaps", "items")
+def swaps(request):
+    """T-095 (owner only) part D: «کالاهای جایگزین» — warehouse.swap_views / warehouse.swap."""
+    from . import swap_views
+    return swap_views.page(request, _ctx(request, "items"))

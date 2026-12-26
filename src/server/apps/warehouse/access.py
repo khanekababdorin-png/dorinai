@@ -17,7 +17,8 @@ from apps.core.models import Location
 from . import parts
 
 OWNER_PAGES = frozenset({"items", "item", "changed", "compare", "dishes", "dish", "koobideh", "pending", "groups",
-                         "group", "switches"})    # T-093g: groups; T-094: dishes, koobideh, place switches
+                         "group", "switches", "swaps"})    # T-093g: groups; T-094: dishes, koobideh, place switches;
+#                                                            T-095: interchangeable items (owner only)
 PLACE_PAGES = frozenset({"place", "stock", "stock_item", "count", "waste"})
 CENTRAL_OWNER_PAGES = frozenset({"start"})        # «شروع از این موجودی» (owner; T-094: every switched-on place)
 CENTRAL_WRITE_PAGES = frozenset({"waste_edit"})   # correct one waste record (owner; the place's own manager)

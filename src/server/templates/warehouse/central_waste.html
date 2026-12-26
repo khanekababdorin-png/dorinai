@@ -4,6 +4,32 @@
 {% block content %}
 {# T-093b (owner, D-112): waste of central — item, amount, reason; lowers the stock only (no money). #}
 {% if group %}{% include "warehouse/_head.html" with title="ضایعات "|add:group.name sub=place_name %}{% else %}{% include "warehouse/_head.html" with title="ضایعات" sub=place_name %}{% endif %}
+{% if has_back %}{# T-095 part D: a branch — goods waste or «پشت‌چرخی» (kg only) #}
+<nav class="chips chips--links wh-kind" aria-label="نوع">
+  <a class="chip{% if kind != 'back' %} is-on{% endif %}" href="{{ request.path }}"{% if kind != 'back' %} aria-current="page"{% endif %}>ضایعات کالا</a>
+  <a class="chip{% if kind == 'back' %} is-on{% endif %}" href="{{ request.path }}?kind=back"{% if kind == 'back' %} aria-current="page"{% endif %}>پشت‌چرخی</a>
+</nav>{% endif %}
+{% if kind == "back" %}
+{% if enter %}<form method="post" class="card form narrow" novalidate{% if back_form.errors %} data-dirty{% endif %}>
+  <h2>پشت‌چرخی</h2>{% csrf_token %}<input type="hidden" name="kind" value="back"><input type="hidden" name="act" value="back">
+  {% for e in back_form.non_field_errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
+  {% for field in back_form.hidden_fields %}{{ field }}{% endfor %}
+  {% for field in back_form.visible_fields %}{% include "accounts/_field.html" %}{% endfor %}
+  <div class="form__actions"><button type="submit" class="btn btn--primary">ثبت</button></div>
+</form>{% endif %}
+<section class="card" aria-labelledby="wh-bhist">
+  <div class="card__head"><h2 id="wh-bhist">سوابق پشت‌چرخی</h2></div>
+  <ol class="timeline" aria-label="سوابق پشت‌چرخی، جدیدترین بالا">
+  {% for w in back_rows %}<li class="tl {% if w.is_void %}tl--off{% else %}tl--inv{% endif %}"><details>
+    <summary><span class="tl__date">{{ w.day|jdate }}</span><span class="tl__what">پشت‌چرخی{% if w.is_void %} <span class="pill pill--muted">حذف‌شده</span>{% endif %}</span><strong class="tl__amt">{{ w.text }}</strong></summary>
+    <div class="tl__body"><p>{{ w.created_by.label }}{% if w.void_reason %} · علت حذف: {{ w.void_reason }}{% endif %}</p>
+      {% if w.can_void %}<form method="post" class="wh-inline">{% csrf_token %}<input type="hidden" name="kind" value="back"><input type="hidden" name="act" value="void"><input type="hidden" name="pk" value="{{ w.pk }}"><label class="visually-hidden" for="bw-r-{{ w.pk }}">علت حذف</label><input id="bw-r-{{ w.pk }}" name="reason" placeholder="علت حذف" required><button type="submit" class="btn btn--ghost btn--sm">حذف</button></form>{% endif %}
+      {% if w.is_void and user.is_owner %}<form method="post">{% csrf_token %}<input type="hidden" name="kind" value="back"><input type="hidden" name="act" value="restore"><input type="hidden" name="pk" value="{{ w.pk }}"><button type="submit" class="btn btn--ghost btn--sm">برگرداندن</button></form>{% endif %}
+    </div></details></li>
+  {% empty %}<li class="muted">هنوز ثبت نشده است.</li>{% endfor %}
+  </ol>
+</section>
+{% else %}
 {# T-093g: the groups first; the form and the records of the chosen group only #}
 {% include "warehouse/_groups.html" %}
 {% if group %}
@@ -44,5 +70,6 @@
   {% empty %}<li class="tl tl--empty">هنوز ضایعاتی ثبت نشده است.</li>{% endfor %}
   </ol>
 </section>
+{% endif %}
 {% endif %}
 {% endblock %}

@@ -17,6 +17,7 @@ urlpatterns = [
     path("switches/", v.switches, name="switches"),              # owner only (T-094)
     path("goods/", v.cm_items, name="cm_items"),                 # owner + central manager, pilot switch (T-094)
     path("compare/", v.compare, name="compare"),                 # owner only
+    path("swaps/", v.swaps, name="swaps"),                       # owner only (T-095: interchangeable items)
     path("dishes/", v.dishes, name="dishes"),                    # owner only
     path("dishes/new/", v.dish, name="dish_new"),                # owner only (T-094)
     path("dishes/koobideh/", v.koobideh, name="koobideh"),       # owner only (T-094, confidential)

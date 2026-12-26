@@ -9,7 +9,7 @@
   <div class="wh-listhead" aria-hidden="true"><span>گروه</span><span>کالا</span></div>
   <ul class="wh-rows wh-grouplist">{% for g in rows %}<li{% if not g.is_active %} class="is-off"{% endif %}><a class="sumline" href="{% url 'warehouse:group' g.pk %}">
     <span class="sumline__label">{{ g.name }}{% if not g.is_active %} <span class="pill pill--muted">خاموش</span>{% endif %}
-      <small>{% if g.is_additive %}فقط شما · فروش و موجودی ندارد{% else %}{{ g.get_count_method_display }} · {{ g.get_count_rhythm_display }}{% endif %}</small></span>
+      <small>{% if g.is_additive %}فروش ندارد · {% endif %}{{ g.get_count_method_display }} · {{ g.get_count_rhythm_display }}</small></span>
     <span class="sumline__amt">{{ g.n|fa }}</span></a></li>{% endfor %}</ul>
 </section>
 

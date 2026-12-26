@@ -414,9 +414,10 @@ def load(place, items, day=None) -> dict:
 
 
 def stock_items(group=None, include_inactive=False):
-    """T-093g: the stocked items — every group but the additives; `group` (a group or a code) = only that group.
-    Entry forms (include_inactive=False) offer only active items of switched-on groups."""
-    qs = Item.objects.exclude(group=Item.Group.ADDITIVE).select_related("group")
+    """T-093g: the stocked items; `group` (a group or a code) = only that group. T-095 part C (owner): the additives
+    are stocked and counted too (central and branches). Entry forms (include_inactive=False) offer only active items of
+    switched-on groups."""
+    qs = Item.objects.select_related("group")
     if group is not None:
         qs = qs.filter(group=group)
     if not include_inactive:
@@ -564,7 +565,7 @@ def _require_owner(user):
 
 
 def _check_item(item):
-    if item is None or not item.is_goods:          # T-093g: every group but the additives
+    if item is None:                               # T-095 part C: every group, the additives included
         raise BusinessError("کالا را از فهرست کالاهای انبار انتخاب کنید.")
 
 

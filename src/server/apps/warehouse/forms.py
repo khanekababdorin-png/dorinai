@@ -156,8 +156,6 @@ class GroupForm(forms.Form):
             del self.fields["sort_order"], self.fields["is_active"]
         elif group.is_system:
             del self.fields["is_active"]             # «سردخانه» / «افزودنی‌ها» are never switched off
-        if group is not None and group.is_additive:  # additives are never counted
-            del self.fields["count_method"], self.fields["count_rhythm"]
 
     def clean(self):
         d = super().clean()
@@ -165,8 +163,6 @@ class GroupForm(forms.Form):
         if g is not None:
             if "is_active" not in self.fields:
                 d["is_active"] = True
-            if g.is_additive:
-                d["count_method"], d["count_rhythm"] = g.count_method, g.count_rhythm
         return d
 
 

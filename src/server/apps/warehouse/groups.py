@@ -39,6 +39,17 @@ def by_code(code):
     return ItemGroup.objects.filter(code=code).first() if code else None
 
 
+def stock_groups(active_only=True):
+    """T-095 part C (owner): the groups that are STOCKED and COUNTED — every group, the additives included (each with its
+    own count rhythm), at central and at the branches. Selling to a branch still uses goods_groups (no additive)."""
+    qs = ItemGroup.objects.all()
+    if active_only:
+        qs = qs.filter(is_active=True)
+    # the additives group is shown only once it has an active item (no empty choice before the owner defines one)
+    return [g for g in qs.order_by("sort_order", "id")
+            if not g.is_additive or Item.objects.filter(group=g, is_active=True).exists()]
+
+
 def goods_groups(active_only=True):
     """The groups that are sold, stocked and counted (every group but the additives)."""
     qs = ItemGroup.objects.exclude(code=ItemGroup.ADDITIVE)
@@ -91,8 +102,6 @@ def save_group(request, group=None, *, name, sort_order=None, is_active=True, co
         raise BusinessError("زمان شمارش را انتخاب کنید.")
     if group is not None and group.is_system and not is_active:
         raise BusinessError(f"گروه «{group.name}» خاموش نمی‌شود؛ فقط نامش عوض می‌شود.")
-    if group is not None and group.is_additive:
-        count_method, count_rhythm = group.count_method, group.count_rhythm      # additives are never counted
     _check_method(group, count_method)
     if sort_order is None:
         sort_order = group.sort_order if group is not None else (

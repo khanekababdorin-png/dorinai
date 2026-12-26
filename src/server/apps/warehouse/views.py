@@ -80,7 +80,7 @@ def home(request):
         if central is not None and parts.is_on("stock", central):
             from . import groups, stock as svc
             extra = {"stock_place": central, "stock_rows": svc.overview(central),
-                     "reminds": [{"group": g, "r": groups.reminder(central, g)} for g in groups.goods_groups()]}
+                     "reminds": [{"group": g, "r": groups.reminder(central, g)} for g in groups.stock_groups()]}
         tiles = [("کالاها و قیمت‌ها", reverse("warehouse:items"), "items"), ("گروه‌ها", reverse("warehouse:groups"), "items"),
                  ("موجودی", reverse("warehouse:places"), "stock"),
                  ("مقایسهٔ شعبه‌ها", reverse("warehouse:compare"), "compare"), ("آنالیز غذاها", reverse("warehouse:dishes"), "dishes")]

@@ -348,22 +348,20 @@ class SeveralGroupsTests(Base):
 
 class AdditivesStayOwnerOnlyTests(Base):
     def test_additives_never_reach_other_roles_or_stock(self):
+        """(Superseded 1405/10/06 (2026-12-27), T-095 part C, owner: additives ARE stocked and counted now; they are
+        still never sold, and the additives list with its amounts stays owner only.)"""
         g = self.group()
         self.simple_item(g)
         a = self.additive("افزودنی ۷")
         self.version(self.breast, rows=[(a, D("2"))])
         self.assertNotIn(a.pk, [c["id"] for c in pricing.catalog(self.today)])
-        self.assertNotIn(a.pk, [i.pk for i in stock.stock_items(include_inactive=True)])
-        with self.assertRaises(BusinessError):
-            stock.save_counts(req(self.cm), self.kitchen, self.today, {a: T([], D("1"))})
-        pages = [reverse("warehouse:stock", args=[self.kitchen.code]), reverse("warehouse:count", args=[self.kitchen.code]),
-                 reverse("warehouse:waste", args=[self.kitchen.code]), reverse("office:branch", args=["fatemi"])]
+        self.assertIn(a.pk, [i.pk for i in stock.stock_items(include_inactive=True)])       # T-095: stocked
+        stock.save_counts(req(self.cm), self.kitchen, self.today, {a: T([], D("1"))})        # T-095: counted
         for u in (self.cm, self.partner):
             self.login(u)
-            for url in pages:
-                for q in ("", "?g=additive", f"?g={g.code}", "?g=cold"):
-                    body = self.client.get(url + q).content.decode()
-                    self.assertNotIn("افزودنی ۷", body, (u.username, url, q))
+            for q in ("", "?g=additive", f"?g={g.code}", "?g=cold"):
+                body = self.client.get(reverse("office:branch", args=["fatemi"]) + q).content.decode()
+                self.assertNotIn("افزودنی ۷", body, (u.username, q))                        # never sold
         self.login(self.cm)
         self.assertEqual(self.client.get(reverse("warehouse:groups")).status_code, 404)
         self.assertEqual(self.client.get(reverse("warehouse:item", args=[self.breast.pk])).status_code, 404)

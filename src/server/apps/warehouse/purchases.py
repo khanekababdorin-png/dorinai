@@ -310,7 +310,7 @@ def plan(day, inputs, *, user, purchase=None, preview=False):
                                                            ri.second_real_partial))
             except BusinessError as e:
                 errors.append(str(e))
-        elif item is not None and item.is_goods:          # T-093g: a simple-rule version
+        elif item is not None:          # T-093g: a simple-rule version; T-095 part C: an additive is stocked too
             try:
                 row.count = count_simple(item, version, ri.qty, ri.real_full, ri.real_partial)
             except BusinessError as e:

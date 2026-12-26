@@ -111,8 +111,8 @@ def _view_groups():
     """Groups shown on a page that only LOOKS (stock): switched-on goods groups + a switched-off one that still has
     items (its old records stay visible)."""
     from .models import ItemGroup
-    return [g for g in ItemGroup.objects.exclude(code=ItemGroup.ADDITIVE).order_by("sort_order", "id")
-            if g.is_active or g.items.exists()]
+    return [g for g in ItemGroup.objects.order_by("sort_order", "id")          # T-095 part C: + the additives
+            if (g.is_active or g.items.exists()) and (not g.is_additive or g.items.exists())]
 
 
 def _pick(request, ctx, usable):
@@ -141,7 +141,7 @@ def stock(request, place, ctx):
 
 
 def stock_item(request, place, key, ctx):
-    item = get_object_or_404(Item.objects.exclude(group=Item.Group.ADDITIVE), key=key)
+    item = get_object_or_404(Item, key=key)
     s = svc.load(place, [item])[item.pk]
     rows = svc.history(s, request.user)
     show_all = request.GET.get("all") == "1"
@@ -154,7 +154,7 @@ def stock_item(request, place, key, ctx):
 
 def count(request, place, ctx):
     ctx = dict(ctx)
-    g = _pick(request, ctx, groups.goods_groups())
+    g = _pick(request, ctx, groups.stock_groups())
     if g is None:                       # T-093g: choose the group first (a count belongs to one group)
         return render(request, "warehouse/central_count.html", {**ctx, "rows": [], "days": {"rows": []}})
     day = _day(request)
@@ -233,7 +233,7 @@ def _save_waste(request, place, form, waste=None):
 
 def waste(request, place, ctx):
     ctx = dict(ctx)
-    g = _pick(request, ctx, groups.goods_groups())
+    g = _pick(request, ctx, groups.stock_groups())
     if g is None:                       # T-093g: choose the group first
         return render(request, "warehouse/central_waste.html", {**ctx, "enter": False, "rows": [], "more": False})
     enter = svc.can_write(request.user, place)
@@ -301,8 +301,8 @@ def start(request, place, key, ctx):
     """One item (`key`) or the whole place: the day, the stock at its end, old and new stock, confirm; undo."""
     from apps.owner.restart_views import UndoForm
     ctx = dict(ctx)
-    item = get_object_or_404(Item.objects.exclude(group=Item.Group.ADDITIVE), key=key) if key else None
-    g = item.group if item is not None else _pick(request, ctx, groups.goods_groups())
+    item = get_object_or_404(Item, key=key) if key else None
+    g = item.group if item is not None else _pick(request, ctx, groups.stock_groups())
     if g is None:                       # T-093g: the whole place = the whole of ONE group
         return render(request, "warehouse/central_start.html", {**ctx, "rows": [], "choose": True,
                                                                 "back": reverse("warehouse:stock", args=[place.code])})

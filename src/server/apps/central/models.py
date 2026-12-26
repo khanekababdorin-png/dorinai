@@ -53,6 +53,9 @@ class CentralInvoice(VoidableModel):
     # (None: an item had no price, the amount was typed), `amount` = the FINAL amount. The debt uses `amount` only
     # (balance() is unchanged). Null for every other invoice.
     computed_amount = models.BigIntegerField("مبلغ محاسبه‌شده (ریال)", null=True, blank=True)
+    # T-095 (owner) part F: «بدون هزینه» — OWNER ONLY, item invoices only: the goods move (stock), the amount is 0, no
+    # debt; marked on both sides, logged, undone by the owner's own correction (the flag off = the normal amount again).
+    no_charge = models.BooleanField("بدون هزینه", default=False)
 
     # T-012 (owner 1405/09/23): two-sided confirmation. The side that records an invoice is `created_side`; the
     # OTHER side confirms it (central -> the branch manager; branch -> the central manager). Owner-recorded invoices
@@ -77,7 +80,8 @@ class CentralInvoice(VoidableModel):
     class Meta:
         ordering = ["-invoice_date", "-id"]
         constraints = [
-            models.CheckConstraint(name="central_invoice_amount_positive", condition=Q(amount__gt=0)),
+            models.CheckConstraint(name="central_invoice_amount_positive_or_free",      # T-095: 0 only «بدون هزینه»
+                                   condition=Q(amount__gt=0) | (Q(no_charge=True) & Q(amount=0))),
             models.UniqueConstraint(fields=["location", "external_ref"], condition=Q(origin="transfer"),
                                     name="uniq_central_transfer_ref"),
         ]
@@ -89,6 +93,8 @@ class CentralInvoice(VoidableModel):
                "created_side": self.created_side, "review_note": self.review_note}
         if self.is_items and self.pk:          # T-092: the lines belong to the invoice's history
             out["computed_amount"] = self.computed_amount
+            if self.no_charge:
+                out["no_charge"] = True             # T-095
             out["lines"] = [l.snapshot() for l in self.current_lines()]
         return out
 
@@ -99,7 +105,7 @@ class CentralInvoice(VoidableModel):
     @property
     def amount_changed(self):
         """T-092: the final amount differs from the computed one (or there was no computed amount)."""
-        return self.is_items and self.computed_amount != self.amount
+        return self.is_items and not self.no_charge and self.computed_amount != self.amount
 
     def current_lines(self):
         return self.lines.filter(superseded_at__isnull=True).select_related("item").order_by("sort_order", "id")

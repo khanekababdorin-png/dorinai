@@ -20,6 +20,7 @@
 {# everything that is not a warehouse item #}
 <section class="card" id="sale">
   <h2>فروش به شعبه {{ loc.name }}</h2>
+  {% if load_hints %}<div class="wh-hints" role="note">{% for h in load_hints %}<p class="wh-hint"><span>احتمالاً باری ثبت نشده: <bdi>{{ h.item.name }}</bdi>{% if h.why == "count" %} — کسری مرکزی برابر اضافهٔ شعبه ({{ h.text }}){% endif %}</span> <a class="btn btn--ghost btn--sm" href="?prefill={{ h.item.pk }}&amp;date={{ h.day|jinput }}#sale">ثبت بار</a></p>{% endfor %}</div>{% endif %}
   {% include "central/_sale_form.html" %}
 </section>
 <details class="card fold" id="plain-invoice"{% if form.errors %} open{% endif %}><summary><h2 class="fold__h">فاکتور بدون کالا (سایر اقلام)</h2></summary>
@@ -61,7 +62,7 @@
     <thead><tr><th>تاریخ</th><th>شرح</th><th class="num-col">مبلغ (ریال)</th><th></th></tr></thead>
     <tbody>{% for i in awaiting %}<tr>
       <td data-label="تاریخ">{{ i.invoice_date|jdate }}</td>
-      <td data-label="شرح"><span class="pill">شعبه {{ loc.name }}</span> <bdi>{{ i.description }}</bdi>{% if i.external_ref %} <span class="muted">(<bdi>{{ i.external_ref }}</bdi>)</span>{% endif %}{% if i.note %}<div class="muted"><bdi>{{ i.note }}</bdi></div>{% endif %}</td>
+      <td data-label="شرح"><span class="pill">شعبه {{ loc.name }}</span> <bdi>{{ i.description }}</bdi>{% if i.no_charge %} <span class="pill pill--gold">بدون هزینه</span>{% endif %}{% if i.external_ref %} <span class="muted">(<bdi>{{ i.external_ref }}</bdi>)</span>{% endif %}{% if i.note %}<div class="muted"><bdi>{{ i.note }}</bdi></div>{% endif %}</td>
       <td data-label="مبلغ" class="num-col">{{ i.amount|rial }}</td>
       <td class="actions"><form method="post" action="{% url 'office:invoice_confirm' loc.code i.pk %}">{% csrf_token %}<button class="btn btn--primary btn--sm" type="submit">تأیید</button></form>
         <a class="btn btn--ghost btn--sm" href="{% url 'office:invoice_reject' loc.code i.pk %}">درخواست اصلاح</a></td>

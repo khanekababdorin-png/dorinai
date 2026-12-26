@@ -359,7 +359,7 @@ def changed_invoices(limit=200):
     no computed amount), newest first, with the difference (final − computed; None when nothing was computed)."""
     from apps.central.models import CentralInvoice
     from django.db.models import F, Q
-    qs = (CentralInvoice.objects.filter(origin=CentralInvoice.Origin.ITEMS, is_void=False)
+    qs = (CentralInvoice.objects.filter(origin=CentralInvoice.Origin.ITEMS, is_void=False, no_charge=False)
           .filter(Q(computed_amount__isnull=True) | ~Q(computed_amount=F("amount")))
           .select_related("location", "created_by").order_by("-invoice_date", "-id")[:limit])
     return [{"inv": i, "diff": None if i.computed_amount is None else i.amount - i.computed_amount} for i in qs]

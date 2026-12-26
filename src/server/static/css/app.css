@@ -1757,7 +1757,7 @@ fieldset.wh-off:disabled input, fieldset.wh-off:disabled select, fieldset.wh-off
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; }
 .chip { display: inline-flex; align-items: center; gap: 8px; min-height: var(--tap); padding: 0 16px; border: 1.5px solid var(--line);
   border-radius: 999px; background: #fff; font-weight: 700; color: var(--ink); text-decoration: none; cursor: pointer; }
-.chip input[type=radio] { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.chip input[type=radio], .chip input[type=checkbox] { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .chip:has(input:checked), .chip.is-on { background: var(--burgundy-800); color: #fff; border-color: var(--burgundy-900); }
 .chip:has(input:focus-visible) { outline: 3px solid var(--gold); outline-offset: 2px; }
 .chips-set { border: 0; margin: 0 0 8px; padding: 0; }
@@ -1792,4 +1792,8 @@ fieldset.wh-off:disabled input, fieldset.wh-off:disabled select, fieldset.wh-off
 .sw-rep { padding: 8px 0; border-top: 1px dashed var(--line); }
 .sw-rep__place { margin: 0 0 6px; font-size: 1.05rem; color: var(--ruby-800); }
 .sw-edit > summary { cursor: pointer; padding: 8px 0; }
+.pill--gold { background: var(--gold-soft); color: #6b4e1f; border: 1px solid var(--gold); }   /* T-095 «بدون هزینه» */
+.wh-hints { margin: 0 0 10px; }
+.wh-hint { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: 0 0 6px;
+  padding: 8px 12px; border: 1px dashed #b9a98a; border-radius: 10px; background: #f3eee4; font-weight: 700; }
 

@@ -498,8 +498,11 @@ def _apply_invoice(request, *, location, invoice, data, fields, origin=None):
     if side is None or not can_act_for(user, location):
         raise BusinessError("دسترسی ثبت فاکتور برای این شعبه را ندارید.")
     _check_day(user, location, data["invoice_date"])
-    if data.get("amount") is None or data["amount"] <= 0:
+    free = bool(data.get("no_charge"))
+    if data.get("amount") is None or data["amount"] < 0 or (data["amount"] == 0 and not free):
         raise BusinessError("مبلغ باید بیشتر از صفر باشد.")
+    if free and side != CentralInvoice.Side.OWNER:
+        raise BusinessError("«بدون هزینه» را فقط مالک ثبت می‌کند.")
     if invoice is None:
         invoice = CentralInvoice(location=location, created_by=user, created_side=side)
         if origin:
@@ -518,6 +521,8 @@ def _apply_invoice(request, *, location, invoice, data, fields, origin=None):
             _close_open_change(request, invoice, "مالک فاکتور را مستقیم اصلاح کرد")
     for k in fields:
         setattr(invoice, k, data[k].strip() if isinstance(data[k], str) else data[k])
+    if "no_charge" in data:                     # T-095: item invoices only (save_item_invoice)
+        invoice.no_charge = free
     if side == CentralInvoice.Side.OWNER:
         invoice.status = S.CONFIRMED
     else:
@@ -1370,7 +1375,7 @@ def _check_item_writer(user, location):
 
 @transaction.atomic
 def save_item_invoice(request, *, location, invoice=None, invoice_date, lines, typed_amount=None, external_ref="",
-                      note="") -> CentralInvoice:
+                      note="", no_charge=None) -> CentralInvoice:
     """Create / correct an item invoice (central side or owner): lines + computed + final amount in ONE transaction.
     Same side / window / status rules as save_invoice (_apply_invoice): central → «در انتظار تأیید شعبه», owner →
     confirmed; a CONFIRMED one is changed by the central side only through propose_item_change."""
@@ -1380,17 +1385,23 @@ def save_item_invoice(request, *, location, invoice=None, invoice_date, lines, t
         if not invoice.is_items:
             raise BusinessError("این فاکتور کالا ندارد؛ با فرم معمولی اصلاح می‌شود.")
     lock_location(location)
+    # T-095 (owner): «بدون هزینه» — only the owner sets or clears it; anyone else keeps the invoice's own flag
+    if no_charge is None or not request.user.is_owner:
+        if no_charge and not request.user.is_owner:
+            raise BusinessError("«بدون هزینه» را فقط مالک ثبت می‌کند.")
+        no_charge = bool(invoice.no_charge) if invoice is not None else False
     calcs = price_lines(invoice_date, lines, invoice)
     computed = item_total(calcs)
-    final = final_amount(computed, typed_amount)
+    final = 0 if no_charge else final_amount(computed, typed_amount)
     data = {"invoice_date": invoice_date, "category": CentralInvoice.Category.STORE, "description": item_description(calcs),
-            "amount": final, "note": (note or "").strip()[:500], "external_ref": (external_ref or "").strip()[:64]}
+            "amount": final, "note": (note or "").strip()[:500], "external_ref": (external_ref or "").strip()[:64],
+            "no_charge": bool(no_charge)}
     invoice, before, action = _apply_invoice(request, location=location, invoice=invoice, data=data,
                                              fields=INVOICE_FIELDS, origin=CentralInvoice.Origin.ITEMS)
-    invoice.computed_amount = computed
-    invoice.save(update_fields=["computed_amount"])
+    invoice.computed_amount, invoice.no_charge = computed, bool(no_charge)
+    invoice.save(update_fields=["computed_amount", "no_charge"])
     _write_lines(request, invoice, calcs)
-    changed = "" if computed == final else (
+    changed = " — بدون هزینه (مالک)" if no_charge else "" if computed == final else (
         f" (محاسبه‌شده {format_amount(computed)} ریال، تغییر دستی)" if computed is not None else " (بدون قیمت، مبلغ دستی)")
     audit.log(request, action, obj=invoice, location=location, before=before, after=invoice.snapshot(),
               summary=f"فاکتور کالا {format_amount(final)} ریال{changed} — {invoice.description} ({invoice.status_label})")
@@ -1406,6 +1417,8 @@ def propose_item_change(request, invoice, *, invoice_date, lines, typed_amount=N
     if not invoice.is_items:
         raise BusinessError("این فاکتور کالا ندارد.")
     _check_item_writer(user, invoice.location)
+    if invoice.no_charge:
+        raise BusinessError("فاکتور «بدون هزینه» را فقط مالک اصلاح می‌کند.")
     if not can_propose(user, invoice):
         raise BusinessError("پیشنهاد اصلاح فقط برای فاکتور تأییدشده، از طرف مرکزی و در بازه‌ی مجاز ممکن است.")
     _check_day(user, invoice.location, invoice_date)

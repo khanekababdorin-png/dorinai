@@ -37,6 +37,7 @@
       <div class="amount-preview" data-for="sale-final" aria-live="polite"></div></div>
   </details>
   {% endif %}
+  {% if sale.may_free %}<div class="chips"><label class="chip"><input type="checkbox" name="no_charge" value="1"{% if sale.no_charge %} checked{% endif %}> بدون هزینه (فقط مالک): کالا جابه‌جا می‌شود، بدهی ندارد</label></div>{% endif %}
   <details class="fold"><summary>شماره و توضیح (اختیاری)</summary>
     <div class="field"><label for="sale-ref">شماره‌ی فاکتور</label><input id="sale-ref" name="external_ref" type="text" dir="ltr" autocomplete="off" maxlength="64" value="{{ sale.ref }}"></div>
     <div class="field"><label for="sale-note">توضیحات</label><textarea id="sale-note" name="note" rows="2" maxlength="500">{{ sale.note }}</textarea></div>

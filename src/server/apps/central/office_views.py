@@ -102,16 +102,32 @@ def _sale_ctx(request, *, inv=None, post=None, error=""):
         rows = [{"item": int(i) if (i or "").isdigit() else "", "packs": packs[n] if n < len(packs) else "",
                  "partial": parts_[n] if n < len(parts_) else ""} for n, i in enumerate(items)
                 if (i or "").strip() or (n < len(packs) and packs[n].strip())]
+    pre = request.GET.get("prefill", "") if (post is None and inv is None) else ""
+    if pre.isdigit() and int(pre) in cat:        # T-095 part F: «احتمالاً باری ثبت نشده» → the form, prefilled (not saved)
+        rows.insert(0, {"item": int(pre), "packs": "", "partial": ""})
     while len(rows) < 3:
         rows.append({"item": "", "packs": "", "partial": ""})
     from apps.warehouse.services import official_start
     return {"catalog": list(cat.values()), "rows": rows, "official": official_start(), "error": error,
             "gbar": _form_groups(request, cat.values()),
-            "date": (post.get("invoice_date") if post is not None else None) or jalali.format_input(day),
+            "date": (post.get("invoice_date") if post is not None else None) or _pre_day(request, pre) or jalali.format_input(day),
             "typed": post.get("final_amount", "") if post is not None else (
                 format_amount(inv.amount) if inv is not None and inv.amount_changed else ""),
             "ref": post.get("external_ref", "") if post is not None else (inv.external_ref if inv else ""),
-            "note": post.get("note", "") if post is not None else (inv.note if inv else "")}
+            "note": post.get("note", "") if post is not None else (inv.note if inv else ""),
+            "no_charge": (post.get("no_charge") == "1") if post is not None else bool(inv and inv.no_charge),
+            "may_free": request.user.is_owner}
+
+
+def _pre_day(request, pre):
+    """T-095: a prefilled late load carries its real day (the day the sales ran out), never a future one."""
+    if not pre:
+        return ""
+    try:
+        d = jalali.parse(request.GET.get("date", ""))
+    except ValueError:
+        return ""
+    return jalali.format_input(min(d, timezone.localdate()))
 
 
 def _sale_save(request, loc, inv=None, propose=False):
@@ -123,8 +139,9 @@ def _sale_save(request, loc, inv=None, propose=False):
         if propose:
             return services.propose_item_change(request, inv, invoice_date=day, lines=lines, typed_amount=typed,
                                                 external_ref=ref, note=note), None
+        free = (request.POST.get("no_charge") == "1") if request.user.is_owner else None    # T-095: owner only
         return services.save_item_invoice(request, location=loc, invoice=inv, invoice_date=day, lines=lines,
-                                          typed_amount=typed, external_ref=ref, note=note), None
+                                          typed_amount=typed, external_ref=ref, note=note, no_charge=free), None
     except (BusinessError, pricing.LineError) as e:
         return None, str(e)
 
@@ -185,7 +202,17 @@ def _branch_page(request, loc, form, sale_ctx):
         # T-050 (owner): ALL tabs incl. «پرسنل مرکزی» (it was filtered out, so the owner had no way to central staff here)
         "office_tabs": [{"label": l, "url": u, "active": u == _url(loc)} for l, u, _ in office_tab_items()],
         "window_hint": edit_window_message(),
-        "sale": sale_ctx, "sale_action": _url(loc)})                     # T-092: «فروش به شعبه»
+        "sale": sale_ctx, "sale_action": _url(loc),                      # T-092: «فروش به شعبه»
+        "load_hints": _load_hints(loc) if sale_ctx is not None else []})
+
+
+def _load_hints(loc):
+    """T-095 (owner) part F: neutral «احتمالاً باری ثبت نشده» lines (warehouse.hints) — display only."""
+    from apps.warehouse import hints
+    try:
+        return hints.for_branch(loc)
+    except BusinessError:
+        return []
 
 
 def _invoice(code, pk):

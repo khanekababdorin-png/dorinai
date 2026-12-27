@@ -39,7 +39,10 @@ class StartingValuesTests(Base):
         dishes.save_factor(req(self.owner), it, D("3.1"))
         dishes.save_factor(req(self.owner), it, D("3"))
         dishes.save_dish(req(self.owner), "24", rows=[R3(item=self.plain, unit="gram", qty=D(5))], mode="all")
-        mig.starting_values(live, None)                              # run again: nothing typed changes
+        from types import SimpleNamespace
+        from django.db import connection
+        editor = SimpleNamespace(connection=connection)              # the migration reads only .connection.vendor
+        mig.starting_values(live, editor)                            # run again: nothing typed changes
         self.assertEqual(Item.objects.get(pk=it.pk).skewers_per_kg, D("3"))
         self.assertEqual(dishes.Book().on("24", self.today).items, {self.plain.pk: D("0.005")})
 

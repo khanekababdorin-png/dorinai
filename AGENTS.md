@@ -53,6 +53,11 @@ Who writes what in a task file: PM = header, Goal, Acceptance criteria, Constrai
 - Pilot relaxations (T-043): any task that relaxes a permission, a limit or a check for the pilot adds a row to
   `docs/PILOT_RELAXATIONS.md` «موارد پایلوت» in the same commit (decision id, code, how it is switched back). Restricting
   a row again only with the owner's approval; the row is marked, never deleted.
+- Migrations (owner, 1405/10/06 (2026-12-27)): data changes (RunPython) and schema changes go in SEPARATE migrations,
+  because the server is PostgreSQL — rows written in the same transaction block a later CREATE INDEX («pending trigger
+  events»; SQLite does not show it, warehouse/0010 failed on the server). If they must share one migration, the
+  RunPython function ends with `SET CONSTRAINTS ALL IMMEDIATE` on PostgreSQL; `apps/warehouse/tests_migration_postgres.py`
+  checks this for every migration from warehouse/0010 on.
 
 ### 4a. Standing work rules (owner-approved, D-055, 1405/09/26 (2026-12-17))
 

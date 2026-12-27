@@ -62,6 +62,8 @@ def starting_values(apps, schema_editor):
         Row.objects.create(version=v, item=it, unit=unit, qty=Decimal(amount), sort_order=0)
         Log.objects.create(action="warehouse.dish", object_type="DishVersion", object_id=str(v.pk), summary=NOTE,
                            after={"code": code, "from": "اصلاح از اول", "start": True})
+    if schema_editor.connection.vendor == "postgresql":
+        schema_editor.execute("SET CONSTRAINTS ALL IMMEDIATE")
 
 
 class Migration(migrations.Migration):

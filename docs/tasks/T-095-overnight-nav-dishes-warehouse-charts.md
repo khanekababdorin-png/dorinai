@@ -108,6 +108,20 @@ the owner's starting values and the «بدون هزینه» exception to T-092; 
 the count hint skips group items; the merged POS card keeps the «تسویه مرکزی» pill and who / when. Tests added for each.
 Also changed by the rule: `personnel/tests_t067` (the picker on a «بیشتر» page now opens the same page).
 
+## 9c. Urgent fix after the server update (1405/10/06 (2026-12-27), commit fc66699)
+`dorin-update` failed on the server (PostgreSQL) at `migrate`: `warehouse/0010_t095_dishes` writes DishRow rows in
+RunPython, then Django creates the index of the new column `sub` in the same transaction → «cannot CREATE INDEX … pending
+trigger events» (SQLite does not show it). Fix, owner-approved one time (the guard_files.py lock opened for this one file
+and restored right after, nothing of it committed): two lines at the end of `starting_values()` —
+`SET CONSTRAINTS ALL IMMEDIATE` on PostgreSQL only. New test `apps/warehouse/tests_migration_postgres.py` (from
+warehouse/0010 on, RunPython + schema ops must contain it; 13 older migrations exempt); `tests_t095_dishes` passes a
+stand-in schema_editor (it called `starting_values(…, None)`). AGENTS.md §4: data and schema changes in separate
+migrations. Not run on a real PostgreSQL here (SQLite only).
+Results: warehouse + central 259 run, 259 passed; full suite: see W-118; check: no issues; makemigrations --check: no changes.
+finance-reviewer: PASS, no BLOCKER. WARN 1: the test only looks for the text in the module source (a comment would pass)
+— a reminder, not proof; real proof = migrate on PostgreSQL before deploy. WARN 2: the test counts any operation other
+than RunPython / RunSQL as schema (e.g. SeparateDatabaseAndState) — a possible false alarm later, not money.
+
 ## 10. Questions for the owner
 1. Code 2 «کباب بره» under sirloin — still to confirm (T-094).
 2. Koobideh: fill it (empty, never guessed).

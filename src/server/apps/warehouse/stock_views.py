@@ -212,8 +212,15 @@ class WasteForm(forms.Form):
     day = JalaliDateField(label="تاریخ")
     client_token = forms.CharField(widget=forms.HiddenInput, max_length=64, required=False)
 
-    def __init__(self, *args, keep=None, group=None, **kwargs):
-        super().__init__(*args, **kwargs)
+    def __init__(self, data=None, *args, keep=None, group=None, **kwargs):
+        if data is not None:              # T-099 (owner): the reason and the day with one tap (chips), typed = wins
+            data = data.copy()
+            if not (data.get("reason") or "").strip() and data.get("reason_pick"):
+                data["reason"] = data["reason_pick"]
+            pick = data.get("day_pick")
+            if pick in ("today", "yesterday"):
+                data["day"] = jalali.format_input(timezone.localdate() - timezone.timedelta(days=1 if pick == "yesterday" else 0))
+        super().__init__(data, *args, **kwargs)
         qs = svc.stock_items(group)                    # T-093g: the items of the chosen group
         if keep is not None:
             qs = (Item.objects.filter(pk=keep.pk) | qs).order_by("sort_order", "id")
@@ -231,6 +238,9 @@ def _save_waste(request, place, form, waste=None):
     except BusinessError as e:
         form.add_error(None, str(e))
         return None
+
+
+REASONS = ("خراب شد", "افتاد", "برگشت مشتری", "تاریخ گذشت", "سوخت")      # T-099: one tap (typed text still allowed)
 
 
 class BackWasteForm(forms.Form):
@@ -292,6 +302,8 @@ def waste(request, place, ctx):
     kind = (request.POST.get("kind") if request.method == "POST" else request.GET.get("kind")) or "waste"
     kind = kind if can_return and kind == "return" else "waste"
     ret_form = None
+    if can_return and kind == "return" and request.method != "POST":
+        return redirect("office:purchase_return")          # T-099 (owner): «برگشت به تأمین‌کننده» = ONE page
     if can_return and kind == "return":
         from apps.central.office_views import _return_form, _return_save
         from apps.parties import services as parties
@@ -310,7 +322,7 @@ def waste(request, place, ctx):
     if request.method == "POST" and kind == "waste" and form.is_valid():
         w = _save_waste(request, place, form)
         if w is not None:
-            messages.success(request, f"ضایعات «{w.item.name}» {svc.amount_text(w.qty, w.item.is_piece)} ثبت شد و از موجودی کم شد.")
+            messages.success(request, waste_message(place, w))
             return redirect(f"{request.path}?g={g.code}")
     qs = StockWaste.objects.filter(location=place, is_void=False, item__group=g).select_related("item", "created_by")
     show_all = request.GET.get("all") == "1"
@@ -321,7 +333,21 @@ def waste(request, place, ctx):
         w.editable = svc.can_write(request.user, place, w)
     return _done(request, render(request, "warehouse/central_waste.html",
                                  {**ctx, "enter": enter, "form": form, "rows": rows, "more": more,
-                                  "can_return": can_return, "kind": kind, "ret_form": ret_form}), g)
+                                  "can_return": can_return, "kind": kind, "ret_form": ret_form, "reasons": REASONS,
+                                  "picked": form["item"].value() if form.is_bound else "",
+                                  "reason_pick": request.POST.get("reason_pick", "") if request.method == "POST" else "",
+                                  "day_pick": request.POST.get("day_pick", "today") if request.method == "POST" else "today"}), g)
+
+
+def waste_message(place, w):
+    """T-099 (owner): the message after saving a waste — «از موجودی کم شد» only when it really lowers the stock; a waste
+    of a counted day (or before it) is already inside that count (a count = the stock at the end of its day)."""
+    text = f"ضایعات «{w.item.name}» {svc.amount_text(w.qty, w.item.is_piece)} ثبت شد"
+    c = svc.inside_count(place, w.item, w.day)
+    if c is not None:
+        return (f"{text}. شمارش {jalali.format_date(c.day)} آن را از قبل در بر دارد (موجودی پایان همان روز)، پس "
+                f"موجودی دوباره کم نشد.")
+    return f"{text} و از موجودی کم شد."
 
 
 def waste_edit(request, place, pk, ctx):

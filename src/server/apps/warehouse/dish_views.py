@@ -4,7 +4,13 @@ owner page (access.OWNER_PAGES → 404 for everyone else, also by direct address
 T-095 (owner): one row editor for dishes and koobideh (only filled rows + «+ افزودن کالا», remove a row, the unit
 follows the chosen item and can be changed, searchable choice — static/js/dish.js); dish inside dish; the list with
 search and filters, koobideh-only gaps as ONE line; shown name, hide, add by hand; compact «سیخ از هر کیلوی آماده»;
-every koobideh size on one page with one save."""
+every koobideh size on one page with one save.
+
+T-099 (owner): a row = ONE searchable choice + an amount; the list holds exactly every ACTIVE warehouse item of every
+group and every dish (also those without analysis yet, never the dish itself); the unit is shown beside the number
+(«گرم» / «عدد»), never chosen. A unit that changes with the choice clears the amount (the server refuses an amount typed
+for another unit); an implausible amount needs «بله، درست است». The koobideh page is gone: koobideh = the dishes
+5 / 30 / 4 on this same page («کوبیده» filter)."""
 import re
 
 from django.contrib import messages
@@ -17,12 +23,13 @@ from apps.core.jalali import to_fa_digits
 from apps.core.models import AuditLog
 from . import dishes as svc, pricing
 from .models import Item
-from .models_dishes import Dish, DishRow, KoobidehRow, KoobidehSize, Unit3
+from .models_dishes import Dish, DishRow, KoobidehSize, Unit3
 
+KOOB = "koob"
 FILTERS = (("", "همه"), (svc.PARTIAL, "ناقص"), (svc.EMPTY, "بدون آنالیز"), (svc.DONE, "کامل"),
-           (svc.NO_STOCK, "از سردخانه کم نمی‌کند"))
+           (svc.NO_STOCK, "از انبار کم نمی‌کند"), (KOOB, "کوبیده"))
 GROUPS = ((svc.EMPTY, "بدون آنالیز"), (svc.PARTIAL, "ناقص"), (svc.DONE, "کامل"),
-          (svc.NO_STOCK, "از سردخانه کم نمی‌کند"))
+          (svc.NO_STOCK, "از انبار کم نمی‌کند"))
 
 
 def _items():
@@ -31,32 +38,45 @@ def _items():
 
 
 def _units_for(item):
-    """(allowed units, default unit) of an item row: a piece item = «عدد»; a kg item = «سیخ» (when it has a «سیخ از هر
-    کیلو») or «گرم آماده»."""
-    if item.is_piece:
-        return [Unit3.PIECE], Unit3.PIECE
-    return [Unit3.SKEWER, Unit3.GRAM], (Unit3.SKEWER if item.skewers_per_kg else Unit3.GRAM)
+    """(allowed units, default unit) of an item row — T-099: exactly one («گرم» for kg, «عدد» for pieces)."""
+    u = svc.unit_of(item)
+    return [u], u
 
 
-def _options(*, with_koob=True, with_dishes=True, exclude_code=None, default_unit=None):
-    """The searchable choice: [{v, l, g, u: allowed units, d: default unit}] — «i<item>» / «k<size>» / «d<dish>»."""
+def _ancestors(code):
+    """Codes of the dishes that contain `code` (any level) — never offered inside it (a dish never contains itself)."""
+    from collections import defaultdict
+    up = defaultdict(set)
+    for vcode, scode in (DishRow.objects.filter(version__superseded_at__isnull=True, sub__isnull=False)
+                         .values_list("version__dish__code", "sub__code")):
+        up[scode].add(vcode)
+    out, todo = set(), [code]
+    while todo:
+        for c in up.get(todo.pop(), ()):
+            if c not in out:
+                out.add(c)
+                todo.append(c)
+    return out
+
+
+def _options(*, exclude_code=None, keep=(), with_dishes=True, **_old):
+    """T-099: the ONE searchable choice — [{v, l, g, u: unit, w: unit word}]: «i<item>» every ACTIVE item of every group
+    (an inactive one only when a row already has it: `keep`), then «c<code>» every dish of the list (table + sales files,
+    also without analysis; not the dish itself, not a dish that contains it, not a hidden one unless kept)."""
     out = []
     for i in _items():
-        units, d = _units_for(i)
-        if default_unit and default_unit in units:
-            d = default_unit
+        if not i.is_active and f"i{i.pk}" not in keep:
+            continue
+        u = svc.unit_of(i)
         out.append({"v": f"i{i.pk}", "l": i.name + ("" if i.is_active else " (غیرفعال)"),
-                    "g": i.group.name if i.group_id else "", "u": units, "d": d})
-    if with_koob:
-        out += [{"v": f"k{s.pk}", "l": f"سیخ کوبیده {s.name}", "g": "کوبیده", "u": [Unit3.SKEWER], "d": Unit3.SKEWER}
-                for s in KoobidehSize.objects.all()]
+                    "g": i.group.name if i.group_id else "", "u": u, "w": svc.UNIT_WORD[u]})
     if with_dishes:
-        best = svc.best_names()
-        for d in Dish.objects.filter(hidden=False).order_by("id"):
-            if d.code == exclude_code or not d.versions.filter(superseded_at__isnull=True).exists():
+        skip = {exclude_code} | (_ancestors(exclude_code) if exclude_code else set())
+        for r in svc.dish_list() + [x for x in svc.dish_list(hidden=True) if f"c{x['code']}" in keep]:
+            if r["code"] in skip:
                 continue
-            out.append({"v": f"d{d.pk}", "l": f"{svc.shown_name(d.code, d, best)} (کد {to_fa_digits(d.code)})",
-                        "g": "غذا", "u": [Unit3.PORTION], "d": Unit3.PORTION})
+            out.append({"v": f"c{r['code']}", "l": f"{r['name']} (کد {to_fa_digits(r['code'])})",
+                        "g": "کوبیده" if r["secret"] else "غذا", "u": Unit3.PORTION, "w": "عدد"})
     return out
 
 
@@ -69,11 +89,15 @@ def _indices(post, prefix):
     return sorted(int(m.group(1)) for k in post.keys() if (m := pat.match(k)))
 
 
-def parse_rows(post, *, prefix="", allow_koob=True, allow_dish=True, default_unit=None):
-    """[RowIn] from <prefix>r-<n>-what («i<item>» / «k<size>» / «d<dish>»), -unit, -qty. Row numbers may have gaps (a
-    removed row). A row without a choice and without an amount is skipped."""
+def parse_rows(post, *, prefix="", allow_koob=False, allow_dish=True, default_unit=None):
+    """[RowIn] from <prefix>r-<n>-what («i<item>» / «c<dish code>»; old «d<dish id>»), -unit (the unit the amount was
+    typed in, shown beside it), -qty. Row numbers may have gaps (a removed row). A row without a choice and without an
+    amount is skipped. T-099: the unit is never chosen — it follows the choice; an amount typed for another unit is
+    refused (never kept silently)."""
     items = {i.pk: i for i in Item.objects.all()}
     sizes = {s.pk: s for s in KoobidehSize.objects.all()}
+    dishes_by_code = {d.code: d for d in Dish.objects.all()}
+    names = None
     out = []
     for pos, n in enumerate(_indices(post, prefix), start=1):
         what = (post.get(f"{prefix}r-{n}-what") or "").strip()
@@ -87,52 +111,78 @@ def parse_rows(post, *, prefix="", allow_koob=True, allow_dish=True, default_uni
         except pricing.LineError as e:
             raise BusinessError(f"ردیف {to_fa_digits(pos)}: {e}")
         kind, pk = what[:1], what[1:]
-        unit = post.get(f"{prefix}r-{n}-unit") or ""
+        typed_unit = post.get(f"{prefix}r-{n}-unit") or ""
         if kind == "k" and allow_koob and pk.isdigit() and int(pk) in sizes:
-            out.append(svc.RowIn(koob=sizes[int(pk)], unit=Unit3.SKEWER, qty=qty))
+            row = svc.RowIn(koob=sizes[int(pk)], unit=Unit3.SKEWER, qty=qty)
         elif kind == "d" and allow_dish and pk.isdigit() and Dish.objects.filter(pk=int(pk)).exists():
-            out.append(svc.RowIn(sub=Dish.objects.get(pk=int(pk)), unit=Unit3.PORTION, qty=qty))
+            row = svc.RowIn(sub=Dish.objects.get(pk=int(pk)), unit=Unit3.PORTION, qty=qty)
+        elif kind == "c" and allow_dish and pk and len(pk) <= 40:
+            if pk not in dishes_by_code:
+                names = svc.file_codes() if names is None else names
+                if pk not in names:
+                    raise BusinessError(f"ردیف {to_fa_digits(pos)}: این غذا در فهرست نیست؛ صفحه را دوباره باز کنید.")
+            row = svc.RowIn(sub=dishes_by_code.get(pk), sub_code=pk, unit=Unit3.PORTION, qty=qty)
         elif kind == "i" and pk.isdigit() and int(pk) in items:
             it = items[int(pk)]
-            allowed, default = _units_for(it)
-            if default_unit in allowed:
-                default = default_unit
-            out.append(svc.RowIn(item=it, unit=unit if unit in allowed else default, qty=qty))
+            row = svc.RowIn(item=it, unit=svc.unit_of(it), qty=qty)
         else:
             raise BusinessError(f"ردیف {to_fa_digits(pos)}: انتخاب نامعتبر است؛ صفحه را دوباره باز کنید.")
+        shown = {Unit3.PORTION: Unit3.PIECE}.get(row.unit, row.unit)
+        if qty is not None and typed_unit and typed_unit not in (row.unit, shown):
+            raise BusinessError(f"ردیف {to_fa_digits(pos)}: واحد عوض شد ({svc.UNIT_WORD.get(row.unit, '')})؛ "
+                                f"مقدار را دوباره بنویسید.")
+        out.append(row)
     return out
+
+
+def _koob_dish(size_id):
+    """T-099: the koobideh dish of an old «سیخ کوبیده» row (110 → 5, 150 → 30, 180 → 4)."""
+    code = {"k110": "5", "k150": "30", "k180": "4"}.get(
+        KoobidehSize.objects.filter(pk=size_id).values_list("code", flat=True).first())
+    return code
 
 
 def _row_values(rows, labels):
+    """The stored rows as the editor shows them. An old «سیخ کوبیده» row = its koobideh dish with the same count (saved so
+    on the next save); a row without an amount that had skewers shows what was typed («قبلاً ۲ سیخ»)."""
     out = []
     for r in rows:
-        what = (f"k{r.koob_id}" if getattr(r, "koob_id", None) else
-                f"d{r.sub_id}" if getattr(r, "sub_id", None) else f"i{r.item_id}")
-        out.append({"what": what, "label": labels.get(what, ""), "unit": r.unit, "qty": _num(r.qty)})
+        note = ""
+        if getattr(r, "koob_id", None):
+            code = _koob_dish(r.koob_id)
+            what, unit = (f"c{code}", Unit3.PORTION) if code else (f"k{r.koob_id}", Unit3.SKEWER)
+            note = "از «سیخ کوبیده» به همین غذا؛ با ذخیره همین می‌ماند."
+        elif getattr(r, "sub_id", None):
+            what, unit = f"c{r.sub.code}", Unit3.PORTION
+        else:
+            what, unit = f"i{r.item_id}", r.unit
+            if unit == Unit3.SKEWER:                 # a row the T-099 migration could not convert (history)
+                unit = svc.unit_of(r.item)
+                note = f"قبلاً {_num(r.qty)} سیخ؛ مقدار را به {svc.UNIT_WORD[unit]} بنویسید."
+                r.qty = None
+        if getattr(r, "was_skewers", None) is not None and r.qty is None and not note:
+            note = f"قبلاً {_num(r.was_skewers)} سیخ بود؛ «سیخ از هر کیلو» نداشت. مقدار را به گرم بنویسید."
+        out.append({"what": what, "label": labels.get(what, ""), "unit": unit, "word": svc.UNIT_WORD.get(unit, ""),
+                    "qty": _num(r.qty), "note": note})
     return out
 
 
-def _posted_rows(post, labels, prefix=""):
-    return [{"what": post.get(f"{prefix}r-{n}-what", ""), "label": labels.get(post.get(f"{prefix}r-{n}-what", ""), ""),
-             "unit": post.get(f"{prefix}r-{n}-unit", ""), "qty": post.get(f"{prefix}r-{n}-qty", "")}
-            for n in _indices(post, prefix)]
+def _posted_rows(post, labels, prefix="", units=None):
+    out = []
+    for n in _indices(post, prefix):
+        what = post.get(f"{prefix}r-{n}-what", "")
+        unit = (units or {}).get(what) or post.get(f"{prefix}r-{n}-unit", "")
+        out.append({"what": what, "label": labels.get(what, ""), "unit": unit, "word": svc.UNIT_WORD.get(unit, ""),
+                    "qty": post.get(f"{prefix}r-{n}-qty", ""), "note": ""})
+    return out
 
 
 def _number(values, blank_unit=""):
     if not values:
-        values = [{"what": "", "label": "", "unit": blank_unit, "qty": ""}]
+        values = [{"what": "", "label": "", "unit": blank_unit, "word": "", "qty": "", "note": ""}]
     for n, v in enumerate(values):
         v["n"] = n
     return values
-
-
-def _skewer_items():
-    """Items used by a skewer row (a live dish or koobideh row) or that already have a «سیخ از هر کیلو»."""
-    used = set(DishRow.objects.filter(version__superseded_at__isnull=True, unit=Unit3.SKEWER, item__isnull=False)
-               .values_list("item_id", flat=True))
-    used |= set(KoobidehRow.objects.filter(version__superseded_at__isnull=True, unit=Unit3.SKEWER)
-                .values_list("item_id", flat=True))
-    return used
 
 
 def dishes(request, ctx):
@@ -168,8 +218,9 @@ def dishes(request, ctx):
         return redirect("warehouse:dish", dish_code=code)
     book = svc.Book()
     rows = svc.dish_list(book)
-    for r in rows:
-        r["text"] = svc.describe_rows(r["rows"]) if r["rows"] else ""
+    best = svc.best_names()
+    for r in rows:      # T-099: a koobideh dish never shows its rows in a list (owner page, still confidential)
+        r["text"] = "" if r["secret"] else (svc.describe_rows(r["rows"], best) if r["rows"] else "")
     q = (request.GET.get("q") or "").strip()
     f = request.GET.get("f") or ""
     if f not in dict(FILTERS):
@@ -177,13 +228,17 @@ def dishes(request, ctx):
     qn = to_fa_digits(q)
     if q:
         rows = [r for r in rows if qn in to_fa_digits(r["code"]) or q in r["code"] or q in r["name"]]
-    koob_only = [] if q else [r for r in rows if r["only_koob"]]
-    shown = [r for r in rows if r not in koob_only and (not f or r["status"] == f)]
-    groups = [{"code": c, "label": l, "rows": [r for r in shown if r["status"] == c]} for c, l in GROUPS
-              if not f or c == f]
-    used = _skewer_items()
+    koob_only = [] if (q or f == KOOB) else [r for r in rows if r["only_koob"]]
+    if f == KOOB:
+        shown = [r for r in rows if r["secret"]]
+        groups = [{"code": KOOB, "label": "کوبیده (محرمانه)", "rows": shown}]
+    else:
+        shown = [r for r in rows if r not in koob_only and (not f or r["status"] == f)]
+        groups = [{"code": c, "label": l, "rows": [r for r in shown if r["status"] == c]} for c, l in GROUPS
+                  if not f or c == f]
+    # T-099 (owner): «سیخ از هر کیلو» is used only to count skewers in a branch fridge (cold kg items)
     factors = [{"item": i, "value": _num(i.skewers_per_kg)} for i in _items() if not i.is_piece and i.is_active]
-    main = [x for x in factors if x["item"].pk in used or x["value"]]
+    main = [x for x in factors if x["item"].is_cold or x["value"]]
     hidden = svc.dish_list(book, hidden=True)
     return render(request, "warehouse/dishes.html", {
         **ctx, "groups": groups, "koob_only": len(koob_only) if (not f or f == svc.PARTIAL) else 0,
@@ -203,9 +258,15 @@ def dish(request, code, ctx):
     if entry is None:
         entry = {"code": code, "name": svc.shown_name(code), "status": svc.EMPTY, "version": None, "rows": [],
                  "later": [], "dish": None}
-    opts = _options(exclude_code=code)
+    keep = set()
+    for r in entry["rows"]:
+        keep.add(f"i{r.item_id}" if r.item_id else f"c{r.sub.code}" if r.sub_id else "")
+    if request.method == "POST":
+        keep |= {request.POST.get(f"r-{n}-what", "") for n in _indices(request.POST, "")}
+    opts = _options(exclude_code=code, keep=keep)
     labels = {o["v"]: o["l"] for o in opts}
-    error = None
+    units = {o["v"]: o["u"] for o in opts}
+    error, odd = None, []
     action = request.POST.get("action") if request.method == "POST" else None
     if action in ("name", "hide", "show"):
         try:
@@ -222,14 +283,18 @@ def dish(request, code, ctx):
     if request.method == "POST":
         try:
             rows = parse_rows(request.POST)
-            svc.save_dish(request, code, name=names.get(code, ""), rows=rows,
-                          no_stock=request.POST.get("no_stock") == "1", mode=request.POST.get("mode", svc.TODAY))
+            no_stock = request.POST.get("no_stock") == "1"
+            odd = [] if (no_stock or request.POST.get("sure") == "1") else svc.odd_rows(rows)
+            if not odd:
+                svc.save_dish(request, code, name=names.get(code, ""), rows=rows, no_stock=no_stock,
+                              mode=request.POST.get("mode", svc.TODAY))
         except BusinessError as e:
             error = str(e)
         else:
-            messages.success(request, f"آنالیز کد {to_fa_digits(code)} ذخیره شد.")
-            return redirect("warehouse:dishes")
-        values = _posted_rows(request.POST, labels)
+            if not odd:
+                messages.success(request, f"آنالیز {entry['name']} ذخیره شد.")
+                return redirect(reverse("warehouse:dishes") + (f"?f={KOOB}" if d_secret(code) else ""))
+        values = _posted_rows(request.POST, labels, units=units)
     else:
         values = _row_values(entry["rows"], labels)
     first_fill = entry["status"] == svc.EMPTY
@@ -237,37 +302,19 @@ def dish(request, code, ctx):
     d = entry.get("dish")
     return render(request, "warehouse/dish.html", {
         **ctx, "code": code, "name": entry["name"], "entry": entry, "dish_obj": d,
-        "values": _number(values), "options": opts, "units": Unit3.choices,
+        "values": _number(values), "options": opts, "units": Unit3.choices, "odd": odd,
+        "secret": bool(d is not None and d.secret),
         "modes": svc.MODES, "first_fill": first_fill, "error": error, "log": log,
         "no_stock": (request.POST.get("no_stock") == "1") if request.method == "POST" else bool(
             entry["version"] and entry["version"].no_stock),
         "back": reverse("warehouse:dishes")})
 
 
+def d_secret(code):
+    return Dish.objects.filter(code=code, secret=True).exists()
+
+
 def koobideh(request, ctx):
-    """CONFIDENTIAL — owner only. Every size on one page, one save. Empty until the owner types it; until then koobideh is
-    not deducted. Grams are the default unit of every row."""
-    opts = _options(with_koob=False, with_dishes=False, default_unit=Unit3.GRAM)
-    labels = {o["v"]: o["l"] for o in opts}
-    sizes = svc.koob_sizes()
-    error = None
-    if request.method == "POST":
-        try:
-            per = {s["size"]: parse_rows(request.POST, prefix=f"s{s['size'].pk}-", allow_koob=False, allow_dish=False,
-                                     default_unit=Unit3.GRAM)
-                   for s in sizes}
-            n = svc.save_koob_all(request, per, mode=request.POST.get("mode", svc.TODAY))
-        except BusinessError as e:
-            error = str(e)
-        else:
-            messages.success(request, "کوبیده ذخیره شد." if n else "چیزی تغییر نکرده بود.")
-            return redirect("warehouse:koobideh")
-    for s in sizes:
-        p = f"s{s['size'].pk}-"
-        vals = _posted_rows(request.POST, labels, p) if error else _row_values(s["rows"], labels)
-        s["values"] = _number(vals, Unit3.GRAM)
-        s["prefix"] = p
-    return render(request, "warehouse/koobideh.html", {
-        **ctx, "sizes": sizes, "options": opts, "units": Unit3.choices,
-        "modes": svc.MODES, "any_filled": any(s["rows"] for s in sizes), "error": error,
-        "back": reverse("warehouse:dishes")})
+    """T-099 (owner): koobideh = the dishes 5 / 30 / 4 on the dish page; the old address opens their list."""
+    return redirect(reverse("warehouse:dishes") + f"?f={KOOB}")
+

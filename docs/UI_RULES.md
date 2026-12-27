@@ -42,3 +42,7 @@ contrast: dashed border, light background, no low opacity (T-091 `.wh-off`, `.wh
 T-093e: pictures stay fully inside their window; windows side by side have the same height; text on red is ivory; text
 contrast is at least 4.5:1 (small gold-brown text = `#6b4e1f`, not `--logo-gold-dark`); a void or old record is grey or
 dashed, never faded; a comparison («بیشتر از معمول») is shown only when there is a usual amount above 0.
+T-099 (D-118): a home is one job per tile with its state under the name (`.wh-jobs` / `.wh-job`, `templates/warehouse/_jobs.html`);
+pick lists are tiles (`.wh-pick`); whole numbers get + / − (`.wh-step`); a day is chosen with chips («امروز / دیروز / پریروز»);
+a long entry is one item per page with a summary before saving (`static/js/countwiz.js`). Every menu stays one row on a
+phone (short words: `core.context_processors.SHORT_LABELS`).

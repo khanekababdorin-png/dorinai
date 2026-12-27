@@ -33,32 +33,5 @@
 </section>
 {% endif %}
 
-<a class="card wh-entry" href="{% url 'warehouse:pending' %}"><span class="wh-entry__name">در انتظار شما (خرید)</span><span class="pill {% if pending_count %}pill--warn{% else %}pill--muted{% endif %}">{{ pending_count|fa }}</span></a>
-
-<section class="card wh-official{% if official %} is-on{% endif %}" aria-labelledby="wh-off-h">
-  <h2 id="wh-off-h">شروع رسمی</h2>
-  <p class="wh-official__state"><span class="pill {% if official %}pill--good{% else %}pill--muted{% endif %}">{% if official %}روشن{% else %}خاموش{% endif %}</span>
-    {% if setting.changed_at %}<small class="muted">{{ setting.changed_by.label }} — {{ setting.changed_at|jdatetime }}</small>{% endif %}</p>
-  <p class="hint">{% if official %}مبلغ فاکتور کالا دستی نوشته نمی‌شود؛ اشتباه فقط با کالا، بسته یا کیلو اصلاح می‌شود.{% else %}مدیر مرکزی هنوز می‌تواند مبلغ نهایی فاکتور کالا را تغییر دهد.{% endif %}</p>
-  <form method="post" class="form" novalidate>
-    {% csrf_token %}
-    {% if official %}<input type="hidden" name="on" value="">
-      <button type="submit" class="btn btn--ghost">خاموش کردن</button>
-    {% else %}<input type="hidden" name="on" value="1">
-      <label class="check"><input type="checkbox" name="confirm" value="1"> {{ form.confirm.label }}</label>
-      <div class="form__actions"><button type="submit" class="btn btn--primary">روشن کردن «شروع رسمی»</button></div>
-    {% endif %}
-  </form>
-</section>
-
-{# T-094 (owner): ONE switch for the pilot relaxations (docs/PILOT_RELAXATIONS.md E1–E2) #}
-<section class="card wh-official{% if pilot %} is-on{% endif %}" aria-labelledby="wh-pilot-h">
-  <h2 id="wh-pilot-h">دسترسی باز پایلوت</h2>
-  <p class="wh-official__state"><span class="pill {% if pilot %}pill--good{% else %}pill--muted{% endif %}">{% if pilot %}روشن{% else %}خاموش{% endif %}</span></p>
-  <p class="hint">{% if pilot %}قیمت بیش از ۲۵٪ هشدار می‌دهد و ثبت می‌شود (در «در انتظار شما» می‌آید)؛ مدیر مرکزی قیمت خرید کالای «ثابت»، اندازهٔ بسته و کالای تازه را از امروز ثبت می‌کند.{% else %}قیمت بیش از ۲۵٪ برای مدیر مرکزی ثبت نمی‌شود و برای شما فرستاده می‌شود.{% endif %}</p>
-  <form method="post" novalidate>{% csrf_token %}<input type="hidden" name="pilot" value="{% if pilot %}0{% else %}1{% endif %}">
-    <button type="submit" class="btn {% if pilot %}btn--ghost{% else %}btn--primary{% endif %}">{% if pilot %}خاموش کردن{% else %}روشن کردن{% endif %}</button></form>
-</section>
-
-<a class="card wh-entry" href="{% url 'warehouse:changed' %}"><span class="wh-entry__name">فاکتورهایی که مبلغشان تغییر کرد</span><span class="pill {% if changed_count %}pill--warn{% else %}pill--muted{% endif %}">{{ changed_count|fa }}</span></a>
+{# T-099: «شروع رسمی» and «دسترسی باز پایلوت» moved to «تنظیمات انبار»; the waiting lists to the box «برای بررسی شما» #}
 {% endblock %}

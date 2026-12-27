@@ -20,7 +20,7 @@ class T086MenuTests(TestCase):
     def test_owner_bar_has_four_items_and_more_page_lists_the_rest(self):
         self.login(self.owner)
         r = self.client.get("/owner/")
-        self.assertEqual(self.labels(r), ["داشبورد", "گزارش صندوق", "شعب و مرکزی", "بیشتر"])
+        self.assertEqual(self.labels(r), ["داشبورد", "گزارش صندوق", "شعب و مرکزی", "انبار", "بیشتر"])   # T-099: + انبار
         more = self.client.get("/owner/more/")
         self.assertEqual(more.status_code, 200)
         page = more.content.decode()
@@ -45,7 +45,7 @@ class T086MenuTests(TestCase):
     def test_manager_menu_and_branch_more_page(self):
         self.login(self.mgr)
         r = self.client.get("/branch/shahin/cash/")
-        self.assertEqual(self.labels(r), ["داشبورد", "گزارش صندوق", "کارت‌ها", "حساب با مرکزی", "بیشتر"])
+        self.assertEqual(self.labels(r), ["داشبورد", "گزارش صندوق", "کارت‌ها", "حساب با مرکزی", "انبار", "بیشتر"])  # T-099
         page = self.client.get("/branch/shahin/more/").content.decode()
         for url in ("/branch/shahin/suppliers/", "/branch/shahin/personnel/", "/branch/shahin/files/",
                     "/accounts/password/"):

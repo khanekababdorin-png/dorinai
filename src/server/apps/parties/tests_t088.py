@@ -144,6 +144,6 @@ class SupplierReturnTests(Base):
         self.login(self.cm)
         self.post_return(M, "ret-l", description="بار خراب")
         page = self.client.get(URL).content.decode()
-        self.assertIn("ثبت مرجوعی بار", page)
+        self.assertIn("ثبت مرجوعی بار", self.client.get("/central-office/purchases/return/").content.decode())  # T-099
         self.assertIn("pill--good\">مرجوعی</span>", page)
         self.assertIn("بار خراب", page)

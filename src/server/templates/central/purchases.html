@@ -3,53 +3,19 @@
 {% block title %}خرید مرکزی{% endblock %}
 {% block content %}
 {% if user.is_owner %}<nav class="nav nav--tabs" aria-label="داشبورد مرکزی">{% for t in office_tabs %}<a href="{{ t.url }}"{% if t.active %} class="is-active" aria-current="page"{% endif %}>{{ t.label }}</a>{% endfor %}</nav>{% endif %}
-<div class="page-head"><h1>خرید مرکزی</h1></div>
+<div class="page-head"><h1>خرید کالا</h1></div>
 {# T-093a (owner): «ثبت خرید» by item — the main form; ONE supplier invoice per purchase, never a payment #}
 <section class="card box" id="goods">
   <h2 class="box__title">ثبت خرید</h2>
   {% url 'office:purchases' as goods_action %}{% include "central/_goods_form.html" with action=goods_action %}
 </section>
 
-{# T-075 (owner): supplier (central only) + invoice date + amount; ONE record (the same one the owner uses). #}
-{# T-093a: kept, folded — for supplier invoices without items #}
-<details class="card box entry-form" id="amount-only"{% if amount_open %} open{% endif %}>
-  <summary class="box__title">فاکتور بدون کالا <small class="muted">(فقط مبلغ)</small></summary>
-  <form method="post" class="form narrow" novalidate{% if form.errors or similar_msg %} data-dirty{% endif %}>
-    {% csrf_token %}
-    {% for e in form.non_field_errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
-    {% url 'office:purchases' as cancel_url %}{% include "parties/_similar_warning.html" with cancel_url=cancel_url %}
-    {% for field in form.hidden_fields %}{{ field }}{% endfor %}
-    {% for field in form.visible_fields %}
-      {% if field.name == "amount" %}<div class="field{% if field.errors %} has-error{% endif %}"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}
-        <div class="amount-preview" data-for="{{ field.id_for_label }}" aria-live="polite"></div>{% for e in field.errors %}<div class="field__error">{{ e }}</div>{% endfor %}</div>
-      {% else %}{% include "accounts/_field.html" %}{% endif %}
-    {% endfor %}
-    <p class="hint">فقط تأمین‌کنندگان مرکزی در فهرست‌اند. با ذخیره، بدهی مرکزی به همان تأمین‌کننده یک بار به اندازه‌ی مبلغ زیاد می‌شود. {{ window_hint }}</p>
-    {% if not similar_msg %}<div class="form__actions form__actions--bar"><button type="submit" class="btn btn--primary">ثبت فاکتور خرید</button></div>{% endif %}
-  </form>
-</details>
+{# T-099 (owner): one job per page — the two other purchase forms are buttons to their own pages #}
+<div class="btn-row wh-buybtns"><a class="btn btn--ghost" href="{% url 'office:purchase_amount' %}">فاکتور بدون کالا</a><a class="btn btn--ghost" href="{% url 'office:purchase_return' %}">برگشت به تأمین‌کننده</a></div>
 
-{# T-088 (owner): «مرجوعی بار» — goods central hands back to its supplier; lowers central's debt, NOT a payment #}
-<details class="card box entry-form" id="supplier-return"{% if ret_open %} open{% endif %}>
-  <summary class="box__title">مرجوعی بار <small class="muted">(کالایی که مرکزی به تأمین‌کننده برمی‌گرداند)</small></summary>
-  <form method="post" class="form narrow" novalidate{% if ret_form.errors %} data-dirty{% endif %}>
-    {% csrf_token %}<input type="hidden" name="form" value="return">
-    {% for e in ret_form.non_field_errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
-    {% for field in ret_form.hidden_fields %}{{ field }}{% endfor %}
-    {% for field in ret_form.visible_fields %}
-      {% if field.name == "amount" %}<div class="field{% if field.errors %} has-error{% endif %}"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}
-        <div class="amount-preview" data-for="{{ field.id_for_label }}" aria-live="polite"></div>{% for e in field.errors %}<div class="field__error">{{ e }}</div>{% endfor %}</div>
-      {% else %}{% include "accounts/_field.html" %}{% endif %}
-    {% endfor %}
-    <p class="hint">با ذخیره، بدهی مرکزی به همان تأمین‌کننده یک بار به اندازه‌ی مبلغ کم می‌شود. این پرداخت نیست و به هیچ کارت یا صندوقی کاری ندارد؛ در حساب تأمین‌کننده یک ردیف جدای «مرجوعی بار» دیده می‌شود. {{ window_hint }}</p>
-    <div class="form__actions form__actions--bar"><button type="submit" class="btn btn--primary">ثبت مرجوعی بار</button></div>
-  </form>
-</details>
-
-<section class="card debt-card" id="supplier-debts">
-  <div class="card__head"><h2>بدهی مرکزی به تأمین‌کنندگان مرکزی</h2><span class="muted">تا {{ day|jdate }} — فقط برای دیدن</span></div>
+<section class="card debt-card" id="supplier-debts"><details><summary class="card__head"><h2>بدهی مرکزی به تأمین‌کنندگان مرکزی</h2><span class="muted">تا {{ day|jdate }} — فقط برای دیدن</span></summary>
   {% include "parties/_supplier_debts.html" %}
-</section>
+</details></section>
 
 <section class="card">
   <h2>فاکتورهای خرید و مرجوعی‌های ثبت‌شده</h2>
@@ -65,4 +31,4 @@
   </ul>
 </section>
 {% endblock %}
-{% block extra_js %}{% quickdef %}<script src="{% asset 'js/quickdef.js' %}" defer></script><script src="{% asset 'js/purchase.js' %}" defer></script><script src="{% asset 'js/whgroups.js' %}" defer></script>{% endblock %}
+{% block extra_js %}{% quickdef %}<script src="{% asset 'js/quickdef.js' %}" defer></script><script src="{% asset 'js/purchase.js' %}" defer></script><script src="{% asset 'js/whgroups.js' %}" defer></script><script src="{% asset 'js/whsimple.js' %}" defer></script>{% endblock %}

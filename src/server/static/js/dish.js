@@ -3,6 +3,9 @@
      first, then names that contain it; picking sets the hidden value and the row's unit (allowed + default).
    * [data-drows]: «+ افزودن کالا» adds a row, × removes one (row numbers may have gaps; the server reads them all).
    * [data-dish-search]: the list filters while typing (the server filters too, without JavaScript).
+   T-099 (owner): ONE unit per choice, shown beside the number (opt.u = gram / piece / portion, opt.w = its word). When
+   a new choice has ANOTHER unit and an amount was typed, the amount is cleared and a note says why (never kept
+   silently; the server refuses it too).
    Display only: the server checks every value again. */
 (function () {
   "use strict";
@@ -34,16 +37,19 @@
     return starts.concat(has).slice(0, 40);
   }
 
+  var WORD = { gram: "گرم", piece: "عدد", portion: "عدد" };
   function setUnit(row, opt, keep) {
-    var sel = row.querySelector("[data-unit]");
-    if (!sel) return;
-    var allowed = opt ? opt.u : null;
-    Array.prototype.forEach.call(sel.options, function (o) {
-      var ok = !allowed || allowed.indexOf(o.value) >= 0;
-      o.hidden = !ok; o.disabled = !ok;
-    });
-    if (opt && (!keep || allowed.indexOf(sel.value) < 0)) sel.value = opt.d;
-    sel.classList.toggle("is-fixed", !!(allowed && allowed.length === 1));
+    var hid = row.querySelector("[data-unit]"), word = row.querySelector("[data-unit-word]");
+    var qty = row.querySelector(".drow__qty"), note = row.querySelector("[data-drow-note]");
+    if (!hid) return;
+    var u = opt ? (typeof opt.u === "string" ? opt.u : opt.d) : "";
+    var same = function (a, b) { return a === b || (WORD[a] && WORD[a] === WORD[b]); };
+    if (!keep && qty && qty.value.trim() && hid.value && u && !same(hid.value, u)) {
+      qty.value = "";
+      if (note) { note.textContent = "واحد عوض شد (" + (WORD[u] || "") + ")؛ مقدار را دوباره بنویسید."; note.hidden = false; }
+    } else if (!keep && note) { note.hidden = true; }
+    if (!keep || !hid.value) hid.value = u;
+    if (word) word.textContent = opt ? (opt.w || WORD[u] || "") : "";
   }
 
   function closeList(box) {
@@ -104,7 +110,7 @@
       if (!item) { q.focus(); return; }
       var v = "i" + item.id, opt = find(id, v);
       if (!opt && !item.existing) {
-        opt = { v: v, l: item.name, g: item.group_name || "", u: item.units, d: item.default };
+        opt = { v: v, l: item.name, g: item.group_name || "", u: item.default, w: WORD[item.default] || "" };
         options(id).push(opt);
       }
       if (opt) pick(box, opt);
@@ -180,11 +186,10 @@
       var row = proto.cloneNode(true), n = nextIndex(drows), p = drows.getAttribute("data-prefix") || "";
       row.querySelectorAll("[name]").forEach(function (f) {
         f.name = f.name.replace(/r-\d+-/, "r-" + n + "-");
-        if (f.tagName === "SELECT") {
-          var first = Array.prototype.find.call(f.options, function (o) { return o.value === "gram"; });
-          if (p && first) f.value = "gram";
-        } else f.value = "";
+        f.value = "";
       });
+      var nt = row.querySelector("[data-drow-note]");
+      if (nt) { nt.hidden = true; nt.textContent = ""; }
       row.querySelectorAll("[data-pick-q]").forEach(function (q) { q.value = ""; });
       row.querySelectorAll(".suggest").forEach(function (u) { u.remove(); });
       row.querySelector("[data-pick]").classList.remove("is-bad");

@@ -1,18 +1,22 @@
-{% load fa %}{# T-095 (owner only): ONE row editor for a dish and for each koobideh size. Column titles once; only filled #}
-{# rows + «+ افزودن کالا»; × removes a row; the unit follows the chosen item (static/js/dish.js). Needs values, units, #}
-{# p (field prefix), opts (id of the options JSON). Without JavaScript the rows still post (one empty row is there). #}
+{% load fa %}{# T-095 / T-099 (owner only): ONE row editor. Each row = ONE searchable list (every active warehouse item #}
+{# of every group + every dish) + the amount; the unit is SHOWN beside the number («گرم» / «عدد»), never chosen. #}
+{# «+» adds a row, × removes one (static/js/dish.js). Needs values, p (field prefix), opts (id of the options JSON). #}
+{# The hidden «unit» = the unit the amount was typed in: the server refuses an amount typed for another unit. #}
 <div class="drows" data-drows data-prefix="{{ p }}" data-opts="{{ opts }}">
-  <div class="drows__head" aria-hidden="true"><span>کالا</span><span>واحد</span><span>مقدار</span><span></span></div>
   <ul class="drows__list">
   {% for v in values %}<li class="drow" data-drow>
     <div class="drow__what pick" data-pick>
       <input type="hidden" name="{{ p }}r-{{ v.n }}-what" value="{{ v.what }}" data-pick-value>
-      <input type="text" class="pick__q" value="{{ v.label }}" placeholder="جستجوی کالا…" autocomplete="off" aria-label="کالا، ردیف {{ forloop.counter|fa }}" data-pick-q>
+      <input type="text" class="pick__q" value="{{ v.label }}" placeholder="جستجوی کالا یا غذا…" autocomplete="off" aria-label="کالا یا غذا، ردیف {{ forloop.counter|fa }}" data-pick-q>
     </div>
-    <select class="drow__unit" name="{{ p }}r-{{ v.n }}-unit" aria-label="واحد، ردیف {{ forloop.counter|fa }}" data-unit>{% for c, l in units %}<option value="{{ c }}"{% if v.unit == c %} selected{% endif %}>{{ l }}</option>{% endfor %}</select>
-    <input class="drow__qty" name="{{ p }}r-{{ v.n }}-qty" value="{{ v.qty }}" type="text" inputmode="decimal" dir="ltr" autocomplete="off" aria-label="مقدار، ردیف {{ forloop.counter|fa }}">
+    <div class="drow__amt">
+      <input type="hidden" name="{{ p }}r-{{ v.n }}-unit" value="{{ v.unit }}" data-unit>
+      <input class="drow__qty" name="{{ p }}r-{{ v.n }}-qty" value="{{ v.qty }}" type="text" inputmode="decimal" dir="ltr" autocomplete="off" aria-label="مقدار، ردیف {{ forloop.counter|fa }}">
+      <span class="drow__word" data-unit-word>{{ v.word }}</span>
+    </div>
     <button type="button" class="drow__del" data-drow-del aria-label="حذف این ردیف" title="حذف ردیف">×</button>
+    <p class="drow__note" data-drow-note{% if not v.note %} hidden{% endif %}>{{ v.note }}</p>
   </li>{% endfor %}
   </ul>
-  <button type="button" class="btn btn--ghost btn--sm drows__add" data-drow-add>+ افزودن کالا</button>
+  <button type="button" class="btn btn--ghost drows__add" data-drow-add>+ ردیف</button>
 </div>

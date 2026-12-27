@@ -14,9 +14,9 @@
 {% if any_open %}<form method="post" action="{{ request.path }}?g={{ group.code }}" novalidate data-stock-count{% if error %} data-dirty{% endif %}>{% csrf_token %}<input type="hidden" name="day" value="{{ day|jinput }}">{% endif %}
 <ul class="wh-items wh-count">
 {% for r in rows %}
-  <li class="wh-item" data-computed="{{ r.computed }}" data-unit="{% if r.item.is_piece %}عدد{% else %}کیلو{% endif %}">
+  <li class="wh-item" data-computed="{{ r.computed }}" data-unit="{% if r.item.is_piece %}عدد{% else %}کیلو{% endif %}" data-name="{{ r.item.name }}"{% if r.fields %} data-pack="{{ r.fields.0.plain|kg }}"{% endif %}>
     <h2 class="wh-item__name"><bdi>{{ r.item.name }}</bdi></h2>
-    <div class="sumline"><span class="sumline__label">موجودی سیستم{% if r.state.known and r.state.qty.packs %} <small>{{ r.state.qty.packs_text }}</small>{% endif %}</span>{% if r.state.known %}<span class="sumline__amt{% if r.state.total < 0 %} is-bad{% endif %}">{{ r.state.qty.total_text }}</span>{% else %}<span class="sumline__amt missing">{{ r.state.missing }}</span>{% endif %}</div>
+    <div class="sumline wh-sys"><span class="sumline__label">موجودی سیستم{% if r.state.known and r.state.qty.packs %} <small>{{ r.state.qty.packs_text }}</small>{% endif %}</span>{% if r.state.known %}<span class="sumline__amt{% if r.state.total < 0 %} is-bad{% endif %}">{{ r.state.qty.total_text }}</span>{% else %}<span class="sumline__amt missing">{{ r.state.missing }}</span>{% endif %}</div>
     {% if r.locked %}
     <div class="sumline"><span class="sumline__label">شمارش</span><span class="sumline__amt">{% if r.typed %}{{ r.typed.total_text }}{% else %}<span class="wh-dash">شمرده نشده</span>{% endif %}</span></div>
     {% else %}{% include "warehouse/_count_fields.html" %}{% endif %}
@@ -39,4 +39,4 @@
 </section>
 {% endif %}
 {% endblock %}
-{% block extra_js %}<script src="{% asset 'js/stock.js' %}" defer></script>{% endblock %}
+{% block extra_js %}<script src="{% asset 'js/stock.js' %}" defer></script><script src="{% asset 'js/countwiz.js' %}" defer></script>{% endblock %}

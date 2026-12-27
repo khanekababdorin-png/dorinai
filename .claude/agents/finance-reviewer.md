@@ -358,6 +358,14 @@ Check the diff for:
      (d) Messages: only `files.messaging.sees_all` (owner, partners) see every message; reading marks only the reader's
      own `MessageRecipient`. Cash «توضیحات» (`branch.CashDayNote`): text only, versioned, never read by a calculation.
      (e) The selected day (`core.dayselect`) only fills `request.GET["date"]` on GET; a POST (a save) is never touched.
+   T-099 (owner, D-118):
+     (a) Warehouse pages are display only: «کسری و اضافه» rial values (`finance.goods.unit_price`) shown to the owner and
+     partners ONLY (server, `home_views.diffs`); a manager seeing rial or another place, or the accountant reaching a new
+     page (AccountantGuard list unchanged) = BLOCKER. The purchase split reuses `_purchase_save` / `_return_save` →
+     `parties.services.save_entry`; a second save path or a changed debt = BLOCKER.
+     (b) Dishes: units only gram / piece / portion; koobideh dishes (`Dish.secret`) never write rows to the audit log; the
+     conversion keeps the stock (grams = skewers × 1000 ÷ factor, 3 decimals); a count rule change other than «empty bain /
+     skewer box = none» = BLOCKER.
 7. Also: money as float (must be integer rial), calculations in views/templates, missing data shown as 0 instead of
    «داده ثبت نشده» / «ناقص», business rules changed without a D-entry, new tests missing for changed behaviour.
 

@@ -163,14 +163,16 @@ class CountTests(Base):
         it.save()
         self.assertEqual(self.btotal(item=Item.objects.get(pk=it.pk)), D("25"))      # a typed count never changes
 
-    def test_empty_bain_marie_is_incomplete(self):
+    def test_empty_bain_marie_is_none(self):
+        # T-099 (owner): an empty bain-marie / skewer box = «نداریم» (it was «ناقص» in T-094)
         it = self.plain
         t = T1(2, "0")
         t.extras = True
         stock.save_counts(req(self.mf), self.f, self.d[2], {it: t})
         c = StockCount.objects.get(location=self.f, item=it, day=self.d[2])
-        self.assertTrue(stock.open_fields(c))
-        self.assertIsNone(self.btotal())
+        self.assertFalse(stock.open_fields(c))
+        self.assertEqual(self.btotal(), stock.qty_of(c).total)
+        self.assertIsNone(c.bain_kg)                              # stored as typed (empty), read as none
 
     def test_count_page_has_three_inputs_for_cold_kg_items_at_a_branch(self):
         self.plain.skewers_per_kg = D("3")
@@ -282,8 +284,9 @@ class DishTests(Base):
         self.assertEqual(Item.objects.get(key="wing").skewers_per_kg, D("3.5"))
         book = dishes.Book()
         day = self.today
-        self.assertEqual(book.on("1", day).items, {self.loin.pk: D(1) / D("4.4")})
-        self.assertEqual(book.on("36", day).items, {self.breast.pk: D("0.8") / D("2.9")})   # T-095: 2.9 (owner)
+        # T-099 (owner): skewer rows are grams now — skewers × 1000 ÷ the factor, 3 decimals (same stock ± 0.001 kg)
+        self.assertEqual(book.on("1", day).items, {self.loin.pk: D("227.273") / 1000})
+        self.assertEqual(book.on("36", day).items, {self.breast.pk: D("275.862") / 1000})   # T-095: 2.9 (owner)
         self.assertEqual(book.on("6", day).items, {self.chicken.pk: D(1)})
         self.assertEqual(book.on("25", day).items, {Item.objects.get(key="stew-meat").pk: D("0.18")})
         self.assertEqual(book.on("211", day).status, dishes.NO_STOCK)
@@ -292,7 +295,8 @@ class DishTests(Base):
         self.assertEqual(u200.items[self.plain.pk], D("0.031"))
         u100 = book.on("100", day)                       # sirloin + koobideh: koobideh empty, not deducted
         self.assertTrue(u100.koob_missing)
-        self.assertEqual(u100.items, {self.loin.pk: D(1) / D("4.4")})
+        self.assertEqual(u100.items, {self.loin.pk: D("227.273") / 1000})
+        self.assertTrue(dishes.Dish.objects.get(code="5").secret)     # T-099: koobideh 110 = dish 5
         self.assertIsNone(book.on("9024", day))          # a code nobody gave: «بدون آنالیز» (24 filled in T-095)
         self.assertFalse(dishes.KoobidehVersion.objects.exists())   # koobideh stays EMPTY
 
@@ -300,27 +304,28 @@ class DishTests(Base):
         for u in (self.cm, self.partner, self.acct, self.mf):
             self.login(u)
             for url in ("/warehouse/dishes/", "/warehouse/dishes/1/", "/warehouse/dishes/new/?code=9",
-                        "/warehouse/dishes/koobideh/"):
+                        "/warehouse/dishes/koobideh/", "/warehouse/dishes/5/", "/warehouse/dishes/?f=koob"):
                 self.assertEqual(self.client.get(url).status_code, 404, (u.username, url))
                 self.assertIn(self.client.post(url, {"x": "1"}).status_code, (403, 404))
             with self.assertRaises(PermissionDenied):
-                dishes.save_dish(req(u), "999", rows=[R3(item=self.loin, unit="skewer", qty=D(1))])
+                dishes.save_dish(req(u), "999", rows=[R3(item=self.loin, unit="gram", qty=D(100))])
             with self.assertRaises(PermissionDenied):
                 dishes.save_koob(req(u), KoobidehSize.objects.first(), rows=[])
         self.login(self.owner)
-        for url in ("/warehouse/dishes/", "/warehouse/dishes/1/", "/warehouse/dishes/koobideh/"):
+        for url in ("/warehouse/dishes/", "/warehouse/dishes/1/", "/warehouse/dishes/5/"):
             self.assertEqual(self.client.get(url).status_code, 200, url)
+        self.assertEqual(self.client.get("/warehouse/dishes/koobideh/").status_code, 302)   # T-099: = the dish list
 
     def test_versions_today_or_from_start(self):
-        v1 = dishes.save_dish(req(self.owner), "900", rows=[R3(item=self.loin, unit="skewer", qty=D(1))], mode="today")
+        v1 = dishes.save_dish(req(self.owner), "900", rows=[R3(item=self.loin, unit="gram", qty=D(100))], mode="today")
         self.assertIsNone(v1.effective_from)              # a new dish always counts back
-        dishes.save_dish(req(self.owner), "900", rows=[R3(item=self.loin, unit="skewer", qty=D(2))], mode="today")
+        dishes.save_dish(req(self.owner), "900", rows=[R3(item=self.loin, unit="gram", qty=D(200))], mode="today")
         book = dishes.Book()
-        self.assertEqual(book.on("900", self.d[3]).items[self.loin.pk], D(1) / D("4.4"))
-        self.assertEqual(book.on("900", self.today).items[self.loin.pk], D(2) / D("4.4"))
-        dishes.save_dish(req(self.owner), "900", rows=[R3(item=self.loin, unit="skewer", qty=D(3))], mode="all")
+        self.assertEqual(book.on("900", self.d[3]).items[self.loin.pk], D("0.1"))
+        self.assertEqual(book.on("900", self.today).items[self.loin.pk], D("0.2"))
+        dishes.save_dish(req(self.owner), "900", rows=[R3(item=self.loin, unit="gram", qty=D(300))], mode="all")
         book = dishes.Book()
-        self.assertEqual(book.on("900", self.d[3]).items[self.loin.pk], D(3) / D("4.4"))
+        self.assertEqual(book.on("900", self.d[3]).items[self.loin.pk], D("0.3"))
         self.assertEqual(DishVersion.objects.filter(dish__code="900", superseded_at__isnull=True).count(), 1)
 
     def test_owner_page_saves_and_new_codes_appear(self):
@@ -337,24 +342,28 @@ class DishTests(Base):
             dishes.save_dish(req(self.owner), "901", rows=[R3(item=self.chicken, unit="gram", qty=D(100))])
         with self.assertRaises(BusinessError):
             dishes.save_dish(req(self.owner), "901", rows=[R3(item=self.loin, unit="piece", qty=D(1))])
+        with self.assertRaises(BusinessError):          # T-099: «سیخ» is no unit any more
+            dishes.save_dish(req(self.owner), "901", rows=[R3(item=self.loin, unit="skewer", qty=D(1))])
 
 
 class KoobTests(Base):
     def test_confidential_rows_and_log(self):
+        # T-099 (owner): koobideh 110 = dish 5, written on the dish page; the log never holds its rows
         secret = Item.objects.create(key="t-secret-a", name="کالای ساختگی الف", unit="kg", group_id="cold")
-        size = KoobidehSize.objects.get(code="k110")
-        dishes.save_koob(req(self.owner), size, rows=[R3(item=secret, unit="gram", qty=D("47"))], mode="today")
-        log = AuditLog.objects.get(action="warehouse.koob")
+        dishes.save_dish(req(self.owner), "5", rows=[R3(item=secret, unit="gram", qty=D("47"))], mode="today")
+        log = AuditLog.objects.filter(action="warehouse.dish", after__code="5", actor=self.owner).get()
         text = f"{log.summary} {log.before} {log.after}"
         self.assertNotIn("47", text)
         self.assertNotIn("کالای ساختگی الف", text)
-        self.assertNotIn(str(secret.pk), str(log.after))
+        self.assertEqual(set(log.after), {"code", "from", "dish"})   # no rows, no item
         u = dishes.Book().on("5", self.today)            # one koobideh 110
         self.assertEqual(u.items, {secret.pk: D("0.047")})
         u = dishes.Book().on("105", self.today)          # two
         self.assertEqual(u.items, {secret.pk: D("0.094")})
         self.login(self.owner)
-        self.assertIn("کالای ساختگی الف", self.client.get("/warehouse/dishes/koobideh/").content.decode())
+        self.assertIn("کالای ساختگی الف", self.client.get("/warehouse/dishes/5/").content.decode())
+        listing = self.client.get("/warehouse/dishes/?f=koob").content.decode()
+        self.assertNotIn("کالای ساختگی الف", listing.split('id="wh-factors"')[0])   # a list never shows koobideh rows
 
 
 # ------------------------------------------------------------------ part C: automatic deduction from the night files
@@ -617,8 +626,8 @@ class CentralWasteChoiceTests(Base):
         acc_before = party_svc.account(self.acc).balance
         self.login(self.cm)
         url = f"/warehouse/{self.kitchen.code}/waste/?g=cold&kind=return"
-        page = self.client.get(url).content.decode()
-        self.assertIn("برگشت به تأمین‌کننده", page)
+        r0 = self.client.get(url)                       # T-099: the choice opens the ONE return page; the POST path stays
+        self.assertEqual(r0.url, "/central-office/purchases/return/")
         r = self.client.post(url, {"kind": "return", "ret-account": self.acc.pk, "ret-entry_date": jalali.format_input(self.today),
                                    "ret-stock_item": self.plain.pk, "ret-weight_kg": "3", "ret-amount": "900",
                                    "ret-client_token": "t-e-2"})

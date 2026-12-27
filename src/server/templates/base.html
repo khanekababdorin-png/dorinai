@@ -47,7 +47,7 @@
   {% endif %}
   {% if nav_items %}
   <nav class="nav" aria-label="منوی اصلی">
-    {% for item in nav_items %}<a href="{{ item.url }}"{% if item.active %} class="is-active" aria-current="page"{% endif %}>{{ item.label }}{% if item.badge %} <span class="nav__badge" aria-label="{{ item.badge }} مورد منتظر تأیید شما">{{ item.badge }}</span>{% endif %}</a>{% endfor %}
+    {% for item in nav_items %}<a href="{{ item.url }}"{% if item.short and item.short != item.label %} data-short="{{ item.short }}"{% endif %}{% if item.active %} class="is-active" aria-current="page"{% endif %}>{{ item.label }}{% if item.badge %} <span class="nav__badge" aria-label="{{ item.badge }} مورد منتظر تأیید شما">{{ item.badge }}</span>{% endif %}</a>{% endfor %}
   </nav>
   {% endif %}
   {% if owner_tabs and owner_tabs|length > 1 %}{# T-024: the items of the owner's active menu heading #}

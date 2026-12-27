@@ -197,3 +197,24 @@ Business rules: docs/BUSINESS_RULES.md D-116. How it is built:
 * **In place**: `quick.py` (`items/quick/`), `{% quickdef %}` (`templatetags/whquick.py`), `static/js/quickdef.js`.
 * **Loads**: `CentralInvoice.no_charge` (`central/0014`), `hints.py` (display only) on the central branch page.
 
+
+## 9. The simple warehouse (T-099, D-118)
+
+Business rules: docs/BUSINESS_RULES.md D-118. How it is built:
+
+* **Menus**: `core.context_processors` (`OWNER_MAIN` + «انبار», the manager's item before «بیشتر», `SHORT_LABELS` for the
+  phone); central manager `central.office_views.central_menu` + `office:more`.
+* **Homes** (`home_views.py`): owner `owner_home` (`review_rows` = every waiting list, four jobs, «کمتر لازم», T-100 links
+  `exit_links`); a place `place_jobs` (each job with its state; central: late-load note from `hints.py`).
+* **«موجودی همه‌جا»** `all_stock` (items × places, `stock.load` per switched-on place) and **«کسری و اضافه»** `diffs`
+  (latest count day or this Jalali month per place; `stock.diff` / `diff_view`; rial = `finance.goods.unit_price` × the
+  difference, owner and partners only). Access: `access.can_open` «all» (owner, partner), «diffs» (not the accountant),
+  «settings» (owner; switches, «شروع رسمی», pilot — the forms post to their old views with `back=settings`).
+* **Count**: `static/js/countwiz.js` over the same form (one item per page, summary); `stock.open_fields` no longer reads an
+  empty bain / skewer box as «ناقص». **Waste**: tiles / chips (`stock_views.WasteForm` reads `reason_pick`, `day_pick`),
+  `waste_message` + `stock.inside_count`.
+* **Purchase**: `office:purchases` (goods only, supplier chips, `purchases.form_catalog` «last»), `office:purchase_amount`,
+  `office:purchase_return` (same saves). `static/js/whsimple.js`: steppers, day chips, waste helpers.
+* **Dishes**: `Dish.secret` (5 / 30 / 4), `DishRow.was_skewers`; `dishes.unit_of`, `UNIT_WORD`, `odd_rows`; `dish_views._options`
+  (active items + every dish, no ancestors), `parse_rows` (unit check, «c<code>»). Migrations `0013_t099_dish_units` (schema),
+  `0014_t099_dish_convert` (data: `grams()`, koobideh dishes, koobideh rows in place; owner-edited dishes left).

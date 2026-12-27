@@ -5,7 +5,8 @@
   {% csrf_token %}<input type="hidden" name="form" value="items">
   {% if sale.error %}<div class="msg msg--error" role="alert">{{ sale.error }}</div>{% endif %}
   <div class="field"><label for="sale-date">تاریخ فاکتور</label>
-    <input id="sale-date" name="invoice_date" type="text" class="jdate" dir="ltr" autocomplete="off" readonly value="{{ sale.date }}"></div>
+    <input id="sale-date" name="invoice_date" type="text" class="jdate" dir="ltr" autocomplete="off" readonly value="{{ sale.date }}">
+    {% if sale.day_chips %}<div class="chips wh-daychips" data-day-chips="sale-date">{% for l, v in sale.day_chips %}<button type="button" class="chip" data-day="{{ v }}">{{ l }}</button>{% endfor %}</div>{% endif %}</div>{# T-099: late load with one tap #}
   {% include "warehouse/_groups.html" with gbar=sale.gbar %}
   <ol class="wh-lines" data-wh-lines>
     {% for r in sale.rows %}
@@ -17,7 +18,7 @@
         </select></div>
       <div class="wh-line__qty">
         <div class="field"><label for="sale-packs-{{ forloop.counter }}">بستهٔ کامل</label>
-          <input id="sale-packs-{{ forloop.counter }}" name="packs" type="text" inputmode="numeric" dir="ltr" autocomplete="off" value="{{ r.packs }}" data-wh-packs></div>
+          <input id="sale-packs-{{ forloop.counter }}" name="packs" type="text" inputmode="numeric" dir="ltr" autocomplete="off" value="{{ r.packs }}" data-wh-packs data-step-for></div>
         <div class="field"><label for="sale-part-{{ forloop.counter }}">بستهٔ ناقص <small data-wh-unit>(کیلو)</small></label>
           <input id="sale-part-{{ forloop.counter }}" name="partial" type="text" inputmode="decimal" dir="ltr" autocomplete="off" value="{{ r.partial }}" data-wh-partial></div>
       </div>

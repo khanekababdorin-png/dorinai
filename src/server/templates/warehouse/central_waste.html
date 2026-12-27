@@ -4,7 +4,7 @@
 {% block content %}
 {# T-093b (owner, D-112): waste of central — item, amount, reason; lowers the stock only (no money). #}
 {% if group %}{% include "warehouse/_head.html" with title="ضایعات "|add:group.name sub=place_name %}{% else %}{% include "warehouse/_head.html" with title="ضایعات" sub=place_name %}{% endif %}
-{% if has_back %}{# T-095 part D: a branch — goods waste or «پشت‌چرخی» (kg only) #}
+{% if has_back and kind == "back" %}{# T-095 part D; T-099: on the goods page «پشت‌چرخی» is a tile #}
 <nav class="chips chips--links wh-kind" aria-label="نوع">
   <a class="chip{% if kind != 'back' %} is-on{% endif %}" href="{{ request.path }}"{% if kind != 'back' %} aria-current="page"{% endif %}>ضایعات کالا</a>
   <a class="chip{% if kind == 'back' %} is-on{% endif %}" href="{{ request.path }}?kind=back"{% if kind == 'back' %} aria-current="page"{% endif %}>پشت‌چرخی</a>
@@ -37,7 +37,7 @@
 {% if can_return %}{# T-094 part E: one clear choice #}
 <nav class="wh-kind" aria-label="نوع">
   <a class="btn {% if kind == 'waste' %}btn--primary{% else %}btn--ghost{% endif %}" href="?g={{ group.code }}"{% if kind == 'waste' %} aria-current="page"{% endif %}>ضایعات جزئی</a>
-  <a class="btn {% if kind == 'return' %}btn--primary{% else %}btn--ghost{% endif %}" href="?g={{ group.code }}&amp;kind=return"{% if kind == 'return' %} aria-current="page"{% endif %}>برگشت به تأمین‌کننده</a>
+  <a class="btn btn--ghost" href="{% url 'office:purchase_return' %}">برگشت به تأمین‌کننده</a>
 </nav>
 <p class="hint">{% if kind == 'return' %}از موجودی و از حساب تأمین‌کننده کم می‌شود.{% else %}فقط از موجودی کم می‌شود. افتِ معمولِ آماده‌سازی که در خرید حساب شده، دوباره ثبت نشود.{% endif %}</p>
 {% endif %}
@@ -50,12 +50,26 @@
   <div class="form__actions"><button type="submit" class="btn btn--primary">ثبت برگشت</button></div>
 </form>
 {% else %}
-<form method="post" class="card form narrow" novalidate{% if form.errors %} data-dirty{% endif %}>
+{# T-099 (owner): pick the item (tiles), one box, the reason with one tap; the day «امروز / دیروز» (another day folded) #}
+<form method="post" class="card form wh-wform" novalidate{% if form.errors %} data-dirty{% endif %} data-wh-waste>
   <h2>{% if can_return %}ضایعات جزئی{% else %}ثبت ضایعات{% endif %}</h2>{% csrf_token %}<input type="hidden" name="kind" value="waste">
   {% for e in form.non_field_errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
   {% for field in form.hidden_fields %}{{ field }}{% endfor %}
-  {% for field in form.visible_fields %}{% include "accounts/_field.html" %}{% endfor %}
-  <div class="form__actions"><button type="submit" class="btn btn--primary">ثبت ضایعات</button></div>
+  <fieldset class="chips-set"><legend>چه کالایی؟</legend>
+    <div class="wh-pick" data-wh-pick>{% for it in form.fields.item.queryset %}<label class="wh-pick__o"><input type="radio" name="item" value="{{ it.pk }}"{% if picked|stringformat:"s" == it.pk|stringformat:"s" %} checked{% endif %} data-unit="{% if it.is_piece %}عدد{% else %}کیلو{% endif %}"><span><bdi>{{ it.name }}</bdi><small>{% if it.is_piece %}عدد{% else %}کیلو{% endif %}</small></span></label>{% endfor %}
+    {% if has_back %}<a class="wh-pick__o wh-pick__link" href="{{ request.path }}?kind=back"><span>پشت‌چرخی<small>کیلو</small></span></a>{% endif %}</div>
+    {% for e in form.item.errors %}<div class="field__error">{{ e }}</div>{% endfor %}</fieldset>
+  <div class="field{% if form.qty.errors %} has-error{% endif %}"><label for="{{ form.qty.id_for_label }}">مقدار <small data-wh-wunit></small></label>{{ form.qty }}{% for e in form.qty.errors %}<div class="field__error">{{ e }}</div>{% endfor %}</div>
+  <fieldset class="chips-set"><legend>علت</legend><div class="chips">{% for r in reasons %}<label class="chip"><input type="radio" name="reason_pick" value="{{ r }}"{% if reason_pick == r %} checked{% endif %}> {{ r }}</label>{% endfor %}</div>
+    <details class="fold"{% if form.reason.value and form.reason.value not in reasons %} open{% endif %}><summary>علت دیگر</summary><div class="field"><label for="{{ form.reason.id_for_label }}">علت</label>{{ form.reason }}</div></details>
+    {% for e in form.reason.errors %}<div class="field__error">{{ e }}</div>{% endfor %}</fieldset>
+  <fieldset class="chips-set"><legend>تاریخ</legend><div class="chips">
+    <label class="chip"><input type="radio" name="day_pick" value="today"{% if day_pick == "today" %} checked{% endif %}> امروز</label>
+    <label class="chip"><input type="radio" name="day_pick" value="yesterday"{% if day_pick == "yesterday" %} checked{% endif %}> دیروز</label>
+    <label class="chip"><input type="radio" name="day_pick" value="other"{% if day_pick == "other" %} checked{% endif %}> روز دیگر</label></div>
+    <div class="field" data-wh-otherday{% if day_pick != "other" %} hidden{% endif %}><label for="{{ form.day.id_for_label }}">روز</label>{{ form.day }}</div>
+    {% for e in form.day.errors %}<div class="field__error">{{ e }}</div>{% endfor %}</fieldset>
+  <div class="form__actions form__actions--bar"><button type="submit" class="btn btn--primary">ثبت</button></div>
 </form>
 {% endif %}
 {% endif %}
@@ -73,4 +87,4 @@
 {% endif %}
 {% endif %}
 {% endblock %}
-{% block extra_js %}{% quickdef %}<script src="{% asset 'js/quickdef.js' %}" defer></script>{% endblock %}
+{% block extra_js %}{% quickdef %}<script src="{% asset 'js/quickdef.js' %}" defer></script><script src="{% asset 'js/whsimple.js' %}" defer></script>{% endblock %}

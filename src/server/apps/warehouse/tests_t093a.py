@@ -443,7 +443,7 @@ class OwnerPagesTests(Base):
         self.login(self.owner)
         r = self.client.get(reverse("warehouse:items") + "?g=additive")     # T-093g: the groups first
         self.assertContains(r, "افزودنی ۱")
-        self.assertContains(r, "در انتظار شما")
+        self.assertContains(self.client.get(reverse("warehouse:home")), "برای بررسی شما")   # T-099: one box on top
         r = self.client.get(reverse("warehouse:item", args=[self.breast.pk]))
         self.assertContains(r, "wh-additives")
         self.assertContains(r, "افزودنی ۱")

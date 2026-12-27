@@ -31,6 +31,8 @@ class CentralPersonnelTabTests(T050Base):
         for user in (self.owner, self.central):
             self.login(user)
             page = self.client.get("/central-office/", follow=True).content.decode()
+            if user == self.central:                                 # T-099: under the central manager's «بیشتر»
+                page = self.client.get("/central-office/more/").content.decode()
             self.assertIn(url, page, user.username)                  # «پرسنل مرکزی» from the central dashboard
             self.assertIn("پرسنل مرکزی", page)
             r = self.client.get(url)

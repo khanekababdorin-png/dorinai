@@ -74,25 +74,9 @@ def _places(user, target):
 def home(request):
     """Owner: its 4 tiles. Partner / accountant: choose a place. Central / branch manager: its own place's page."""
     u = request.user
-    if u.is_owner:
-        central = next((p for p in access.all_places() if access.is_central(p)), None)     # T-093b: central's stock here
-        extra = {}
-        if central is not None and parts.is_on("stock", central):
-            from . import groups, stock as svc
-            extra = {"stock_place": central, "stock_rows": svc.overview(central),
-                     "reminds": [{"group": g, "r": groups.reminder(central, g)} for g in groups.stock_groups()]}
-        tiles = [("کالاها و قیمت‌ها", reverse("warehouse:items"), "items"), ("گروه‌ها", reverse("warehouse:groups"), "items"),
-                 ("موجودی", reverse("warehouse:places"), "stock"),
-                 ("مقایسهٔ شعبه‌ها", reverse("warehouse:compare"), "compare"), ("آنالیز غذاها", reverse("warehouse:dishes"), "dishes"),
-                 ("کالاهای جایگزین", reverse("warehouse:swaps"), "items")]          # T-095 part D
-        from . import swap
-        far = swap.far_count()            # T-095 part D: a real share far from the usual one (owner only)
-        if far:
-            tiles = [(f"{l} ({jalali.to_fa_digits(far)} دور از معمول)" if p == "items" and x == reverse("warehouse:swaps")
-                      else l, x, p) for l, x, p in tiles]
-        switches = [{"place": p, "label": access.place_label(p), "on": parts.place_on(p)} for p in access.all_places()]
-        return render(request, "warehouse/hub.html", _ctx(request, "stock", tiles=[
-            {"label": l, "url": x, "soon": not parts.is_on(p, central)} for l, x, p in tiles], switches=switches, **extra))
+    if u.is_owner:                    # T-099 (owner): review box, four jobs, «کمتر لازم»
+        from . import home_views
+        return home_views.owner_home(request, _ctx(request, "stock"))
     if u.is_partner or u.is_accountant:
         return places(request)
     return _place_page(request, access.places_for(u)[0])
@@ -110,7 +94,7 @@ def switches(request):
     parts.set_place_on(request, place, on)
     messages.success(request, f"انبار {access.place_label(place)} {'روشن' if on else 'خاموش'} شد"
                      + ("؛ سوابق دست نخورد." if not on else "."))
-    return redirect("warehouse:home")
+    return redirect("warehouse:settings")
 
 
 @warehouse_view("cm_items", "purchase")
@@ -165,7 +149,14 @@ def cm_items(request):
 @warehouse_view("places", "stock")
 def places(request):
     target = "warehouse:place" if request.user.is_partner else "warehouse:stock"
+    from . import home_views          # T-099: the partner's extra pages (all places in one table, diffs, T-100 exits)
+    extra = []
+    if access.can_open(request.user, "all") and not request.user.is_owner:
+        extra.append({"label": "موجودی همه‌جا", "url": reverse("warehouse:all_stock"), "state": "همه‌جا در یک جدول"})
+    if access.can_open(request.user, "diffs") and not request.user.is_owner:
+        extra.append({"label": "کسری و اضافه", "url": reverse("warehouse:diffs"), "state": "آخرین شمارش هر جا"})
     return render(request, "warehouse/places.html", _ctx(request, "stock", places=_places(request.user, target),
+                                                         extra=extra + home_views.exit_links(request.user),
                                                          back=reverse("warehouse:home") if request.user.is_owner else None))
 
 
@@ -180,8 +171,46 @@ def _place_page(request, place):
         if access.can_open(u, "cm_items"):         # T-094 pilot
             shortcuts.append({"label": "کالا و قیمت خرید", "url": reverse("warehouse:cm_items"), "enter": True})
     back = reverse("warehouse:home") if (u.is_partner or u.is_owner) else None
-    return render(request, "warehouse/place.html", _ctx(request, "stock", place, tiles=_place_tiles(u, place),
-                                                        shortcuts=shortcuts, back=back))
+    from . import home_views                   # T-099: one job per tile, its state under the name
+    note = None
+    if access.is_central(place) and access.can_enter(u, "sale", place):
+        note = _late_load_note()
+    return render(request, "warehouse/place.html", _ctx(request, "stock", place, jobs=home_views.place_jobs(u, place),
+                                                        shortcuts=[s for s in shortcuts if s["label"] == "کالا و قیمت خرید"],
+                                                        exits=home_views.exit_links(u), note=note, back=back))
+
+
+def _late_load_note():
+    """T-099: the first «احتمالاً باری ثبت نشده» line of any branch (warehouse.hints), with its prefilled form."""
+    from . import hints
+    for loc in access.all_places():
+        if access.is_central(loc):
+            continue
+        try:
+            rows = hints.for_branch(loc)
+        except BusinessError:
+            continue
+        if rows:
+            return {"branch": loc, "row": rows[0], "url": reverse("office:branch", args=[loc.code])}
+    return None
+
+
+@warehouse_view("all", "stock")
+def all_stock(request):
+    from . import home_views
+    return home_views.all_stock(request, _ctx(request, "stock"))
+
+
+@warehouse_view("diffs", "stock")
+def diffs(request):
+    from . import home_views
+    return home_views.diffs(request, _ctx(request, "stock"))
+
+
+@warehouse_view("settings", "items")
+def settings_page(request):
+    from . import home_views
+    return home_views.settings_page(request, _ctx(request, "items"))
 
 
 @warehouse_view("place", "stock")
@@ -256,7 +285,7 @@ def items(request):
         on = request.POST["pilot"] == "1"
         services.set_pilot_open(request, on)
         messages.success(request, f"«دسترسی باز پایلوت» {'روشن' if on else 'خاموش'} شد.")
-        return redirect("warehouse:items")
+        return redirect("warehouse:settings" if request.POST.get("back") == "settings" else "warehouse:items")
     if request.method == "POST":
         f = OfficialStartForm(request.POST)
         f.is_valid()
@@ -266,7 +295,7 @@ def items(request):
         else:
             services.set_official_start(request, on)
             messages.success(request, "«شروع رسمی» روشن شد." if on else "«شروع رسمی» خاموش شد.")
-        return redirect("warehouse:items")
+        return redirect("warehouse:settings" if request.POST.get("back") == "settings" else "warehouse:items")
     from .models import WarehouseSetting
     from . import groups, purchases
     # T-093g: the groups first, as large buttons; tapping one shows only its items (remembered between pages)

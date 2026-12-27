@@ -15,7 +15,6 @@
   <nav class="chips chips--links" aria-label="فیلتر">{% for c, l in filters %}<a class="chip{% if c == f %} is-on{% endif %}" href="?{% if c %}f={{ c }}{% endif %}{% if q %}{% if c %}&amp;{% endif %}q={{ q|urlencode }}{% endif %}"{% if c == f %} aria-current="page"{% endif %}>{{ l }}</a>{% endfor %}</nav>
 </form>
 <div class="wh-dishbar">
-  <a class="btn btn--ghost" href="{% url 'warehouse:koobideh' %}">کوبیده</a>
   <details class="wh-dishadd"><summary class="btn btn--ghost">+ غذای تازه</summary>
     <form method="post" class="card wh-dishnew">{% csrf_token %}<input type="hidden" name="action" value="new">
       <div class="wh-fields"><div class="field"><label for="dn-code">کد</label><input id="dn-code" name="code" type="text" inputmode="numeric" dir="ltr" autocomplete="off" required></div>
@@ -25,21 +24,21 @@
   </details>
 </div>
 {% if koob_only %}
-<a class="card wh-koobline" href="{% url 'warehouse:koobideh' %}"><span class="sumline__label">کوبیده هنوز پر نشده</span><span class="pill pill--warn">{{ koob_only|fa }} غذا</span></a>
+<a class="card wh-koobline" href="?f=koob"><span class="sumline__label">کوبیده هنوز پر نشده</span><span class="pill pill--warn">{{ koob_only|fa }} غذا</span></a>
 {% endif %}
 {% for g in groups %}{% if g.rows %}
 <section class="card wh-list" aria-labelledby="dg-{{ g.code }}">
   <details{% if g.code == "empty" or g.code == "partial" or f or q %} open{% endif %}>
-    <summary class="card__head"><h2 id="dg-{{ g.code }}">{{ g.label }} <span class="pill {% if g.code == 'empty' %}pill--warn{% elif g.code == 'partial' %}pill--bad{% elif g.code == 'done' %}pill--good{% else %}pill--muted{% endif %}">{{ g.rows|length|fa }}</span></h2></summary>
+    <summary class="card__head"><h2 id="dg-{{ g.code }}">{{ g.label }} <span class="pill {% if g.code == 'empty' %}pill--warn{% elif g.code == 'koob' %}pill--gold{% elif g.code == 'partial' %}pill--bad{% elif g.code == 'done' %}pill--good{% else %}pill--muted{% endif %}">{{ g.rows|length|fa }}</span></h2></summary>
     <ul class="wh-rows">{% for r in g.rows %}<li data-dish-row data-key="{{ r.code }} {{ r.name }}">
-      <a class="sumline wh-dish" href="{% url 'warehouse:dish' r.code %}"><span class="sumline__label"><bdi>{{ r.name }}</bdi>{% if r.text %}<small class="wh-dish__rows"><bdi>{{ r.text }}</bdi></small>{% endif %}{% if r.later %}<small class="hint">تغییر از {{ r.later.0.effective_from|jdate }}</small>{% endif %}</span><span class="sumline__amt wh-dish__code"><bdi>{{ r.code|fa }}</bdi></span></a>
+      <a class="sumline wh-dish" href="{% url 'warehouse:dish' r.code %}"><span class="sumline__label"><bdi>{{ r.name }}</bdi>{% if r.secret %} <span class="pill pill--gold">محرمانه</span>{% endif %}{% if r.text %}<small class="wh-dish__rows"><bdi>{{ r.text }}</bdi></small>{% endif %}{% if r.later %}<small class="hint">تغییر از {{ r.later.0.effective_from|jdate }}</small>{% endif %}</span><span class="sumline__amt wh-dish__code"><bdi>{{ r.code|fa }}</bdi></span></a>
     </li>{% endfor %}</ul>
   </details>
 </section>
 {% endif %}{% endfor %}
 {% if not count and not koob_only %}<p class="card muted">چیزی پیدا نشد.</p>{% endif %}
 <section class="card" aria-labelledby="wh-factors-h" id="wh-factors">
-  <div class="card__head"><h2 id="wh-factors-h">سیخ از هر کیلوی آماده</h2></div>
+  <div class="card__head"><h2 id="wh-factors-h">سیخ از هر کیلو <small class="muted">(فقط برای شمردن سیخ در یخچال)</small></h2></div>
   <form method="post" class="wh-factors">{% csrf_token %}<input type="hidden" name="action" value="factors">
     <ul class="fgrid">{% for x in factors %}<li class="fbox"><label for="f-{{ x.item.pk }}"><bdi>{{ x.item.name }}</bdi></label><input id="f-{{ x.item.pk }}" name="f-{{ x.item.pk }}" value="{{ x.value }}" type="text" inputmode="decimal" dir="ltr" autocomplete="off"></li>{% endfor %}</ul>
     {% if factors_rest %}<details class="wh-frest"><summary>بقیهٔ کالاها ({{ factors_rest|length|fa }})</summary>

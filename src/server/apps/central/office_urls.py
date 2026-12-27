@@ -7,6 +7,9 @@ urlpatterns = [
     path("", v.home, name="home"),
     # T-075 (owner): central purchase invoices (before «<code>/» so «purchases» is never read as a branch code)
     path("purchases/", v.purchases, name="purchases"),
+    path("more/", v.more, name="more"),
+    path("purchases/amount/", v.purchase_amount, name="purchase_amount"),            # T-099: «فاکتور بدون کالا»
+    path("purchases/return/", v.purchase_return, name="purchase_return"),            # T-099: «برگشت به تأمین‌کننده»                                              # T-099 (owner)
     path("purchases/<int:pk>/edit/", v.purchase_edit, name="purchase_edit"),
     path("purchases/<int:pk>/void/", v.purchase_void, name="purchase_void"),
     # T-093a (owner): «ثبت خرید» — goods purchases (the form itself is on «purchases/»)

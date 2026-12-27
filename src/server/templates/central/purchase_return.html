@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% load fa assets %}
+{% block title %}برگشت به تأمین‌کننده{% endblock %}
+{% block content %}
+{# T-099 (owner): one job per page (moved from «خرید مرکزی», the same form and the same one save) #}
+<a class="btn btn--ghost btn--sm btn-back" href="{% url 'office:purchases' %}">→ بازگشت</a>
+<div class="page-head"><h1>برگشت به تأمین‌کننده</h1></div>
+<section class="card box entry-form" id="supplier-return">
+  <form method="post" class="form narrow" novalidate{% if ret_form.errors %} data-dirty{% endif %}>
+    {% csrf_token %}<input type="hidden" name="form" value="return">
+    {% for e in ret_form.non_field_errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
+    {% for field in ret_form.hidden_fields %}{{ field }}{% endfor %}
+    {% for field in ret_form.visible_fields %}
+      {% if field.name == "amount" %}<div class="field{% if field.errors %} has-error{% endif %}"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}
+        <div class="amount-preview" data-for="{{ field.id_for_label }}" aria-live="polite"></div>{% for e in field.errors %}<div class="field__error">{{ e }}</div>{% endfor %}</div>
+      {% else %}{% include "accounts/_field.html" %}{% endif %}
+    {% endfor %}
+    <p class="hint">با ذخیره، بدهی مرکزی به همان تأمین‌کننده یک بار به اندازه‌ی مبلغ کم می‌شود. این پرداخت نیست و به هیچ کارت یا صندوقی کاری ندارد؛ در حساب تأمین‌کننده یک ردیف جدای «مرجوعی بار» دیده می‌شود. {{ window_hint }}</p>
+    <div class="form__actions form__actions--bar"><button type="submit" class="btn btn--primary">ثبت مرجوعی بار</button></div>
+  </form>
+</section>
+
+{% endblock %}

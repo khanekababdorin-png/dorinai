@@ -17,7 +17,7 @@ from apps.core.models import Location
 from . import parts
 
 OWNER_PAGES = frozenset({"items", "item", "changed", "compare", "dishes", "dish", "koobideh", "pending", "groups",
-                         "group", "switches", "swaps"})    # T-093g: groups; T-094: dishes, koobideh, place switches;
+                         "group", "switches", "swaps", "settings"})    # T-093g: groups; T-094: dishes, koobideh, place switches;
 #                                                            T-095: interchangeable items (owner only)
 PLACE_PAGES = frozenset({"place", "stock", "stock_item", "count", "waste"})
 CENTRAL_OWNER_PAGES = frozenset({"start"})        # «شروع از این موجودی» (owner; T-094: every switched-on place)
@@ -64,6 +64,10 @@ def can_open(user, page, place=None):
         return (user.is_owner or user.is_central_manager) and pilot_open()
     if page == "places":                        # the place chooser (owner, partner, accountant)
         return user.is_owner or user.is_partner or user.is_accountant
+    if page == "all":                           # T-099: the stock of every place in one table (owner, partner)
+        return user.is_owner or user.is_partner
+    if page == "diffs":                         # T-099: «کسری و اضافه» — the managers, owner, partner (own places);
+        return sees_warehouse(user) and not user.is_accountant      # not the accountant (AccountantGuard list unchanged)
     if page in CENTRAL_OWNER_PAGES:
         return user.is_owner and place is not None and parts.place_on(place)
     if page in CENTRAL_WRITE_PAGES:

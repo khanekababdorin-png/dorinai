@@ -43,6 +43,32 @@ def office_tab_items():
     return items
 
 
+def central_menu(warehouse=True):
+    """T-099 (owner): the central manager's main menu — «شعبه‌ها، خرید، انبار، بیشتر» (url-name prefixes mark each).
+    «پرسنل مرکزی» and «قرض کالا» moved to «بیشتر» (office:more); nothing removed."""
+    items = [("شعبه‌ها", reverse("office:home"), ("office:home", "office:branch", "office:invoice", "office:change")),
+             ("خرید", reverse("office:purchases"), ("office:purchase", "office:goods"))]
+    if warehouse:
+        items.append(("انبار", reverse("warehouse:home"), ("warehouse:",)))
+    items.append(("بیشتر", reverse("office:more"), ("office:more", "personnel:", "loans:")))
+    return items
+
+
+def more_items():
+    """T-099: the items of the central «بیشتر» page (they were menu items until T-099)."""
+    kitchen = Location.objects.filter(kind=Location.Kind.KITCHEN, is_active=True).first()
+    out = []
+    if kitchen is not None:
+        out.append(("پرسنل مرکزی", reverse("personnel:list", args=[kitchen.code])))
+        out.append(("قرض کالا", reverse("loans:place", args=[kitchen.code])))
+    return out
+
+
+@central_office_required
+def more(request):
+    return render(request, "central/more.html", {"items": more_items()})
+
+
 def _branch(code):
     return get_object_or_404(branches(), code=code)
 
@@ -116,7 +142,10 @@ def _sale_ctx(request, *, inv=None, post=None, error=""):
             "ref": post.get("external_ref", "") if post is not None else (inv.external_ref if inv else ""),
             "note": post.get("note", "") if post is not None else (inv.note if inv else ""),
             "no_charge": (post.get("no_charge") == "1") if post is not None else bool(inv and inv.no_charge),
-            "may_free": request.user.is_owner}
+            "may_free": request.user.is_owner,
+            # T-099 (owner): «امروز / دیروز / پریروز» write the day with one tap (a new invoice only)
+            "day_chips": [] if inv is not None else [(l, jalali.format_input(timezone.localdate() - timezone.timedelta(days=n)))
+                                                     for n, l in ((0, "امروز"), (1, "دیروز"), (2, "پریروز"))]}
 
 
 def _pre_day(request, pre):
@@ -200,7 +229,9 @@ def _branch_page(request, loc, form, sale_ctx):
         "balance": services.balance(loc),
         "rows": list(reversed(services.ledger(loc))),                       # T-089: the shared timeline
         # T-050 (owner): ALL tabs incl. «پرسنل مرکزی» (it was filtered out, so the owner had no way to central staff here)
-        "office_tabs": [{"label": l, "url": u, "active": u == _url(loc)} for l, u, _ in office_tab_items()],
+        # T-099: the central manager / partner pick the branch with one tap (the branch tabs only)
+        "office_tabs": [{"label": l, "url": u, "active": u == _url(loc)} for l, u, _ in office_tab_items()
+                        if request.user.is_owner or u.startswith("/central-office/") and l.startswith("شعبه")],
         "window_hint": edit_window_message(),
         "sale": sale_ctx, "sale_action": _url(loc),                      # T-092: «فروش به شعبه»
         "load_hints": _load_hints(loc) if sale_ctx is not None else []})
@@ -394,6 +425,48 @@ def _purchase_save(request, form, entry=None):
     return e, ""
 
 
+def _purchase_page(request, template, **ctx):
+    from apps.parties import services as parties
+    return render(request, template, {**ctx, "window_hint": edit_window_message(),
+                                      "supplier_debts": parties.central_supplier_debts(timezone.localdate())})
+
+
+@central_office_required
+def purchase_amount(request):
+    """T-099 (owner): «فاکتور بدون کالا» on its own page (the T-075 form, the same one save, unchanged)."""
+    import uuid
+    from apps.parties import services as parties
+    from apps.parties.forms import CentralPurchaseForm
+    form = CentralPurchaseForm(request.POST or None, accounts=parties.central_purchase_accounts(),
+                               initial={"entry_date": timezone.localdate(), "client_token": uuid.uuid4().hex})
+    similar_msg = ""
+    if request.method == "POST" and form.is_valid():
+        e, similar_msg = _purchase_save(request, form)
+        if e is not None:
+            messages.success(request, f"فاکتور خرید {format_amount(e.amount)} ریال از «{e.account.counterparty.name}» "
+                                      f"({jalali.format_date(e.entry_date)}) ثبت شد؛ بدهی مرکزی به او همین مقدار زیاد شد.")
+            return redirect("office:purchases")
+    return _purchase_page(request, "central/purchase_amount.html", form=form, similar_msg=similar_msg)
+
+
+@central_office_required
+def purchase_return(request):
+    """T-099 (owner): «برگشت به تأمین‌کننده» — ONE page (the T-088 / T-093b «مرجوعی بار», the same one save)."""
+    from apps.parties import services as parties
+    ret_form = _return_form(request, parties, request.POST if request.method == "POST" else None)
+    if request.method == "POST" and ret_form.is_valid():
+        e = _return_save(request, ret_form)
+        if e is not None:
+            messages.success(request, f"برگشت {format_amount(e.amount)} ریال به «{e.account.counterparty.name}» "
+                                      f"({jalali.format_date(e.entry_date)}) ثبت شد؛ بدهی مرکزی به او همین مقدار کم شد "
+                                      f"(پرداخت نیست؛ کارت و صندوق تغییری نکرد)."
+                                      + (f" «{e.stock_item.name}» از موجودی کم شد." if e.stock_qty else
+                                         f" تعداد «{e.stock_item.name}» معلوم نشد؛ موجودی آن تا شمارش بعدی «ناقص» است."
+                                         if e.stock_item_id else ""))
+            return redirect("office:purchases")
+    return _purchase_page(request, "central/purchase_return.html", ret_form=ret_form)
+
+
 @central_office_required
 def purchases(request):
     """T-075 (owner): «خرید مرکزی» — the central manager records an incoming purchase invoice: ONLY a central supplier,
@@ -406,6 +479,8 @@ def purchases(request):
     from apps.parties.forms import CentralPurchaseForm
     is_return_post = request.method == "POST" and request.POST.get("form") == "return"
     is_goods_post = request.method == "POST" and request.POST.get("form") == "goods"     # T-093a «ثبت خرید»
+    if request.method == "POST" and not is_goods_post:      # T-099: the two other forms have their own pages (one save)
+        return purchase_return(request) if is_return_post else purchase_amount(request)
     goods_ctx = None
     if is_goods_post:
         saved, goods_ctx = _goods_post(request)
@@ -619,10 +694,19 @@ def _goods_ctx(request, *, purchase=None, post=None, error="", locks=None, simil
     blank = {"item": "", "name": "", "qty": "", "price": "", "second": "", "rfull": "", "rpart": "", "srfull": "", "srpart": ""}
     rows = rows + [dict(blank) for _ in range(max(3 - len(rows), 1))]
     catalog = wp.form_catalog(day)
+    # T-099 (owner): the supplier chips — the most used (last 60 days) first
+    from django.db.models import Count
+    from apps.parties.models import CounterpartyEntry
+    used = dict(CounterpartyEntry.objects.filter(account__location__isnull=True, is_void=False,
+                                                 entry_date__gte=day - timezone.timedelta(days=60))
+                .values("account").annotate(n=Count("id")).values_list("account", "n"))
+    accounts = sorted(parties.central_purchase_accounts(), key=lambda a: -used.get(a.pk, 0))
     return {"date": date, "account": acc, "ref": ref, "token": token, "message": message, "rows": rows,
-            "catalog": catalog, "gbar": _form_groups(request, catalog), "accounts": parties.central_purchase_accounts(),
+            "catalog": catalog, "gbar": _form_groups(request, catalog), "accounts": accounts,
             "error": error, "locks": locks or [], "similar": similar, "purchase": purchase,
-            "calc_url": reverse("office:goods_calc"), "is_owner": request.user.is_owner}
+            "calc_url": reverse("office:goods_calc"), "is_owner": request.user.is_owner,
+            "day_chips": [] if purchase is not None else [      # T-099: «امروز / دیروز» with one tap
+                (l, jalali.format_input(timezone.localdate() - timezone.timedelta(days=n))) for n, l in ((0, "امروز"), (1, "دیروز"))]}
 
 
 def _goods_post(request, purchase=None):

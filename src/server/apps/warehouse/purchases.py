@@ -659,9 +659,11 @@ def form_catalog(day):
         v = pricing.version_for(it, day)
         fixed = pricing.uses_owner_price(it, v)
         own = pricing.owner_buy_price(it, v) if fixed else None
+        last, last_day = pricing.latest_purchase(it, day)     # T-099: prefilled on the form (the central side's own prices)
         out.append({"id": it.pk, "name": it.name, "group": it.group_id, "unit": it.get_buy_unit_display(),
                     "stock": it.is_goods, "fixed": fixed, "owner_price": own if own is not None else "",
-                    "second": it.second_output.name if it.second_output_id else "", "frequent": bool(freq.get(it.pk))})
+                    "second": it.second_output.name if it.second_output_id else "", "frequent": bool(freq.get(it.pk)),
+                    "last": last if last is not None else "", "last_day": jalali.format_date(last_day) if last_day else ""})
     return out
 
 

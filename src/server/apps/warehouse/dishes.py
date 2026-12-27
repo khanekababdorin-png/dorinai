@@ -14,7 +14,13 @@
 * `dish_list` .................... every dish of the table + every code found in a live sales file (new codes appear by
                                    themselves as «بدون آنالیز»).
 No recipe is written in code: the starting data are in migration warehouse/0008 (codes and amounts the owner gave), and
-the koobideh rows exist only in the owner's own database rows."""
+the koobideh rows exist only in the owner's own database rows.
+
+T-099 (owner): a row is ONE choice + an amount; the unit follows the choice: kg item = «گرم», piece item = «عدد», a dish =
+«عدد». «سیخ» is gone (migration warehouse/0014 turned every skewer row into grams with the same stock result). Koobideh
+110 / 150 / 180 are the dishes 5 / 30 / 4 (`Dish.secret`): the same page and rows, the rows seen by the owner only, the
+log writes only «تغییر کرد». Old «سیخ کوبیده» rows the migration left (a dish the owner saved himself) keep reading the
+old koobideh rows until the owner saves that dish again (then they are the koobideh dish)."""
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date
@@ -81,6 +87,7 @@ class Book:
     def __init__(self):
         self.items = {i.pk: i for i in Item.objects.all()}
         self.codes = dict(Dish.objects.values_list("pk", "code"))          # T-095: inner dishes by id
+        self.secret = set(Dish.objects.filter(secret=True).values_list("pk", flat=True))   # T-099: koobideh dishes
         self.dishes = defaultdict(list)
         for v in (DishVersion.objects.filter(superseded_at__isnull=True).select_related("dish")
                   .prefetch_related("rows")):
@@ -108,7 +115,10 @@ class Book:
             if r.sub_id:
                 su = self.on(self.codes.get(r.sub_id), day, _path + (code,))
                 if su is None or r.qty is None:
-                    missing_sub = True
+                    if r.sub_id in self.secret:         # T-099: an empty koobideh dish = «کوبیده هنوز پر نشده»
+                        missing_koob = True
+                    else:
+                        missing_sub = True
                     continue
                 if su.status == NO_STOCK:
                     continue
@@ -198,12 +208,22 @@ def dish_list(book=None, *, hidden=False):
         out.append({"code": code, "name": shown_name(code, d, best), "status": status,
                     "only_koob": bool(use is not None and use.status == PARTIAL and use.only_koob),
                     "version": v, "rows": list(v.rows.all()) if v is not None else [], "later": later,
-                    "dish": d, "in_files": code in names})
+                    "dish": d, "in_files": code in names, "secret": bool(d is not None and d.secret)})
     return out
 
 
-def describe_rows(rows):
-    """Short owner text of a version's rows: «۱ سیخ راسته + ۱ سیخ کوبیده ۱۱۰ گرمی»."""
+def unit_of(item=None, sub=None):
+    """T-099 (owner): the ONE unit of a row — a kg item «گرم», a piece item «عدد», a dish «عدد»."""
+    if sub is not None:
+        return Unit3.PORTION
+    return Unit3.PIECE if item.is_piece else Unit3.GRAM
+
+
+UNIT_WORD = {Unit3.GRAM: "گرم", Unit3.PIECE: "عدد", Unit3.PORTION: "عدد", Unit3.SKEWER: "سیخ"}
+
+
+def describe_rows(rows, best=None):
+    """Short owner text of a version's rows: «۳۴۴٫۸۲۸ گرم راسته + ۱ عدد کباب کوبیده ۱۱۰»."""
     from apps.core.jalali import to_fa_digits
     bits = []
     for r in rows:
@@ -211,10 +231,29 @@ def describe_rows(rows):
         if r.koob_id:
             bits.append(f"{q} سیخ کوبیده {r.koob.name}")
         elif getattr(r, "sub_id", None):
-            bits.append(f"{q} پرس {shown_name(r.sub.code, r.sub)}")
+            bits.append(f"{q} عدد {shown_name(r.sub.code, r.sub, best)}")
         else:
-            bits.append(f"{q} {r.get_unit_display()} {r.item.name}")
+            bits.append(f"{q} {UNIT_WORD.get(r.unit, '')} {r.item.name}")
     return " + ".join(bits)
+
+
+# T-099 (owner): an amount that is very probably a typing mistake needs one more «بله، درست است»
+ODD_GRAM_LOW, ODD_GRAM_HIGH, ODD_COUNT_HIGH = Decimal(5), Decimal(5000), Decimal(30)
+
+
+def odd_rows(rows):
+    """[(row number, text)] of the amounts to confirm: under 5 or over 5000 grams, more than 30 of a counted thing."""
+    from apps.core.jalali import to_fa_digits
+    out = []
+    for n, r in enumerate(rows, start=1):
+        if r.qty is None:
+            continue
+        name = r.item.name if r.item is not None else ("غذا" if r.sub is None else shown_name(r.sub.code, r.sub))
+        if r.item is not None and not r.item.is_piece and (r.qty < ODD_GRAM_LOW or r.qty > ODD_GRAM_HIGH):
+            out.append((n, f"{to_fa_digits(format(r.qty.normalize(), 'f'))} گرم «{name}»"))
+        elif (r.sub is not None or (r.item is not None and r.item.is_piece)) and r.qty > ODD_COUNT_HIGH:
+            out.append((n, f"{to_fa_digits(format(r.qty.normalize(), 'f'))} عدد «{name}»"))
+    return out
 
 
 # ------------------------------------------------------------------ writing (owner only)
@@ -223,12 +262,13 @@ def describe_rows(rows):
 class RowIn:
     item: Item | None = None
     koob: KoobidehSize | None = None
-    unit: str = Unit3.SKEWER
+    unit: str = Unit3.GRAM
     qty: Decimal | None = None
     sub: Dish | None = None                       # T-095: a dish inside this dish
+    sub_code: str = ""                            # T-099: a dish of the sales files without a row yet (made on save)
 
 
-def _check_rows(rows, *, allow_koob=True, allow_empty_qty=True, allow_sub=False):
+def _check_rows(rows, *, allow_koob=False, allow_empty_qty=True, allow_sub=False):
     seen = set()
     for r in rows:
         if sum(x is not None for x in (r.item, r.koob, r.sub)) != 1:
@@ -240,12 +280,8 @@ def _check_rows(rows, *, allow_koob=True, allow_empty_qty=True, allow_sub=False)
         if r.item is not None:
             if not usable_item(r.item):
                 raise BusinessError("کالا را از فهرست کالاهای انبار انتخاب کنید.")
-            if r.unit not in (Unit3.SKEWER, Unit3.PIECE, Unit3.GRAM):
-                raise BusinessError("واحد را انتخاب کنید: سیخ، عدد یا گرم آماده.")
-            if r.unit == Unit3.PIECE and not r.item.is_piece:
-                raise BusinessError(f"«{r.item.name}» کیلویی است؛ واحد آن سیخ یا گرم آماده است.")
-            if r.unit != Unit3.PIECE and r.item.is_piece:
-                raise BusinessError(f"«{r.item.name}» عددی است؛ واحد آن «عدد» است.")
+            if r.unit != unit_of(r.item):           # T-099: kg item = grams, piece item = pieces; no «سیخ»
+                raise BusinessError(f"«{r.item.name}»: واحد آن «{UNIT_WORD[unit_of(r.item)]}» است.")
         if r.qty is not None and r.qty <= 0:
             raise BusinessError("مقدار باید بیشتر از صفر باشد (یا خالی بماند).")
         if r.qty is None and not allow_empty_qty:
@@ -308,6 +344,15 @@ def save_dish(request, code, *, name="", rows, no_stock=False, mode=TODAY) -> Di
     if not code:
         raise BusinessError("کد غذا را بنویسید.")
     rows = [] if no_stock else list(rows)
+    for r in rows:              # T-099: a dish of the sales files without a row yet becomes one (no analysis)
+        if r.sub is None and r.sub_code and r.item is None and r.koob is None:
+            if r.sub_code == code:
+                raise BusinessError("غذا نمی‌تواند خودش را داشته باشد.")
+            r.sub, made = Dish.objects.get_or_create(code=r.sub_code[:40], defaults={
+                "name": (file_codes().get(r.sub_code) or "")[:200], "created_by": request.user})
+            if made:
+                audit.log(request, "warehouse.dish.info", obj=r.sub, after={"code": r.sub.code, "made_for": code},
+                          summary=f"غذای کد {r.sub.code} (از فایل فروش)")
     _check_rows(rows, allow_sub=True)
     check_loop(code, [r.sub for r in rows if r.sub is not None])
     if not no_stock and not rows:
@@ -333,6 +378,10 @@ def save_dish(request, code, *, name="", rows, no_stock=False, mode=TODAY) -> Di
                                unit=r.unit if r.item else (Unit3.PORTION if r.sub else Unit3.SKEWER),
                                qty=r.qty, sort_order=n)
     when = "اصلاح از اول" if start is None else "از امروز به بعد"
+    if dish.secret:             # T-099: koobideh — CONFIDENTIAL, the log never holds an item, an amount or a unit
+        audit.log(request, "warehouse.dish", obj=v, after={"code": code, "from": when, "dish": "تغییر کرد"},
+                  summary="کوبیده تغییر کرد")
+        return v
     audit.log(request, "warehouse.dish", obj=v, before=before,
               after={"code": code, "no_stock": bool(no_stock), "rows": _rows_snapshot(rows), "from": when},
               summary=f"آنالیز غذای کد {code} ({when})")
@@ -344,7 +393,7 @@ def save_koob(request, size: KoobidehSize, *, rows, mode=TODAY) -> KoobidehVersi
     """CONFIDENTIAL: the log says only «تغییر کرد» — never an item, an amount or a unit."""
     _owner(request.user)
     rows = list(rows)
-    _check_rows(rows, allow_koob=False, allow_empty_qty=False)
+    _check_rows(rows, allow_empty_qty=False)
     live = KoobidehVersion.objects.filter(size=size, superseded_at__isnull=True)
     has_filled = any(v.rows.exists() for v in live)
     now, today = timezone.now(), timezone.localdate()

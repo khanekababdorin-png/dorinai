@@ -945,3 +945,29 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   ONLY: a start date and what each side had withdrawn before it; editable, logged, undoable; until it is entered only the
   withdrawals, no red, no balance. The shares are settings only the owner changes. Owner and partners see all three
   groups; O and H see only their own group, Dorin as one sum (never A, F or M separately) — enforced on the server.
+
+* [DONE-REVIEW] (owner 1405/10/07 (2026-12-28), D-118, T-099) **The simple warehouse.**
+  (1) «انبار» is a main menu item for every role that has it, once; the phone menu stays one row (shorter words on a
+  phone). Central manager: «شعبه‌ها، خرید، انبار، بیشتر» («پرسنل مرکزی», «قرض کالا» under «بیشتر»).
+  (2) A count = the stock at the END of its day. Records of that day (and before it) are inside it; a waste of a counted
+  day never lowers the stock again and the page says so. One item per page, a summary before saving: an EMPTY bain-marie
+  or skewer box = «نداریم» (0), an item not touched = «شمرده نشد» (nothing saved, never zero); the difference with the
+  system only in the summary.
+  (3) Waste: item tile, one box, reason with one tap (typed text wins), «امروز / دیروز». Branch «پشت‌چرخی» on the same page.
+  (4) Central purchase: one job per page — «خرید کالا» (supplier one tap, the last purchase price filled in, changeable),
+  «فاکتور بدون کالا» and «برگشت به تأمین‌کننده» (ONE page; same saves as T-075 / T-088). Item invoice: branch one tap,
+  packs + / −, «امروز / دیروز / پریروز».
+  (5) Owner: «موجودی همه‌جا» (items × places, owner and partners), «کسری و اضافه» (latest count or this month; shortage red,
+  surplus green; rial value = the central-to-branch price of that day, owner and partners ONLY; managers see the quantity
+  of their own place; not the accountant), one box «برای بررسی شما» with every waiting list, «تنظیمات انبار» (place
+  switches, «شروع رسمی», pilot). Nothing deleted.
+  (6) Dish analysis (owner only): each row = one choice from every ACTIVE warehouse item of every group and every dish
+  (also without analysis; never itself or a dish that contains it) + an amount. Unit only «گرم» (kg item) or «عدد» (piece
+  item, dish), shown, never chosen; a unit change never keeps an old number; an implausible amount (under 5 g, over 5000 g,
+  over 30 pieces) needs «بله، درست است». Every live skewer row became grams = skewers × 1000 ÷ «سیخ از هر کیلو», 3 decimals,
+  half up (same stock within 0.001 kg); the typed count is kept; without a factor the amount is empty (not known).
+  «سیخ از هر کیلو» stays only for counting skewers in a branch fridge.
+  (7) Koobideh 110 / 150 / 180 = the dishes 5 / 30 / 4: the same page and rows, the rows seen by the owner ONLY (server),
+  the log writes only «تغییر کرد». A dish with koobideh contains dish 5 (or 4 / 30) with the same count IN PLACE of the
+  old row; a dish the owner saved himself is not overwritten (its old row reads as before until he saves it).
+  Money, access, prices, debts and balances: unchanged.

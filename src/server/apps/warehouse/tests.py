@@ -83,7 +83,7 @@ class OwnerTests(Base):
         for url in self.everything():
             self.assertEqual(self.client.get(url).status_code, 200, url)
         page = self.client.get("/warehouse/").content.decode()
-        for label in ("کالاها و قیمت‌ها", "موجودی", "مقایسهٔ شعبه‌ها", "آنالیز غذاها", "به‌زودی"):
+        for label in ("کالاها و قیمت‌ها", "موجودی همه‌جا", "کسری و اضافه", "آنالیز غذاها"):   # T-099: «مقایسه» → «کسری و اضافه»
             self.assertIn(label, page)
 
     def test_item_form_has_every_field(self):
@@ -119,7 +119,7 @@ class RefusedTests(Base):
         for url in self.place_pages(self.kitchen.code):
             self.assertEqual(self.client.get(url).status_code, 200, url)
         page = self.client.get("/warehouse/").content.decode()
-        for label in ("خرید کالا", "فروش به شعبه", "موجودی", "شمارش", "ضایعات"):      # T-093g: every group
+        for label in ("خرید کالا", "ارسال بار به شعبه", "موجودی", "شمارش", "ضایعات"):  # T-093g; T-099: job names
             self.assertIn(label, page)
         main = page.split("<main", 1)[1]
         self.assertIn('href="/central-office/purchases/"', main)             # T-093b: «خرید کالا» is on

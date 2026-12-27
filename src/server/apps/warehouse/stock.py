@@ -37,7 +37,10 @@ T-094 (owner) — the same engine for a BRANCH (switched on by the owner per pla
 * A missing night, or an analysis that is not complete for an item, never invents a number: the stock goes on with the
   nights there are («تا روز ... حساب شده») and the difference of a count over such days is «ناقص», never a shortage.
 * A count may also have kg in the bain-marie and skewers in the fridge (a branch's cold kg item): total = packs + partial
-  + bain-marie kg + skewers ÷ the «سیخ از هر کیلو» stored with the count.
+  + bain-marie kg + skewers ÷ the «سیخ از هر کیلو» stored with the count. T-099 (owner): an empty bain-marie / skewer
+  box = «نداریم» (0), never «ناقص».
+* T-099 (owner): a count is the stock at the END of its day, so a waste dated on a counted day (or before it) is inside
+  that count and never lowers the stock again (`inside_count` tells the page so; the rule itself is unchanged).
 """
 import uuid
 from collections import defaultdict
@@ -151,13 +154,9 @@ def qty_of(rec) -> Qty:
 
 def open_fields(rec) -> bool:
     """A count with a field left empty: stored as typed, never read as zero — not a base and without a difference.
-    T-094: also an empty bain-marie / fridge field, or skewers without a «سیخ از هر کیلو»."""
-    if rec.partial is None or any(n is None for _s, n in rec.packs):
-        return True
-    if getattr(rec, "extras", False):
-        # bain-marie asked for every branch cold kg item; skewers only when the item had a «سیخ از هر کیلو» (stored)
-        return rec.bain_kg is None or (rec.skewer_factor is not None and rec.skewers is None)
-    return False
+    T-099 (owner): an EMPTY bain-marie or fridge-skewer box means «نداریم» (nothing there), so it no longer makes the
+    count «ناقص» (T-094 did); the pack and partial fields keep the old rule (the page fills them for a touched item)."""
+    return rec.partial is None or any(n is None for _s, n in rec.packs)
 
 
 # ------------------------------------------------------------------ reading
@@ -623,8 +622,7 @@ class Typed:
 
     @property
     def has_empty(self):
-        return (self.partial is None or any(n is None for _s, n in self.packs)
-                or (self.extras and (self.bain is None or (self.factor is not None and self.skewers is None))))
+        return self.partial is None or any(n is None for _s, n in self.packs)     # T-099: bain / skewers empty = none
 
     def stored(self):
         return [[str(_size(s)), n] for s, n in self.packs]
@@ -635,6 +633,15 @@ class Typed:
             return {"extras": False, "bain_kg": None, "skewers": None, "skewer_factor": None}
         return {"extras": True, "bain_kg": self.bain, "skewers": self.skewers if self.factor is not None else None,
                 "skewer_factor": self.factor}
+
+
+def inside_count(place, item, day):
+    """T-099: the live complete count of `item` at `place` on `day` or later that already holds a record of `day`
+    (a count is the stock at the end of its day), or None."""
+    for c in (StockCount.objects.filter(location=place, item=item, is_void=False, day__gte=day).order_by("day")):
+        if not open_fields(c):
+            return c
+    return None
 
 
 def asks_extras(place, item) -> bool:

@@ -12,10 +12,12 @@ USER = settings.AUTH_USER_MODEL
 # of the branch that sold it. Read by warehouse.use; written only by warehouse.dishes (owner). Nobody else ever sees it.
 
 class Unit3(models.TextChoices):
+    # T-099 (owner): a row is in «گرم» (kg item) or «عدد» (piece item, or a dish inside a dish) only. SKEWER stays
+    # for the history and the old rows the T-099 migration could not convert; nothing new is saved with it.
     SKEWER = "skewer", "سیخ"
     PIECE = "piece", "عدد"
-    GRAM = "gram", "گرم آماده"
-    PORTION = "portion", "پرس"          # T-095: a dish inside a dish (count or fraction of the inner dish)
+    GRAM = "gram", "گرم"
+    PORTION = "portion", "عدد"          # T-095: a dish inside a dish (count or fraction of the inner dish)
 
 
 class Dish(models.Model):
@@ -27,6 +29,9 @@ class Dish(models.Model):
     shown_name = models.CharField("نام نمایشی", max_length=200, blank=True)
     by_hand = models.BooleanField(default=False)
     hidden = models.BooleanField("دیگر فروخته نمی‌شود", default=False)
+    # T-099 (owner): a koobideh dish (110 / 150 / 180 = codes 5 / 30 / 4). Same page and rows as any dish, but its rows
+    # are CONFIDENTIAL: only the owner sees them, the log writes only «تغییر کرد».
+    secret = models.BooleanField("محرمانه", default=False)
     created_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -75,6 +80,8 @@ class DishRow(models.Model):
     sub = models.ForeignKey(Dish, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     unit = models.CharField(max_length=8, choices=Unit3.choices, default=Unit3.SKEWER)
     qty = models.DecimalField(max_digits=10, decimal_places=3, null=True, blank=True)
+    # T-099 (owner): the skewer count the owner typed before «سیخ» was removed (kept, shown beside the row; never read)
+    was_skewers = models.DecimalField(max_digits=10, decimal_places=3, null=True, blank=True)
     sort_order = models.PositiveIntegerField(default=0)
 
     class Meta:

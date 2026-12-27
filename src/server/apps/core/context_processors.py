@@ -27,14 +27,16 @@ def nav(request):
             # T-028 (owner 1405/09/24): the manager's menu = the branch items (same list as the owner's tab bar).
             # T-084 (owner): «داشبورد» (the new home) first. T-086: 4 branch items, the rest under «بیشتر».
             items = [("داشبورد", reverse("home:dashboard"), ("home:",)), *branch_tab_items(u.location)]
+            if sees_wh(u):         # T-099 (owner): «انبار» is a main item, once, just before «بیشتر»
+                items.insert(len(items) - 1, WAREHOUSE_ITEM())
             badges = {"حساب با مرکزی": central_waiting(u, u.location)}
         elif u.is_accountant:
             # T-077 (D-097): the accountant's view-only menu (branch pages get the 4 section tabs below)
             items = accountant_items()
         elif u.is_central_manager:
-            # T-012: the central manager's menu = one tab per branch of its dashboard (no other page).
-            from apps.central.office_views import office_tab_items
-            items = office_tab_items()
+            # T-012 / T-099 (owner): the central manager's menu = «شعبه‌ها، خرید، انبار، بیشتر» (one row on a phone)
+            from apps.central.office_views import central_menu
+            items = central_menu()
         elif u.is_partner:
             # T-059 (D-071): the menu of the place chosen in the switcher — a branch's 6 items, or the central menu
             loc0 = getattr(request, "location", None)
@@ -44,9 +46,9 @@ def nav(request):
                 items = []          # T-084: the home page has only the switcher (its first item = «داشبورد»); T-091: + «انبار»; T-100: + exits pages
             elif loc0 is not None and loc0.kind == Location.Kind.BRANCH:
                 items = branch_tab_items(loc0)
-            else:
-                from apps.central.office_views import office_tab_items
-                items = office_tab_items()
+            else:           # T-099: the same short central menu; «انبار» is in the partner's switcher (once)
+                from apps.central.office_views import central_menu
+                items = central_menu(warehouse=False)
     current = ""
     rm = getattr(request, "resolver_match", None)
     if rm:
@@ -61,8 +63,10 @@ def nav(request):
         tabs = [{"label": l, "url": url, "active": current.startswith(p)} for l, url, p in accountant_branch_tabs(loc)]
     central_menu = u is not None and u.is_authenticated and (u.is_central_manager or (
         u.is_partner and not (loc is not None and loc.kind == Location.Kind.BRANCH)))
-    if central_menu:     # T-012: tabs share one URL name (T-059: a partner on the central side too)
-        nav_items = [{"label": l, "url": url, "active": request.path.startswith(url)} for l, url, _ in items]
+    if central_menu:     # T-012 / T-099: the four central headings, marked by the page's URL name
+        nav_items = [{"label": l, "url": url, "active": current.startswith(p)} for l, url, p in items]
+        if not any(n["active"] for n in nav_items) and current.startswith("office:") and nav_items:
+            nav_items[0]["active"] = True
     else:
         nav_items = [{"label": l, "url": url, "active": current.startswith(p), "badge": badges.get(l, 0)}
                      for l, url, p in items]
@@ -91,6 +95,8 @@ def nav(request):
     if q:          # T-072 (owner): a day chosen on this page stays when moving to the cash report / a card (any branch)
         for item in nav_items + owner_tabs + tabs + switch:
             item["url"] = with_day(item["url"], q)
+    for n in nav_items:          # T-099: a shorter word on a phone, so every menu stays one row
+        n["short"] = SHORT_LABELS.get(n["label"], n["label"])
     return {"nav_items": nav_items, "owner_tabs": owner_tabs, "branch_tabs": tabs, "partner_switch": switch,
             "place_switch": place_switch(u, request, current), "unread_messages": menu_cache.get("inbox", 0)}
 
@@ -241,7 +247,7 @@ def owner_groups(section=None, cache=None, here=None):
         # T-086: short names (one row on a phone); «مرکزی» = the central dashboard
         ("شعب و مرکزی", [*branches, ("مرکزی", reverse("office:home"), ("office:",)),
                          ("قرض کالا", reverse("loans:home"), ("loans:",))]),      # T-076 (D-096): owner views only
-        ("انبار", [WAREHOUSE_ITEM()]),                 # T-091: under «بیشتر» (the bar stays one row on a phone)
+        ("انبار", [WAREHOUSE_ITEM()]),                 # T-091; T-099: in the bar again (short labels on a phone)
         # ---- T-086 (owner): the headings below are under «بیشتر» (OWNER_MAIN = the three above)
         (_reviews_group_label(unread + unread_old),            # T-087 (D-102): «بررسی خرج‌ها» / «بررسی خروج‌ها» removed
          [("پیام‌های من", reverse("msgs:inbox"), ("msgs:inbox", "msgs:sent", "msgs:new", "msgs:detail")),   # T-093c
@@ -285,7 +291,14 @@ def _reviews_group_label(unread):
     return f"پیام‌ها ({jalali.to_fa_digits(unread)})" if unread else "پیام‌ها"
 
 
-OWNER_MAIN = ("داشبورد", "گزارش صندوق", "شعب و مرکزی")      # T-086: the owner's bar; every other heading = «بیشتر»
+# T-086: the owner's bar; every other heading = «بیشتر». T-099 (owner): + «انبار» (a main heading, not under «بیشتر»)
+OWNER_MAIN = ("داشبورد", "گزارش صندوق", "شعب و مرکزی", "انبار")
+SHORT_LABELS = {"داشبورد": "خانه", "گزارش صندوق": "صندوق", "شعب و مرکزی": "شعب", "حساب با مرکزی": "مرکزی"}
+
+
+def sees_wh(u):
+    from apps.warehouse.access import sees_warehouse
+    return sees_warehouse(u)
 
 
 def WAREHOUSE_ITEM():      # noqa: N802 — T-091: the one «انبار» menu item (owner, managers, central, accountant)
@@ -328,8 +341,7 @@ def branch_more_items(loc):
     return [("تأمین‌کنندگان", reverse("parties:suppliers", args=[c])),
             ("پرسنل", reverse("personnel:list", args=[c])),
             ("فایل فروش", reverse("sales:files", args=[c])),                  # T-093c
-            ("ارسال فایل", reverse("files:branch_list", args=[c])),
-            ("انبار", reverse("warehouse:place", args=[c]))]                 # T-091: «انبار» preview
+            ("ارسال فایل", reverse("files:branch_list", args=[c]))]          # T-099: «انبار» is a main menu item now
 
 
 def central_waiting(user, loc):

@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}بیشتر{% endblock %}
+{% block content %}
+{# T-099 (owner): the central manager's «بیشتر» — the pages that left the main menu (nothing removed) #}
+<div class="page-head"><h1>بیشتر</h1></div>
+<section class="card"><ul class="wh-rows">
+  {% for label, url in items %}<li><a class="sumline" href="{{ url }}"><span class="sumline__label">{{ label }}</span><span class="sumline__amt" aria-hidden="true">←</span></a></li>{% endfor %}
+</ul></section>
+{% endblock %}

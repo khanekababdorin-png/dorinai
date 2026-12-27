@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}موجودی همه‌جا{% endblock %}
+{% block content %}
+{# T-099 (owner): the stock of every place in ONE table (items × places), today. The item column stays while the #}
+{# table moves sideways on a phone. A cell opens that item's history at that place. Missing = «ناقص» / «داده ثبت نشده». #}
+{% include "warehouse/_head.html" with title="موجودی همه‌جا" sub=day|jdate live=True %}
+<div class="card wh-table-wrap"><table class="wh-table">
+  <thead><tr><th scope="col">کالا</th>{% for p in places %}<th scope="col">{{ p }}</th>{% endfor %}</tr></thead>
+  <tbody>{% for r in rows %}{% if r.group %}<tr class="wh-table__g"><th colspan="{{ places|length|add:1 }}" scope="rowgroup">{{ r.group }}</th></tr>
+  {% else %}<tr><th scope="row"><bdi>{{ r.item.name }}</bdi></th>{% for c in r.cells %}<td>{% if c.url %}<a href="{{ c.url }}" class="{% if c.muted %}muted{% elif c.bad %}is-bad{% endif %}">{{ c.text }}</a>{% else %}<span class="muted">{{ c.text }}</span>{% endif %}</td>{% endfor %}</tr>{% endif %}{% endfor %}</tbody>
+</table></div>
+{% endblock %}

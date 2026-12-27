@@ -1,0 +1,2 @@
+{# T-099 (owner): one job per tile — the name, and under it its state («آخرین شمارش: ...»). due = needs doing now. #}
+<ul class="wh-jobs{% if four %} wh-jobs--four{% endif %}">{% for j in jobs %}<li><a class="wh-job{% if j.due %} is-due{% endif %}" href="{{ j.url }}"><span class="wh-job__name">{{ j.label }}</span>{% if j.state %}<span class="wh-job__state">{{ j.state }}</span>{% endif %}</a></li>{% endfor %}</ul>

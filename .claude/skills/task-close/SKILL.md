@@ -14,7 +14,10 @@ Optional argument: the task id (e.g. `T-018`); otherwise take it from `docs/CURR
 - `git status --short`: list what will be committed. Never stage `.env*` (except `.env.example`), `data/`, `*.sqlite3`, `.claude/settings.local.json`.
 
 ## 2. Tests and checks (from `src/server`)
-- `..\..\.venv\Scripts\python.exe manage.py test` (full suite; run in the background if slow and wait for it)
+- T-099 (owner): NO second full run. If the full suite already passed during this task ON THE SAME CODE (no file under
+  `src/` changed since that run — check `git status` / `git diff --stat` against the moment of the run), reuse that exact
+  result line and run only `check` and `makemigrations --check`. Otherwise run the full suite ONCE:
+- `..\..\.venv\Scripts\python.exe manage.py test --parallel` (full suite; run in the background if slow and wait for it)
 - `manage.py check`
 - `manage.py makemigrations --check --dry-run`
 - Record the exact result line, e.g. `288 run, 288 passed, 0 failed; check: no issues; makemigrations --check: no changes`.

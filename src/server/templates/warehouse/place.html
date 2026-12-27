@@ -1,11 +1,13 @@
 {% extends "base.html" %}
+{% load fa %}
 {% block title %}انبار — {{ place_name }}{% endblock %}
 {% block content %}
-{# T-091: one place's warehouse. Central: first the two shortcuts (later they open the EXISTING central purchase and #}
-{# branch invoice pages; those pages do not change); then the place's parts. #}
+{# T-091 / T-099 (owner): one place's warehouse — one job per tile with its state. Central: the late-load note first. #}
 {% include "warehouse/_head.html" with title="انبار" sub=place_name %}
-{% if shortcuts %}
-<ul class="party-list wh-tiles wh-tiles--short" aria-label="میان‌برها">{% for s in shortcuts %}<li>{% if s.enter %}<a href="{{ s.url }}"><span class="party-list__name">{{ s.label }}</span></a>{% else %}<span class="wh-tile-off" aria-disabled="true"><span class="party-list__name">{{ s.label }}</span></span>{% endif %}</li>{% endfor %}</ul>
-{% endif %}
-{% include "warehouse/_tiles.html" %}
+{% if note %}<p class="msg msg--warning wh-late">احتمالاً بار «<bdi>{{ note.row.item.name }}</bdi>» شعبه {{ note.branch.name }} ثبت نشده است. <a href="{{ note.url }}?prefill={{ note.row.item.pk }}&amp;date={{ note.row.day|jinput }}#sale">ثبت بار</a></p>{% endif %}
+{% include "warehouse/_jobs.html" %}
+{% if shortcuts or exits %}<section class="card wh-less"><ul class="wh-rows">
+  {% for s in shortcuts %}<li><a class="sumline" href="{{ s.url }}"><span class="sumline__label">{{ s.label }}</span><span class="sumline__amt" aria-hidden="true">←</span></a></li>{% endfor %}
+  {% for x in exits %}<li><a class="sumline" href="{{ x.url }}"><span class="sumline__label">{{ x.label }}</span><span class="sumline__amt muted">{{ x.state }}</span></a></li>{% endfor %}
+</ul></section>{% endif %}
 {% endblock %}

@@ -60,7 +60,7 @@ class T028CashReportTests(TestCase):
             self.assertRedirects(self.client.get("/"), "/home/")        # T-084: the new home (cash report one tap away)
             r = self.client.get(self.url("cash", b))
             self.assertEqual(r.status_code, 200)
-            self.assertEqual([n["label"] for n in r.context["nav_items"]], ["داشبورد", *MENU])   # T-084: + «داشبورد»
+            self.assertEqual([n["label"] for n in r.context["nav_items"]], ["داشبورد", *MENU[:-1], "انبار", MENU[-1]])   # T-084: + «داشبورد»; T-099: + «انبار»
             self.assertTrue(r.context["nav_items"][1]["active"])
             other = next(x for x in self.branches if x != b)
             self.assertEqual(self.client.get(self.url("cash", other)).status_code, 404)

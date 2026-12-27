@@ -19,12 +19,13 @@
 
   <div class="wh-fields">
     {% if g.purchase %}<div class="field"><label>تأمین‌کننده</label><p class="gp-fixed"><bdi>{{ g.purchase.entry.account.counterparty.name }}</bdi></p></div>
-    {% else %}<div class="field"><label for="gp-account">تأمین‌کننده</label>
-      <select id="gp-account" name="account" required><option value="">انتخاب کنید</option>
-        {% for a in g.accounts %}<option value="{{ a.pk }}"{% if g.account == a.pk|stringformat:"s" %} selected{% endif %}>{{ a.counterparty.name }}</option>{% endfor %}
-      </select></div>{% endif %}
+    {% else %}{# T-099 (owner): the supplier with one tap (the most used first) #}
+    <fieldset class="field chips-set gp-sup"><legend>از چه کسی؟</legend><div class="chips">
+        {% for a in g.accounts %}<label class="chip"><input type="radio" name="account" value="{{ a.pk }}"{% if g.account == a.pk|stringformat:"s" %} checked{% endif %} required> <bdi>{{ a.counterparty.name }}</bdi></label>{% endfor %}
+      </div></fieldset>{% endif %}
     <div class="field"><label for="gp-date">تاریخ خرید</label>
-      <input id="gp-date" name="purchase_date" type="text" class="jdate" dir="ltr" autocomplete="off" readonly value="{{ g.date }}"></div>
+      <input id="gp-date" name="purchase_date" type="text" class="jdate" dir="ltr" autocomplete="off" readonly value="{{ g.date }}">
+      {% if g.day_chips %}<div class="chips wh-daychips" data-day-chips="gp-date">{% for l, v in g.day_chips %}<button type="button" class="chip" data-day="{{ v }}">{{ l }}</button>{% endfor %}</div>{% endif %}</div>
   </div>
 
   {% include "warehouse/_groups.html" with gbar=g.gbar %}

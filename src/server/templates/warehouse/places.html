@@ -4,4 +4,5 @@
 {# T-091: choose Central or a branch (owner «موجودی», partner, accountant). #}
 {% include "warehouse/_head.html" with title=user.is_owner|yesno:"موجودی,انبار" live=True %}
 {% include "warehouse/_tiles.html" with tiles=places %}
+{% if extra and not user.is_owner %}<section class="card wh-less"><ul class="wh-rows">{% for x in extra %}<li><a class="sumline" href="{{ x.url }}"><span class="sumline__label">{{ x.label }}</span><span class="sumline__amt muted">{{ x.state }}</span></a></li>{% endfor %}</ul></section>{% endif %}
 {% endblock %}

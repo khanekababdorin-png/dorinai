@@ -38,6 +38,15 @@
         price.classList.remove("is-fixed");
         owner.hidden = !(c && c.fixed);
         owner.textContent = c && c.fixed ? "قیمت ثابت هنوز تعیین نشده؛ قیمت را بنویسید (" + boss + " می‌بیند)." : "";
+        // T-099 (owner): the last purchase price is filled in (it can be changed); a price typed by hand is never replaced
+        if (c && c.last !== "" && c.last !== undefined && (!price.value.trim() || (price.dataset.prefill && price.dataset.prefill !== id))) {
+          price.value = money(c.last);
+          price.dataset.prefill = id;
+        } else if (price.dataset.prefill && price.dataset.prefill !== id) { price.value = ""; delete price.dataset.prefill; }
+        if (c && c.last !== "" && c.last !== undefined && !c.fixed) {
+          owner.hidden = false;
+          owner.textContent = "آخرین خرید: " + money(c.last) + " ریال · " + c.last_day;
+        }
       }
       var second = q(li, "[data-gp-second-box]");
       second.hidden = !(c && c.second);
@@ -144,6 +153,9 @@
       if (s) s.focus();
     });
     form.addEventListener("input", changed);
+    form.addEventListener("input", function (e) {          // T-099: a price typed by hand is the person's own
+      if (e.target.matches && e.target.matches("[data-gp-price]")) delete e.target.dataset.prefill;
+    });
     form.addEventListener("change", changed);
     list.querySelectorAll("[data-gp-row]").forEach(shape);
     refreshRows();

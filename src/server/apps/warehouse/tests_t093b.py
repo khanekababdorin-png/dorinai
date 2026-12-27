@@ -463,18 +463,20 @@ class OwnerTests(Base):
             services.save_item(req(self.owner), self.breast, name=self.breast.name, unit="piece")
 
     def test_owner_window(self):
+        # T-099 (owner): central's stock moved to «موجودی همه‌جا», its shortage to «کسری و اضافه», the reminder stays on
+        # the count page of each place
         self.login(self.owner)
-        self.assertContains(self.client.get("/warehouse/"), "هنوز شمارشی ثبت نشده است")
+        count_url = f"/warehouse/{self.kitchen.code}/count/?g=cold"
+        self.assertContains(self.client.get(count_url), "هنوز شمارشی ثبت نشده است")
         self.cnt(self.d[11], 10, user=self.owner)
         self.sell(self.d[10], 1)
         self.cnt(self.d[9], 8, user=self.owner)
-        page = self.client.get("/warehouse/").content.decode()
-        for text in ("۸۰ کیلو", "کسری ۱۰ کیلو", "۹ روز گذشته", jalali.format_date(self.d[9]).replace(" ", "\u00a0")):
-            self.assertIn(text, page)
+        self.assertIn("۸۰ کیلو", self.client.get("/warehouse/all/").content.decode())
+        self.assertIn("۱۰ کیلو کسری", self.client.get("/warehouse/diffs/").content.decode())
+        self.assertIn("۹ روز گذشته", self.client.get(count_url).content.decode())
         self.assertIn("۹ روز پیش", self.client.get("/", follow=True).content.decode())
         self.cnt(self.d[7], 8, user=self.owner)
-        self.assertNotIn("روز گذشته", self.client.get("/warehouse/").content.decode())      # 7 days: not yet
-
+        self.assertNotIn("روز گذشته", self.client.get(count_url).content.decode())      # 7 days: not yet
 
 class AccessTests(Base):
     def setUp(self):

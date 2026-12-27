@@ -6,16 +6,21 @@
 {# T-095: one row editor, dish inside dish, shown name, «دیگر فروخته نمی‌شود». #}
 {% include "warehouse/_head.html" with title=name sub="کد "|add:code %}
 {% if dish_obj.hidden %}<p class="pill pill--muted">دیگر فروخته نمی‌شود</p>{% endif %}
+{% if secret %}<p class="msg msg--warning wh-secret">محرمانه — فقط شما این ردیف‌ها را می‌بینید. هر غذایی که این کوبیده را دارد، آن را با تعداد برمی‌دارد.</p>{% endif %}
 {% if error %}<div class="msg msg--error" role="alert">{{ error }}</div>{% endif %}
 {{ options|json_script:"dish-opts" }}
 <form method="post" class="card wh-dishform" novalidate>{% csrf_token %}
+  {% if odd %}<div class="msg msg--warning wh-odd" role="alert"><strong>این مقدار درست است؟</strong>
+    <ul>{% for n, t in odd %}<li>ردیف {{ n|fa }}: {{ t }}</li>{% endfor %}</ul>
+    <button type="submit" name="sure" value="1" class="btn btn--primary">بله، درست است — ذخیره</button>
+    <span class="hint">یا مقدار را اصلاح کنید و «ذخیره» را بزنید.</span></div>{% endif %}
   <div class="chips" role="radiogroup" aria-label="نوع غذا">
     <label class="chip"><input type="radio" name="no_stock" value="0"{% if not no_stock %} checked{% endif %} data-nostock> کم می‌کند</label>
-    <label class="chip"><input type="radio" name="no_stock" value="1"{% if no_stock %} checked{% endif %} data-nostock> از سردخانه کم نمی‌کند</label>
+    <label class="chip"><input type="radio" name="no_stock" value="1"{% if no_stock %} checked{% endif %} data-nostock> از انبار کم نمی‌کند</label>
   </div>
   <div data-rows-box{% if no_stock %} hidden{% endif %}>
     {% include "warehouse/_dish_rows.html" with p="" opts="dish-opts" %}
-    <p class="hint">مقدار خالی یعنی هنوز معلوم نیست؛ تا آن وقت کم نمی‌شود.</p>
+    <p class="hint">مقدار خالی یعنی هنوز معلوم نیست؛ تا آن وقت کم نمی‌شود. چیزی در فهرست نیست؟ در جستجو «+ تعریف جدید» را بزنید.</p>
   </div>
   {% if first_fill %}<input type="hidden" name="mode" value="all">
   {% else %}<fieldset class="chips-set"><legend>از کی حساب شود؟</legend><div class="chips">
@@ -31,7 +36,7 @@
   <form method="post">{% csrf_token %}{% if dish_obj.hidden %}<input type="hidden" name="action" value="show"><button type="submit" class="btn btn--ghost">دوباره در فهرست</button>{% else %}<input type="hidden" name="action" value="hide"><button type="submit" class="btn btn--ghost">دیگر فروخته نمی‌شود</button>{% endif %}</form>
 </details>
 {% if log %}<section class="card" aria-labelledby="wh-dlog"><div class="card__head"><h2 id="wh-dlog">تغییرها</h2></div>
-  <ol class="timeline">{% for a in log %}<li class="tl tl--off"><span class="tl__date">{{ a.created_at|jdatetime }}</span> <span class="tl__what">{{ a.after.from }}</span> <small>{% if a.actor %}{{ a.actor.label }}{% else %}مقدار شروع{% endif %}</small></li>{% endfor %}</ol>
+  <ol class="timeline">{% for a in log %}<li class="tl tl--off"><span class="tl__date">{{ a.created_at|jdatetime }}</span> <span class="tl__what">{{ a.after.from }}</span> <small>{% if a.actor %}{{ a.actor.label }}{% else %}خودکار{% endif %}</small></li>{% endfor %}</ol>
 </section>{% endif %}
 {% endblock %}
 {% block extra_js %}{% quickdef %}<script src="{% asset 'js/quickdef.js' %}" defer></script><script src="{% asset 'js/dish.js' %}" defer></script>{% endblock %}

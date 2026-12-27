@@ -83,7 +83,7 @@ class DishInDishTests(Base):
 
     def test_present_data_unchanged(self):
         b = dishes.Book()
-        self.assertEqual(b.on("1", self.today).items, {self.loin.pk: D(1) / D("4.4")})
+        self.assertEqual(b.on("1", self.today).items, {self.loin.pk: D("227.273") / 1000})   # T-099: grams
         self.assertEqual(b.on("6", self.today).items, {self.chicken.pk: D(1)})
         self.assertEqual(b.on("211", self.today).status, dishes.NO_STOCK)
 
@@ -102,9 +102,9 @@ class ListAndNameTests(Base):
         self.login(self.owner)
         page = self.client.get("/warehouse/dishes/").content.decode()
         self.assertIn("کوبیده هنوز پر نشده", page)
-        self.assertNotIn('href="/warehouse/dishes/5/"', page)                 # koobideh-only: folded into the line
-        page = self.client.get("/warehouse/dishes/?q=5").content.decode()      # search shows it again
-        self.assertIn('href="/warehouse/dishes/5/"', page)
+        self.assertNotIn('href="/warehouse/dishes/105/"', page)               # koobideh-only: folded into the line
+        page = self.client.get("/warehouse/dishes/?q=105").content.decode()    # search shows it again
+        self.assertIn('href="/warehouse/dishes/105/"', page)
 
     def test_filters(self):
         self.login(self.owner)
@@ -138,8 +138,7 @@ class ListAndNameTests(Base):
     def test_factors_compact_used_first(self):
         self.login(self.owner)
         page = self.client.get("/warehouse/dishes/").content.decode()
-        self.assertIn("بقیهٔ کالاها", page)
-        self.assertIn(f'id="f-{self.loin.pk}"', page.split("بقیهٔ کالاها")[0])
+        self.assertIn(f'id="f-{self.loin.pk}"', page.split("wh-factors-h")[-1])   # T-099: cold kg items, for the fridge
 
     def test_only_owner_new_actions(self):
         for u in (self.cm, self.partner, self.acct, self.mf):
@@ -152,22 +151,20 @@ class ListAndNameTests(Base):
 
 class KoobOnePageTests(Base):
     def test_all_sizes_one_save_grams_default_and_confidential(self):
+        # T-099 (owner): koobideh 110 / 150 = the dishes 5 / 30, on the same dish page; the log never holds the rows
         secret = Item.objects.create(key="t-secret-b", name="کالای ساختگی ب", unit="kg", group_id="cold")
-        s110 = KoobidehSize.objects.get(code="k110")
-        s150 = KoobidehSize.objects.get(code="k150")
         self.login(self.owner)
-        page = self.client.get("/warehouse/dishes/koobideh/").content.decode()
-        self.assertEqual(page.split("wh-koobform", 1)[1].split("</form>", 1)[0].count('type="submit"'), 1)                      # one save for every size
-        r = self.client.post("/warehouse/dishes/koobideh/", {
-            "mode": "all", f"s{s110.pk}-r-0-what": f"i{secret.pk}", f"s{s110.pk}-r-0-unit": "gram",
-            f"s{s110.pk}-r-0-qty": "41", f"s{s150.pk}-r-0-what": f"i{secret.pk}", f"s{s150.pk}-r-0-qty": "52"})
-        self.assertEqual(r.status_code, 302)
+        for code, qty in (("5", "41"), ("30", "52")):
+            r = self.client.post(f"/warehouse/dishes/{code}/", {"no_stock": "0", "mode": "all", "r-0-what": f"i{secret.pk}",
+                                                                 "r-0-unit": "gram", "r-0-qty": qty, "sure": "1"})
+            self.assertEqual(r.status_code, 302)
         b = dishes.Book()
         self.assertEqual(b.on("5", self.today).items, {secret.pk: D("0.041")})
-        self.assertEqual(b.on("30", self.today).items, {secret.pk: D("0.052")})   # no unit sent: grams
-        for log in AuditLog.objects.filter(action="warehouse.koob"):
+        self.assertEqual(b.on("30", self.today).items, {secret.pk: D("0.052")})
+        for log in AuditLog.objects.filter(action="warehouse.dish", after__code__in=("5", "30")):
             text = f"{log.summary} {log.before} {log.after}"
             self.assertNotIn("41", text)
             self.assertNotIn("52", text)
             self.assertNotIn("ساختگی", text)
-        self.assertEqual(KoobidehVersion.objects.filter(size__code="k180").count(), 0)   # left empty
+            self.assertEqual(set(log.after), {"code", "from", "dish"})   # no rows, no item
+        self.assertFalse(DishVersion.objects.filter(dish__code="4", superseded_at__isnull=True).exists())   # left empty

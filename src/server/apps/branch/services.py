@@ -1326,3 +1326,40 @@ def save_charcoal(request, location, day, values, unit="kg") -> bool:
               summary=f"مصرف ذغال {jalali.format_date(day)} (کیلو): {txt}"
                       + (f" — وارد شده به {CHARCOAL_UNITS[unit][0]}" if unit != "kg" else ""))   # T-072
     return True
+
+
+# ------------------------------------------------------------------ T-100: «توضیحات» of one night's cash report
+
+def cash_note(location, day):
+    """The live «توضیحات» of the day, or None. Display only (no calculation reads it)."""
+    from .models import CashDayNote
+    return CashDayNote.objects.filter(location=location, business_date=day, superseded_at__isnull=True).first()
+
+
+def sees_cash_note(user) -> bool:
+    """T-100 (owner): the branch (its manager), the owner and the partners. Not the accountant (not named by the owner)."""
+    return not getattr(user, "is_accountant", False)
+
+
+@transaction.atomic
+def save_cash_note(request, location, day, text):
+    """Optional, never required, no effect on any amount. Same writers and day rule as the cash report itself
+    (check_edit_day). An unchanged text writes nothing; a change keeps the old version (superseded) and is audited."""
+    from apps.core.db import lock_location
+    from .models import CashDayNote
+    text = (text or "").strip()
+    if len(text) > CashDayNote.TEXT_MAX:
+        raise BusinessError("توضیحات حداکثر ۱۰۰۰ نویسه است.")
+    check_edit_day(request.user, location, day)
+    lock_location(location)
+    old = cash_note(location, day)
+    if (old.text if old else "") == text:
+        return old
+    before = old.snapshot() if old else None
+    if old is not None:
+        old.superseded_at = timezone.now()
+        old.save(update_fields=["superseded_at"])
+    note = CashDayNote.objects.create(location=location, business_date=day, text=text, created_by=request.user)
+    audit.log(request, "cash_note.save", obj=note, location=location, before=before, after=note.snapshot(),
+              summary=f"توضیحات گزارش صندوق {jalali.format_input(day)}: {text[:80] or '(خالی)'}")
+    return note

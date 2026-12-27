@@ -1,5 +1,5 @@
 {% load fa %}{# T-085 (owner, D-100): «هزینه‌های مرکزی از <شعبه>» — OWNER AND PARTNERS ONLY; the «خروج مرکزی» exits of the #}
-{# branch from the 1st of the month. Warning look when more than 20% above the usual level of the same day of the month. #}
+{# branch from the 1st of the month (T-100: every central expense the branch paid, central.services.paid_central_costs). Warning look when more than 20% above the usual level of the same day of the month. #}
 {% for cc in central_costs %}
 <article class="win win--list{% if cc.warn %} win--alarm{% endif %}" aria-labelledby="h-cc-{{ cc.location.code }}">
   <span class="win__tab">از اول ماه تا {{ day|jshort:"noweek" }}</span>

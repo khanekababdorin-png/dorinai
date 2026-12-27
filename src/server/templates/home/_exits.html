@@ -19,5 +19,6 @@
   {% elif exits.by_title|length > 1 %}<ul class="chips">{% for label, v in exits.by_title %}<li><span>{{ label|cut:"خروج " }}</span> {{ v|rial }}</li>{% endfor %}</ul>{% endif %}
   {% if exits.others_label %}<p class="sum"><span>{{ exits.others_label }}</span><b>{{ exits.others_total|rial }} <small>ریال</small></b></p>{% endif %}
   {% if exits.rejected %}<p class="note act"><a href="#exits-sheet" data-sheet="exits-sheet">{{ exits.rejected|length|fa }} خروج ردشده‌ی قبلی حساب نمی‌شود — تصمیم با شما</a></p>{% endif %}
-  {% if exits.can_record and locations %}<p class="act"><a class="btn-h" href="{% url 'finance:cards' locations.0.code %}">ثبت خروج</a></p>{% endif %}
+  {% if exits.unpriced and user.is_owner %}<p class="note"><span class="pill pill--warn">{{ exits.unpriced|fa }} کالا بدون قیمت</span> در جمع نیامده</p>{% endif %}
+  <p class="act">{% if exits.can_record and locations %}<a class="btn-h" href="{% url 'finance:cards' locations.0.code %}">ثبت خروج</a> {% endif %}{% if exits.goods_record %}<a class="btn-h" href="{% url 'exits:goods' %}">خروج کالا</a> {% endif %}{% if shares_link %}<a class="btn-h" href="{% url 'exits:shares' %}">سهم خروج‌ها</a>{% endif %}</p>
 </article>

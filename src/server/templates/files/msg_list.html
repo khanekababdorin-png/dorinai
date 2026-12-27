@@ -4,10 +4,11 @@
 {% block content %}
 {# T-093c (D-111): the messages. One row = the name and the date; the text opens with a tap. Rules: files.messaging #}
 <div class="page-head"><h1>{{ title }}</h1><a class="btn btn--primary" href="{% url 'msgs:new' %}">پیام تازه</a></div>
-{% if box != "all" %}<nav class="nav nav--tabs msg-tabs" aria-label="بخش‌های پیام">
+{% if box != "all" or all_tab %}<nav class="nav nav--tabs msg-tabs" aria-label="بخش‌های پیام">
   <a href="{% url 'msgs:inbox' %}"{% if box == "inbox" %} class="is-active" aria-current="page"{% endif %}>رسیده</a>
   <a href="{% url 'msgs:sent' %}"{% if box == "sent" %} class="is-active" aria-current="page"{% endif %}>فرستاده‌شده</a>
-</nav>{% endif %}{# the owner's «همه‌ی پیام‌ها» is in the tab row of the menu above #}
+  {% if all_tab %}<a href="{% url 'msgs:all' %}"{% if box == "all" %} class="is-active" aria-current="page"{% endif %}>همه‌ی پیام‌ها</a>{% endif %}
+</nav>{% endif %}{# the owner's «همه‌ی پیام‌ها» is in the tab row of the menu above; T-100: a partner's is the third tab #}
 <section class="card">
   <ul class="msg-rows">
   {% for r in rows %}

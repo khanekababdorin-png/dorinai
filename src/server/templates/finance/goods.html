@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% load fa names %}
+{% block title %}خروج کالا{% endblock %}
+{% block content %}
+{# T-100 (owner): a partner takes goods instead of money. Rules: apps/finance/goods.py (checked on the server). #}
+<div class="page-head"><h1>خروج کالا</h1></div>
+{% if form %}
+<form method="post" class="card form narrow" novalidate{% if form.errors %} data-dirty{% endif %}>
+  {% csrf_token %}
+  {% for e in form.non_field_errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
+  <p class="hint">کالا از موجودی همان محل کم می‌شود و به قیمت فروش مرکزی به شعبه در همان تاریخ در خروج‌های آن شخص می‌آید. پول کارت، صندوق و بدهی‌ها تغییری نمی‌کند.</p>
+  {% for field in form %}{% if field.is_hidden %}{{ field }}{% else %}{% include "accounts/_field.html" %}{% endif %}{% endfor %}
+  <div class="form__actions"><button type="submit" class="btn btn--primary">ثبت خروج کالا</button></div>
+</form>
+{% endif %}
+<section class="card" aria-labelledby="goods-list-t">
+  <h2 id="goods-list-t">خروج‌های کالا</h2>
+  <ol class="timeline" aria-label="خروج‌های کالا، جدیدترین بالا">
+  {% for g in rows %}
+    <li class="tl tl--inv{% if g.is_void %} is-void{% endif %}"><details>
+      <summary><span class="tl__date">{{ g.exit_date|jdate }}</span>
+        <span class="tl__what">{{ g.title|letter_name }} — <bdi>{{ g.item.name }}</bdi> {{ g.qty_text }}{% if g.is_void %} <span class="pill pill--bad">باطل</span>{% endif %}</span>
+        <strong class="tl__amt num">{% if g.value is None %}<span class="pill pill--warn">بدون قیمت</span>{% else %}{{ g.value|rial }}{% endif %}</strong></summary>
+      <div class="tl__body">
+        <p>{{ g.place_label }}{% if g.unit_price %} — هر {% if g.unit == "piece" %}عدد{% else %}کیلو{% endif %} {{ g.unit_price|rial }} ریال{% endif %}</p>
+        {% if g.note %}<p><bdi>{{ g.note }}</bdi></p>{% endif %}
+        {% if g.is_void %}<p>دلیل ابطال: {{ g.void_reason }}</p>{% endif %}
+        <p class="tl__by">{{ g.created_by.label }} · {{ g.created_at|jdatetime }}</p>
+        {% if g.may_void %}<form method="post" action="{% url 'exits:goods_void' g.pk %}" class="real-form">{% csrf_token %}
+          <input type="text" name="reason" placeholder="دلیل ابطال" aria-label="دلیل ابطال" maxlength="300" required>
+          <button type="submit" class="btn btn--ghost btn--sm">ابطال</button></form>{% endif %}
+        {% owner_delete g as del %}{% if del %}<p class="tl__del">{{ del }}</p>{% endif %}
+      </div></details></li>
+  {% empty %}<li class="muted">خروج کالایی ثبت نشده است.</li>{% endfor %}
+  </ol>
+</section>
+{% endblock %}

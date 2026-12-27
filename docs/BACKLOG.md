@@ -24,6 +24,7 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [ ] **owner** — T-088: after `dorin-update` to `v1.6.1`, if «سایر» → «سایت، نظرات و آمار» says «به سایت وصل نیست», run `systemctl restart dorin` once (the service reads `.env` only when it starts).
 
 ## 2. Owner checks (phone 390px / desktop)
+- [ ] T-100: phone (390px, iPhone Safari), tablet (820px) and desktop — «سهم خروج‌ها» (as owner, a partner, the O manager), «سهم‌ها و شروع» (enter the three openings when ready: until then no red and no balance), «خروج کالا» (a partner from central, the Fatemi H manager from the branch), the «توضیحات» box at the bottom of «گزارش صندوق», «همه‌ی پیام‌ها» as a partner, the central-expenses window; choose a past day and move between pages — the day must stay. Pick the O / H letters in the user form of the Shahin / Fatemi managers (exit access «فقط خودش») so they see their group.
 - [ ] T-095: desktop + phone (390px, iPhone Safari) and tablet (820px) — «آنالیز غذاها» (row editor, search, «+ تعریف جدید»), «کوبیده», «کالاهای جایگزین», branch «ضایعات» → «پشت‌چرخی», «فروش به شعبه» with «بدون هزینه» and «احتمالاً باری ثبت نشده», the merged POS card, the home charts (million toman), «آمار بازدید سایت». Claude Code saw desktop width only (window not resizable); charts not seen with data. Fill koobideh; define the interchangeable groups and link «پشت‌چرخی».
 
 - [ ] T-091b (tag `v1.8-final`): phone (iPhone Safari) + desktop — home tiles: no picture over an amount (owner, partner, branches); date tabs on windows and timelines one clean shape at 100% / 125% / 150%.
@@ -57,6 +58,7 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 
 ## 3. Owner decisions (questions left in task reports)
 
+- [ ] T-100: (1) should the accountant also see the cash report «توضیحات»? (now no) (2) should partners also see the OLD branch messages from before T-093c? (now owner only) (3) may a partner record goods only for their own letter, or for A, F, M as now?
 - [ ] T-089: `src/server/templates/files/_messages.html` is not used anywhere since T-063 (not created by Claude Code in T-089) — delete or keep? Also the untracked `site-upload-*.zip` files and `src/website/assets/img/yalda-*.jpeg` in the repo folder (not created by T-089) — keep, move or delete?
 
 - [ ] **owner** — T-024: A2 line-records interpretation; A6 computed-value override and closing delete.

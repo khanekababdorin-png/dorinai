@@ -571,6 +571,31 @@ class HomeExits:
     rows: list = field(default_factory=list)          # the statement: exits the user may see, newest first
     can_record: bool = False                          # manager who already records exits (cards page)
     people: list = field(default_factory=list)        # T-089 owner: [(code, label, amount, rows)] in the order A F M O H
+    unpriced: int = 0                                 # T-100: goods exits without a price («بدون قیمت», not counted)
+    goods_record: bool = False                        # T-100: the user may record a goods exit (finance.goods)
+
+
+def _goods_rows(user, start, day, locations):
+    """T-100 (owner): the goods exits of the month this user may see (finance.goods.visible) — from central (A, F, M)
+    and from the shown branches — marked for the statement: is_goods, amount = the stored value (None = «بدون قیمت»)."""
+    from django.db.models import Q
+    from apps.core.models import Location as Loc
+    from . import goods
+    from .models import GoodsExit
+    qs = goods.visible(user, GoodsExit.objects.filter(is_void=False, exit_date__gte=start, exit_date__lte=day)
+                       .filter(Q(location__kind=Loc.Kind.KITCHEN) | Q(location__in=locations)))
+    rows = list(qs.select_related("item", "location", "created_by").order_by("-exit_date", "-id"))
+    for g in rows:
+        g.is_goods, g.amount, g.source = True, g.value, None
+    return rows
+
+
+def _merged(rows, goods_rows):
+    return sorted([*rows, *goods_rows], key=lambda x: (x.exit_date, x.created_at), reverse=True)
+
+
+def _gsum(goods_rows, letters=None):
+    return sum(g.value for g in goods_rows if g.value is not None and (letters is None or g.title in letters))
 
 
 def home_exits(user, day: date, locations) -> HomeExits | None:
@@ -591,11 +616,20 @@ def home_exits(user, day: date, locations) -> HomeExits | None:
     labels = exit_labels()
     order = [c for c, _ in SourceExit.Title.choices]
 
-    def statement(qs):
-        return list(qs.select_related("location", "source", "created_by").order_by("-exit_date", "-id"))
+    from . import goods as goods_rules
+    grows = _goods_rows(user, start, day, locations)                          # T-100: goods, marked as goods
+    unpriced = sum(1 for g in grows if g.value is None)
+    may_goods = bool(goods_rules.choices_for(user))
+
+    def statement(qs, letters=None):
+        cash = list(qs.select_related("location", "source", "created_by").order_by("-exit_date", "-id"))
+        return _merged(cash, [g for g in grows if letters is None or g.title in letters])
 
     def per_title(qs):
         sums = dict(qs.order_by().values("title").annotate(s=Sum("amount")).values_list("title", "s"))
+        for g in grows:
+            if g.value is not None:
+                sums[g.title] = (sums.get(g.title) or 0) + g.value
         return [(labels.get(c, c), sums[c]) for c in order if sums.get(c)]
 
     if user.is_owner or user.is_partner:
@@ -610,28 +644,35 @@ def home_exits(user, day: date, locations) -> HomeExits | None:
             for b in boxes:
                 for c, v in b.by_title.items():
                     by[c] = by.get(c, 0) + v
+            for g in grows:                                    # T-100: + the priced goods of each person
+                if g.value is not None:
+                    by[g.title] = by.get(g.title, 0) + g.value
             rows = statement(month)
             # T-089 (owner): one row per person in the order A, F, M, O, H (same figures as the boxes); a tap opens
             # only that person's records (date, amount, source), newest first
             # T-092b (owner): ALWAYS all five, 0 for a person without exits (the tap then opens an empty list)
             people = [(c, labels.get(c, c), by.get(c, 0), [x for x in rows if x.title == c])
                       for c in EXIT_PEOPLE]
-            return HomeExits(start, day, "owner", sum(b.total for b in boxes),
+            return HomeExits(start, day, "owner", sum(b.total for b in boxes) + _gsum(grows),
                              [(labels.get(c, c), by[c]) for c in order if by.get(c)],
-                             rejected=rejected_exits(locations), rows=rows, people=people)
+                             rejected=rejected_exits(locations), rows=rows, people=people, unpriced=unpriced,
+                             goods_record=may_goods)
         letter = user.exit_letter if user.exit_letter in ("A", "F", "M") else ""
         own = month.filter(title=letter) if letter else month.none()              # T-087: every counted exit
-        return HomeExits(start, day, "partner", sum_amount(own) if letter else None, [], letter=letter,
-                         others_label="مجموع " + " و ".join(letter_name(c) for c in combined.titles), others_total=combined.total,
-                         rows=statement(month))
+        return HomeExits(start, day, "partner", sum_amount(own) + _gsum(grows, {letter}) if letter else None, [],
+                         letter=letter,
+                         others_label="مجموع " + " و ".join(letter_name(c) for c in combined.titles),
+                         others_total=combined.total + _gsum(grows, set(combined.titles)),
+                         rows=statement(month), unpriced=unpriced, goods_record=may_goods)
     # branch manager: «همه» (scope None) or «فقط خودش»
     seen = visible_exits(user, month)
     if scope is None:
-        return HomeExits(start, day, "all", sum_amount(seen), per_title(seen), rows=statement(seen), can_record=True)
+        return HomeExits(start, day, "all", sum_amount(seen) + _gsum(grows), per_title(seen), rows=statement(seen),
+                         can_record=True, unpriced=unpriced, goods_record=may_goods)
     own = [c for c in sorted(scope) if c not in SourceExit.CENTRAL_EXPENSE_TITLES]
-    return HomeExits(start, day, "own", sum_amount(seen), per_title(seen), letter="".join(own),
+    return HomeExits(start, day, "own", sum_amount(seen) + _gsum(grows), per_title(seen), letter="".join(own),
                      others_label=EXITS_TOTAL_LABEL, others_total=hidden_exits_total(user, month),
-                     rows=statement(seen), can_record=True)
+                     rows=statement(seen), can_record=True, unpriced=unpriced, goods_record=may_goods)
 
 
 def central_expense_exits(day: date, locations):

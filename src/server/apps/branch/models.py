@@ -505,3 +505,25 @@ class CharcoalUsage(models.Model):
 
 def _kg(v):
     return None if v is None else format(v.normalize(), "f")
+
+
+class CashDayNote(models.Model):
+    """T-100 (owner): the optional «توضیحات» of one night's cash report (one branch, one day). Free text only: never
+    required, never read by any calculation. A change adds a new version and keeps the old one (superseded); emptying
+    it is a version with empty text. Audited (`cash_note.save`). Seen by the branch, the owner and the partners."""
+    TEXT_MAX = 1000
+    location = models.ForeignKey(Location, on_delete=models.PROTECT, related_name="cash_notes")
+    business_date = models.DateField("تاریخ", db_index=True)
+    text = models.TextField("توضیحات", max_length=TEXT_MAX, blank=True)
+    created_by = models.ForeignKey(USER, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    superseded_at = models.DateTimeField(null=True, blank=True, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        constraints = [models.UniqueConstraint(fields=["location", "business_date"],
+                                               condition=models.Q(superseded_at__isnull=True),
+                                               name="uniq_live_cash_note")]
+
+    def snapshot(self):
+        return {"location": self.location_id, "day": self.business_date.isoformat(), "text": self.text}

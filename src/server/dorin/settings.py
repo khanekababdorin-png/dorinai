@@ -97,6 +97,7 @@ MIDDLEWARE = [
     "apps.accounts.middleware.LastSeenMiddleware",
     "apps.accounts.middleware.AccountantGuard",          # T-077 (D-097): the accountant is view only (server-side)
     "apps.core.pilot.CurrentRequestMiddleware",         # T-024 pilot: warnings instead of blocks
+    "apps.core.dayselect.SelectedDayMiddleware",        # T-100: the chosen day stays on every page (display only)
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "apps.core.middleware.SecurityHeadersMiddleware",
 ]

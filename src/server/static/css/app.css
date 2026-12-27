@@ -906,6 +906,13 @@ select.is-choice { display: none; }
   display: grid; gap: 6px; }
 .day-tools__row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .day-tools__from { font-weight: 800; min-width: 4.5em; }
+/* T-100 (owner): «توضیحات» of the night, at the bottom of the cash box (optional, no amount) */
+.cash-note { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--gold-300); border-radius: 10px;
+  display: grid; gap: 6px; }
+.cash-note__label { font-weight: 800; margin: 0; }
+.cash-note textarea { width: 100%; min-height: 4.5em; font-size: var(--t-min, 16px); box-sizing: border-box; }
+.cash-note__text { margin: 0; white-space: normal; overflow-wrap: anywhere; }
+.cash-note__foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
 
 /* the real-balance correction opens with ✎ */
 .real-more > summary { list-style: none; display: inline-block; cursor: pointer; padding: 0 6px; color: var(--ruby-700); }
@@ -1805,3 +1812,26 @@ fieldset.wh-off:disabled input, fieldset.wh-off:disabled select, fieldset.wh-off
 .key--we { display: inline-block; width: 14px; height: 14px; border-radius: 3px; background: #b8892b; }
 .site-kinds { grid-column: 1 / -1; color: var(--ink-2); font-weight: 600; }
 .visually-hidden, .sr-only { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* T-095: one global rule (was only in home.css) */
+
+/* T-100 (owner): «تراز سهم خروج‌ها» — one card per group, one same-shaped tile per side; the highest = ruby, ivory text */
+.share-month { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.share-month__name { font-size: var(--t-amount); color: var(--ruby-800); }
+.share-group__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.share-group__head h2 { margin: 0; }
+.share-group__shares { margin: 4px 0 8px; font-weight: 700; color: #6b4e1f; }
+.share-level { margin: 4px 0 8px; }
+.share-sides { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); }
+.share-side { min-height: 9rem; padding: 12px 14px; border: 1px solid var(--line); border-top: 3px solid var(--gold);
+  border-radius: var(--radius); background: var(--surface); display: grid; align-content: start; gap: 6px; }
+.share-side p { margin: 0; }
+.share-side__name { font-size: var(--t-amount); font-weight: 800; color: var(--ruby-800); }
+.share-side__total { font-size: var(--t-big); font-weight: 800; line-height: 1.2; overflow-wrap: anywhere; }
+.share-side__lines { margin: 0; display: grid; gap: 2px; }
+.share-side__lines > div { display: flex; justify-content: space-between; gap: 10px; }
+.share-side__lines dt { font-weight: 650; }
+.share-side__lines dd { margin: 0; white-space: nowrap; }
+.share-side__state { font-weight: 700; }
+.share-side--high { background: var(--ruby-800); border-color: var(--ruby-800); border-top-color: var(--gold); color: #fbf6ea; }
+.share-side--high .share-side__name, .share-side--high .share-side__total, .share-side--high dt, .share-side--high dd,
+.share-side--high small, .share-side--high .share-side__state { color: #fbf6ea; }

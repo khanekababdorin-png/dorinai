@@ -339,6 +339,25 @@ Check the diff for:
      central's price, never another branch's stock; an unknown item may be typed and never blocks; the present expense form
      keeps working; reuse `warehouse.purchases` (plan / lines). Expense + supplier invoice for one purchase, stock counted
      twice, or a change of central's price = BLOCKER.
+   T-100 (owner, D-117):
+     (a) Goods exits (`finance.GoodsExit`, rules `finance/goods.py`): A, F, M only from CENTRAL, any other letter only from
+     the branch whose `Location.exit_titles` has it; recorded only by `goods.can_record` (central: owner + partners;
+     branch: whoever already records that person's exits there), checked in the service, never only in the form. The value
+     = `goods.unit_price` (central-to-branch sale price on that date) STORED with the record; no price = value None, shown
+     «بدون قیمت», never summed as 0. A GoodsExit read by any cash / card / source balance, `central.services.balance`, a
+     supplier ledger or creating a debt = BLOCKER. Stock: read live by `warehouse.stock._goods_moves` (central; a branch
+     only while its stock is on); void / owner delete / restore must move the goods back on read (no stored stock).
+     (b) Share balance (`finance/shares.py`) is DISPLAY ONLY: nothing stored except `ShareSide.weight` and `ShareOpening`
+     (owner only, audited, versioned, undoable). Counted = `services.counted_exits` minus «خروج مرکزی» + PRICED goods;
+     goods from central count only in the group with `location=None`; a weight, letter or percentage written in code
+     instead of the ShareGroup / ShareSide data = BLOCKER. O / H (a branch group) must get ONLY their group, Dorin as ONE
+     sum (never A, F, M separately) — enforced in `groups_for` on the server = else BLOCKER.
+     (c) Central-expenses window: `central.services.paid_central_costs` = exactly the records that already lower the
+     branch ↔ central balance (C exits, central staff, plain expense payments), each once; never the direct «پرداخت بدهی
+     به مرکزی», «پوز X» or a barat; it changes no balance.
+     (d) Messages: only `files.messaging.sees_all` (owner, partners) see every message; reading marks only the reader's
+     own `MessageRecipient`. Cash «توضیحات» (`branch.CashDayNote`): text only, versioned, never read by a calculation.
+     (e) The selected day (`core.dayselect`) only fills `request.GET["date"]` on GET; a POST (a save) is never touched.
 7. Also: money as float (must be integer rial), calculations in views/templates, missing data shown as 0 instead of
    «داده ثبت نشده» / «ناقص», business rules changed without a D-entry, new tests missing for changed behaviour.
 

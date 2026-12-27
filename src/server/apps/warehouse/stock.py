@@ -15,8 +15,9 @@
 * Late or corrected entries change every following figure on read; a typed count never changes.
 * Read from: PurchaseLine.live() (ready packs, the corrected count; the «second output» row counts for its own item), the
   current lines of every not-void item invoice of a branch — a pending or sent-back one has left central too («در راه») —,
-  «مرجوعی بار» with an item (parties.CounterpartyEntry.stock_item), StockWaste. Voiding / deleting / restoring a purchase,
-  an invoice or a return therefore moves goods and debt together.
+  «مرجوعی بار» with an item (parties.CounterpartyEntry.stock_item), StockWaste, and (T-100) the goods a partner took
+  (finance.GoodsExit: A, F, M from central; O / H from their own branch — no money, no debt). Voiding / deleting /
+  restoring a purchase, an invoice or a return therefore moves goods and debt together.
 * Packs of different sizes of one item are kept apart; one partial pool per item. When the partial goods do not cover
   what left, packs are opened (sizes no longer in use first), so packs are never negative and the total never changes.
 * A purchase without a ready count, or a return whose pieces are not known, makes the item «ناقص» until the next count:
@@ -375,6 +376,15 @@ def _waste_moves(place, ids):
         yield w.item_id, Move("waste", w.day, -1, {}, w.qty, w, w.unit == w.item.unit)
 
 
+def _goods_moves(place, ids):
+    """T-100 (owner): goods a partner took from this place (finance.GoodsExit, live only) — out of its stock. Central:
+    A, F, M; a branch: its own person (O / H), only while that branch's stock is on (load refuses otherwise)."""
+    from apps.finance.models import GoodsExit
+    for g in (GoodsExit.objects.filter(location=place, is_void=False, item_id__in=ids)
+              .select_related("item", "created_by", "location")):
+        yield g.item_id, Move("goods", g.exit_date, -1, {}, g.qty, g, g.unit == g.item.unit, place=place)
+
+
 def current_size(item, day):
     v = pricing.version_for(item, day)
     raw = None if v is None else (v.pack_pieces if item.is_piece else v.pack_kg)
@@ -392,9 +402,10 @@ def load(place, items, day=None) -> dict:
         raise BusinessError("انبار این شعبه هنوز روشن نشده است.")
     moves, counts = defaultdict(list), defaultdict(dict)
     if central:
-        sources = (_purchase_moves(ids), _sale_moves(ids), _return_moves(ids), _back_moves(ids), _waste_moves(place, ids))
+        sources = (_purchase_moves(ids), _sale_moves(ids), _return_moves(ids), _back_moves(ids), _waste_moves(place, ids),
+                   _goods_moves(place, ids))
     else:
-        sources = (_sale_moves(ids, place), _back_moves(ids, place), _waste_moves(place, ids))
+        sources = (_sale_moves(ids, place), _back_moves(ids, place), _waste_moves(place, ids), _goods_moves(place, ids))
     for source in sources:
         for item_id, m in source:
             moves[item_id].append(m)
@@ -479,7 +490,8 @@ def count_reminder(place, today=None, group=None):
 
 KIND_TEXT = {"purchase": ("خرید", "tl--pay"), "sale": ("فروش به شعبه", "tl--inv"), "return": ("مرجوعی به تأمین‌کننده", "tl--ret"),
              "waste": ("ضایعات", "tl--inv"), "in": ("از مرکزی", "tl--pay"), "back": ("برگشت به مرکزی", "tl--ret"),
-             "use": ("مصرف فروش", "tl--inv")}       # T-094: a branch's moves (on central's page «back» = from a branch)
+             "use": ("مصرف فروش", "tl--inv"),       # T-094: a branch's moves (on central's page «back» = from a branch)
+             "goods": ("برداشت کالا (خروج شریک)", "tl--inv")}      # T-100: finance.GoodsExit
 
 
 def history(s: ItemStock, user):
@@ -499,18 +511,30 @@ def history(s: ItemStock, user):
         if m.kind == "back" and not s.branch:
             what = "برگشت از شعبه"
         note = getattr(m.obj, "reason", "") if m.kind == "waste" else ""
+        by = getattr(m.obj, "created_by", None)
+        if m.kind == "goods":
+            # T-100 (finance review): the person and the writer only for those who may see that person's exits
+            # (finance.goods.visible); everyone else (accountant, central manager, a manager without that letter) gets
+            # a neutral «برداشت کالا» with the amount only
+            from apps.finance import goods as goods_rules
+            if goods_rules.visible(user, type(m.obj).objects.filter(pk=m.obj.pk)).exists():
+                from apps.core.names import letter_name
+                note = letter_name(m.obj.title)
+            else:
+                what, by = "برداشت کالا", None
         if m.kind == "use":
             # T-094: one row a night, the total only (never which dish used how much — owner, «آنالیز غذاها»)
             note = "آنالیز بعضی غذاها برای این کالا کامل نیست" if m.soft else ""
         rows.append({"day": m.day, "order": 1, "kind": m.kind, "css": "tl--wait" if m.transit else css, "what": what,
                      "sign": "+" if m.sign > 0 else "−", "obj": m.obj, "qty": m.qty(s.piece) if m.known else None,
-                     "transit": m.transit, "place": m.place, "by": getattr(m.obj, "created_by", None),
+                     "transit": m.transit, "place": m.place, "by": by,
                      "url": record_url(m, user) if m.obj is not None else "", "note": note})
     for r in rows:
         r["text"] = "" if r["qty"] is None else amount_text(r["qty"].total, s.piece, r.get("sign", ""))
         r["old"] = r["kind"] != "start" and s.in_old_records(r["day"])
         # the owner's delete works on the supplier entry of a purchase (goods and debt together)
-        r["del"] = r["obj"].entry if r["kind"] == "purchase" else (r["obj"] if r["kind"] in ("count", "waste") else None)
+        r["del"] = r["obj"].entry if r["kind"] == "purchase" else (r["obj"] if r["kind"] in ("count", "waste", "goods")
+                                                                   else None)
     rows.sort(key=lambda r: (r["day"], r["order"], r["obj"].pk if r["obj"] is not None else 0), reverse=True)
     return rows
 
@@ -521,7 +545,7 @@ def record_url(m, user):
     if m.kind == "in":              # T-094: the invoice on the branch's own page (owner, that branch's manager)
         return reverse("central:invoice_detail", args=[m.place.code, m.obj.pk]) if (
             user.is_owner or user.manages_branch(m.place)) else ""
-    if m.kind == "back":
+    if m.kind in ("back", "goods"):
         return ""
     if m.kind == "waste" and not access.is_central(m.obj.location):
         return reverse("warehouse:waste_edit", args=[m.obj.location.code, m.obj.pk]) if can_write(user, m.obj.location, m.obj) else ""
@@ -909,4 +933,9 @@ def has_records(item) -> bool:
     return (PurchaseLine.objects.filter(item=item).exists() or CounterpartyEntry.objects.filter(stock_item=item).exists()
             or CentralReturn.objects.filter(stock_item=item).exists()
             or StockCount.objects.filter(item=item).exists() or StockStart.objects.filter(item=item).exists()
-            or StockWaste.objects.filter(item=item).exists())
+            or StockWaste.objects.filter(item=item).exists() or _has_goods_exits(item))
+
+
+def _has_goods_exits(item):
+    from apps.finance.models import GoodsExit          # T-100
+    return GoodsExit.objects.filter(item=item).exists()

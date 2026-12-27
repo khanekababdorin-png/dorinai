@@ -426,6 +426,12 @@ openings. Refused in production and for any DB outside `data/dev/`. Take a backu
 | «بدون هزینه» (T-095, owner only) | `central.services.save_item_invoice(no_charge=)`, `_apply_invoice`, `check_item_record_edit` |
 | Forgotten-load hint (T-095, display only) | `warehouse.hints.missing_loads` / `count_matches` |
 | POS of one day = one card (T-095, display only) | `core.templatetags.ledger_merge.pos_days_central` / `pos_days_party` |
+| The selected date stays on every page, every role (T-100, D-117) | `core.dayselect` (`SelectedDayMiddleware`, `remembered` / `remember`); test `core/tests_t100_day.py` walks every page |
+| Central expenses a branch paid (window on the home page) (T-100) | `central.services.paid_central_costs` → `home.services.central_costs` |
+| Who sees every message (owner + partners) (T-100) | `files.messaging.sees_all` (in `visible_to`, `others`); unread = own `MessageRecipient` only |
+| Cash report «توضیحات» of a night (T-100) | `branch.services.cash_note` / `save_cash_note` / `sees_cash_note`; view `branch.views.cash_note_save` |
+| Goods exits: where from, who records, price, who sees (T-100) | `finance.goods.place_for` / `can_record` / `unit_price` / `visible` / `save` / `void`; stock `warehouse.stock._goods_moves`; exits window `finance.services.home_exits` (`_goods_rows`); delete `owner.delete` |
+| Share balance of exits, groups, opening, weights (T-100, display only) | `finance.shares.groups_for` / `withdrawn` / `view` / `set_opening` / `undo_opening` / `set_weights`; pages `finance.exit_views` |
 | Home charts: amount axis column, one fixed colour per branch, combined set for owner / partners (T-092b) | `home.charts._layout` / `branch_css` / `weekday_chart` / `money_charts`; set built in `home.services._part2` |
 | One minimum text size and the shared look (T-089) | `static/css/app.css` `--t-min` + the T-089 design layer; rules in `docs/architecture/ui-redesign-v2.md` and `docs/UI_RULES.md` (T-091) |
 | Many days of cards / cash reports on one page (T-071, D-090) | `finance.services.SourceLedger` / `ledgers_for`; cash `branch.cash.CashWindow` / `page_window` (same formula `branch.services.figures_from` as `closing_figures`) |

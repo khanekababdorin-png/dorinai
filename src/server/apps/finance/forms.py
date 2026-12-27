@@ -156,3 +156,48 @@ class SupplierPaymentForm(forms.Form):
             self.add_error("counterparty", f"«{cp.name}» حساب فعال {'با مرکزی' if target == 'central' else 'با این شعبه'} "
                                            f"ندارد؛ طرف دیگر را انتخاب کنید یا از {OWNER} بخواهید حساب را بسازد.")
         return d
+
+
+# ------------------------------------------------------------------ T-100 (owner): goods exits and the share balance
+
+class GoodsExitForm(forms.Form):
+    """A goods exit (finance.goods enforces who may record whom; this form only offers those people)."""
+    title = forms.ChoiceField(label="شخص", widget=forms.RadioSelect)
+    item = forms.ModelChoiceField(label="کالا", queryset=None, empty_label="— انتخاب کالا —")
+    qty = forms.CharField(label="مقدار (کیلو یا عدد، به واحد همان کالا)", max_length=20, widget=forms.TextInput(
+        attrs={"inputmode": "decimal", "dir": "ltr", "autocomplete": "off"}))
+    exit_date = JalaliDateField(label="تاریخ")
+    note = forms.CharField(label="توضیحات (اختیاری)", max_length=300, required=False,
+                           widget=forms.TextInput(attrs={"autocomplete": "off"}))
+    client_token = forms.CharField(widget=forms.HiddenInput, required=False)
+
+    def __init__(self, *args, people=(), items=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["title"].choices = list(people)
+        self.fields["item"].queryset = items
+        self.fields["item"].label_from_instance = lambda it: f"{it.name} ({it.get_unit_display()})"
+
+    def clean_qty(self):
+        from apps.warehouse import pricing
+        try:
+            v = pricing.parse_qty(self.cleaned_data["qty"])
+        except (ValueError, pricing.LineError) as e:
+            raise forms.ValidationError(str(e) or "مقدار را درست بنویسید.")
+        if v is None or v <= 0:
+            raise forms.ValidationError("مقدار باید بیشتر از صفر باشد.")
+        return v
+
+
+class ShareOpeningForm(forms.Form):
+    """Owner only: the start date and what each side had withdrawn before it (one amount field per side)."""
+    start_date = JalaliDateField(label="تاریخ شروع")
+    note = forms.CharField(label="توضیح (اختیاری)", max_length=300, required=False)
+
+    def __init__(self, *args, sides=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        self.sides = list(sides)
+        for s, label in self.sides:
+            self.fields[f"side_{s.pk}"] = AmountField(label=f"برداشت {label} پیش از تاریخ شروع (ریال)")
+
+    def amounts(self):
+        return {s.pk: self.cleaned_data[f"side_{s.pk}"] for s, _ in self.sides}

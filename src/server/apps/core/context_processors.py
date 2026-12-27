@@ -39,8 +39,9 @@ def nav(request):
             # T-059 (D-071): the menu of the place chosen in the switcher — a branch's 6 items, or the central menu
             loc0 = getattr(request, "location", None)
             rm0 = getattr(request, "resolver_match", None)
-            if rm0 is not None and (rm0.namespace in ("home", "warehouse", "msgs") or rm0.view_name == "sales:analysis"):
-                items = []          # T-084: the home page has only the switcher (its first item = «داشبورد»); T-091: + «انبار»
+            if rm0 is not None and (rm0.namespace in ("home", "warehouse", "msgs", "exits")
+                                    or rm0.view_name == "sales:analysis"):
+                items = []          # T-084: the home page has only the switcher (its first item = «داشبورد»); T-091: + «انبار»; T-100: + exits pages
             elif loc0 is not None and loc0.kind == Location.Kind.BRANCH:
                 items = branch_tab_items(loc0)
             else:

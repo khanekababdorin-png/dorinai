@@ -9,6 +9,7 @@ urlpatterns = [
     path(p + "more/", views.more, name="more"),                          # T-086: «بیشتر»
     path(p + "cash/", views.cash_report, name="cash"),                  # T-028: «گزارش صندوق»
     path(p + "cash/save/", views.cash_save, name="cash_save"),
+    path(p + "cash/note/", views.cash_note_save, name="cash_note"),            # T-100: «توضیحات» of the night
     path(p + "cash/day-tools/", views.cash_day_tools, name="cash_day_tools"),      # T-066 (D-086)
     path(p + "expenses/", views.expense_list, name="expense_list"),
     path(p + "expenses/new/", views.expense_create, name="expense_create"),

@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}سهم‌ها و شروع — {{ group.name }}{% endblock %}
+{% block content %}
+{# T-100 (owner only): the weights of one group and its opening. Rules: apps/finance/shares.py #}
+<div class="page-head"><h1>سهم‌ها و شروع — {{ group.name }}</h1>{% url 'exits:shares' as back %}{% include "branch/_back.html" with url=back label="سهم خروج‌ها" %}</div>
+
+<form method="post" class="card form narrow" novalidate>
+  {% csrf_token %}<input type="hidden" name="form" value="weights">
+  <h2>سهم‌ها</h2>
+  {% for s, label in sides %}<div class="field"><label for="w{{ s.pk }}">سهم {{ label }}</label>
+    <input id="w{{ s.pk }}" type="text" name="w_{{ s.pk }}" value="{{ s.weight }}" inputmode="numeric" dir="ltr" autocomplete="off"></div>{% endfor %}
+  <div class="form__actions"><button type="submit" class="btn btn--primary">ذخیره‌ی سهم‌ها</button></div>
+</form>
+
+<form method="post" class="card form narrow" novalidate>
+  {% csrf_token %}<input type="hidden" name="form" value="opening">
+  <h2>شروع حساب سهم</h2>
+  {% if opening %}<p class="note">شروع فعلی: {{ opening.start_date|jdate }} — ثبت {{ opening.created_by.label }} · {{ opening.created_at|jdatetime }}{% if opening.is_undo %} (برگشت داده‌شده){% endif %}</p>
+  {% else %}<p class="note">هنوز شروعی ثبت نشده؛ تا آن موقع فقط برداشت‌های هر ماه دیده می‌شود.</p>{% endif %}
+  {% for e in form.non_field_errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
+  {% for field in form %}{% include "accounts/_field.html" %}{% endfor %}
+  <div class="form__actions"><button type="submit" class="btn btn--primary">ذخیره‌ی شروع</button></div>
+</form>
+{% if opening %}
+<form method="post" class="card form narrow" novalidate>
+  {% csrf_token %}<input type="hidden" name="form" value="undo">
+  <p class="note">برگشت: شروع فعلی کنار می‌رود و شروع قبلی (اگر بود) دوباره برقرار می‌شود. در سابقه می‌ماند.</p>
+  <div class="form__actions"><button type="submit" class="btn btn--ghost" data-confirm="شروع فعلی برگردانده شود؟">برگشت شروع</button></div>
+</form>
+{% endif %}
+{% if history %}
+<section class="card"><h2>سابقه</h2>
+  <ul class="rows">{% for h in history %}<li><div class="row"><span>{{ h.summary }}</span><small>{{ h.actor.label|default:h.actor_username }} · {{ h.created_at|jdatetime }}</small></div></li>{% endfor %}</ul>
+</section>
+{% endif %}
+{% endblock %}

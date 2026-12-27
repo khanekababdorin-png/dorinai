@@ -125,7 +125,7 @@ class VisibilityTests(MsgBase):
             self.assertEqual(r.status_code, 302)
             m = Message.objects.get(text=f"راز {i}")
             self.assertEqual(m.files.count(), 2)
-            allowed = {s, self.owner, *to}
+            allowed = {s, self.owner, self.p1, self.p2, *to}       # T-100 (D-117): partners see every message
             for u in self.everyone:
                 self.login(u)
                 want = 200 if u in allowed else 404
@@ -139,7 +139,7 @@ class VisibilityTests(MsgBase):
                 for url in ("/messages/", "/messages/sent/"):
                     shown = f"راز {i}" in self.body(url)
                     self.assertEqual(shown, u in to if url == "/messages/" else u == s, (i, u.username, url))
-                if u not in allowed:
+                if u not in allowed or (u.is_partner and u not in to):     # a partner who only reads cannot reply
                     self.assertEqual(self.client.post(f"/messages/{m.pk}/", {"text": "نفوذ"}).status_code, 404)
         self.assertFalse(Message.objects.filter(text="نفوذ").exists())
         for code in BRANCHES:                                                     # never in a branch's file list
@@ -161,8 +161,14 @@ class VisibilityTests(MsgBase):
         self.assertEqual(messaging.unread_count(self.p1), 2)                      # looking never marks it read for others
         for u in self.everyone[1:]:
             self.login(u)
+            if u.is_partner:                  # T-100 (D-117): partners see every message, without an unread mark
+                # p1 got it (its own inbox); p2 reads it among the others' messages
+                self.assertEqual("بین دیگران" in self.body("/messages/all/"), u != self.p1, u.username)
+                self.assertIn("/messages/all/", self.body("/messages/"))
+                continue
             self.assertIn(self.client.get("/messages/all/").status_code, (403, 404), u.username)
             self.assertNotIn("/messages/all/", self.body("/messages/"))
+        self.assertEqual(messaging.unread_count(self.p1), 2)                      # partners looking changed nothing
 
     def test_no_text_about_who_else_can_read(self):
         messaging.send(req(self.cm), to=[self.p1], text="سلام")

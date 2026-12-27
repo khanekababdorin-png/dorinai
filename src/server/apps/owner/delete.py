@@ -10,6 +10,7 @@ OWNER ONLY (every view and every function here refuses anyone else). What happen
     supplier return    alone (T-093b, D-112: «مرجوعی بار» on a central account: the debt goes back up; with an item, the
                        goods are in central's stock again)
     count / waste      alone (T-093b: central's stock only, no money)
+    goods exit         alone (T-100: a partner's goods — back in that place's stock and out of the person's exits)
   No total counts a voided record, so the card / cash balances of that day and the following days, the branch ↔
   central balance, the supplier ledger and the person's salary account all follow on read. Real balances typed by
   people are never touched (D-105: the following days are calculated from them).
@@ -34,11 +35,12 @@ DELETE_REASON = "حذف توسط مالک"
 # record_edit keys (same URLs as the ✎ editor) -> model label
 KINDS = {"expense": "branch.expense", "exit": "finance.sourceexit", "party_entry": "parties.counterpartyentry",
          "central_invoice": "central.centralinvoice",      # T-092: ITEM invoices only (deletable)
-         "stock_count": "warehouse.stockcount", "stock_waste": "warehouse.stockwaste"}      # T-093b (D-112): no money
+         "stock_count": "warehouse.stockcount", "stock_waste": "warehouse.stockwaste",      # T-093b (D-112): no money
+         "goods_exit": "finance.goodsexit"}       # T-100: a partner's goods (stock back on read; no money anywhere)
 STOCK = ("warehouse.stockcount", "warehouse.stockwaste")
 KIND_LABELS = {"branch.expense": "هزینه", "finance.sourceexit": "خروج", "parties.counterpartyentry": "پرداخت به تأمین‌کننده",
                "central.centralpayment": "پرداخت به مرکزی", "parties.barat": "تسویه مرکزی",
-               "central.centralinvoice": "فاکتور کالا"}
+               "central.centralinvoice": "فاکتور کالا", "finance.goodsexit": "خروج کالا"}
 
 
 def _require_owner(user):
@@ -141,6 +143,12 @@ def describe(obj) -> dict:
     if obj._meta.label_lower in STOCK:            # T-093b: an amount of goods, never money
         from apps.warehouse.stock import describe as stock_describe
         return {"obj": obj, "amount": None, "location": loc, "source": "", **stock_describe(obj)}
+    if obj._meta.label_lower == "finance.goodsexit":          # T-100: the value may be missing («بدون قیمت»)
+        from apps.core.names import letter_name
+        return {"obj": obj, "kind": kind, "day": obj.exit_date, "amount": obj.value,
+                "amount_text": f"{format_amount(obj.value)} ریال" if obj.value is not None else "بدون قیمت",
+                "text": f"{letter_name(obj.title)} — {obj.item.name} {obj.qty.normalize():f}", "location": loc,
+                "source": ""}
     if obj._meta.label_lower == "parties.counterpartyentry" and obj.kind == "invoice":
         kind = "خرید کالا" if _is_goods(obj) else "فاکتور خرید"
     elif obj._meta.label_lower == "parties.counterpartyentry" and obj.kind == "supplier_return":

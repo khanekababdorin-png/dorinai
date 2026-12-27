@@ -126,6 +126,8 @@ def _render_cash(request, day, post=None, errors=None):
         "moves": _cash_moves(grid),                                   # T-066 (D-086): day tools
         "cleared": services.cleared_closings(loc, day) if not grid.closings else [],
         "charcoal": _charcoal_cells(loc, day, post, errors),           # T-068 (D-089): kilograms, never money
+        "cash_note": services.cash_note(loc, day) if services.sees_cash_note(request.user) else None,     # T-100
+        "sees_cash_note": services.sees_cash_note(request.user),
     })
 
 
@@ -240,6 +242,24 @@ def _cash_post_day(request):
     except ValueError:
         return None
     return day if services.future_allowed(request.user, day) else None     # T-040 (D-050)
+
+
+@require_POST
+@branch_access(write=True)
+def cash_note_save(request):
+    """T-100 (owner): the optional «توضیحات» at the bottom of the night's cash report. Never required, no amount."""
+    loc = request.location
+    day = _cash_post_day(request)
+    if day is None:
+        messages.error(request, "تاریخ نامعتبر است یا در آینده است.")
+        return redirect("branch:cash", location_code=loc.code)
+    try:
+        services.save_cash_note(request, loc, day, request.POST.get("text", ""))
+    except services.BusinessError as e:
+        messages.error(request, f"{e} چیزی ذخیره نشد.")
+    else:
+        messages.success(request, "توضیحات ذخیره شد.")
+    return redirect(_cash_url(loc, day, anchor="cash-note"))
 
 
 @require_POST

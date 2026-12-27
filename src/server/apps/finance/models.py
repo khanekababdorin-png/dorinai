@@ -138,3 +138,121 @@ class ExitReview(models.Model):
 
     def snapshot(self):
         return {"exit_id": self.exit_id, "status": self.status, "note": self.note}
+
+
+# ------------------------------------------------------------------ T-100 (owner): goods exits and the share balance
+
+class GoodsExit(VoidableModel):
+    """T-100 (owner): a partner takes GOODS instead of money. A, F, M take from CENTRAL (location = the central kitchen);
+    O and H from THEIR OWN branch (location = that branch; which letters a branch has is config, Location.exit_titles).
+    The goods leave that place's stock (warehouse.stock reads these records; a branch only while its stock is on). The
+    value = the central-to-branch sale price of one unit on `exit_date`, stored with the record (unit_price / value);
+    no price = both None, shown «بدون قیمت», never counted as zero. It never touches cash, a card, a branch ↔ central
+    or a supplier balance: no money calculation reads this table except the partner-exit displays. Voided (owner
+    «حذف» = restorable, or «ابطال» by its writer), never deleted; audited."""
+    location = models.ForeignKey(Location, on_delete=models.PROTECT, related_name="goods_exits")
+    title = models.CharField("شخص", max_length=1, choices=SourceExit.Title.choices)
+    item = models.ForeignKey("warehouse.Item", on_delete=models.PROTECT, related_name="+")
+    exit_date = models.DateField("تاریخ", db_index=True)
+    unit = models.CharField("واحد", max_length=8)
+    qty = models.DecimalField("مقدار", max_digits=12, decimal_places=3)
+    unit_price = models.BigIntegerField("قیمت هر واحد (ریال)", null=True, blank=True)
+    value = models.BigIntegerField("ارزش (ریال)", null=True, blank=True)
+    note = models.CharField("توضیحات", max_length=300, blank=True)
+    client_token = models.CharField(max_length=64, null=True, blank=True, unique=True, editable=False)
+    updated_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    updated_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-exit_date", "-id"]
+        constraints = [models.CheckConstraint(name="goods_exit_qty_positive", condition=Q(qty__gt=0))]
+
+    @property
+    def priced(self):
+        return self.value is not None
+
+    @property
+    def qty_text(self):
+        """«۲٫۵ کیلو» / «۳ عدد» (warehouse.stock.amount_text)."""
+        from apps.warehouse.stock import amount_text
+        return amount_text(self.qty, piece=self.unit == "piece")
+
+    @property
+    def place_label(self):
+        return "مرکزی" if self.location.kind == Location.Kind.KITCHEN else f"شعبه {self.location.name}"
+
+    def get_title_display(self):
+        from apps.core.names import exit_label
+        return exit_label(self.title)
+
+    def snapshot(self):
+        return {"location": self.location_id, "title": self.title, "item": self.item_id, "date": self.exit_date.isoformat(),
+                "unit": self.unit, "qty": str(self.qty), "unit_price": self.unit_price, "value": self.value,
+                "note": self.note, "is_void": self.is_void, "void_reason": self.void_reason}
+
+
+class ShareGroup(models.Model):
+    """T-100 (owner): one group of the share balance of exits (display only, no money moves). location None = every
+    branch plus the goods taken from central (group 1: A, F, M); a branch = only that branch's exits and goods (Shahin:
+    O ↔ Dorin, Fatemi: H ↔ Dorin). Created by data migration finance/0008; the sides' weights are owner settings."""
+    code = models.SlugField(max_length=32, unique=True)
+    name = models.CharField("نام", max_length=60)
+    location = models.ForeignKey(Location, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    sort_order = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["sort_order", "id"]
+
+    def __str__(self):
+        return self.name
+
+
+class ShareSide(models.Model):
+    """One side of a group: one person (letters "A") or Dorin as ONE sum (letters "AFM", label «درین»). weight = its
+    share (A 1, F 2, M 3; O 25, Dorin 75; H 15, Dorin 85). Only the owner changes a weight (finance.shares)."""
+    group = models.ForeignKey(ShareGroup, on_delete=models.PROTECT, related_name="sides")
+    letters = models.CharField("حرف‌ها", max_length=8)
+    label = models.CharField("نام", max_length=30, blank=True)
+    weight = models.PositiveIntegerField("سهم")
+    sort_order = models.PositiveSmallIntegerField(default=0)
+    updated_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    updated_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["sort_order", "id"]
+        constraints = [models.CheckConstraint(name="share_side_weight_positive", condition=Q(weight__gt=0))]
+
+    @property
+    def is_dorin(self):
+        return len(self.letters) > 1
+
+
+class ShareOpening(models.Model):
+    """T-100 (owner): the opening of one group — a start date and what each side had withdrawn BEFORE it (rial,
+    {side pk: amount}). Exits count from the start date. A change adds a new version (the old one superseded); «برگشت»
+    writes the previous version again (is_undo) or leaves none. Audited. Owner only (finance.shares)."""
+    group = models.ForeignKey(ShareGroup, on_delete=models.PROTECT, related_name="openings")
+    start_date = models.DateField("تاریخ شروع")
+    amounts = models.JSONField("برداشت پیش از شروع", default=dict)
+    note = models.CharField("توضیح", max_length=300, blank=True)
+    previous = models.ForeignKey("self", null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    is_undo = models.BooleanField(default=False)
+    created_by = models.ForeignKey(USER, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    superseded_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    superseded_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+
+    class Meta:
+        ordering = ["-id"]
+        constraints = [models.UniqueConstraint(fields=["group"], condition=Q(superseded_at__isnull=True),
+                                               name="one_live_share_opening")]
+
+    def amount_of(self, side):
+        try:
+            return int(self.amounts.get(str(side.pk), 0) or 0)
+        except (TypeError, ValueError):
+            return 0
+
+    def snapshot(self):
+        return {"group": self.group.code, "start_date": self.start_date.isoformat(), "amounts": self.amounts,
+                "note": self.note, "is_undo": self.is_undo}

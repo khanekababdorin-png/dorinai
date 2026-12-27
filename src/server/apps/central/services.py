@@ -102,6 +102,35 @@ def central_staff_payments(location):
     return Expense.objects.filter(location=location, employee__location__kind=Location.Kind.KITCHEN)
 
 
+def paid_central_costs(location, first: date | None = None, last: date | None = None):
+    """T-100 (owner): THE ONE list of central expenses a branch paid — the same records that already lower its debt to
+    central in `balance` (read, never copied; display only, nothing here changes a balance). Each record once:
+      * «خروج مرکزی» exits (central_expense_exits),
+      * payments to central staff (central_staff_payments),
+      * a «پرداخت به مرکزی» made FROM one of the branch's ordinary expenses — e.g. central's rent or a bill recorded
+        under «متفرقه» and then used as a payment to central (CentralPayment, kind expense, no barat). Not counted: the
+        direct «پرداخت بدهی به مرکزی» (its expense was made by the payment, or is titled «پرداخت به مرکزی»: money sent to
+        central, not a central cost), «پوز X» payments, and barats to a central supplier (central's purchase debt).
+    Returns [(date, amount, kind)] of live records dated first … last (None = no limit); kind = "exit" / "staff" /
+    "expense"."""
+    from .models import CentralPayment
+
+    def span(qs, f):
+        if first is not None:
+            qs = qs.filter(**{f"{f}__gte": first})
+        return qs.filter(**{f"{f}__lte": last}) if last is not None else qs
+    out = [(d, v, "exit") for d, v in span(central_expense_exits(location).filter(is_void=False), "exit_date")
+           .values_list("exit_date", "amount")]
+    out += [(d, v, "staff") for d, v in span(central_staff_payments(location).filter(is_void=False), "expense_date")
+            .values_list("expense_date", "amount")]
+    pays = (CentralPayment.objects.filter(location=location, is_void=False, source_kind=CentralPayment.SourceKind.EXPENSE,
+                                          barat__isnull=True, auto_expense=False, expense__is_void=False)
+            .exclude(expense__category=DIRECT_CATEGORY)
+            .exclude(expense__employee__location__kind=Location.Kind.KITCHEN))     # a staff payment is counted above
+    out += [(d, v, "expense") for d, v in span(pays, "paid_on").values_list("paid_on", "amount")]
+    return out
+
+
 def balance(location, as_of: date | None = None) -> Balance:
     """THE ONE branch–central balance (branch tab, owner pages). Only CONFIRMED invoices count (T-012)."""
     inv = CentralInvoice.objects.filter(location=location, is_void=False, status=CentralInvoice.Status.CONFIRMED)

@@ -20,6 +20,7 @@ urlpatterns = [
     path("record/<slug:key>/<int:pk>/", owner_views.record_edit, name="record_edit"),   # T-042: managers' ✎ (own branch)
     path("central-office/", include("apps.central.office_urls")),   # T-012
     path("loans/", include("apps.loans.urls")),                      # T-076 (D-096): «قرض کالا»
+    path("exits/", include("apps.finance.exit_urls")),               # T-100: goods exits + share balance
     path("accountant/", include("apps.accountant.urls")),            # T-077 (D-097): view only
     path("warehouse/", include("apps.warehouse.urls")),              # T-091: «انبار» preview, look only
 ]

@@ -256,12 +256,15 @@ CC_MONTHS = 3                        # the usual level = average of up to the la
 
 
 def central_costs(day, locs) -> list:
-    """T-085 (owner): «هزینه‌های مرکزی از <شعبه>» — the exits titled «خروج مرکزی» (SourceExit C, the same records as
-    central_expense_exits) of each branch that has that title. Usual level = the average, over up to 3 full months
-    (months whose 1st is not before the branch's first cash report), of the total up to the same day of the month.
-    Display only."""
-    from django.db.models import Min, Sum
+    """T-085 (owner): «هزینه‌های مرکزی از <شعبه>». T-100 (owner): EVERY central expense the branch paid — «خروج مرکزی»,
+    central staff, and central costs paid from an ordinary expense (rent, bills, «متفرقه» …) — read from THE ONE list
+    central.services.paid_central_costs (the same records that lower the branch's debt to central; each once). A branch
+    is shown when it has the «خروج مرکزی» title or any such cost in the period. Usual level = the average, over up to 3
+    full months (months whose 1st is not before the branch's first cash report), of the total up to the same day of
+    the month. Display only."""
+    from django.db.models import Min
     from apps.branch.models import CashClosing
+    from apps.central.services import paid_central_costs
     from apps.finance.models import SourceExit
     from apps.finance.services import exit_titles
     from . import contest as C
@@ -271,12 +274,12 @@ def central_costs(day, locs) -> list:
     first = C.month_bounds(*C.shift_month(jy, jm, -CC_MONTHS))[0]
     out = []
     for loc in locs:
-        titles = [c for c, _ in exit_titles(loc) if c in SourceExit.CENTRAL_EXPENSE_TITLES]
-        if not titles:
+        per_day = {}
+        for d, v, _kind in paid_central_costs(loc, first, day):
+            per_day[d] = per_day.get(d, 0) + v
+        has_title = any(c in SourceExit.CENTRAL_EXPENSE_TITLES for c, _ in exit_titles(loc))
+        if not has_title and not per_day:
             continue
-        per_day = dict(SourceExit.objects.filter(is_void=False, location=loc, title__in=titles, exit_date__gte=first,
-                                                 exit_date__lte=day).order_by().values("exit_date")
-                       .annotate(s=Sum("amount")).values_list("exit_date", "s"))
         began = CashClosing.objects.filter(location=loc, is_void=False).aggregate(d=Min("business_date"))["d"]
         full = []
         for k in range(1, CC_MONTHS + 1):
@@ -287,7 +290,7 @@ def central_costs(day, locs) -> list:
                 full.append(sum(v for d, v in per_day.items() if s <= d <= upto))
         total = sum(v for d, v in per_day.items() if d >= m_start)
         days = sorted(((d, v) for d, v in per_day.items() if d >= m_start), reverse=True)
-        # T-093e (owner's screenshot): full months without any such exit are no history to compare with either
+        # T-093e (owner's screenshot): full months without any such cost are no history to compare with either
         cc = CentralCosts(loc, total, days, learning=not sum(full))
         if not cc.learning:
             cc.usual = round(sum(full) / len(full))

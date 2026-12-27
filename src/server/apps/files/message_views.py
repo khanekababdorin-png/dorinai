@@ -8,7 +8,6 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
 
-from apps.accounts.permissions import owner_required
 from apps.branch.services import BusinessError
 from . import messaging
 from .forms import NewMessageForm, ReplyMessageForm
@@ -27,7 +26,8 @@ def _row(m, *, box, unread=False):
 
 
 def _list(request, box, title, page, rows):
-    return render(request, "files/msg_list.html", {"box": box, "title": title, "page": page, "rows": rows})
+    return render(request, "files/msg_list.html", {"box": box, "title": title, "page": page, "rows": rows,
+                                                   "all_tab": request.user.is_partner})      # T-100: partners
 
 
 @login_required
@@ -45,9 +45,12 @@ def sent(request):
     return _list(request, "sent", "پیام‌های فرستاده‌شده", page, [_row(m, box="sent") for m in page])
 
 
-@owner_required
+@login_required
 @never_cache
 def everyone(request):
+    """«همه‌ی پیام‌ها»: the owner and (T-100) the partners; everyone else 404."""
+    if not messaging.sees_all(request.user):
+        raise Http404
     page = Paginator(messaging.others(request.user), PER_PAGE).get_page(request.GET.get("page"))
     return _list(request, "all", "همه‌ی پیام‌ها", page, [_row(m, box="all") for m in page])
 
@@ -94,7 +97,8 @@ def detail(request, pk):
         messaging.mark_read(request.user, x)
         x.mine = x.sender_id == request.user.pk
         x.from_label = messaging.person_label(x.sender)
-        x.to_labels = [messaging.person_label(r.user) for r in x.recipients.all()] if x.mine or request.user.is_owner else []
+        x.to_labels = ([messaging.person_label(r.user) for r in x.recipients.all()]
+                       if x.mine or messaging.sees_all(request.user) else [])
     # the reply answers the newest message somebody else sent me in this conversation
     last = next((x for x in reversed(talk) if messaging.can_reply(request.user, x)), None)
     return render(request, "files/msg_detail.html", {

@@ -2,13 +2,13 @@
 <section class="sheet" id="exits-sheet" aria-labelledby="exits-sheet-t">
   <header class="sheet__head"><h2 id="exits-sheet-t">صورت‌حساب خروج‌ها</h2><a class="sheet__close" href="#h-exits" data-close>بستن</a></header>
   <div class="sheet__body">
-    <p class="note">از {{ exits.start|jdate }} تا {{ exits.day|jdate }}، هر خروج از همان لحظه‌ی ثبت حساب می‌شود؛ خروج‌های باطل‌شده و «خروج مرکزی» حساب نمی‌شوند. همه‌ی عددها به ریال.</p>
+    <p class="note">از {{ exits.start|jdate }} تا {{ exits.day|jdate }}، هر خروج از همان لحظه‌ی ثبت حساب می‌شود؛ خروج‌های باطل‌شده و «خروج مرکزی» حساب نمی‌شوند. «کالا» = کالایی که برداشته شده، به قیمت فروش مرکزی به شعبه در همان تاریخ (پول کارت و صندوق را تغییر نمی‌دهد){% if exits.unpriced %}؛ {{ exits.unpriced|fa }} کالا «بدون قیمت» است و در جمع نیامده{% endif %}. همه‌ی عددها به ریال.</p>
     {% if exits.others_label %}<p class="sum"><span>{{ exits.others_label }}</span><b>{{ exits.others_total|rial }}</b></p>{% endif %}
     <div class="scroll"><table class="htable">
       <thead><tr><th scope="col">تاریخ</th>{% if boss %}<th scope="col">شعبه</th>{% endif %}<th scope="col">منبع</th><th scope="col">خروج</th><th scope="col" class="num-col">مبلغ</th><th scope="col">ثبت</th></tr></thead>
       <tbody>{% for x in exits.rows %}<tr>
-        <td>{{ x.exit_date|jshort:"noweek" }}</td>{% if boss %}<td>{{ x.location.name }}</td>{% endif %}
-        <td><bdi>{{ x.source.name }}</bdi></td><td>{{ x.title|letter_name }}</td><td class="num-col">{{ x.amount|rial }}{% owner_delete x %}</td>
+        <td>{{ x.exit_date|jshort:"noweek" }}</td>{% if boss %}<td>{% if x.is_goods %}{{ x.place_label }}{% else %}{{ x.location.name }}{% endif %}</td>{% endif %}
+        <td>{% if x.is_goods %}<span class="pill pill--quiet">کالا</span> <bdi>{{ x.item.name }}</bdi> {{ x.qty_text }}{% else %}<bdi>{{ x.source.name }}</bdi>{% endif %}</td><td>{{ x.title|letter_name }}</td><td class="num-col">{% if x.is_goods and x.value is None %}<span class="pill pill--warn">بدون قیمت</span>{% else %}{{ x.amount|rial }}{% endif %}{% owner_delete x %}</td>
         <td><small>{{ x.created_by.label }}<br>{{ x.created_at|jdatetime }}</small></td>
       </tr>{% empty %}<tr><td colspan="6" class="muted">در این ماه خروجی ثبت نشده است.</td></tr>{% endfor %}</tbody>
     </table></div>
@@ -32,8 +32,8 @@
   <div class="sheet__body">
     <ul class="person-recs">{% for x in rows %}<li>
       <span class="person-recs__date">{{ x.exit_date|jshort:"noweek" }}</span>
-      <span class="person-recs__amt num">{{ x.amount|rial }}</span>
-      <span class="person-recs__src"><bdi>{{ x.source.name }}</bdi> — {{ x.location.name }}</span>{% owner_delete x %}</li>
+      <span class="person-recs__amt num">{% if x.is_goods and x.value is None %}<span class="pill pill--warn">بدون قیمت</span>{% else %}{{ x.amount|rial }}{% endif %}</span>
+      <span class="person-recs__src">{% if x.is_goods %}<span class="pill pill--quiet">کالا</span> <bdi>{{ x.item.name }}</bdi> {{ x.qty_text }} — {{ x.place_label }}{% else %}<bdi>{{ x.source.name }}</bdi> — {{ x.location.name }}{% endif %}</span>{% owner_delete x %}</li>
     {% empty %}<li>در این ماه خروجی ثبت نشده است.</li>{% endfor %}</ul>
   </div>
 </section>

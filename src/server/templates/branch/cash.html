@@ -148,6 +148,20 @@
   {% if sfd.may_upload %}{# T-093f: the box's own form (a form cannot sit inside the cash form; its controls use form="sfd-form") #}
   <form id="sfd-form" method="post" enctype="multipart/form-data" action="{% url 'sales:day_upload' request.location.code %}" hidden>
     {% csrf_token %}<input type="hidden" name="date" value="{{ day|jinput }}"><input type="hidden" name="show_col" value="{{ show_col }}"></form>{% endif %}
+  {% if sees_cash_note %}{# T-100 (owner): optional «توضیحات» of this night — never required, no effect on any amount #}
+  {% if can_edit_day %}
+  <form method="post" action="{% url 'branch:cash_note' request.location.code %}" class="cash-note form" id="cash-note" novalidate>
+    {% csrf_token %}<input type="hidden" name="date" value="{{ day|jinput }}">
+    <label class="cash-note__label" for="cash-note-text">توضیحات</label>
+    <textarea id="cash-note-text" name="text" rows="3" maxlength="1000" placeholder="اختیاری">{{ cash_note.text|default:"" }}</textarea>
+    <div class="cash-note__foot">{% if cash_note and cash_note.text %}<small class="muted">{{ cash_note.created_by.label }} · {{ cash_note.created_at|jdatetime }}</small>{% endif %}
+      <button type="submit" class="btn btn--ghost btn--sm">ذخیره‌ی توضیحات</button></div>
+  </form>
+  {% elif cash_note and cash_note.text %}
+  <div class="cash-note" id="cash-note"><p class="cash-note__label">توضیحات</p>
+    <p class="cash-note__text">{{ cash_note.text|linebreaksbr }}</p>
+    <small class="muted">{{ cash_note.created_by.label }} · {{ cash_note.created_at|jdatetime }}</small></div>
+  {% endif %}{% endif %}
   {% if can_edit_day and moves or can_edit_day and cleared %}
   {# T-066 (owner, D-086): day tools — move a saved column to another one (swap if that one is saved too), clear the #}
   {# day (soft delete, logged) and bring it back. One click + confirm; every check is in branch.services. #}

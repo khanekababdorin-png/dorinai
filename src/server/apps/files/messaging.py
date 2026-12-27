@@ -6,10 +6,14 @@
       owner, partner .. everyone
       accountant ...... owner only
 * who sees a message .......... `visible_to(user)` / `can_see(user, message)`: its sender, its recipients, the owner;
-                                the files of a message follow the same rule
+                                the files of a message follow the same rule. T-100 (owner): the partners too — they
+                                see EVERY message (owner, partners, central, branches) with all its replies; reading
+                                one never changes anybody else's unread mark (only the reader's own recipient row).
+                                Branch managers, the central manager and the accountant still see only their own.
+                                (Superseded 1405/10/06 (2026-12-27): «only the owner sees all».) `sees_all(user)`
 * a reply ..................... `reply()`: goes to the sender of the message, by one of its recipients
 * unread mark ................. `unread_count(user)`: messages sent TO this user and not opened yet. The owner's
-                                «همه‌ی پیام‌ها» (messages between other people) has no unread mark."""
+                                and the partners' «همه‌ی پیام‌ها» (messages between other people) has no unread mark."""
 import os
 
 from django.contrib.auth import get_user_model
@@ -40,10 +44,15 @@ def person_label(user, viewer=None):
     return f"{user.label} — شعبه {user.location.name}" if user.role == Role.BRANCH_MANAGER and user.location_id else user.label
 
 
+def sees_all(user) -> bool:
+    """T-100 (owner): the owner and the partners see every message (with replies); nobody else."""
+    return bool(user.is_active and (user.is_owner or user.is_partner))
+
+
 def visible_to(user):
     if not user.is_active:
         return Message.objects.none()
-    if user.is_owner:
+    if sees_all(user):
         return Message.objects.all()
     return Message.objects.filter(Q(sender=user) | Q(recipients__user=user)).distinct()
 
@@ -61,8 +70,8 @@ def sent(user):
 
 
 def others(user):
-    """The owner's «همه‌ی پیام‌ها»: messages between other people."""
-    if not user.is_owner:
+    """The owner's and (T-100) the partners' «همه‌ی پیام‌ها»: messages between other people."""
+    if not sees_all(user):
         return Message.objects.none()
     return (Message.objects.exclude(sender=user).exclude(recipients__user=user).select_related("sender__location")
             .prefetch_related("recipients__user__location"))

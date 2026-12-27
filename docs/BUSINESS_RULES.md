@@ -801,7 +801,8 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   another branch, not even listed); central manager → owner, partners, branch managers; owner and partners → everyone;
   accountant → owner. Visible to the sender, the recipients and the owner only, files included; the owner reads the others'
   messages in «همه‌ی پیام‌ها» without an unread mark; no page says that only the recipient can see a message. A reply goes to
-  the sender. Old messages stay for those who could see them.
+  the sender. Old messages stay for those who could see them. (Superseded in part 1405/10/06 (2026-12-27), D-117 / T-100:
+  the partners also see every message with its replies; see D-117 (3).)
   (D) Sepidz sales files: the branch comes from the user, never from the file name; the date is confirmed by a person; the
   same night again replaces the old file and never counts twice; items by code; rial; zero-price rows apart; a wrong file changes
   nothing. Missing nights from 1405/10/01 (2026-12-22) = a neutral reminder. The rows have NO effect on stock, cash, cards or any account; a month
@@ -915,3 +916,32 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   and click statistics (per kind, per 100 visits, week against week).
   [DECIDED, not built] «ثبت خرید» for branches and missing invoice numbers of a branch's sales file (BACKLOG).
 
+* [DONE-REVIEW] (owner 1405/10/06 (2026-12-27), D-117, T-100) **Selected date, central expenses, messages, cash note,
+  goods exits, share balance of exits.**
+  (1) Moving between pages never changes the selected date — every dashboard, every role (menus, branch switch, back,
+  return after saving). One shared rule: `core.dayselect` (the chosen day lasts until the calendar day changes).
+  (2) The central-expenses window counts EVERY central expense paid by ANY branch — central staff, misc, rent, bills and
+  the rest (= the records that already lower the branch's debt to central: «خروج مرکزی», central staff payments, a
+  «پرداخت به مرکزی» made from an ordinary expense), each once; never the direct «پرداخت بدهی به مرکزی», «پوز X» or a
+  barat to a central supplier. Debts and balances unchanged; the usual-pattern warning uses the corrected totals.
+  (3) Messages: partners see ALL messages between owner, partners, central and branches, with every reply; a partner
+  reading never changes anybody else's unread mark. Branch managers, central manager and accountant still see only their
+  own. (Supersedes «only the owner sees all», D-111 (C).) The old branch messages (T-009) stay owner only.
+  (4) Cash report: one optional «توضیحات» at the bottom of each night's report, saved with that day (older versions kept,
+  audited), seen by the branch, the owner and the partners; never required, no effect on any amount.
+  (5) Goods exits: A, F, M record taking goods from CENTRAL (item, amount, date) — central stock goes down. O (Shahin)
+  and H (Fatemi) take goods from THEIR OWN branch, recorded by whoever may already record that person's exits; that
+  branch's stock goes down where it is in use; no new debt to central. Value = the central-to-branch sale price valid on
+  that date, stored with the record; no price = the goods are saved, «بدون قیمت» is shown, never counted as zero. Shown in
+  that person's exits, marked as goods; never changes cash, card balances or central / supplier debts. Delete (owner,
+  restorable) and void (writer or owner, with a reason) correct stock and exits. Exit access rules unchanged, checked on
+  the server.
+  (6) Share balance of exits (display only, no money moves): group 1 = A, F, M over all branches plus their goods from
+  central, shares A 1, F 2, M 3; group 2 = Shahin only, O 25 % ↔ Dorin (A + F + M exits in Shahin) 75 %; group 3 =
+  Fatemi only, H 15 % ↔ Dorin 85 %. Per share = withdrawn ÷ share. «خروج مرکزی», deleted and rejected exits are not
+  counted; goods from central count in group 1 only; a goods exit without a price is shown «ناقص», never zero. Monthly
+  view; the imbalance carries into the next months (this month + «مانده از ماه‌های قبل»); the highest cumulative
+  per-share is red, the others see how much more to take to be level; all level = nobody red. Opening per group, OWNER
+  ONLY: a start date and what each side had withdrawn before it; editable, logged, undoable; until it is entered only the
+  withdrawals, no red, no balance. The shares are settings only the owner changes. Owner and partners see all three
+  groups; O and H see only their own group, Dorin as one sum (never A, F or M separately) — enforced on the server.

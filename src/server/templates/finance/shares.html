@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}سهم خروج‌ها{% endblock %}
+{% block content %}
+{# T-100 (owner): the share balance of exits — display only, no money moves. Rules: apps/finance/shares.py #}
+<div class="page-head titlebar"><h1>سهم خروج‌ها</h1>
+  <nav class="share-month" aria-label="ماه">
+    <a class="btn btn--ghost btn--sm" href="?date={{ prev_day|jinput }}">→ ماه قبل</a>
+    <strong class="share-month__name">{{ month_label }}</strong>
+    {% if next_day %}<a class="btn btn--ghost btn--sm" href="?date={{ next_day|jinput }}">ماه بعد ←</a>{% endif %}
+  </nav></div>
+{% for v in views %}
+<section class="card share-group" aria-labelledby="sg-{{ v.group.code }}">
+  <div class="share-group__head">
+    <h2 id="sg-{{ v.group.code }}">{{ v.group.name }}</h2>
+    {% if is_owner %}<a class="btn btn--ghost btn--sm" href="{% url 'exits:share_settings' v.group.code %}">سهم‌ها و شروع</a>{% endif %}
+  </div>
+  <p class="share-group__shares">سهم: {% for r in v.rows %}<bdi>{{ r.label }}</bdi>&nbsp;{{ r.weight|fa }}{% if not forloop.last %}، {% endif %}{% endfor %}</p>
+  {% if not v.balanced %}
+    <p class="note">{% if v.before_start %}این ماه پیش از تاریخ شروع حساب سهم است؛ فقط برداشت‌های این ماه.{% else %}شروع حساب سهم هنوز ثبت نشده؛ فقط برداشت‌های این ماه (بدون مقایسه).{% endif %}</p>
+  {% elif v.level %}<p class="share-level"><span class="pill pill--good">همه برابرند</span></p>{% endif %}
+  <ul class="share-sides">
+  {% for r in v.rows %}
+    <li class="share-side{% if r.red %} share-side--high{% endif %}">
+      <p class="share-side__name">{{ r.label }}</p>
+      {% if v.balanced %}
+        <p class="share-side__total num">{{ r.total|rial }} <small>ریال</small></p>
+        <dl class="share-side__lines">
+          <div><dt>مانده از ماه‌های قبل</dt><dd class="num">{{ r.before|rial }}</dd></div>
+          <div><dt>برداشت این ماه</dt><dd class="num">{{ r.month|rial }}</dd></div>
+          <div><dt>هر سهم</dt><dd class="num">{{ r.per_share|rial }}</dd></div>
+        </dl>
+        {% if r.red %}<p class="share-side__state">بیشترین برداشت به نسبت سهم</p>
+        {% elif r.need %}<p class="share-side__state">برای برابر شدن: <b class="num">{{ r.need|rial }}</b> ریال دیگر</p>
+        {% elif not v.level %}<p class="share-side__state">برابر با بیشترین</p>{% endif %}
+      {% else %}
+        <p class="share-side__total num">{{ r.month|rial }} <small>ریال</small></p>
+        <p class="share-side__state">برداشت این ماه</p>
+      {% endif %}
+      {% if r.unpriced %}<p class="share-side__state"><span class="pill pill--warn">{{ r.unpriced|fa }} کالا بدون قیمت — ناقص</span></p>{% endif %}
+    </li>
+  {% endfor %}
+  </ul>
+</section>
+{% endfor %}
+<p class="note">خروج‌های باطل‌شده، ردشده و «خروج مرکزی» حساب نمی‌شوند.{% if central_goods_group %} کالای برداشته‌شده از مرکزی فقط در «{{ central_goods_group.name }}» حساب می‌شود.{% endif %} هیچ پولی جابه‌جا نمی‌شود؛ فقط نمایش است.</p>
+{% endblock %}

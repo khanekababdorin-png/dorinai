@@ -20,5 +20,6 @@
   {% if exits.others_label %}<p class="sum"><span>{{ exits.others_label }}</span><b>{{ exits.others_total|rial }} <small>ریال</small></b></p>{% endif %}
   {% if exits.rejected %}<p class="note act"><a href="#exits-sheet" data-sheet="exits-sheet">{{ exits.rejected|length|fa }} خروج ردشده‌ی قبلی حساب نمی‌شود — تصمیم با شما</a></p>{% endif %}
   {% if exits.unpriced and user.is_owner %}<p class="note"><span class="pill pill--warn">{{ exits.unpriced|fa }} کالا بدون قیمت</span> در جمع نیامده</p>{% endif %}
-  <p class="act">{% if exits.can_record and locations %}<a class="btn-h" href="{% url 'finance:cards' locations.0.code %}">ثبت خروج</a> {% endif %}{% if exits.goods_record %}<a class="btn-h" href="{% url 'exits:goods' %}">خروج کالا</a> {% endif %}{% if shares_link %}<a class="btn-h" href="{% url 'exits:shares' %}">سهم خروج‌ها</a>{% endif %}</p>
+  {# T-102 (D-120): the card shows up to today; its links open on that day (an explicit date wins over an older chosen day) #}
+  <p class="act">{% if exits.can_record and locations %}<a class="btn-h" href="{% url 'finance:cards' locations.0.code %}?date={{ exits.day|jinput }}">ثبت خروج</a> {% endif %}{% if exits.goods_record %}<a class="btn-h" href="{% url 'exits:goods' %}?date={{ exits.day|jinput }}">خروج کالا</a> {% endif %}{% if shares_link %}<a class="btn-h" href="{% url 'exits:shares' %}?date={{ exits.day|jinput }}">سهم خروج‌ها</a>{% endif %}</p>
 </article>

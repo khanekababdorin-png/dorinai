@@ -24,7 +24,8 @@ MAX_PAGES = 60
 
 CHIP = re.compile(r'class="datechip[^"]*"[^>]*>.*?name="date" value="([^"]*)"', re.S)
 # pages without the date chip that still show the chosen day (their own day tabs / period)
-DAY_VIEWS = ("home:dashboard", "owner:dashboard", "sales:analysis")
+# T-102 (D-120): the two main dashboards are no longer here — they always show the current state (tests_t102_dashboard)
+DAY_VIEWS = ("sales:analysis",)
 
 
 def _day_of(resp):
@@ -85,7 +86,7 @@ class T100SelectedDay(TestCase):
         self.assertGreater(dated, 5)
 
     def test_partner(self):
-        self.choose(self.partner, "/home/")
+        self.choose(self.partner, "/branch/shahin/cash/")        # T-102: the dashboard no longer remembers a day
         seen, dated = self.walk(self.partner, ["/home/", "/branch/shahin/cash/", "/central-office/", "/warehouse/"])
         self.assertGreater(dated, 3)
 

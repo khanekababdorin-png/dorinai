@@ -12,6 +12,10 @@ The rule (one place, a middleware, so a new page needs nothing):
 * the remembered day lasts until the calendar day changes (the next morning every page opens on its own default again);
 * choosing another day on any page simply replaces it (today included).
 
+* T-102 (owner, D-120) — the ONE exception: the two main dashboard addresses (home:dashboard, owner:dashboard) neither
+  read nor change the remembered day, also with «date» in their address (`is_dashboard`); they always show the current
+  state. A dashboard CARD link carries an explicit «date» (the card's day), so a tap on it counts as choosing that day.
+
 Display only: no data, no calculation, no permission. A form being saved (POST) is never touched: its own day field
 decides, as before."""
 from datetime import date
@@ -51,9 +55,16 @@ def forget(request):
         del s[SESSION_KEY]
 
 
+def is_dashboard(path) -> bool:
+    """T-102 (owner, D-120): the two main dashboard addresses (home:dashboard, owner:dashboard) always show the current
+    state — they neither read nor change the chosen day, also with «date» in the address."""
+    from django.urls import reverse
+    return path in (reverse("home:dashboard"), reverse("owner:dashboard"))
+
+
 def apply(request):
     """Remember a chosen day, or put the remembered one into request.GET. Returns the day in force (None = default)."""
-    if request.method not in ("GET", "HEAD") or request.path.startswith(_SKIP):
+    if request.method not in ("GET", "HEAD") or request.path.startswith(_SKIP) or is_dashboard(request.path):
         return None
     user = getattr(request, "user", None)
     if user is None or not user.is_authenticated:

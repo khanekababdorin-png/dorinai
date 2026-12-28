@@ -55,18 +55,24 @@ class PartyList:
     limited: bool = False                # T-092b: a manager's ticked central counterparties — name + debt only
 
 
-def build(user, *, day: date | None = None, now: datetime | None = None) -> dict:
+def build(user, *, now: datetime | None = None) -> dict:
+    """T-102 (owner, D-120): the dashboard ALWAYS shows the current state — it never reads a chosen day (core.dayselect
+    skips its two addresses, render_home reads no «date»). Two days, one rule each:
+      today       (`now`'s calendar day): «خروج‌ها» (1st of this month … today), «حساب با مرکزی», «هزینه‌های مرکزی از …»,
+                  «بدهی به طرف‌حساب‌ها»;
+      report_day  (the 15:00 rule): branch sales, contest / target, charts, the monthly shortage / surplus with its card
+                  warnings and the daily expenses in «سایر».
+    `now` exists for tests only (default: the real time)."""
     from apps.branch.cash import STRIP_DAYS, CashWindow, day_total, past_days
     from apps.central.services import branches_debt
     from apps.finance.services import home_exits
     from apps.parties.services import branch_supplier_debts, central_supplier_debts, largest_debt_first
 
-    chosen = day
-    day = day or report_day(now)
-    today = timezone.localdate()
-    # T-092 (owner): the «حساب با مرکزی» tiles use TODAY (not the 15:00 rule), unless a date was chosen — a start dated
-    # today must show at once. The balance itself is THE ONE central.services.balance (unchanged).
-    debt_day = chosen or timezone.localtime(now).date()
+    day = report_day(now)
+    today = timezone.localtime(now).date()
+    # T-092 / T-102: the «حساب با مرکزی» tiles use TODAY (a start dated today shows at once); no chosen date any more.
+    # The balance itself is THE ONE central.services.balance (unchanged).
+    debt_day = today
     boss = user.is_owner or user.is_partner
     locs = home_locations(user)
 
@@ -99,7 +105,7 @@ def build(user, *, day: date | None = None, now: datetime | None = None) -> dict
     ctx = {"day": day, "today": today, "is_today": day == today, "yesterday": today - timedelta(days=1),
            "boss": boss, "locations": locs,
            "sales": sales, "accounts": accounts, "debt_day": debt_day, "party_lists": lists,
-           "exits": home_exits(user, day, locs), "card_alerts": [], "mtd_rows": []}
+           "exits": home_exits(user, today, locs), "card_alerts": [], "mtd_rows": []}     # T-102: up to today
 
     if user.sees_shortage_alerts and locs:              # owner + partners only (D-084a / D-085); managers never
         from apps.finance.cards import card_sources
@@ -231,7 +237,7 @@ def _part2(user, locs, day, today, windows, rng) -> dict:
                                    for loc, s in series])
         out["chart_sets"].append(ChartSet(None if boss else locs[0], cs, "all" if boss else locs[0].code))
     if boss:
-        out["central_costs"] = central_costs(day, locs)
+        out["central_costs"] = central_costs(today, locs)          # T-102 (D-120): up to today, not the 15:00 day
     return out
 
 

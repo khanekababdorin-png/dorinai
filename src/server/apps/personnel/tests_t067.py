@@ -217,7 +217,7 @@ class OwnerMenuTests(Base):
         r = self.client.get("/owner/")
         html = r.content.decode()
         for loc in self.locs.values():
-            self.assertIn(f'href="/branch/{loc.code}/central/"', html)
+            self.assertIn(f'href="/branch/{loc.code}/central/?date=', html)      # T-102: the card's day in the link
         tabs = {t["label"]: t["url"] for t in self.client.get("/central-office/", follow=True).context["owner_tabs"]}
         self.assertEqual(tabs.get("مرکزی"), "/central-office/")
 

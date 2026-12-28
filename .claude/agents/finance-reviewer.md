@@ -374,6 +374,24 @@ Check the diff for:
      A payment to a central supplier is ONE document: expense, barat and central payment always have the same amount,
      date and void state (`central.services.expense_links` / `sync_auto_payment` / `sync_auto_expense`). An old
      mismatched record is never changed silently (the owner picks, `resolve_doc`).
+   T-102 (owner, D-120):
+     (a) The opening of a share group (`finance.ShareOpening.amounts`) is the TOTAL amount each side had already
+     WITHDRAWN before the start date — never per share, saved exactly as typed (no multiply / divide). It is always
+     ADDED to the withdrawals (`finance.shares.view`) and never shown as «مانده» on «سهم خروج‌ها», «سهم‌ها و شروع»,
+     their messages or history. Subtracting it, dividing it, or a «مانده» label for a person's withdrawal = BLOCKER.
+     (b) The opening preview and the page use ONE calculation (`shares.preview` → `shares.view`); a second formula
+     (Python or JavaScript) = BLOCKER. The preview writes nothing and is owner only (404 for others).
+     (c) Exits between the 1st of the start month and the start date must never be left out without telling the owner
+     (`shares.start_gap` on «سهم‌ها و شروع» + the owner's line on «سهم خروج‌ها»); a start date or an amount moved
+     automatically = BLOCKER.
+     (d) The main dashboard (`home:dashboard`, `owner:dashboard`, `home.services.build`) never reads the chosen day
+     (`core.dayselect.is_dashboard`) nor a «date» in its address; exits / «حساب با مرکزی» / central costs / counterparty
+     debts up to today, the rest by `report_day`. A dashboard card link to a dated page without an explicit `?date=` of
+     the card's day = WARN.
+     (e) The T-101 mismatch guard holds in BOTH directions: an expense change (`check_expense_change`) AND a save of its
+     central payment or barat (`owner.record_edit._check_stored_doc`, `central.services.edit_direct`) are refused while
+     `doc_mismatch` is not empty (owner void excepted). A path that lets a payment / barat save rewrite a mismatched
+     expense = BLOCKER.
 7. Also: money as float (must be integer rial), calculations in views/templates, missing data shown as 0 instead of
    «داده ثبت نشده» / «ناقص», business rules changed without a D-entry, new tests missing for changed behaviour.
 

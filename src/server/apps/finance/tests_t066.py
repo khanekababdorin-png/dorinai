@@ -82,7 +82,7 @@ class CardResetTests(MtdBase):
             self.login(user)
             self.assertIn(self.client.get(self.url(src)).status_code, (403, 404), user.username)
         self.login(self.owner)
-        page = self.client.get(f"/owner/?date={jalali.format_input(M3)}").content.decode()
+        page = self.dashboard_on(M3)      # T-102: the dashboard ignores «date»; the clock stands on M3
         self.assertIn(self.url(src), page)
 
 

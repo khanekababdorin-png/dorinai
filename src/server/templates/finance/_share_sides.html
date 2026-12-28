@@ -1,0 +1,27 @@
+{% load fa %}{# T-102: the side cards of ONE group (shares.view → `v`) — the page «سهم خروج‌ها» and the opening preview show #}
+{# exactly this. The opening is money already TAKEN: before + this month = «جمع برداشت»; never «مانده». #}
+{% if not v.balanced %}
+  <p class="note">{% if v.before_start %}این ماه پیش از تاریخ شروع حساب سهم است؛ فقط برداشت‌های این ماه، بدون مقایسه.{% else %}شروع حساب سهم هنوز ثبت نشده؛ فقط برداشت‌های این ماه (بدون مقایسه).{% endif %}</p>
+{% elif v.level %}<p class="share-level"><span class="pill pill--good">همه برابرند</span></p>{% endif %}
+<ul class="share-sides">
+{% for r in v.rows %}
+  <li class="share-side{% if r.red %} share-side--high{% endif %}">
+    <p class="share-side__name">{{ r.label }}</p>
+    {% if v.balanced %}
+      <dl class="share-side__lines">
+        <div><dt>{% if v.mid_start %}برداشت پیش از {{ v.mid_start|jshort:"noweek" }}{% else %}برداشت ماه‌های قبل{% endif %}</dt><dd class="num">{{ r.before|rial }}</dd></div>
+        <div><dt>{% if v.mid_start %}برداشت از {{ v.mid_start|jshort:"noweek" }}{% else %}برداشت این ماه{% endif %}</dt><dd class="num">{{ r.month|rial }}</dd></div>
+        <div class="share-side__sum"><dt>جمع برداشت</dt><dd class="share-side__total num">{{ r.total|rial }} <small>ریال</small></dd></div>
+        <div><dt>هر سهم</dt><dd class="num">{{ r.per_share|rial }}</dd></div>
+      </dl>
+      {% if r.red %}<p class="share-side__state">بیشترین برداشت به نسبت سهم</p>
+      {% elif r.need %}<p class="share-side__state">برای برابر شدن: <b class="num">{{ r.need|rial }}</b> ریال دیگر</p>
+      {% elif not v.level %}<p class="share-side__state">برابر با بیشترین</p>{% endif %}
+    {% else %}
+      <p class="share-side__total num">{{ r.month|rial }} <small>ریال</small></p>
+      <p class="share-side__state">برداشت این ماه</p>
+    {% endif %}
+    {% if r.unpriced %}<p class="share-side__state"><span class="pill pill--warn">{{ r.unpriced|fa }} کالا بدون قیمت — ناقص</span></p>{% endif %}
+  </li>
+{% endfor %}
+</ul>

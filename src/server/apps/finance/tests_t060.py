@@ -28,6 +28,12 @@ class MtdBase(Base):
         super().setUp()
         self.partner = User.objects.create_user("t_partner", password=PW, role=Role.PARTNER)
 
+    def dashboard_on(self, day):
+        """T-102 (D-120): the owner's dashboard of `day` = the clock standing on that day (a «date» is ignored)."""
+        from apps.home.tests import on_day
+        with on_day(day):
+            return self.client.get("/owner/").content.decode()
+
     def bank_card(self, code):
         """T-061 (D-077): the card-shortage rule never covers the cash source («کارت نقدی»), so these tests use a bank
         card (POS / deposit) — the branch's first one, or an invented test POS when the branch has none."""
@@ -93,7 +99,7 @@ class CardMonthToDateTests(MtdBase):
             self.assertNotIn("mtd__cell", page)       # T-089 (owner): no month strip on the card page any more
         self.assertFalse(CashShortageAlert.objects.filter(source__isnull=False).exists())   # daily card alert gone
         self.login(self.owner)
-        page = self.client.get(f"/owner/?date={jalali.format_input(M3)}").content.decode()
+        page = self.dashboard_on(M3)      # T-102: the dashboard ignores «date»; the clock stands on M3
         self.assertIn('id="h-alarm"', page)                  # T-084: the home card-warning window
         self.assertEqual(page.count("mtd__cell--bad"), len(BRANCHES))
 
@@ -158,7 +164,7 @@ class CashMonthToDateTests(MtdBase):
             self.assertEqual(r.status_code, 200)
             self.assertNotContains(r, "mtd__table")      # T-089 (owner): only on the owner / partner home now
         self.login(self.owner)
-        page = self.client.get(f"/owner/?date={jalali.format_input(M3)}").content.decode()
+        page = self.dashboard_on(M3)      # T-102: the dashboard ignores «date»; the clock stands on M3
         for loc in self.locs.values():
             self.assertIn(f"شعبه {loc.name}</th>", page)
         self.assertEqual((AuditLog.objects.filter(action__startswith="shortage").count(), CashShortageAlert.objects.count()),

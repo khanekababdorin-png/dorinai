@@ -1,0 +1,7 @@
+{% load fa %}{# T-102 (owner only): the live preview of the opening form — THE SAME shares.view (shares.preview), nothing saved #}
+{% if preview.empty %}<p class="note">مبلغ‌ها و تاریخ شروع را بنویسید تا پیش‌نمایش این ماه دیده شود.</p>
+{% elif preview.missing %}<p class="note">برای پیش‌نمایش بنویسید: {{ preview.missing|join:"، " }}.</p>
+{% else %}{% with v=preview.v %}
+<h3 class="share-preview__title">پیش‌نمایش {{ preview.month_label }} پس از ذخیره</h3>
+{% include "finance/_share_sides.html" %}
+{% endwith %}{% endif %}

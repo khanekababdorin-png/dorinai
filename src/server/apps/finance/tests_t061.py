@@ -32,7 +32,7 @@ class CashCardExcludedTests(MtdBase):
             day = services.card_day(src, M3)
             self.assertEqual((day.real, day.diff), (OPENING - 3_000_000, -3_000_000))
         self.login(self.owner)
-        page = self.client.get(f"/owner/?date={jalali.format_input(M3)}").content.decode()
+        page = self.dashboard_on(M3)      # T-102: the dashboard ignores «date»; the clock stands on M3
         self.assertNotIn("mtd__cell--bad", page)
         strips = [(l, services.month_to_date(l, M3)) for l in self.locs.values()]
         self.assertEqual(services.card_mtd_alerts(strips), [])

@@ -19,7 +19,7 @@ from apps.home import services
 from apps.parties import services as parties
 from apps.parties.models import PartyAccount
 from apps.parties.tests_t013_flow import BRANCHES, CROCKERY_INVOICE, D, req
-from apps.home.tests import HomeBase, NAMES
+from apps.home.tests import HomeBase, NAMES, at
 
 M = 1_000_000
 
@@ -96,7 +96,7 @@ class CombinedChartPageTests(HomeBase):
         for code in BRANCHES:
             self.save_cash(code, str((BRANCHES.index(code) + 1) * 13_131_000))
         for u in (self.owner, self.partner):
-            ctx = services.build(u, day=D)
+            ctx = services.build(u, now=at(D, 12))
             self.assertEqual(len(ctx["chart_sets"]), 1)
             cs = ctx["chart_sets"][0]
             self.assertEqual(cs.key, "all")
@@ -107,7 +107,7 @@ class CombinedChartPageTests(HomeBase):
             self.assertIn("chart__bar--b", html)
             self.assertNotIn('text-anchor="end"', html)                         # the old in-plot axis labels
         for code, m in self.mgr.items():
-            ctx = services.build(m, day=D)
+            ctx = services.build(m, now=at(D, 12))
             self.assertEqual(len(ctx["chart_sets"]), 1)
             cs = ctx["chart_sets"][0]
             self.assertEqual(cs.location, self.locs[code])
@@ -207,7 +207,7 @@ class SiteStatsTests(HomeBase):
 class ExitPeopleTests(HomeBase):
     def test_owner_always_five_in_order_with_zero(self):
         self.add_exit("shahin", "A", 4 * M)
-        ex = services.build(self.owner, day=D)["exits"]
+        ex = services.build(self.owner, now=at(D, 12))["exits"]
         self.assertEqual([p[0] for p in ex.people], ["A", "F", "M", "O", "H"])
         self.assertEqual({p[0]: p[2] for p in ex.people}, {"A": 4 * M, "F": 0, "M": 0, "O": 0, "H": 0})
         html = self.page(self.owner)
@@ -219,7 +219,7 @@ class ExitPeopleTests(HomeBase):
         self.assertIn("در این ماه خروجی ثبت نشده است.", sheet)               # a zero person = an empty list
 
     def test_no_exit_at_all_still_five(self):
-        ex = services.build(self.owner, day=D)["exits"]
+        ex = services.build(self.owner, now=at(D, 12))["exits"]
         self.assertEqual([(p[0], p[2], p[3]) for p in ex.people], [(c, 0, []) for c in "AFMOH"])
         self.assertIn('id="exits-H"', self.page(self.owner))
 
@@ -228,23 +228,23 @@ class ExitPeopleTests(HomeBase):
         self.add_exit("shahin", "O", 2 * M)
         self.add_exit("fatemi", "H", 3 * M)
         # partner: own letter + the A F M total, no per-person rows
-        ex = services.build(self.partner, day=D)["exits"]
+        ex = services.build(self.partner, now=at(D, 12))["exits"]
         self.assertEqual((ex.mode, ex.people), ("partner", []))
         # Shahin «فقط خودش» O: only O itself, the rest as one total
-        ex = services.build(self.mgr["shahin"], day=D)["exits"]
+        ex = services.build(self.mgr["shahin"], now=at(D, 12))["exits"]
         self.assertEqual((ex.mode, ex.total, ex.people), ("own", 2 * M, []))
         self.assertEqual({x.title for x in ex.rows}, {"O"})
         # Fatemi «فقط خودش» H
-        ex = services.build(self.mgr["fatemi"], day=D)["exits"]
+        ex = services.build(self.mgr["fatemi"], now=at(D, 12))["exits"]
         self.assertEqual((ex.mode, ex.total), ("own", 3 * M))
         self.assertEqual({x.location for x in ex.rows}, {self.locs["fatemi"]})
         # Shahrara «هیچ»: no window
-        self.assertIsNone(services.build(self.mgr["shahrara"], day=D)["exits"])
+        self.assertIsNone(services.build(self.mgr["shahrara"], now=at(D, 12))["exits"])
         # a manager with «همه» sees every exit of their own branch, no per-person rows
         m = self.mgr["shahin"]
         m.exit_access, m.exit_letter = ExitAccess.FULL, ""
         m.save()
-        ex = services.build(m, day=D)["exits"]
+        ex = services.build(m, now=at(D, 12))["exits"]
         self.assertEqual((ex.mode, ex.total, ex.people), ("all", 6 * M, []))
         # central manager / accountant: no home
         for u in (self.cm, self.accountant):
@@ -309,7 +309,7 @@ class CentralDebtForManagersTests(HomeBase):
         today = timezone.localdate()
         owner_rows = {a.acc.pk: a.balance for a in parties.central_supplier_debts(today).rows}
         self.assertEqual(owner_rows[self.crockery.pk], CROCKERY_INVOICE)
-        owner_home = next(pl for pl in services.build(self.owner, day=D)["party_lists"] if pl.key == "central")
+        owner_home = next(pl for pl in services.build(self.owner, now=at(D, 12))["party_lists"] if pl.key == "central")
         self.assertEqual({a.acc.pk: a.balance for a in owner_home.rows}[self.crockery.pk], CROCKERY_INVOICE)
         shown = format_amount(CROCKERY_INVOICE)
         for code in BRANCHES:
@@ -322,7 +322,7 @@ class CentralDebtForManagersTests(HomeBase):
             self.assertNotIn("data-debt", page)
             self.assertNotIn(shown, page)
             self.assertNotIn(shown, self.page(m))
-            self.assertFalse([pl for pl in services.build(m, day=D)["party_lists"] if pl.key == "central"])
+            self.assertFalse([pl for pl in services.build(m, now=at(D, 12))["party_lists"] if pl.key == "central"])
             # ticked: beside the name in the payment form + the home list, the SAME figure as the owner's
             self.tick(code, self.crockery)
             debts = parties.manager_central_debts(m, loc)
@@ -333,7 +333,7 @@ class CentralDebtForManagersTests(HomeBase):
             self.assertIn(f'value="{self.crockery.counterparty_id}" data-acc="central" '
                           f'data-debt-text="بدهی مرکزی: {shown} ریال" data-debt="{CROCKERY_INVOICE}"', page)
             self.assertNotIn(f'value="{self.ghasemi.pk}" data-acc="central" data-debt', page)   # not ticked
-            pl = next(pl for pl in services.build(m, day=D)["party_lists"] if pl.key == "central")
+            pl = next(pl for pl in services.build(m, now=at(D, 12))["party_lists"] if pl.key == "central")
             self.assertTrue(pl.limited)
             self.assertEqual([(a.counterparty.name, a.balance) for a in pl.rows], [("ظروف X", CROCKERY_INVOICE)])
             home = self.page(m)

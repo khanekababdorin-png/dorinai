@@ -189,7 +189,8 @@ class GoodsExitForm(forms.Form):
 
 
 class ShareOpeningForm(forms.Form):
-    """Owner only: the start date and what each side had withdrawn before it (one amount field per side)."""
+    """Owner only: the start date and the TOTAL each side had withdrawn before it (one amount field per side; rial,
+    never divided by the share — T-102; saved exactly as typed)."""
     start_date = JalaliDateField(label="تاریخ شروع")
     note = forms.CharField(label="توضیح (اختیاری)", max_length=300, required=False)
 
@@ -197,7 +198,7 @@ class ShareOpeningForm(forms.Form):
         super().__init__(*args, **kwargs)
         self.sides = list(sides)
         for s, label in self.sides:
-            self.fields[f"side_{s.pk}"] = AmountField(label=f"برداشت {label} پیش از تاریخ شروع (ریال)")
+            self.fields[f"side_{s.pk}"] = AmountField(label=f"کل برداشت {label} پیش از تاریخ شروع (ریال، تقسیم‌نشده بر سهم)")
 
     def amounts(self):
         return {s.pk: self.cleaned_data[f"side_{s.pk}"] for s, _ in self.sides}

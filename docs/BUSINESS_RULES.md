@@ -730,7 +730,8 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
 * [DONE-REVIEW] (owner 1405/10/04 (2026-12-25), D-108, T-092) **Three fixes + warehouse stage 1** (details:
   docs/architecture/warehouse.md). (A1) «شروع از این موجودی»: after the preview only the preview card (old / new
   balance, «هنوز ثبت نشده», confirm, «اصلاح»); the page stays at the top. (A2) The home «حساب با مرکزی» tiles use TODAY
-  unless a date is chosen (`central.services.balance` unchanged). (A3) `check_balances`: one read-only snapshot per
+  unless a date is chosen (`central.services.balance` unchanged). (Superseded in part 1405/10/07 (2026-12-28),
+  D-120 / T-102: the main dashboard never reads a chosen date — always today; its link opens that day.) (A3) `check_balances`: one read-only snapshot per
   branch, both values printed, never writes. (B) Items and prices — OWNER ONLY: items added / edited / deactivated without
   code; every change = a new version with an effective date, for later invoices only (a new pack weight for new packs
   only); empty fields never block saving (then no computed price; the form names the missing field). Selling price per
@@ -920,6 +921,8 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   goods exits, share balance of exits.**
   (1) Moving between pages never changes the selected date — every dashboard, every role (menus, branch switch, back,
   return after saving). One shared rule: `core.dayselect` (the chosen day lasts until the calendar day changes).
+  (Superseded for the main dashboard only 1405/10/07 (2026-12-28), D-120 / T-102: the dashboard always shows the
+  current state and neither reads nor changes the chosen day; between all other pages (1) stays as it is.)
   (2) The central-expenses window counts EVERY central expense paid by ANY branch — central staff, misc, rent, bills and
   the rest (= the records that already lower the branch's debt to central: «خروج مرکزی», central staff payments, a
   «پرداخت به مرکزی» made from an ordinary expense), each once; never the direct «پرداخت بدهی به مرکزی», «پوز X» or a
@@ -940,11 +943,43 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   central, shares A 1, F 2, M 3; group 2 = Shahin only, O 25 % ↔ Dorin (A + F + M exits in Shahin) 75 %; group 3 =
   Fatemi only, H 15 % ↔ Dorin 85 %. Per share = withdrawn ÷ share. «خروج مرکزی», deleted and rejected exits are not
   counted; goods from central count in group 1 only; a goods exit without a price is shown «ناقص», never zero. Monthly
-  view; the imbalance carries into the next months (this month + «مانده از ماه‌های قبل»); the highest cumulative
+  view; the imbalance carries into the next months (this month + «برداشت ماه‌های قبل» = «جمع برداشت»; wording
+  corrected 1405/10/07 (2026-12-28), D-120 / T-102 — was «مانده از ماه‌های قبل»: the opening is money already TAKEN,
+  always added to the withdrawals, never a remaining amount); the highest cumulative
   per-share is red, the others see how much more to take to be level; all level = nobody red. Opening per group, OWNER
-  ONLY: a start date and what each side had withdrawn before it; editable, logged, undoable; until it is entered only the
+  ONLY: a start date and the TOTAL each side had withdrawn before it (rial, never divided by the share — D-120); editable,
+  logged, undoable; until it is entered only the
   withdrawals, no red, no balance. The shares are settings only the owner changes. Owner and partners see all three
   groups; O and H see only their own group, Dorin as one sum (never A, F or M separately) — enforced on the server.
+
+* [DONE-REVIEW] (owner 1405/10/07 (2026-12-28), D-120, T-102) **«سهم خروج‌ها» = withdrawals; the dashboard = now;
+  the T-101 guard in both directions.**
+  (1) The opening of a share group is the TOTAL money each side had already WITHDRAWN before the start date (rial, never
+  divided by the share, saved exactly as typed). It is always ADDED to the withdrawals (`finance.shares.view`, formula
+  unchanged) and is never shown as «مانده». The page reads «برداشت ماه‌های قبل» + «برداشت این ماه» = «جمع برداشت»;
+  a start date inside the month shown (not its 1st) reads «برداشت پیش از <date>» / «برداشت از <date>». «برای برابر
+  شدن: … ریال دیگر» is the only "may still take" figure. «مانده» stays correct for cards, cash, debts and suppliers.
+  (2) Start date inside a month: exits (and priced goods exits) between the 1st of that month and the day before the
+  start date count only if they are inside the typed amounts. «سهم‌ها و شروع» shows each side's sum of them and offers
+  «شروع از اول ماه» (the same amounts with the 1st as a new version: logged, «برگشت» works); «سهم خروج‌ها» shows the
+  owner (only) one line with a link while this is so. A group without an opening gets the 1st of the current month as
+  its suggested start date. Nothing is moved or changed automatically.
+  (3) The opening form: each amount field says it is the TOTAL before the start date, not divided by the share; a live
+  preview (owner only, writes nothing) shows per side the total, «هر سهم», who is red and «برای برابر شدن» for the
+  current month — the SAME server calculation as the page (`finance.shares.preview` → `view`), no copy in JavaScript;
+  an empty / invalid field is named, never a guessed zero; without JavaScript the form still saves.
+  (4) The main dashboard (`home:dashboard`, `owner:dashboard`; owner, partners, the three branch managers) ALWAYS shows
+  the current state: it neither reads nor changes the day chosen on other pages, also with «date» in its address.
+  Up to TODAY: «خروج‌ها» with all its sheets and per-person lists (1st of this month … today), «حساب با مرکزی»,
+  «هزینه‌های مرکزی از …», «بدهی به طرف‌حساب‌ها». By the 15:00 rule (`report_day`, unchanged): branch sales, contest /
+  target, charts, the monthly shortage / surplus with its card warnings, the daily expenses in «سایر». No date picker on
+  the dashboard. A card link to a dated page carries the card's day explicitly («حساب با مرکزی», «ثبت خروج», «خروج
+  کالا», «سهم خروج‌ها», «حساب شعب با مرکزی», «صفحه‌ی کارت» of the card warnings, the sales history); such a tap counts as
+  choosing that day; menu links keep the chosen day. The central manager's first page and the accountant's chooser are
+  unchanged. Replaces D-117 (1) for the dashboard only and «a chosen date wins» of T-092 / D-108 (A2).
+  (5) An old mismatched document (T-101) is protected in BOTH directions: the owner's ✎ on its central payment or its
+  barat (any field, also only the note) and the central page edit of a card «پرداخت بدهی به مرکزی» are refused until the
+  owner picked the right figure on the expense page (`resolve_doc`); the owner may still void it.
 
 * [DONE-REVIEW] (owner 1405/10/07 (2026-12-28), D-118, T-099) **The simple warehouse.**
   (1) «انبار» is a main menu item for every role that has it, once; the phone menu stays one row (shorter words on a

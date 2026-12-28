@@ -121,7 +121,9 @@ class PartyListTests(HomeBase):
         block = html[start:html.index("</ul>", start)]
         self.assertIn("rows--scroll", block)
         names = re.findall(r"<bdi>([^<]+)</bdi>", block)
-        pl = next(p for p in self.client.get(reverse("owner:dashboard")).context["party_lists"] if p.key == "fatemi")
+        from apps.home.tests import on_day          # T-102: the same clock as self.page (the dashboard ignores «date»)
+        with on_day(D):
+            pl = next(p for p in self.client.get(reverse("owner:dashboard")).context["party_lists"] if p.key == "fatemi")
         self.assertGreater(len(pl.rows), 8)
         self.assertEqual(len(names), len(pl.rows))            # all of them, not only the first five
         self.assertEqual(names, [a.counterparty.name for a in pl.rows])

@@ -1,6 +1,7 @@
 {% extends "base.html" %}
-{% load fa %}
+{% load fa assets %}
 {% block title %}سهم‌ها و شروع — {{ group.name }}{% endblock %}
+{% block extra_js %}<script src="{% asset 'js/shares.js' %}" defer></script>{% endblock %}
 {% block content %}
 {# T-100 (owner only): the weights of one group and its opening. Rules: apps/finance/shares.py #}
 <div class="page-head"><h1>سهم‌ها و شروع — {{ group.name }}</h1>{% url 'exits:shares' as back %}{% include "branch/_back.html" with url=back label="سهم خروج‌ها" %}</div>
@@ -13,15 +14,27 @@
   <div class="form__actions"><button type="submit" class="btn btn--primary">ذخیره‌ی سهم‌ها</button></div>
 </form>
 
-<form method="post" class="card form narrow" novalidate>
+<form method="post" class="card form narrow" novalidate data-share-form="{% url 'exits:share_preview' group.code %}">
   {% csrf_token %}<input type="hidden" name="form" value="opening">
   <h2>شروع حساب سهم</h2>
   {% if opening %}<p class="note">شروع فعلی: {{ opening.start_date|jdate }} — ثبت {{ opening.created_by.label }} · {{ opening.created_at|jdatetime }}{% if opening.is_undo %} (برگشت داده‌شده){% endif %}</p>
   {% else %}<p class="note">هنوز شروعی ثبت نشده؛ تا آن موقع فقط برداشت‌های هر ماه دیده می‌شود.</p>{% endif %}
   {% for e in form.non_field_errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
   {% for field in form %}{% include "accounts/_field.html" %}{% endfor %}
+  {# T-102: live preview — the server's own calculation (shares.preview), nothing saved; without JavaScript the form still saves #}
+  <div class="share-preview" data-share-preview aria-live="polite">{% include "finance/_share_preview.html" %}</div>
   <div class="form__actions"><button type="submit" class="btn btn--primary">ذخیره‌ی شروع</button></div>
 </form>
+{% if gap %}
+<section class="card form narrow share-gap-box" aria-labelledby="gap-t">
+  <h2 id="gap-t">خروج‌های {{ gap.first|jshort:"noweek" }} تا پیش از {{ gap.start|jshort:"noweek" }}</h2>
+  <ul class="rows">{% for label, amount in gap.rows %}<li><div class="row"><span>{{ label }}</span><b class="num">{{ amount|rial }}</b></div></li>{% endfor %}</ul>
+  {% if gap.unpriced %}<p><span class="pill pill--warn">{{ gap.unpriced|fa }} کالا بدون قیمت</span></p>{% endif %}
+  <p class="note">فقط اگر داخل مبلغ‌های بالا باشند حساب می‌شوند.</p>
+  <form method="post" novalidate>{% csrf_token %}<input type="hidden" name="form" value="month_first">
+    <div class="form__actions"><button type="submit" class="btn btn--ghost">شروع از اول ماه</button></div></form>
+</section>
+{% endif %}
 {% if opening %}
 <form method="post" class="card form narrow" novalidate>
   {% csrf_token %}<input type="hidden" name="form" value="undo">

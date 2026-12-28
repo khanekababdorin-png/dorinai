@@ -23,7 +23,7 @@
         <noscript><a class="btn btn--primary btn--sm" href="{% url 'sitefeed:comments' %}">نظرات مشتریان</a></noscript></div>
     </section>
     <p class="more-fold__links"><a class="btn btn--ghost btn--sm" href="{% url 'office:home' %}">داشبورد مرکزی</a>
-      <a class="btn btn--ghost btn--sm" href="{% url 'owner:central' %}">حساب شعب با مرکزی</a>
+      <a class="btn btn--ghost btn--sm" href="{% url 'owner:central' %}?date={{ today|jinput }}">حساب شعب با مرکزی</a>
       <a class="btn btn--ghost btn--sm" href="{% url 'owner:party_balances' %}">مانده‌ی همه‌ی حساب‌ها</a></p>
   </div>
 </details>

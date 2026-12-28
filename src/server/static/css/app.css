@@ -1832,6 +1832,15 @@ fieldset.wh-off:disabled input, fieldset.wh-off:disabled select, fieldset.wh-off
 .share-side__lines dt { font-weight: 650; }
 .share-side__lines dd { margin: 0; white-space: nowrap; }
 .share-side__state { font-weight: 700; }
+/* T-102: before + this month = «جمع برداشت» (the big figure, once), then «هر سهم» */
+.share-side__lines > .share-side__sum { flex-wrap: wrap; align-items: baseline; margin: 4px 0 2px; padding-top: 6px;
+  border-top: 2px solid var(--gold); }
+.share-side__sum dt { font-weight: 800; }
+.share-side__lines .share-side__sum dd { white-space: normal; }
+.share-gap { margin: 0 0 8px; font-weight: 650; }
+.share-gap a { font-weight: 800; }
+.share-preview { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line); }
+.share-preview__title { margin: 0 0 8px; font-size: var(--t-amount); }
 .share-side--high { background: var(--ruby-800); border-color: var(--ruby-800); border-top-color: var(--gold); color: #fbf6ea; }
 .share-side--high .share-side__name, .share-side--high .share-side__total, .share-side--high dt, .share-side--high dd,
 .share-side--high small, .share-side--high .share-side__state { color: #fbf6ea; }

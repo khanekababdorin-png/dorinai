@@ -102,7 +102,7 @@ class StripNoAllowedTotalTests(MtdBase):
             page = self.client.get(f"/branch/{code}/cards/{src.pk}/?date={jalali.format_input(M3)}").content.decode()
             self.assertNotIn('<section class="mtd"', page)      # T-089 (owner): no month strip on the card page
         self.login(self.owner)
-        page = self.client.get(f"/owner/?date={jalali.format_input(M3)}").content.decode()
+        page = self.dashboard_on(M3)      # T-102: the dashboard ignores «date»; the clock stands on M3
         strip = page.split('<section class="mtd mtd--owner"', 1)[1].split("</section>", 1)[0]
         self.assertEqual(strip.count("mtd__cell--bad"), len(BRANCHES))
         self.assertNotIn("مجاز", strip)

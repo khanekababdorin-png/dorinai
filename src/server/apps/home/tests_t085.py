@@ -382,10 +382,11 @@ class CentralCostsTests(HomeBase):
         self.assertNotIn("معمول تا همین روز ماه", html)
 
     def client_ctx(self):
-        from apps.home.tests import dq
+        from apps.home.tests import on_day
         from apps.parties.tests_t013_flow import D
         self.login(self.owner)
-        return self.client.get(reverse("owner:dashboard") + dq(D)).context
+        with on_day(D):                       # T-102: the dashboard ignores «date»; the clock stands on D
+            return self.client.get(reverse("owner:dashboard")).context
 
 
 class DailyExpensesTests(HomeBase):

@@ -13,11 +13,22 @@ stored except the owner's settings (weights, openings). THE rules, one function 
 * per share .............. withdrawn ÷ weight. The highest cumulative per-share side is red; every other side sees how much
                            more it may take to be level (highest per-share × its weight − its withdrawn). All level =
                            nobody red.
-* months and carry ....... a Jalali month: this month's withdrawals, and the cumulative balance = the opening amount +
-                           every withdrawal from the opening's start date to the end of the month (shown as «مانده از
-                           ماه‌های قبل» + this month). An imbalance therefore carries into the next months.
-* opening ................ `set_opening` / `undo_opening`, OWNER ONLY, per group: a start date and what each side had
-                           withdrawn before it. Until there is one: this month's withdrawals only — no balance, no red.
+* months and carry ....... a Jalali month: this month's withdrawals, and the cumulative WITHDRAWN total = the opening
+                           amount + every withdrawal from the opening's start date to the end of the month (shown as
+                           «برداشت ماه‌های قبل» + «برداشت این ماه» = «جمع برداشت»). An imbalance therefore carries into the
+                           next months. T-102 (owner, D-120): the opening is money already TAKEN — it is always ADDED to the
+                           withdrawals and never shown as «مانده» (a remaining amount); the only "may still take" figure is
+                           «برای برابر شدن». A start date inside the month shown (not its 1st) splits the two lines into
+                           «برداشت پیش از <start>» and «برداشت از <start>».
+* opening ................ `set_opening` / `undo_opening`, OWNER ONLY, per group: a start date and the TOTAL each side had
+                           withdrawn before it (rial, never divided by the share; stored exactly as typed). Until there is
+                           one: this month's withdrawals only — no balance, no red.
+* preview ................ `preview(group, start_date, amounts)` (T-102): the SAME `view` with an unsaved opening, for the
+                           current month — writes nothing.
+* exits before the start . `start_gap(group)` (T-102): withdrawals between the 1st of the start month and the day before
+                           the start date (read with `withdrawn`). They count only if they are inside the typed amounts; the
+                           owner is told, and `start_from_month_first` (a new opening version, same amounts) is offered.
+                           Nothing is moved or changed automatically.
 * weights ................ `set_weights`, OWNER ONLY (audited).
 * who sees ............... `groups_for(user)`: owner and partners all three; the branch person (a branch manager whose
                            exit letter is one side of a branch group, e.g. O at Shahin) only that group, with Dorin as ONE
@@ -109,8 +120,9 @@ class SideRow:
     label: str
     weight: int
     month: int                          # this month's withdrawals (from the start date when it falls in the month)
-    before: int | None = None           # «مانده از ماه‌های قبل»: opening + everything from the start to last month
-    total: int | None = None            # cumulative to the end of this month
+    before: int | None = None           # «برداشت ماه‌های قبل»: opening (already TAKEN) + everything from the start to
+                                        # last month — a withdrawal, never a remaining amount (T-102)
+    total: int | None = None            # «جمع برداشت»: cumulative withdrawn to the end of this month
     per_share: int | None = None        # total ÷ weight, in whole rial (display)
     need: int | None = None             # how much more to take to be level (0 for the highest)
     red: bool = False
@@ -127,6 +139,7 @@ class GroupView:
     balanced: bool = False              # an opening covers this month: balance and red are shown
     level: bool = False
     before_start: bool = False          # the month ends before the opening's start date
+    mid_start: date | None = None       # T-102: the start date when it falls inside this month and is not its 1st
 
     @property
     def unpriced(self):
@@ -140,9 +153,10 @@ def _month(day):
     return first, nxt - timedelta(days=1)
 
 
-def view(group, day) -> GroupView:
+def view(group, day, opening=None) -> GroupView:
+    """The month of `day`. `opening` = an UNSAVED ShareOpening for the preview (default: the current one)."""
     first, last = _month(day)
-    op = current_opening(group)
+    op = current_opening(group) if opening is None else opening
     sides = list(group.sides.all())
     gv = GroupView(group, first, last, op)
     if op is None or last < op.start_date:
@@ -153,6 +167,7 @@ def view(group, day) -> GroupView:
         return gv
     start = op.start_date
     m_first = max(first, start)
+    gv.mid_start = start if first < start <= last else None
     for s in sides:
         month = withdrawn(group, s, m_first, last)
         before = op.amount_of(s) + (withdrawn(group, s, start, first - timedelta(days=1)) if first > start else 0)
@@ -176,6 +191,40 @@ def _rial(x: Fraction) -> int:
 
 def views_for(user, day):
     return [view(g, day) for g in groups_for(user)]
+
+
+def preview(group, start_date, amounts: dict) -> GroupView:
+    """T-102 (owner only, the caller checks): what «سهم خروج‌ها» will show for the CURRENT month once this opening is
+    saved — THE SAME `view` with an unsaved opening ({side pk: total rial, exactly as typed}). Writes nothing."""
+    op = ShareOpening(group=group, start_date=start_date, amounts={str(int(k)): int(v) for k, v in amounts.items()})
+    return view(group, timezone.localdate(), opening=op)
+
+
+@dataclass
+class StartGap:
+    first: date                         # the 1st of the start month
+    start: date                         # the start date
+    rows: list                          # [(label, rial withdrawn first … start − 1)] per side
+    unpriced: int = 0
+
+
+def start_gap(group, opening=None) -> StartGap | None:
+    """T-102: withdrawals of the group between the 1st of the start month and the day before the start date — counted
+    only if they are inside the typed opening amounts. None when the start is a 1st or nothing was taken then. Read live
+    with `withdrawn` (no second calculation, nothing stored)."""
+    op = current_opening(group) if opening is None else opening
+    if op is None:
+        return None
+    first = jalali.month_start(op.start_date)
+    if first >= op.start_date:
+        return None
+    last = op.start_date - timedelta(days=1)
+    sides = list(group.sides.all())
+    rows = [(side_label(s), withdrawn(group, s, first, last)) for s in sides]
+    n = sum(unpriced(group, s, first, last) for s in sides)
+    if not any(v for _, v in rows) and not n:
+        return None
+    return StartGap(first, op.start_date, rows, n)
 
 
 # ------------------------------------------------------------------ owner settings
@@ -241,6 +290,21 @@ def set_opening(request, group, *, start_date, amounts: dict, note=""):
     audit.log(request, "share.opening", obj=op, before=old.snapshot() if old else None, after=op.snapshot(),
               summary=f"شروع سهم خروج‌ها «{group.name}» از {jalali.format_input(start_date)}")
     return op
+
+
+@transaction.atomic
+def start_from_month_first(request, group):
+    """T-102 (owner only): the SAME amounts with the 1st of the start month as the start date — a new version through
+    set_opening (logged; «برگشت» brings the previous one back). Only on the owner's tap, never automatically."""
+    _require_owner(request.user)
+    op = ShareOpening.objects.select_for_update().filter(group=group, superseded_at__isnull=True).first()
+    if op is None:
+        raise BusinessError("شروعی ثبت نشده است.")
+    first = jalali.month_start(op.start_date)
+    if first == op.start_date:
+        raise BusinessError("تاریخ شروع همین حالا اول ماه است.")
+    return set_opening(request, group, start_date=first, amounts={int(k): v for k, v in op.amounts.items()},
+                       note=op.note)
 
 
 @transaction.atomic

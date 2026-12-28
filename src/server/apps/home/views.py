@@ -4,20 +4,15 @@ from django.contrib.auth.decorators import login_required
 from django.http import Http404
 from django.shortcuts import render
 
-from apps.core import jalali
 from . import services
 
 
 def render_home(request):
-    """Shared by `dashboard` (partner, branch managers) and owner:dashboard (owner, owner_required)."""
-    day = None
-    raw = request.GET.get("date")
-    if raw:                                   # an explicit day (e.g. from a link) wins over the 15:00 rule
-        try:
-            day = jalali.parse(raw)
-        except ValueError:
-            day = None
-    ctx = services.build(request.user, day=day)
+    """Shared by `dashboard` (partner, branch managers) and owner:dashboard (owner, owner_required).
+    T-102 (owner, D-120): ALWAYS the current state — a «date» in the address and the day chosen on other pages are
+    ignored (core.dayselect does not touch these two addresses either); see services.build for which card uses today
+    and which the 15:00 rule."""
+    ctx = services.build(request.user)
     from apps.warehouse.access import sees_warehouse
     ctx["warehouse"] = sees_warehouse(request.user)          # T-091: the «انبار» window
     from apps.finance.shares import groups_for

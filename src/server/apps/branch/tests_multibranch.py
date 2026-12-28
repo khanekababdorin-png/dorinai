@@ -304,7 +304,10 @@ class PartnerExitTests(Base):
         self.assertEqual(r.context["exits"].start, self.month_start)
         # another day: the period follows the chosen day's Jalali month
         self.assertEqual({b.location.code: b.total for b in partner_exits(prev, live)[1]}["shahin"], 999)
-        r = self.client.get("/owner/", {"date": jalali.format_input(prev)})
+        # T-102 (D-120): the dashboard ignores «date» — the clock stands on that day instead
+        from apps.home.tests import on_day
+        with on_day(prev):
+            r = self.client.get("/owner/", {"date": jalali.format_input(prev)})
         self.assertEqual(r.context["exits"].total, 999)
         # operating expenses on the home are untouched by exits
         self.assertEqual([s.expenses for _, s in r.context["expenses"]], [None, None, None])

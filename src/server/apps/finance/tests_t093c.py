@@ -54,7 +54,9 @@ class ShortageAlwaysRedTests(MtdBase):
         self.assertEqual(dash.count('<strong class="is-bad">'), 3)              # cash; the card: this day and since the 1st
         for user, url in ((self.owner, "/owner/"),):
             self.login(user)
-            page = self.client.get(f"{url}?date={QM3}").content.decode()
+            from apps.home.tests import on_day          # T-102: the dashboard ignores «date»; the clock stands on M3
+            with on_day(M3):
+                page = self.client.get(url).content.decode()
             strip = page.split('<section class="mtd mtd--owner"', 1)[1].split("</section>", 1)[0]
             self.assertEqual(strip.count("mtd__cell--bad"), 2 * len(BRANCHES))   # cash + card of each branch
             self.assertNotIn('id="h-alarm"', page)                               # the alert limit itself is unchanged

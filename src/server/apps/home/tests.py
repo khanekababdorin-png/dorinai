@@ -37,6 +37,16 @@ def dq(day):
     return "?date=" + jalali.format_input(day)
 
 
+def on_day(day, hour=12):
+    """T-102 (D-120): the dashboard never reads a chosen day — a test that needs the dashboard of day D lets the clock
+    stand on D instead («date» in the address is ignored)."""
+    return mock.patch("django.utils.timezone.now", return_value=at(day, hour))
+
+
+def is_dashboard(url):
+    return url in (reverse("owner:dashboard"), reverse("home:dashboard"))
+
+
 class HomeBase(Base):
     def setUp(self):
         super().setUp()
@@ -60,7 +70,11 @@ class HomeBase(Base):
     def page(self, user, url=None, day=D):
         self.login(user)
         url = url or (reverse("owner:dashboard") if user.is_owner else reverse("home:dashboard"))
-        r = self.client.get(url + (dq(day) if day else ""))
+        if day and is_dashboard(url):            # T-102: the clock stands on `day` (the dashboard ignores «date»)
+            with on_day(day):
+                r = self.client.get(url)
+        else:
+            r = self.client.get(url + (dq(day) if day else ""))
         self.assertEqual(r.status_code, 200, user.username)
         return r.content.decode()
 

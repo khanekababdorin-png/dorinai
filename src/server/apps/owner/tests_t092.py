@@ -105,15 +105,20 @@ class HomeDebtTodayTests(StartBase):
             if hour == 10:
                 self.assertEqual(ctx["day"], today - datetime.timedelta(days=1))   # sales still use yesterday
 
-    def test_chosen_date_wins(self):
+    def test_chosen_date_no_longer_wins(self):
+        """T-102 (D-120) replaces «a chosen date wins»: the dashboard's «حساب با مرکزی» is always as of today, also
+        with «date» in the address; its link opens the central page on that same day."""
+        from apps.core import jalali
         today = timezone.localdate()
         t = svc.get_target("central", self.loc.pk)
         svc.start_from_balance(self.r, t, day=today, amount=5_000_000, direction="branch_owes")
         yday = today - datetime.timedelta(days=1)
-        ctx = home.build(self.owner, day=yday)
-        self.assertEqual(ctx["debt_day"], yday)
-        row = dict((loc.pk, b) for loc, b in ctx["accounts"])[self.loc.pk]
-        self.assertEqual(row.balance, central.balance(self.loc, yday).balance)
+        self.login(self.owner)
+        r = self.client.get(reverse("owner:dashboard") + "?date=" + jalali.format_input(yday))
+        self.assertEqual(r.context["debt_day"], today)
+        row = dict((loc.pk, b) for loc, b in r.context["accounts"])[self.loc.pk]
+        self.assertEqual(row.balance, central.balance(self.loc, today).balance)
+        self.assertContains(r, reverse("central:home", args=[self.loc.code]) + "?date=" + jalali.format_input(today))
 
     def test_tab_shows_today(self):
         self.login(self.owner)

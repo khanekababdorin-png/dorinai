@@ -92,6 +92,9 @@ def shares_page(request):
         raise Http404
     day = _day(request)
     views = [shares.view(g, day) for g in groups]
+    if request.user.is_owner:                 # T-102: owner only — exits before a mid-month start date (link to settings)
+        for v in views:
+            v.gap = shares.start_gap(v.group, v.opening) if v.opening else None
     first = views[0].first
     prev_day = first - timedelta(days=1)
     nxt = views[0].last + timedelta(days=1)
@@ -99,7 +102,7 @@ def shares_page(request):
         "views": views, "day": day, "first": first, "prev_day": prev_day,
         "next_day": nxt if nxt <= timezone.localdate() else None, "is_owner": request.user.is_owner,
         "central_goods_group": next((g for g in groups if g.location_id is None), None),
-        "month_label": f"{jalali.MONTHS[jalali.to_jalali(first)[1] - 1]} {jalali.to_fa_digits(jalali.to_jalali(first)[0])}"})
+        "month_label": _month_label(first)})
 
 
 def _owner_group(request, code):
@@ -114,7 +117,9 @@ def share_settings(request, code):
     group = _owner_group(request, code)
     sides = [(s, shares.side_label(s)) for s in group.sides.all()]
     op = shares.current_opening(group)
-    initial = {"start_date": op.start_date if op else None, "note": op.note if op else ""}
+    # T-102: a group without an opening starts on the 1st of the current month (still editable)
+    initial = {"start_date": op.start_date if op else jalali.month_start(timezone.localdate()),
+               "note": op.note if op else ""}
     for s, _ in sides:
         initial[f"side_{s.pk}"] = op.amount_of(s) if op else None
     form = ShareOpeningForm(request.POST if request.POST.get("form") == "opening" else None, sides=sides,
@@ -125,6 +130,10 @@ def share_settings(request, code):
             if what == "weights":
                 shares.set_weights(request, group, {s.pk: request.POST.get(f"w_{s.pk}") for s, _ in sides})
                 messages.success(request, "سهم‌ها ذخیره شد.")
+                return redirect("exits:share_settings", code=code)
+            if what == "month_first":       # T-102: same amounts, start = the 1st of that month (new version)
+                shares.start_from_month_first(request, group)
+                messages.success(request, "شروع از اول ماه ذخیره شد (همان مبلغ‌ها). «برگشت شروع» آن را برمی‌گرداند.")
                 return redirect("exits:share_settings", code=code)
             if what == "undo":
                 shares.undo_opening(request, group)
@@ -140,4 +149,50 @@ def share_settings(request, code):
     from apps.core.models import AuditLog
     history = AuditLog.objects.filter(action__startswith="share.", summary__contains=group.name).order_by("-id")[:20]
     return render(request, "finance/share_settings.html", {"group": group, "sides": sides, "form": form, "opening": op,
-                                                           "history": history})
+                                                           "history": history, "gap": shares.start_gap(group, op) if op else None,
+                                                           "preview": _preview_ctx(group, sides, _first_paint(request, op, sides))})
+
+
+def _first_paint(request, op, sides):
+    """The values the preview starts from: a refused POST's own values, else the saved opening, else nothing yet."""
+    if request.method == "POST" and request.POST.get("form") == "opening":
+        return request.POST
+    if op is None:
+        return None
+    data = {"start_date": jalali.format_input(op.start_date)}
+    for s, _ in sides:
+        data[f"side_{s.pk}"] = str(op.amount_of(s))
+    return data
+
+
+def _preview_ctx(group, sides, data):
+    """T-102: the live preview — THE SAME shares.view (through shares.preview) with the unsaved amounts. `data` = the
+    form values (GET of the preview address, or the saved opening for the first paint); None = nothing to show yet.
+    Never a guessed zero: an empty / invalid field is named."""
+    if data is None:
+        return {"missing": [], "empty": True}
+    form = ShareOpeningForm(data, sides=sides)
+    form.is_valid()
+    missing = []
+    if "start_date" in form.errors or not form.cleaned_data.get("start_date"):
+        missing.append("تاریخ شروع")
+    for s, label in sides:
+        if f"side_{s.pk}" in form.errors or form.cleaned_data.get(f"side_{s.pk}") is None:
+            missing.append(f"کل برداشت {label}")
+    if missing:
+        return {"missing": missing}
+    v = shares.preview(group, form.cleaned_data["start_date"], form.amounts())
+    return {"v": v, "missing": [], "month_label": _month_label(v.first)}
+
+
+def _month_label(first):
+    return f"{jalali.MONTHS[jalali.to_jalali(first)[1] - 1]} {jalali.to_fa_digits(jalali.to_jalali(first)[0])}"
+
+
+@login_required
+def share_preview(request, code):
+    """T-102 (OWNER ONLY, 404 for others): the preview fragment for the opening form. GET, writes nothing."""
+    group = _owner_group(request, code)
+    sides = [(s, shares.side_label(s)) for s in group.sides.all()]
+    data = {k: request.GET.get(k, "") for k in ["start_date"] + [f"side_{s.pk}" for s, _ in sides]}
+    return render(request, "finance/_share_preview.html", {"group": group, "preview": _preview_ctx(group, sides, data)})

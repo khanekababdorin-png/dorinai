@@ -426,11 +426,12 @@ openings. Refused in production and for any DB outside `data/dev/`. Take a backu
 | «بدون هزینه» (T-095, owner only) | `central.services.save_item_invoice(no_charge=)`, `_apply_invoice`, `check_item_record_edit` |
 | Forgotten-load hint (T-095, display only) | `warehouse.hints.missing_loads` / `count_matches` |
 | POS of one day = one card (T-095, display only) | `core.templatetags.ledger_merge.pos_days_central` / `pos_days_party` |
-| The selected date stays on every page, every role (T-100, D-117) | `core.dayselect` (`SelectedDayMiddleware`, `remembered` / `remember`); test `core/tests_t100_day.py` walks every page |
+| The selected date stays on every page, every role (T-100, D-117; except the main dashboard, T-102 / D-120) | `core.dayselect` (`SelectedDayMiddleware`, `remembered` / `remember`, `is_dashboard`); test `core/tests_t100_day.py` walks every page |
 | Central expenses a branch paid (window on the home page) (T-100) | `central.services.paid_central_costs` → `home.services.central_costs` |
 | Who sees every message (owner + partners) (T-100) | `files.messaging.sees_all` (in `visible_to`, `others`); unread = own `MessageRecipient` only |
 | Cash report «توضیحات» of a night (T-100) | `branch.services.cash_note` / `save_cash_note` / `sees_cash_note`; view `branch.views.cash_note_save` |
 | Goods exits: where from, who records, price, who sees (T-100) | `finance.goods.place_for` / `can_record` / `unit_price` / `visible` / `save` / `void`; stock `warehouse.stock._goods_moves`; exits window `finance.services.home_exits` (`_goods_rows`); delete `owner.delete` |
+| Share opening = TOTAL already withdrawn, added (never «مانده»); live preview = the same `view`; exits before a mid-month start; «شروع از اول ماه» (T-102, D-120) | `finance.shares.view(opening=)` / `preview` / `start_gap` / `start_from_month_first`; views `finance.exit_views.share_preview` / `_preview_ctx`; partial `templates/finance/_share_sides.html`; `static/js/shares.js` (fetch only) |
 | Share balance of exits, groups, opening, weights (T-100, display only) | `finance.shares.groups_for` / `withdrawn` / `view` / `set_opening` / `undo_opening` / `set_weights`; pages `finance.exit_views` |
 | Warehouse menu item / short phone words (T-099, D-118) | `core.context_processors` `OWNER_MAIN`, `SHORT_LABELS`, manager item in `nav`; central `central.office_views.central_menu` / `more` |
 | Count = stock at the end of its day; empty bain / skewers = none (T-099) | `warehouse.stock.open_fields`, `inside_count`; message `warehouse.stock_views.waste_message`; page help `static/js/countwiz.js` |
@@ -456,6 +457,7 @@ openings. Refused in production and for any DB outside `data/dev/`. Take a backu
 | Write-off direction in words, shown apart from payments / invoices (T-077) | `parties.services.writeoff_direction`, `Account.writeoffs_label`, `Ledger.writeoffs` |
 | Goods loan remaining quantity / settled (quantity only, never money) | `loans.services.remaining` / `returnable` / `is_settled`; page boxes `loans.services.boxes`; badge `waiting_count` |
 | Home page: which day is shown (until 15:00 Tehran = yesterday, from 15:00 = today) (T-084, D-099) | `home.services.report_day` (tests: hour 0 for all tests via `core.test_runner` — settings `TEST_RUNNER`, T-083; the rule's own tests use `real_report_hour()`) |
+| Main dashboard = current state: never a chosen day; which card uses today and which the 15:00 rule (T-102, D-120) | `home.services.build` (docstring lists the cards); `core.dayselect.is_dashboard` (the middleware skips the two addresses); card links carry `?date=` in `templates/home/*.html`; tests `home/tests_t102.py` (dashboard tests stand the clock on a day: `home.tests.on_day`) |
 | Home page: who sees which branch / window (owner, partner = 3 branches; manager = own; others none) (T-084) | `home.services.home_locations` / `sees_home` / `build`; card warnings `User.sees_shortage_alerts` |
 | Home «فروش» of a day (= `day_summary.sales`, from a cash window) (T-084) | `branch.cash.DayTotal.sales` (`day_total`, `past_days`) |
 | Home counterparty lists, largest debt first (T-084) | `parties.services.branch_supplier_debts` / `central_supplier_debts` + `largest_debt_first` |
@@ -484,6 +486,7 @@ every SYNC entry names its table test there.
 | Expense edited / voided → its followers (amount, date, void), under the branch lock | `central.services.sync_auto_payment` (`_follow_barat`) |
 | ✎ on a follower payment or its barat → the expense follows | `central.services.sync_auto_expense` (`payment_follows_expense`) |
 | Guard before an expense change (fixed payments; an old mismatched document is refused until the owner picks) | `central.services.check_expense_change` |
+| The same guard in the reverse direction: ✎ on a central payment / barat, central page edit of a card payment (T-102) | `owner.record_edit._check_stored_doc` (before `form.save`); `central.services.edit_direct` (DIRECT_CARD calls `check_expense_change`) |
 | Old mismatched document: owner picks the right figure (expense page; home «سند ناهمسان») | `central.services.resolve_options` / `resolve_doc` / `mismatched_documents` |
 | Central page edit / void of a supplier payment (no dead end) | `central.services.direct_kind` «supplier», `edit_direct`, `void_direct` → `parties.services.void_barat` |
 | Cash report moved: automatic settlement, hand-made payments / barats, customer debts / payments take its date | `parties.services.sync_closing_barats` (`_follow_closing_date`), `branch.services._follow_report_date` (both from `refresh_day`) |

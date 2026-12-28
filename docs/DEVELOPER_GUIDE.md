@@ -469,3 +469,37 @@ openings. Refused in production and for any DB outside `data/dev/`. Take a backu
 | Branch daily expenses over a range (= day_summary.expenses) (T-085) | `branch.services.daily_expenses` / `daily_expenses_many` |
 | Menus (owner bar of 4 + «بیشتر», branch items of 4, manager badge) (T-086, D-101) | `core.context_processors.nav` / `owner_groups` (`OWNER_MAIN`) / `branch_tab_items` / `branch_more_items` / `central_waiting`; pages `owner:more`, `branch:more` (`templates/core/more.html`) |
 | Minimum sizes for the working pages (14px text, 44px controls; not the home) (T-086) | `static/css/app.css` block «T-086» (`--t-min`, `--tap`) |
+
+## 12. One event, one source record (T-101, D-119)
+
+Rule (owner, 1405/10/07 (2026-12-28)): one event has one source record. Other places read it live. If a copy is
+unavoidable, one sync function updates it in the same transaction on every path. A figure that is fixed on purpose is
+on the list below, with the reason. Every model with an amount, a quantity or a business date is in
+`apps/core/links_registry.py` (LIVE / SYNC / FIXED + why); `apps/core/tests_t101.py` fails when one is missing, and
+every SYNC entry names its table test there.
+
+| Rule | The one function |
+|---|---|
+| Which central payments follow their expense (auto payment; «پرداخت به تأمین‌کننده‌ی مرکزی» = expense + barat + central payment, part = expense − other live payments, refused ≤ 0; a plain payment of the WHOLE expense) and which stay as typed (partial) | `central.services.expense_links` |
+| Expense edited / voided → its followers (amount, date, void), under the branch lock | `central.services.sync_auto_payment` (`_follow_barat`) |
+| ✎ on a follower payment or its barat → the expense follows | `central.services.sync_auto_expense` (`payment_follows_expense`) |
+| Guard before an expense change (fixed payments; an old mismatched document is refused until the owner picks) | `central.services.check_expense_change` |
+| Old mismatched document: owner picks the right figure (expense page; home «سند ناهمسان») | `central.services.resolve_options` / `resolve_doc` / `mismatched_documents` |
+| Central page edit / void of a supplier payment (no dead end) | `central.services.direct_kind` «supplier», `edit_direct`, `void_direct` → `parties.services.void_barat` |
+| Cash report moved: automatic settlement, hand-made payments / barats, customer debts / payments take its date | `parties.services.sync_closing_barats` (`_follow_closing_date`), `branch.services._follow_report_date` (both from `refresh_day`) |
+| Staff payment link holds by employee id; ✎ = the expense page | `personnel.services.link_expense(stored=…)`; list label `branch_tags.staff_title` |
+| End of work only through the normal path (✎ delete too) | `personnel.services.deactivate_employee` / `resign_employee` (`record_edit.SKIP_FOR`) |
+| Manager ✎ on a confirmed invoice = proposal; owner ✎ closes an open proposal | `central.services.propose_change` / `_close_open_change` (from `record_edit.save_edit`) |
+| Purchase request made from an older purchase never overwrites it | `warehouse.purchases.close_stale_drafts` / `draft_is_stale` |
+| Goods loan with an item moves stock (approved only, live) | `warehouse.stock._loan_moves` |
+| Goods exit «بدون قیمت» takes the price once valid; a set value never changes | `finance.goods.fill_unpriced` |
+| READ-ONLY check of old records (exit 1 when found) | `manage.py check_links` (= `check_central_links` + `core.link_check`) |
+
+FIXED ON PURPOSE (these do not follow later changes):
+- the price on an issued invoice line (a later purchase price or price version never changes it);
+- the value of a goods exit once it has a price;
+- a recorded real count and a recorded real card balance;
+- «شروع از این موجودی» and every other opening amount and its date;
+- an edit that waits for the other side: the confirmed figures count until approval;
+- dish analysis «از امروز به بعد» (earlier days keep the earlier analysis);
+- an announced contest result, and an owner figure typed over a computed one.

@@ -72,6 +72,12 @@ Who writes what in a task file: PM = header, Goal, Acceptance criteria, Constrai
 - Tool use (owner, 1405/09/26 (2026-12-17), T-049) — fewer permission prompts: read and search files with the built-in
   Read, Grep and Glob tools, not shell `grep` / `sed` / `cat`; in shell commands never use `cd` and never build paths
   from variables — use plain relative paths inside the repo (e.g. `.venv/Scripts/python.exe src/server/manage.py test`).
+- One event, one source record (owner, 1405/10/07 (2026-12-28), T-101, D-119): other places read it live. If a copy
+  is unavoidable, ONE sync function updates it in the same transaction on every path (create, edit page, ✎, date
+  change, void, owner delete, restore, approve, undo). A figure fixed on purpose is on the list in
+  [docs/DEVELOPER_GUIDE.md §12](docs/DEVELOPER_GUIDE.md), with the reason. A new model with an amount, a quantity or a
+  business date is added to `apps/core/links_registry.py` (LIVE / SYNC / FIXED) — `apps/core/tests_t101.py` fails
+  otherwise. The owner must never have to correct the second place by hand.
 - Shell hygiene (owner, 1405/09/28 (2026-12-19)) — to avoid permission prompts: no `cd … &&` / `;` chains; no paths
   built from variables; no `cmd /c`; create or change files only with the Edit/Write tools (never `sed`, `awk`,
   `cat >>`, `echo >`); temp files only inside the repo and gitignored, e.g. named `*.tmp` (never system temp).

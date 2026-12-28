@@ -366,6 +366,14 @@ Check the diff for:
      (b) Dishes: units only gram / piece / portion; koobideh dishes (`Dish.secret`) never write rows to the audit log; the
      conversion keeps the stock (grams = skewers × 1000 ÷ factor, 3 decimals); a count rule change other than «empty bain /
      skewer box = none» = BLOCKER.
+   - **One event, one source record (owner 1405/10/07, T-101, D-119)** — other places read it live; if a copy is
+     unavoidable, ONE sync function updates it in the same transaction on every path (create, edit page, ✎, date
+     change, void, owner delete, restore, approve, undo); a figure fixed on purpose is on the list in
+     `docs/DEVELOPER_GUIDE.md` §12 with its reason. A new model with an amount, quantity or business date missing from
+     `apps/core/links_registry.py`, or a write path that changes one place and not its copy = BLOCKER.
+     A payment to a central supplier is ONE document: expense, barat and central payment always have the same amount,
+     date and void state (`central.services.expense_links` / `sync_auto_payment` / `sync_auto_expense`). An old
+     mismatched record is never changed silently (the owner picks, `resolve_doc`).
 7. Also: money as float (must be integer rial), calculations in views/templates, missing data shown as 0 instead of
    «داده ثبت نشده» / «ناقص», business rules changed without a D-entry, new tests missing for changed behaviour.
 

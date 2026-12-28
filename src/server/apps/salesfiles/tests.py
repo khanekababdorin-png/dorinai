@@ -455,7 +455,8 @@ class SeparationTests(Base):
         # only the count of the missing nights, and (T-093f) the box of the open day in «گزارش صندوق» — display only,
         # the cash figures never read a sales file (test_cash_figures_never_read_the_sales_file)
         # T-094 (owner): the warehouse reads the night QUANTITIES (night_rows) and the dish codes (codes_seen), never an amount
-        allowed = {"home/services.py", "branch/views.py", "warehouse/use.py", "warehouse/dishes.py"}
+        allowed = {"home/services.py", "branch/views.py", "warehouse/use.py", "warehouse/dishes.py",
+                   "core/links_registry.py"}     # T-101 (D-119): only NAMES the models (LIVE / SYNC / FIXED), reads nothing
         for p in root.rglob("*.py"):
             rel = p.relative_to(root).as_posix()
             if rel.startswith("salesfiles/") or "tests" in rel:

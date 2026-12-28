@@ -971,3 +971,29 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   the log writes only «تغییر کرد». A dish with koobideh contains dish 5 (or 4 / 30) with the same count IN PLACE of the
   old row; a dish the owner saved himself is not overwritten (its old row reads as before until he saves it).
   Money, access, prices, debts and balances: unchanged.
+* [DONE-REVIEW] (owner 1405/10/07 (2026-12-28), D-119, T-101) **One change, every place.** Every add, edit, date change,
+  void, delete or restore in one place shows at the same moment in every related place (cards, cash, both central
+  debts, warehouse, invoices, purchases, personnel, partner exits, home page, reports), all branches and central, every
+  role that may edit; the owner never corrects the second place by hand. Standing rule: one event has one source
+  record; other places read it live; if a copy is unavoidable, one sync function updates it in the same transaction on
+  every path; a figure fixed on purpose is on the list (docs/DEVELOPER_GUIDE.md §12) with the reason.
+  (1) A payment to a central supplier is ONE document: expense + barat + central payment always have the same amount,
+  date and void state; the expense leads, the owner's ✎ on the barat / central payment changes the expense. Another live
+  payment from the same expense: the document's part = expense − those; refused at zero or less. A plain central
+  payment that is the only live payment and equals the whole expense follows amount, date and void; a partial one stays
+  as typed (double-use guard kept). (Supersedes «void the payment first» for these payments; line «Guards:» above.)
+  (2) A cash report moved to another date takes its automatic settlement, its hand-made central payments, its customer
+  debts and their payments to the new date.
+  (3) Old mismatched records are never repaired automatically: the read-only `manage.py check_links` lists them; the
+  owner picks the right figure in the app (a manager gets «مالک باید تأیید کند»).
+  (4) The ✎ gives the same result as the normal page: staff payment person / kind / salary month (a saved link holds by
+  the employee id; a renamed person's payments show the new name), end of work only with last day + reason (period
+  closed), a manager's ✎ on a confirmed invoice is a proposal (D-084), an owner edit closes an open proposal.
+  (5) A purchase request made from an older state of the purchase is closed when the purchase is edited or voided and
+  never overwrites it. (6) «قرض کالا» may name a warehouse item (kg / count): an APPROVED loan lowers the lender's
+  stock and raises the borrower's, an approved return the opposite; quantity only, no money; old loans unchanged.
+  (7) A goods exit «بدون قیمت» takes the price once one is valid for its day; a set value never changes.
+  FIXED ON PURPOSE: issued invoice line prices; a goods exit's value once priced; recorded real counts and real card
+  balances; «شروع از این موجودی» and every opening; an edit waiting for the other side (confirmed figures count until
+  approval); dish analysis «از امروز به بعد»; an announced contest result and an owner figure typed over a computed one.
+  No other change to money rules, access or day limits; no new approval step.

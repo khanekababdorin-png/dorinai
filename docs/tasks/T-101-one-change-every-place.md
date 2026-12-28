@@ -71,5 +71,21 @@ Existing tests changed because they expected the old behaviour: `parties.tests.B
 `personnel.tests_t042.ManagerEditorGuardTests` (invoice → proposal), `salesfiles.tests.SeparationTests` (the registry
 may name the sales-file models).
 
-## 7. Read-only command for the server
-`python manage.py check_links` (includes `check_central_links`). Writes nothing; exit code 1 when anything is found.
+## 7. Implementation report and read-only command for the server
+Implementation: §3 above; commits 9960912 (part A), 83f2f2a (part B), d7beeba (part C) on
+feature/shahin-central-account-files, pushed; no merge to main, no server update.
+Server, after the next update (read only): `python manage.py check_links` (includes `check_central_links`). Writes
+nothing; exit code 1 when anything is found.
+
+## 8. Test result (exact)
+`manage.py test --parallel`: Ran 1245 tests, OK (713 s); `check`: no issues; `makemigrations --check --dry-run`: no
+changes. /task-close reused this result (no file under `src/` changed since the run).
+
+## 9. finance-reviewer WARN findings
+- Part A (all fixed before commit): BLOCKER silent change of an old mismatched document on a note-only save; WARN
+  fixed-payment date guard in the reverse sync / resolve; guard checked outside the branch lock; reverse follower test
+  not matching `_split_links`; a live expense with both supplier records voided shows only in the command (documented).
+- Part B (PASS): fixed — a kind change lost by the stored-link shortcut, staff rows printed an amount, central staff
+  not checked, loan item not limited to the stock list, `select_related("employee")`, exit price after a restore.
+  Open (BACKLOG): a manager's ✎ proposal carries only the invoice-change fields; no test of a loan with a branch whose
+  stock switch is off.

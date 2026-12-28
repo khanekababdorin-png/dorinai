@@ -11,6 +11,7 @@ from django.views.decorators.http import require_POST
 
 from apps.accounts.permissions import branch_access
 from apps.core import audit, jalali
+from apps.core.db import lock_location
 from apps.core.deleted import hide_deleted
 from apps.core.models import AuditLog
 from apps.core.names import OWNER
@@ -435,11 +436,14 @@ def expense_edit(request, pk):
         "expense_date": e.expense_date, "expense_time": e.expense_time.strftime("%H:%M"), "amount": e.amount,
         "description": e.description, "payment_source": e.payment_source, "source_note": e.source_note,
         "salary_month": f"{e.salary_jyear}/{e.salary_jmonth:02d}" if e.salary_jyear else ""})
-    if request.method == "POST" and form.is_valid() and _date_ok(request, form, "expense_date")             and _central_ok(form, e) and _salary_ok(request, form, e):
+    if request.method == "POST" and form.is_valid() and _date_ok(request, form, "expense_date")             and _central_ok(form, e, request.user) and _salary_ok(request, form, e):
         d = form.cleaned_data
         before = e.snapshot()
         try:
             with transaction.atomic():
+                lock_location(loc)          # T-101 (finance-reviewer): the guard again, under the branch lock
+                central_services.check_expense_change(Expense.objects.get(pk=e.pk), new_amount=d["amount"],
+                                                      new_date=d["expense_date"], user=request.user)
                 for k in ("expense_date", "expense_time", "amount", "payment_source"):
                     setattr(e, k, d[k])
                 e.description, e.source_note = d["description"].strip(), d["source_note"].strip()
@@ -449,16 +453,39 @@ def expense_edit(request, pk):
                 audit.log(request, "expense.update", obj=e, location=loc, before=before, after=e.snapshot(),
                           summary=f"ویرایش هزینه — {e.description}")
                 review.on_expense_saved(request, e)
-                central_services.sync_auto_payment(request, e)     # T-029: its linked central payment follows
+                # T-029 / T-101 (D-119): the payments that follow it (supplier payment: barat + central payment)
+                central_services.sync_auto_payment(request, e, old_amount=before["amount"])
         except services.BusinessError as err:          # T-049: e.g. the central-staff double-use guard; nothing saved
             form.add_error(None, f"{err} چیزی ذخیره نشد.")
         else:
             messages.success(request, "تغییرات هزینه ذخیره شد.")
             _warn_source_balance(request, e)
             return redirect(f"{_url('branch:expense_list', loc)}?date={jalali.format_input(e.expense_date)}")
+    mismatch = central_services.doc_mismatch(e)       # T-101: an old mismatched document — the owner picks
     return render(request, "branch/expense_form.html", {"form": form, "title": "ویرایش هزینه", "expense": e,
                                                         "files": attachments_for(e), "link": f"expense:{e.pk}",
-                                                        "history": _history("Expense", e.pk)})
+                                                        "history": _history("Expense", e.pk),
+                                                        "mismatch": bool(mismatch),
+                                                        "resolve_options": (central_services.resolve_options(e)
+                                                                            if mismatch and request.user.is_owner
+                                                                            else []),
+                                                        "mismatch_message": (central_services.mismatch_message(request.user)
+                                                                             if mismatch else "")})
+
+
+@require_POST
+@branch_access(write=True)
+def expense_resolve(request, pk):
+    """T-101 (owner only): pick the right figure of an old mismatched supplier / central payment document."""
+    loc = request.location
+    e = _own_expense(request, pk)
+    try:
+        central_services.resolve_doc(request, e, request.POST.get("pick", ""))
+    except services.BusinessError as err:
+        messages.error(request, str(err))
+    else:
+        messages.success(request, "مبلغ درست انتخاب شد؛ هزینه، تسویه و پرداخت به مرکزی اکنون یکی هستند.")
+    return redirect(reverse("branch:expense_edit", args=[loc.code, e.pk]))
 
 
 @follow_next
@@ -472,19 +499,21 @@ def expense_void(request, pk):
         return _window_denied(request, f"{_url('branch:expense_list', loc)}?date={jalali.format_input(e.expense_date)}")
     form = VoidForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
+        before = e.snapshot()
         try:
-            central_services.check_expense_change(e, voiding=True)
+            with transaction.atomic():
+                lock_location(loc)          # T-101 (finance-reviewer): the guard is checked under the branch lock
+                e = Expense.objects.get(pk=e.pk)
+                central_services.check_expense_change(e, voiding=True, user=request.user)
+                e.is_void, e.voided_by, e.voided_at = True, request.user, timezone.now()
+                e.void_reason = form.cleaned_data["reason"]
+                e.save()
+                audit.log(request, "expense.void", obj=e, location=loc, before=before, after=e.snapshot(),
+                          summary=f"ابطال هزینه {format_amount(e.amount)} ریال. دلیل: {e.void_reason}")
+                central_services.sync_auto_payment(request, e)     # T-029 / T-101: its followers are voided too
         except services.BusinessError as err:
             messages.error(request, str(err))
             return redirect(f"{_url('branch:expense_list', loc)}?date={jalali.format_input(e.expense_date)}")
-        before = e.snapshot()
-        with transaction.atomic():
-            e.is_void, e.voided_by, e.voided_at = True, request.user, timezone.now()
-            e.void_reason = form.cleaned_data["reason"]
-            e.save()
-            audit.log(request, "expense.void", obj=e, location=loc, before=before, after=e.snapshot(),
-                      summary=f"ابطال هزینه {format_amount(e.amount)} ریال. دلیل: {e.void_reason}")
-            central_services.sync_auto_payment(request, e)     # T-029: its linked central payment is voided too
         messages.success(request, "هزینه باطل شد (حذف نشده و در سوابق باقی می‌ماند).")
         return redirect(f"{_url('branch:expense_list', loc)}?date={jalali.format_input(e.expense_date)}")
     return render(request, "branch/void_confirm.html", {
@@ -859,11 +888,11 @@ def _salary_ok(request, form, expense=None):
     return True
 
 
-def _central_ok(form, expense):
+def _central_ok(form, expense, user):
     """An expense used as a payment source to the central office keeps its day and at least the used amount."""
     try:
         central_services.check_expense_change(expense, new_amount=form.cleaned_data["amount"],
-                                              new_date=form.cleaned_data["expense_date"])
+                                              new_date=form.cleaned_data["expense_date"], user=user)
     except services.BusinessError as e:
         form.add_error(None, str(e))
         return False

@@ -1127,16 +1127,39 @@ def create_barat(request, *, location, day, source_key, amount, client_token, ac
 
 # ------------------------------------------------------------------ T-014: automatic barat from the cash closing
 
+def _follow_closing_date(request, closing):
+    """T-101: live hand-made central payments (and their barats) from this report take the report's date."""
+    day = closing.business_date
+    for p in (CentralPayment.objects.filter(closing=closing, is_void=False).exclude(paid_on=day)
+              .exclude(barat__origin=Barat.Origin.CLOSING)):
+        before = p.snapshot()
+        p.paid_on = day
+        p.save(update_fields=["paid_on"])
+        audit.log(request, "central_payment.update", obj=p, location=closing.location, before=before,
+                  after=p.snapshot(), summary=f"تاریخ پرداخت به مرکزی هم‌گام با تاریخ گزارش صندوق: "
+                                              f"{jalali.format_date(day)}")
+    for b in Barat.objects.filter(closing=closing, is_void=False).exclude(barat_date=day).exclude(
+            origin=Barat.Origin.CLOSING):
+        before = b.snapshot()
+        b.barat_date = day
+        b.save(update_fields=["barat_date"])
+        audit.log(request, "barat.update", obj=b, location=closing.location, before=before, after=b.snapshot(),
+                  summary=f"تاریخ تسویه مرکزی {b.number} هم‌گام با تاریخ گزارش صندوق: {jalali.format_date(day)}")
+
+
 def sync_closing_barats(request, closing):
     """T-014 (owner 1405/09/23, D-032): every amount on a CENTRAL supplier's «پوز X» in a cash closing is ALWAYS a
     payment of the branch's debt to central. Called by apps/branch save_closing after the «اشخاص» rows are replaced:
     per (closing, person) ONE automatic barat (origin «closing») = Σ current rows − what earlier manual barats /
     payments already use. A changed amount voids the automatic barat (with its central payment) and records a new
-    one; a removed row voids it. Never for historic closings (auto_barat False)."""
-    if not closing.auto_barat:
-        return
+    one; a removed row voids it. Never for historic closings (auto_barat False).
+    T-101 (D-119): a report moved to another date takes its automatic barat (and central payment) with it, and the
+    hand-made payments / barats from its «پوز X» rows follow the report's date (their day IS the report's day)."""
     location = closing.location
     lock_location(location)
+    _follow_closing_date(request, closing)
+    if not closing.auto_barat:
+        return
     totals = {}
     accounts = {}
     # T-024: a soft-deleted report, or a shift report covered by «کل شیفت» (its rows are inside the full report),
@@ -1156,7 +1179,8 @@ def sync_closing_barats(request, closing):
         if auto:
             other = other.exclude(pk=auto.central_payment_id)
         target = max(totals.get(pid, 0) - (other.aggregate(s=Sum("amount"))["s"] or 0), 0)
-        if auto and auto.amount == target:
+        if auto and auto.amount == target and auto.barat_date == closing.business_date \
+                and auto.central_payment.paid_on == closing.business_date:      # T-101: the date too
             continue
         if auto:
             _void_barat_record(request, auto, "اصلاح خودکار پس از ویرایش گزارش صندوق")
@@ -1376,6 +1400,10 @@ def void_barat(request, barat, reason):
         raise BusinessError("این تسویه‌ی مرکزی خودکار از گزارش صندوق ساخته شده است؛ برای تغییر یا حذف آن، ردیف «اشخاص» همان "
                             "گزارش صندوق را ویرایش کنید.")
     _check_barat_write(request.user, barat.location, barat.barat_date)
+    lock_location(barat.location)
+    if barat.origin == Barat.Origin.SUPPLIER and barat.expense_id and not barat.expense.is_void:
+        # T-101 (D-119): the expense goes with it — not while another payment still uses it (double-use guard)
+        central_services.check_expense_change(barat.expense, voiding=True, user=request.user)
     _void_barat_record(request, barat, reason)
     if barat.origin == Barat.Origin.SUPPLIER and barat.expense_id:
         e = barat.expense

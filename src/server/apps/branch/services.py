@@ -979,7 +979,6 @@ def _owner_or_branch_writer(request, closing):
         raise BusinessError("دسترسی حذف یا بازگردانی این گزارش را ندارید.")
 
 
-@transaction.atomic
 def _manual_central_payments(closings):
     """Live central payments / barats made BY HAND from these reports' «پوز X» rows (not automatic barats)."""
     from apps.central.models import CentralPayment
@@ -995,6 +994,7 @@ def check_no_manual_payments(closings, what):
                             f"{what} آن را دو بار حساب می‌کند. اول آن پرداخت‌ها را در «حساب با مرکزی» باطل کنید (پرداخت به تأمین‌کننده‌ی مرکزی: {OWNER} با ✎ همان پرداخت).")
 
 
+@transaction.atomic          # T-101 (item 6): was on _manual_central_payments (a query), belongs here
 def void_closing(request, closing: CashClosing, reason: str):
     """T-024 (3): OWNER soft delete of a whole cash report. Nothing is removed: the report and its rows stay, count
     nowhere, and can be restored. Its automatic barats are voided by refresh_day (recreated on restore).

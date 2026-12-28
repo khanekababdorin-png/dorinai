@@ -3,7 +3,8 @@
 ONE generic editor for a whitelist of models (REGISTRY). Owner only (views AND this module).
 - Edit: every plain stored field of the record (amounts, dates, texts, flags). Keys, links to other records,
   «who/when» fields and void fields are not offered. Guards that protect other records still run
-  (an expense used for a central payment cannot be moved or lowered below the used amount).
+  (an expense used for a PARTIAL central payment cannot be moved or lowered below the used amount; T-101: the
+  payments that follow an expense — central.services.expense_links — change with it, both ways).
 - Delete = SOFT delete, never a database delete: voidable records are voided with a reason (through the existing
   service where one exists, so linked records follow); records with «فعال» are deactivated.
 - Every edit/delete writes the AuditLog with the old (before) and new (after) values.
@@ -237,7 +238,7 @@ def save_edit(request, obj, form):
     if model._meta.label_lower == "branch.expense":
         from apps.central.services import check_expense_change
         # KEPT blocking (T-024, finance-reviewer): an expense used for a central payment / barat
-        check_expense_change(old, new_amount=new.amount, new_date=new.expense_date)
+        check_expense_change(old, new_amount=new.amount, new_date=new.expense_date, user=request.user)
         from apps.personnel.services import check_central_staff_link
         check_central_staff_link(new)      # T-049: a central-payment source never also a central-staff payment
     if hasattr(new, "updated_by_id"):
@@ -256,9 +257,6 @@ def save_edit(request, obj, form):
         raise BusinessError("این تغییر با یک رکورد فعال دیگر تکراری می‌شود (مثلاً همان روز و شیفت)؛ "
                             "اول آن رکورد را حذف کنید.")
     _check_new_values(request, new)
-    if model._meta.label_lower == "central.centralpayment":
-        from apps.central.services import check_payment_caps
-        check_payment_caps(new)        # T-043: the same double-use cap as creating a payment (rolls back the edit)
     if model._meta.label_lower == "central.centralinvoice" and not request.user.is_owner:
         # T-042 (finance-reviewer): a branch manager's change goes back to central for confirmation (as save_invoice)
         from apps.central.models import CentralInvoice
@@ -267,10 +265,17 @@ def save_edit(request, obj, form):
     _after_edit(request, old, new)
     if model._meta.label_lower == "branch.expense":
         from apps.central.services import sync_auto_payment
-        sync_auto_payment(request, new)                     # T-029: the linked central payment follows
-    elif model._meta.label_lower == "central.centralpayment":
-        from apps.central.services import sync_auto_expense
-        sync_auto_expense(request, new)                     # T-029: the linked card expense follows
+        sync_auto_payment(request, new, old_amount=old.amount)   # T-029 / T-101: the payments that follow it
+    elif model._meta.label_lower in ("central.centralpayment", "parties.barat"):
+        # T-101 (D-119): the card expense (and the barat / payment) follow; then the same double-use cap as creating
+        # a payment (T-043; rolls the whole edit back)
+        from apps.central.models import CentralPayment
+        from apps.central.services import check_payment_caps, sync_auto_expense
+        pay = CentralPayment.objects.filter(pk=new.pk if model is CentralPayment else new.central_payment_id).first()
+        if pay is not None:
+            sync_auto_expense(request, pay, old_amount=old.amount)
+            pay.refresh_from_db()
+            check_payment_caps(pay)
     changed = {k: (before.get(k), v) for k, v in snapshot(new).items() if before.get(k) != v}
     audit.log(request, "owner.record_edit", obj=new, location=location_of(new), before=before, after=snapshot(new),
               summary=f"ویرایش {_who(request)}: {model._meta.verbose_name} #{new.pk} — "
@@ -386,9 +391,9 @@ def soft_delete(request, obj, reason):
     elif label in services_void:
         services_void[label](request, obj, reason)        # the service writes its own audit entry too
     elif label == "branch.expense":
-        central_services.check_expense_change(obj, voiding=True)
+        central_services.check_expense_change(obj, voiding=True, user=request.user)
         _generic_void(request, obj, reason)
-        central_services.sync_auto_payment(request, obj)    # T-029: void the linked central payment too
+        central_services.sync_auto_payment(request, obj)    # T-029 / T-101: its followers are voided too
     elif hasattr(obj, "is_void"):
         _generic_void(request, obj, reason)
     elif hasattr(obj, "is_active"):

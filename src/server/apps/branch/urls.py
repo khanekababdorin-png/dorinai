@@ -15,6 +15,7 @@ urlpatterns = [
     path(p + "expenses/new/", views.expense_create, name="expense_create"),
     path(p + "expenses/<int:pk>/edit/", views.expense_edit, name="expense_edit"),
     path(p + "expenses/<int:pk>/void/", views.expense_void, name="expense_void"),
+    path(p + "expenses/<int:pk>/resolve/", views.expense_resolve, name="expense_resolve"),     # T-101 (owner)
     path(p + "expenses/<int:pk>/delete/", views.expense_delete, name="expense_delete"),   # T-037
     path(p + "closings/", views.closing_list, name="closing_list"),
     path(p + "closings/new/", views.closing_form, name="closing_new"),

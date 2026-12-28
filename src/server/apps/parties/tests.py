@@ -322,9 +322,9 @@ class BaratTests(Base):
     def test_void_removes_both_effects_and_frees_the_source(self):
         self.post_barat()
         b = Barat.objects.get()
-        with self.assertRaises(services.BusinessError):     # the central payment alone cannot be voided
-            central_services.void_payment(req(self.mgr), b.central_payment, "x")
-        services.void_barat(req(self.mgr), b, "اشتباه ثبت شد")
+        # (Superseded 1405/10/07, T-101 / D-119: voiding the central payment alone was refused with a message that
+        #  pointed elsewhere; now it voids the barat with it — one document, never a dead end.)
+        central_services.void_payment(req(self.mgr), b.central_payment, "اشتباه ثبت شد")
         b.refresh_from_db()
         self.assertTrue(b.is_void and b.central_payment.is_void)
         self.assertEqual(central_services.balance(self.shahin).balance, 1_000_000)

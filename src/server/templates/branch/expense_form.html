@@ -5,6 +5,19 @@
 <div class="page-head"><h1>{{ title }}</h1>
   {% url 'branch:expense_list' request.location.code as back_url %}{% include "branch/_back.html" with url=back_url %}
 </div>
+{% if mismatch %}{# T-101 (D-119): an old document whose three records differ — never changed silently #}
+<div class="card narrow box" role="alert">
+  <p><strong>{{ mismatch_message }}</strong></p>
+  {% if resolve_options %}
+  <form method="post" action="{% url 'branch:expense_resolve' request.location.code expense.pk %}" class="choice-list">
+    {% csrf_token %}
+    {% for key, amount, day, label in resolve_options %}
+    <button type="submit" name="pick" value="{{ key }}" class="btn btn--ghost">{{ label }}: {{ amount|rial }} ریال — {{ day|jdate }}</button>
+    {% endfor %}
+  </form>
+  {% endif %}
+</div>
+{% endif %}
 <form method="post" class="card form narrow" novalidate{% if form.errors %} data-dirty{% endif %}>
   {% csrf_token %}
   {% if request.POST.next %}<input type="hidden" name="next" value="{{ request.POST.next }}">{% endif %}

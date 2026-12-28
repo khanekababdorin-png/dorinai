@@ -303,7 +303,7 @@ def _owner_extras(day, locs) -> dict:
     """The owner only: «منتظر شما» (everything that waits for an owner action) and the closed «سایر» part (old
     dashboard items that have no window yet — nothing is lost)."""
     from apps.branch import services as branch
-    from apps.central.services import pending_changes, pending_invoices
+    from apps.central.services import mismatched_documents, pending_changes, pending_invoices
     from apps.personnel.services import pending_bonuses
     from apps.sitefeed.services import unseen_count
 
@@ -313,6 +313,7 @@ def _owner_extras(day, locs) -> dict:
         "changes": pending_changes(),                 # T-066 (D-084)
         "site": unseen_count(),                       # T-081 (D-098): database only, never a fetch here
         "shortages": branch.open_shortage_alerts(),   # T-054 (D-065): until «دیدم»
+        "links": mismatched_documents(),              # T-101 (D-119): old documents whose three records differ
     }
     waiting["any"] = any(waiting.values())
     waiting["invoice_count"] = len(waiting["invoices"]) + len(waiting["changes"])     # a count of items, not money

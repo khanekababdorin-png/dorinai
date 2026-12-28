@@ -356,7 +356,10 @@ def void_payment(request, payment: CentralPayment, reason: str):
         raise BusinessError("این پرداخت قبلاً باطل شده است.")
     b = payment.barat_obj
     if b is not None:      # both effects of a barat are voided together (apps/parties.services.void_barat)
-        raise BusinessError(named("این پرداخت خودکار از پرداخت به تأمین‌کننده‌ی مرکزی ساخته شده است؛ آن را از گزارش صندوق یا کارت همان روز اصلاح کنید؛ مالک با ✎ همین پرداخت ابطال می‌کند."))
+        from apps.parties.services import void_barat     # T-101: one document, voided together (never a dead end)
+        if b.origin == "closing":
+            raise BusinessError("این پرداخت خودکار از ردیف «پوز» گزارش صندوق است؛ همان ردیف را در گزارش صندوق اصلاح کنید.")
+        return void_barat(request, b, reason)
     check_edit_day(request.user, payment.location, payment.paid_on)
     before = payment.snapshot()
     payment.is_void, payment.voided_by, payment.voided_at, payment.void_reason = True, request.user, timezone.now(), reason
@@ -866,21 +869,116 @@ def check_payment_caps(payment):
                                 "چیزی ذخیره نشد.")
 
 
-def check_expense_change(expense, new_amount=None, new_date=None, voiding=False):
-    """An expense used as a payment source cannot be voided, moved to another day, or reduced below the
-    amount already used. T-029: a payment that CREATED the expense (auto_expense) is not a blocker — the two are one
-    document and follow each other (sync_auto_payment)."""
-    used = (CentralPayment.objects.filter(expense_id=expense.pk, is_void=False, auto_expense=False)
-            .aggregate(s=Sum("amount"))["s"] or 0)
+# ------------------------------------------------------------------ T-101 (owner, D-119): one document, one truth
+# An expense and the central payments made FROM it. THE ONE rule of which payments follow the expense (amount, date,
+# void — in the same transaction, sync_auto_payment) and which stay as typed (the double-use guard keeps them):
+#   follows  a payment that created the expense (auto_expense, T-029);
+#            the central payment of a «پرداخت به تأمین‌کننده‌ی مرکزی» (barat origin SUPPLIER: expense + barat + central
+#            payment are ONE document) — its part = the expense minus the other live payments from it;
+#            a plain payment (with or without a hand-made barat) that is the ONLY live payment and equals the WHOLE
+#            expense.
+#   fixed    every other live payment (a partial payment stays as typed).
+
+@dataclass
+class ExpenseLinks:
+    follow: list            # [CentralPayment] that follow the expense
+    fixed: list             # [CentralPayment] that stay as typed
+
+    @property
+    def fixed_sum(self):
+        return sum(p.amount for p in self.fixed)
+
+    def target(self, expense, p):
+        """The amount payment `p` (a follower) must have for this expense."""
+        return expense.amount if p.auto_expense else expense.amount - self.fixed_sum
+
+
+def _origin(p):
+    b = p.barat_obj
+    return b.origin if b is not None else ""
+
+
+def expense_links(expense, as_amount=None) -> ExpenseLinks:
+    """Live central payments from `expense`, split into followers and fixed ones (see above). `as_amount` = the
+    expense amount the «whole expense» test compares with (the STORED amount before an edit; default: current)."""
+    live = list(CentralPayment.objects.filter(expense_id=expense.pk, is_void=False).select_related("barat")
+                .order_by("id"))
+    return _split_links(expense, live, as_amount)
+
+
+def _split_links(expense, live, as_amount=None) -> ExpenseLinks:
+    """The pure part of expense_links (also used in bulk by mismatched_documents): `live` = the expense's live
+    payments in id order, their barat selected."""
+    from apps.parties.models import Barat
+    follow, fixed = [], []
+    supplier_taken = False
+    for p in live:
+        if p.auto_expense:
+            follow.append(p)
+        elif _origin(p) == Barat.Origin.SUPPLIER and not supplier_taken:
+            follow.append(p)
+            supplier_taken = True
+        else:
+            fixed.append(p)
+    if not follow and len(fixed) == 1 and fixed[0].amount == (expense.amount if as_amount is None else as_amount):
+        follow, fixed = fixed, []                       # the whole expense paid by one plain payment
+    return ExpenseLinks(follow, fixed)
+
+
+def doc_mismatch(expense, links=None) -> list:
+    """T-101: the followers of a LIVE expense whose amount / date (or their barat's) differ from what the rule says —
+    old records written before D-119 (some corrected by hand). Never fixed silently: the owner picks the right figure
+    (resolve_doc). Returns [CentralPayment]."""
+    if expense.is_void:
+        return []
+    links = links or expense_links(expense)
+    out = []
+    for p in links.follow:
+        b = p.barat_obj
+        if p.auto_expense or _origin(p) == "supplier_payment":
+            if (p.amount, p.paid_on) != (links.target(expense, p), expense.expense_date) or (
+                    b is not None and (b.amount, b.barat_date, b.is_void) != (p.amount, p.paid_on, False)):
+                out.append(p)
+    return out
+
+
+def mismatch_message(user):
+    from apps.core.names import OWNER
+    if getattr(user, "is_owner", False):
+        return ("مبلغ یا تاریخ این هزینه با پرداخت به مرکزیِ همراهش یکی نیست (ثبت قدیمی). اول در صفحه‌ی همین هزینه "
+                "مبلغ درست را انتخاب کنید. چیزی ذخیره نشد.")
+    return (f"مبلغ این هزینه با پرداخت به مرکزیِ همراهش یکی نیست (ثبت قدیمی)؛ {OWNER} باید مبلغ درست را تأیید کند. "
+            "چیزی ذخیره نشد.")
+
+
+def check_expense_change(expense, new_amount=None, new_date=None, voiding=False, user=None):
+    """Before an expense (the STORED one) is edited or voided. T-101 (D-119): its followers (expense_links) change with
+    it, so they never block; a payment that stays as typed (fixed) keeps the double-use guard: the expense then keeps
+    its day, is not voided, and keeps at least that amount — a «پرداخت به تأمین‌کننده‌ی مرکزی» beside such a payment
+    keeps more than zero. An old mismatched document is changed only after the owner picked the right figure
+    (resolve_doc); the owner may still void it (all three together)."""
+    links = expense_links(expense)
+    # finance-reviewer T-101 BLOCKER: ANY save of a mismatched live expense (also only its note / time / card) would
+    # make its followers take the expense's figure — so every save is refused until the owner picked (resolve_doc)
+    if doc_mismatch(expense, links) and not (voiding and getattr(user, "is_owner", False)):
+        raise BusinessError(mismatch_message(user))
+    used = links.fixed_sum
     if not used:
         return
+    where = ("«حساب با مرکزی» (یا اگر تسویه‌ی مرکزی است، همان تسویه)")
     if new_date is not None and new_date != expense.expense_date:
-        raise BusinessError("این هزینه منبع پرداخت به مرکزی است؛ تاریخ آن را نمی‌توان تغییر داد. "
-                            "ابتدا پرداخت مربوط را در «حساب با مرکزی» باطل کنید.")
+        raise BusinessError(f"از این هزینه پرداخت دیگری به مرکزی ({format_amount(used)} ریال) هم ثبت شده است؛ تاریخ آن "
+                            f"را نمی‌توان تغییر داد. اول آن پرداخت را در {where} باطل کنید.")
     if voiding:
-        raise BusinessError(f"این هزینه منبع پرداخت به مرکزی ({format_amount(used)} ریال) است. "
-                            f"ابتدا پرداخت مربوط را در «حساب با مرکزی» باطل کنید.")
-    if new_amount is not None and new_amount < used:
+        raise BusinessError(f"از این هزینه پرداخت دیگری به مرکزی ({format_amount(used)} ریال) هم ثبت شده است. "
+                            f"اول آن پرداخت را در {where} باطل کنید.")
+    if new_amount is None:
+        return
+    supplier = any(not p.auto_expense for p in links.follow)
+    if supplier and new_amount - used <= 0:
+        raise BusinessError(f"از این هزینه {format_amount(used)} ریال پرداخت دیگری به مرکزی هم ثبت شده است؛ مبلغ باید "
+                            f"بیشتر از این عدد بماند تا سهم تسویه‌ی مرکزی صفر یا منفی نشود.")
+    if new_amount < used:
         raise BusinessError(f"از این هزینه {format_amount(used)} ریال بابت پرداخت به مرکزی استفاده شده است؛ "
                             f"مبلغ آن نمی‌تواند کمتر از این عدد باشد.")
 
@@ -911,6 +1009,7 @@ def branches_debt(locations, as_of: date | None = None) -> DebtSummary:
 
 DIRECT_CATEGORY = "پرداخت به مرکزی"
 DIRECT_CARD, DIRECT_POS = "card", "pos"
+DIRECT_SUPPLIER = "supplier"      # T-101 (D-119): a «پرداخت به تأمین‌کننده‌ی مرکزی» (expense + barat + this payment)
 
 
 def direct_cards(location):
@@ -1071,6 +1170,8 @@ def direct_kind(payment):
     from apps.parties.models import Barat
     if b is not None and b.origin == Barat.Origin.CLOSING and b.closing_id:
         return DIRECT_POS
+    if b is not None and b.origin == Barat.Origin.SUPPLIER and payment.expense_id:
+        return DIRECT_SUPPLIER
     return ""
 
 
@@ -1082,6 +1183,22 @@ def edit_direct(request, payment, *, amount, day=None, note=None):
     kind = direct_kind(payment)
     loc = payment.location
     lock_location(loc)
+    if kind == DIRECT_SUPPLIER:          # T-101: the expense leads; its barat and this payment follow
+        e = payment.expense
+        day = day or e.expense_date
+        check_edit_day(request.user, loc, e.expense_date)
+        check_edit_day(request.user, loc, day)
+        others = expense_links(e).fixed_sum
+        check_expense_change(e, new_amount=amount + others, new_date=day, user=request.user)
+        eb = e.snapshot()
+        e.amount, e.expense_date, e.updated_by, e.updated_at = amount + others, day, request.user, timezone.now()
+        e.save()
+        audit.log(request, "expense.update", obj=e, location=loc, before=eb, after=e.snapshot(),
+                  summary=f"ویرایش پرداخت به تأمین‌کننده‌ی مرکزی (هزینه + تسویه + پرداخت با هم) — "
+                          f"{format_amount(amount)} ریال")
+        sync_auto_payment(request, e, old_amount=eb["amount"])
+        payment.refresh_from_db()
+        return payment
     if kind == DIRECT_CARD:
         e = payment.expense
         day = day or e.expense_date
@@ -1117,6 +1234,13 @@ def void_direct(request, payment, reason):
         raise BusinessError("دلیل ابطال را بنویسید.")
     kind = direct_kind(payment)
     loc = payment.location
+    b = payment.barat_obj
+    if b is not None and b.origin != "closing" and not payment.is_void:
+        # T-101: a barat and its payment are one document (a supplier payment also with its expense): void_barat
+        # voids them together — never a dead end «void it elsewhere»
+        from apps.parties.services import void_barat
+        void_barat(request, b, reason)
+        return
     if kind == DIRECT_CARD:
         e = payment.expense
         check_edit_day(request.user, loc, e.expense_date)
@@ -1142,39 +1266,162 @@ def void_direct(request, payment, reason):
     void_payment(request, payment, reason)
 
 
-def sync_auto_payment(request, expense, note=None):
-    """T-029 two-way: after an expense is edited / voided (cards page, expense page, owner pencil), the central
-    payment it was created with follows it (same amount, same day; void together). Nothing else is touched."""
-    for p in CentralPayment.objects.filter(expense=expense, auto_expense=True, is_void=False):
+def _follow_barat(request, p, why):
+    """The barat of a follower payment takes the payment's amount, date and void state (same transaction)."""
+    from apps.parties.models import Barat
+    b = Barat.objects.filter(central_payment=p).first()
+    if b is None:
+        return
+    before = b.snapshot()
+    if p.is_void and not b.is_void:
+        b.is_void, b.voided_by, b.voided_at, b.void_reason = True, request.user, timezone.now(), p.void_reason[:300]
+        action = "barat.void"
+    elif not p.is_void:
+        b.amount, b.barat_date = p.amount, p.paid_on
+        if b.is_void:
+            b.is_void, b.voided_by, b.voided_at, b.void_reason = False, None, None, ""
+        b.updated_by, b.updated_at = request.user, timezone.now()
+        action = "barat.update"
+    else:
+        return
+    if b.snapshot() == before:
+        return
+    b.save()
+    audit.log(request, action, obj=b, location=b.location, before=before, after=b.snapshot(),
+              summary=f"تسویه مرکزی {b.number} هم‌گام با {why} — {format_amount(b.amount)} ریال")
+
+
+def sync_auto_payment(request, expense, note=None, old_amount=None):
+    """T-029 two-way: after an expense is edited / voided (cards page, expense page, owner pencil, central page), the
+    payments that follow it (expense_links: auto payment, the supplier payment's central payment and barat, a plain
+    payment of the whole expense) take the same day and their amount, or are voided with it — in the same transaction,
+    under the branch lock. `old_amount` = the expense amount BEFORE the edit (the «whole expense» test). Payments
+    that stay as typed are not touched (check_expense_change guarded them before the save)."""
+    lock_location(expense.location)
+    links = expense_links(expense, as_amount=old_amount)
+    for p in links.follow:
         before = p.snapshot()
         if expense.is_void:
             p.is_void, p.voided_by, p.voided_at = True, request.user, timezone.now()
             p.void_reason = f"ابطال هزینه‌ی همراه: {expense.void_reason}"[:300]
             action, what = "central_payment.void", "ابطال"
         else:
-            p.amount, p.paid_on = expense.amount, expense.expense_date
-            if note is not None:
+            target = links.target(expense, p)
+            if target <= 0:
+                raise BusinessError("سهم این پرداخت از هزینه صفر یا منفی می‌شود (پرداخت دیگری هم از همین هزینه هست). "
+                                    "چیزی ذخیره نشد.")
+            p.amount, p.paid_on = target, expense.expense_date
+            if note is not None and p.auto_expense:
                 p.note = note.strip()[:300]
             action, what = "central_payment.update", "اصلاح"
-        if p.snapshot() == before:
-            continue
-        p.save()
-        audit.log(request, action, obj=p, location=p.location, before=before, after=p.snapshot(),
-                  summary=f"{what} پرداخت به مرکزی همراه با هزینه‌ی «{expense.description}» — {format_amount(p.amount)} ریال")
+        if p.snapshot() != before:
+            p.save()
+            audit.log(request, action, obj=p, location=p.location, before=before, after=p.snapshot(),
+                      summary=f"{what} پرداخت به مرکزی همراه با هزینه‌ی «{expense.description}» — "
+                              f"{format_amount(p.amount)} ریال")
+        _follow_barat(request, p, f"هزینه‌ی «{expense.description}»")
 
 
-def sync_auto_expense(request, payment):
-    """T-029 (finance-reviewer): the owner's pencil edit of an auto payment -> its expense follows (same amount / day)."""
-    if not (payment.auto_expense and payment.expense_id) or payment.is_void:
+def payment_follows_expense(payment, old_amount=None) -> bool:
+    """T-101: does the expense follow an edit of this payment (owner ✎ on the payment or its barat)? Yes for the auto
+    payment, the supplier payment's central payment, and a plain payment that was the whole expense (`old_amount` =
+    the payment's amount BEFORE the edit)."""
+    if not payment.expense_id or payment.is_void:
+        return False
+    e = Expense.objects.get(pk=payment.expense_id)
+    if payment.auto_expense or _origin(payment) == "supplier_payment":
+        # the same rule as _split_links (only the FIRST supplier payment of an expense follows it)
+        return payment.pk in {p.pk for p in expense_links(e).follow}
+    others = CentralPayment.objects.filter(expense_id=e.pk, is_void=False).exclude(pk=payment.pk)
+    return not others.exists() and (payment.amount if old_amount is None else old_amount) == e.amount
+
+
+def sync_auto_expense(request, payment, old_amount=None):
+    """T-029 / T-101 (D-119) reverse direction: the owner's ✎ on a payment (or its barat) that follows its expense —
+    the expense takes the payment's day and amount (+ the other live payments from it, which stay as typed), and the
+    barat follows the payment. Never more than one real payment counted (check_payment_caps runs after this)."""
+    if not payment_follows_expense(payment, old_amount):
         return
-    e = payment.expense
-    if (e.amount, e.expense_date) == (payment.amount, payment.paid_on):
+    lock_location(payment.location)
+    e = Expense.objects.get(pk=payment.expense_id)
+    others = (CentralPayment.objects.filter(expense_id=e.pk, is_void=False).exclude(pk=payment.pk)
+              .aggregate(s=Sum("amount"))["s"] or 0) if not payment.auto_expense else 0
+    if others and payment.paid_on != e.expense_date:     # finance-reviewer T-101: a fixed payment keeps its day
+        raise BusinessError(f"از این هزینه پرداخت دیگری به مرکزی ({format_amount(others)} ریال) هم ثبت شده است؛ تاریخ "
+                            "را نمی‌توان تغییر داد. چیزی ذخیره نشد.")
+    _follow_barat(request, payment, f"پرداخت به مرکزی #{payment.pk}")
+    if (e.amount, e.expense_date) == (payment.amount + others, payment.paid_on):
         return
     before = e.snapshot()
-    e.amount, e.expense_date, e.updated_by, e.updated_at = payment.amount, payment.paid_on, request.user, timezone.now()
+    e.amount, e.expense_date = payment.amount + others, payment.paid_on
+    e.updated_by, e.updated_at = request.user, timezone.now()
     e.save()
     audit.log(request, "expense.update", obj=e, location=e.location, before=before, after=e.snapshot(),
               summary=f"اصلاح هزینه همراه با پرداخت به مرکزی — {format_amount(e.amount)} ریال")
+
+
+def resolve_options(expense):
+    """T-101: the distinct (amount, date) figures of an old mismatched document — the expense's own and each
+    follower's — for the owner to pick from. [(key, amount, date, label)]."""
+    out = [("expense", expense.amount, expense.expense_date, "مبلغ هزینه (کارت)")]
+    for p in doc_mismatch(expense):
+        out.append((f"p{p.pk}", p.amount, p.paid_on, "مبلغ پرداخت به مرکزی"))
+        b = p.barat_obj
+        if b is not None and (b.amount, b.barat_date) != (p.amount, p.paid_on):
+            out.append((f"b{b.pk}", b.amount, b.barat_date, "مبلغ تسویه‌ی مرکزی (بدهی مرکزی به تأمین‌کننده)"))
+    seen, uniq = set(), []
+    for o in out:
+        if (o[1], o[2]) not in seen:
+            seen.add((o[1], o[2]))
+            uniq.append(o)
+    return uniq
+
+
+@transaction.atomic
+def resolve_doc(request, expense, key):
+    """T-101 (owner only): the owner picks the right figure of an old mismatched document; the expense, its central
+    payment and barat then all take it (audited). Nothing else changes."""
+    if not request.user.is_owner:
+        raise BusinessError(named("فقط مالک مبلغ درست را انتخاب می‌کند."))
+    lock_location(expense.location)
+    expense = Expense.objects.select_for_update().get(pk=expense.pk)
+    opts = {o[0]: o for o in resolve_options(expense)}
+    if not doc_mismatch(expense) or key not in opts:
+        raise BusinessError("این مورد دیگر اختلافی ندارد یا گزینه نامعتبر است.")
+    _, amount, day, _ = opts[key]
+    links = expense_links(expense)
+    follower = doc_mismatch(expense, links)[0]
+    new_expense = amount if (key == "expense" or follower.auto_expense) else amount + links.fixed_sum
+    if links.fixed and day != expense.expense_date:     # finance-reviewer T-101: a fixed payment keeps its day
+        raise BusinessError("از این هزینه پرداخت دیگری به مرکزی هم ثبت شده است؛ تاریخ آن عوض نمی‌شود. گزینه‌ای با "
+                            "تاریخ خود هزینه انتخاب کنید.")
+    before = expense.snapshot()
+    expense.amount, expense.expense_date = new_expense, day
+    expense.updated_by, expense.updated_at = request.user, timezone.now()
+    expense.save()
+    audit.log(request, "expense.update", obj=expense, location=expense.location, before=before,
+              after=expense.snapshot(), summary=f"انتخاب مبلغ درست توسط مالک برای سند قدیمی ناهمسان — "
+                                                f"{format_amount(expense.amount)} ریال")
+    sync_auto_payment(request, expense, old_amount=new_expense)
+    if doc_mismatch(expense):
+        raise BusinessError("هم‌گام‌سازی کامل نشد؛ چیزی ذخیره نشد.")
+
+
+def mismatched_documents(location=None) -> list:
+    """T-101: live expenses whose document is mismatched (owner's short list, check_central_links). Read only."""
+    from apps.parties.models import Barat
+    ids = set(CentralPayment.objects.filter(is_void=False, auto_expense=True).values_list("expense_id", flat=True))
+    ids |= set(Barat.objects.filter(origin=Barat.Origin.SUPPLIER, expense__isnull=False)
+               .values_list("expense_id", flat=True))
+    qs = Expense.objects.filter(pk__in=ids, is_void=False).select_related("location", "payment_source")
+    if location is not None:
+        qs = qs.filter(location=location)
+    expenses = list(qs.order_by("expense_date", "id"))
+    by_expense = {}
+    for p in (CentralPayment.objects.filter(expense_id__in=[e.pk for e in expenses], is_void=False)
+              .select_related("barat").order_by("id")):
+        by_expense.setdefault(p.expense_id, []).append(p)
+    return [e for e in expenses if doc_mismatch(e, _split_links(e, by_expense.get(e.pk, [])))]
 
 
 # ------------------------------------------------------------------ T-089 (owner, D-105): bulk clear of unconfirmed invoices

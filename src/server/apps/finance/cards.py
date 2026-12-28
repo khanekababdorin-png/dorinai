@@ -71,10 +71,14 @@ def entries(location, source, day, back, user=None):
                                       central_payments__is_void=False).values_list("pk", flat=True))
     for e in expenses:
         b = barats.get(e.pk)
-        if b is not None:      # «پرداخت به تأمین‌کننده‌ی مرکزی»: expense + barat = one document, edited on the barat
+        if b is not None:      # «پرداخت به تأمین‌کننده‌ی مرکزی»: expense + barat + central payment = one document
+            # T-101 (D-119): the normal ✎ and void like every other row (date, amount, card, note); the barat and the
+            # central payment follow (central.services.sync_auto_payment). The supplier: void + new entry.
             out.append(Entry("expense", e.category or "پرداخت به تأمین‌کننده", e.description, e.amount, e.source_note,
                              badge="تسویه مرکزی", obj=e,   # T-090: the owner's 🗑 deletes the whole document
-                             by=e.created_by.label))
+                             edit_url=_with_next(reverse("branch:expense_edit", args=[code, e.pk]), back),
+                             void_url=_with_next(reverse("branch:expense_void", args=[code, e.pk]), back),
+                             owner_key="expense", by=e.created_by.label))
             continue
         central_staff = e.employee_id is not None and e.employee.is_central     # T-049 (D-058)
         staff_title = staff_payment_title(e)

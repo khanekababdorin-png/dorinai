@@ -243,7 +243,9 @@ class DashboardAndVersionTests(T042Base):
 class ManagerEditorGuardTests(T042Base):
     """finance-reviewer T-042: the manager ✎ editor never bypasses two-sided confirmation or double-use guards."""
 
-    def test_manager_edit_of_confirmed_branch_invoice_goes_back_to_pending(self):
+    def test_manager_edit_of_confirmed_branch_invoice_is_a_proposal(self):
+        """(Superseded 1405/10/07, T-101 B4 / D-119: was «goes back to pending» — the whole invoice left the branch's
+        debt until central confirmed, against D-084. Now a proposal; the confirmed amount keeps counting.)"""
         loc = self.locs["fatemi"]
         inv = CentralInvoice.objects.create(location=loc, invoice_date=self.today, amount=1_000_000,
                                             description="فاکتور تست", created_side="branch",
@@ -255,7 +257,8 @@ class ManagerEditorGuardTests(T042Base):
         post.update({"save": "1", "amount": "2000000", "invoice_date": str(self.today), "next": "/"})
         self.client.post(f"/record/central_invoice/{inv.pk}/", post)
         inv.refresh_from_db()
-        self.assertEqual((inv.amount, inv.status), (2_000_000, CentralInvoice.Status.PENDING))
+        self.assertEqual((inv.amount, inv.status), (1_000_000, CentralInvoice.Status.CONFIRMED))
+        self.assertEqual(inv.changes.get(status="pending").amount, 2_000_000)
 
     def test_central_side_invoice_and_central_payment_not_open_to_managers(self):
         loc = self.locs["shahin"]

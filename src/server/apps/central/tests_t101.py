@@ -96,9 +96,13 @@ class Base(T014aBase):
         data = {"save": "1", "next": "/"}
         for f in re_.editable_fields(type(obj)):
             v = changes.get(f, getattr(obj, f))
-            if hasattr(v, "isoformat") and not hasattr(v, "hour"):
+            import datetime as _dt
+            if isinstance(v, _dt.datetime):
+                from django.utils import timezone as _tz
+                v = _tz.localtime(v).strftime("%Y-%m-%d %H:%M:%S")
+            elif isinstance(v, _dt.date):
                 v = v.isoformat()
-            elif hasattr(v, "hour"):
+            elif isinstance(v, _dt.time):
                 v = v.strftime("%H:%M")
             if isinstance(v, bool):
                 if v:
@@ -107,7 +111,11 @@ class Base(T014aBase):
             data[f] = "" if v is None else str(v)
         key = re_.key_for(obj)
         r = self.client.post(f"/owner/record/{key}/{obj.pk}/", data)
-        self.assertEqual(r.status_code, 302, r.content.decode()[:900])
+        if r.status_code != 302:
+            import re
+            page = r.content.decode()
+            errors = re.findall(r'(?:errorlist[^>]*>|msg--error[^>]*>)(.*?)</', page, re.S)
+            self.fail(f"✎ not saved: {errors or page[-1500:]}")
         return r
 
     def void_page(self, user, code, e):

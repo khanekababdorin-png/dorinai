@@ -146,12 +146,21 @@ def record_edit(request, key, pk):
     if request.method == "POST":
         try:
             if "delete" in request.POST:
+                if request.POST.get("day"):           # T-101 B3: an employee's last day of work (optional)
+                    from apps.core import jalali
+                    try:
+                        request.t101_day = jalali.parse(request.POST["day"])
+                    except ValueError:
+                        raise BusinessError("تاریخ آخرین روز کار معتبر نیست.")
                 re_.soft_delete(request, obj, request.POST.get("reason", ""))
                 messages.success(request, "رکورد حذف (نرم) شد؛ در سوابق باقی می‌ماند و مقدار قبلی در سوابق عملیات ثبت شد.")
                 return redirect(back)
             if form.is_valid():
-                re_.save_edit(request, obj, form)
-                messages.success(request, "تغییرات ذخیره شد؛ مقدار قبلی در سوابق عملیات ثبت شد.")
+                res = re_.save_edit(request, obj, form)
+                if getattr(res, "t101_proposal", None) is not None:          # T-101 B4: a confirmed invoice
+                    messages.success(request, "پیشنهاد اصلاح ثبت شد؛ تا تأیید طرف مقابل، همان مبلغ قبلی حساب می‌شود.")
+                else:
+                    messages.success(request, "تغییرات ذخیره شد؛ مقدار قبلی در سوابق عملیات ثبت شد.")
                 return redirect(back)
         except BusinessError as e:
             messages.error(request, str(e))

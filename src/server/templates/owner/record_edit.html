@@ -21,6 +21,10 @@
   <h2>حذف (نرم)</h2>
   <div class="field"><label for="id_reason">دلیل حذف (اختیاری)</label>
     <input id="id_reason" name="reason" maxlength="300" autocomplete="off" data-suggest="void.reason"></div>
+  {% if obj.payee_label %}{# T-101 B3: an employee ends work on a day — the period closes there #}
+  <div class="field"><label for="id_day">آخرین روز کار</label>
+    <input id="id_day" type="text" name="day" class="jdate" dir="ltr" readonly autocomplete="off"></div>
+  {% endif %}
   <div class="form__actions"><button type="submit" name="delete" value="1" class="btn btn--danger">حذف نرم</button></div>
 </form>
 {% endif %}

@@ -443,14 +443,21 @@ def is_full_description(description) -> bool:
     return normalize(description).startswith(normalize(FULL_PREFIX) + " ")
 
 
-def link_expense(expense, salary_month=None, divert=False):
+def link_expense(expense, salary_month=None, divert=False, stored=None):
     """Sets expense.employee / employee_kind from its description (called before save on create and edit) and, for a
     «تسویه حقوق», its salary month (the chosen one, default = previous month; never after the payment's month).
     T-042: salary_full from «تسویه حقوق کامل {نام}». divert=True (a NEW expense typed on the expense form): a
     «مساعده» while last month is not settled is saved as «تسویه حقوق» of last month (one record here — a part above
-    last month's remaining is only warned; the «پرسنل» forms split it, record_staff_payment)."""
-    expense.employee, expense.employee_kind = match_expense(expense.location, expense.description,
-                                                            current=expense.employee)
+    last month's remaining is only warned; the «پرسنل» forms split it, record_staff_payment).
+    T-101 (owner, D-119): `stored` = the expense as saved before this edit. A saved link holds by the employee id: while
+    the description is unchanged (e.g. only the amount / note / date changed, or the person's name was corrected since)
+    the person and the kind stay; they change only when the user really writes another person or another kind."""
+    if (stored is not None and stored.employee_id and stored.employee_kind == expense.employee_kind
+            and normalize(stored.description) == normalize(expense.description)):
+        expense.employee, expense.employee_kind = stored.employee, stored.employee_kind
+    else:
+        expense.employee, expense.employee_kind = match_expense(expense.location, expense.description,
+                                                                current=expense.employee)
     check_central_staff_link(expense)                       # T-049: never twice off the debt to central
     expense.salary_full = (expense.employee_kind == Expense.EmployeeKind.SETTLEMENT
                            and is_full_description(expense.description))

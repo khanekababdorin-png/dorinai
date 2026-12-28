@@ -555,8 +555,10 @@ def pending(request):
             if act in ("approve", "reject"):
                 d = get_object_or_404(PurchaseDraft, pk=request.POST.get("draft"))
                 if act == "approve":
-                    purchases.approve_draft(request, d)
-                    messages.success(request, "خرید با قیمت ویژه ثبت شد؛ بدهی مرکزی به همان اندازه زیاد شد.")
+                    if purchases.approve_draft(request, d) is None:          # T-101: made from an older purchase
+                        messages.warning(request, purchases.STALE_NOTE)
+                    else:
+                        messages.success(request, "خرید با قیمت ویژه ثبت شد؛ بدهی مرکزی به همان اندازه زیاد شد.")
                 else:
                     purchases.reject_draft(request, d, request.POST.get("note", ""))
                     messages.success(request, "درخواست رد شد؛ چیزی ثبت نشد.")

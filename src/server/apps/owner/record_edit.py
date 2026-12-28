@@ -54,6 +54,10 @@ REGISTRY = {
 # a cash report's covered flags and automatic barats are recomputed (refresh_day), a barat and its central payment
 # keep the same amount/date. Former guards (e.g. an expense used for a central payment) only WARN for the owner.
 ONLY_FIELDS = {}
+# T-101 B3 (D-119): fields that change only through their one normal path, never as a plain ✎ field. An employee's
+# «فعال» / end of work = personnel.services.deactivate_employee / resign_employee / reactivate_employee (they close or
+# open the employment period; a bare is_active=False kept the period open and the following months paid).
+SKIP_FOR = {"employee": {"is_active", "deactivated_on", "deactivation_reason"}}
 KEY_OF = {f"{a}.{m}".lower(): k for k, (a, m) in REGISTRY.items()}
 
 
@@ -72,8 +76,9 @@ def editable_fields(model):
     if key in ONLY_FIELDS:
         return list(ONLY_FIELDS[key])
     out = []
+    skip = SKIP | SKIP_FOR.get(key, set())
     for f in model._meta.concrete_fields:
-        if f.name in SKIP or not f.editable or f.primary_key or f.is_relation or f.auto_created:
+        if f.name in skip or not f.editable or f.primary_key or f.is_relation or f.auto_created:
             continue
         if isinstance(f, (models.FileField, models.AutoField)):
             continue
@@ -235,12 +240,23 @@ def save_edit(request, obj, form):
     if model._meta.label_lower == "central.centralinvoice":
         from apps.central.services import check_item_record_edit
         check_item_record_edit(old, new, request.user)      # T-092: after «شروع رسمی» an item invoice's amount never changes here
+        from apps.central.models import CentralInvoice, CentralInvoiceChange
+        if not request.user.is_owner and old.status == CentralInvoice.Status.CONFIRMED:
+            # T-101 B4 (D-084, D-119): the same as the invoice page — a PROPOSAL; the confirmed figures keep counting
+            # until the other side approves (was: sent back to «pending», out of the branch's debt)
+            from apps.central.services import propose_change
+            ch = propose_change(request, old, {f: getattr(new, f) for f in CentralInvoiceChange.FIELDS})
+            old.t101_proposal = ch
+            return old
     if model._meta.label_lower == "branch.expense":
         from apps.central.services import check_expense_change
         # KEPT blocking (T-024, finance-reviewer): an expense used for a central payment / barat
         check_expense_change(old, new_amount=new.amount, new_date=new.expense_date, user=request.user)
-        from apps.personnel.services import check_central_staff_link
-        check_central_staff_link(new)      # T-049: a central-payment source never also a central-staff payment
+        # T-101 B1 / B2 (D-119): the same result as the expense page — person, kind, salary month (and so the branch's
+        # debt to central for central staff, read live); the saved link holds by the employee id
+        from apps.personnel.services import link_expense
+        month = (new.salary_jyear, new.salary_jmonth) if new.salary_jyear and new.salary_jmonth else None
+        link_expense(new, month, stored=old)        # also runs check_central_staff_link (T-049)
     if hasattr(new, "updated_by_id"):
         new.updated_by = request.user
     if hasattr(new, "updated_at"):
@@ -262,6 +278,11 @@ def save_edit(request, obj, form):
         from apps.central.models import CentralInvoice
         type(new).objects.filter(pk=new.pk).update(status=CentralInvoice.Status.PENDING, review_note="")
         new.refresh_from_db()
+    if model._meta.label_lower == "central.centralinvoice" and request.user.is_owner:
+        # T-101 B5 (D-119): an owner edit ends an open proposal on every path (as _apply_invoice does), so approving
+        # it later can never overwrite the owner's figure
+        from apps.central.services import _close_open_change
+        _close_open_change(request, new, "مالک فاکتور را مستقیم اصلاح کرد")
     _after_edit(request, old, new)
     if model._meta.label_lower == "branch.expense":
         from apps.central.services import sync_auto_payment
@@ -386,7 +407,12 @@ def soft_delete(request, obj, reason):
         "parties.counterpartyentry": parties_services.void_entry,
         "parties.barat": parties_services.void_barat,
     }
-    if label == "branch.cashclosing":
+    if label == "personnel.employee":
+        # T-101 B3 (D-119): the one normal way — the last day (default today) ends the employment period, with reason
+        from apps.personnel.services import deactivate_employee
+        day = getattr(request, "t101_day", None) or timezone.localdate()
+        deactivate_employee(request, employee=obj, day=day, reason=reason)
+    elif label == "branch.cashclosing":
         branch_services.void_closing(request, obj, reason)
     elif label in services_void:
         services_void[label](request, obj, reason)        # the service writes its own audit entry too

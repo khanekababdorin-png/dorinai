@@ -17,7 +17,8 @@ from apps.core.models import Location
 
 def print_rows(out, title, rows):
     for r in rows:
-        out.write(f"DIFFERENT [{title}]: {r['branch']} / {jalali.format_input(r['date'])} / {r['kind']}"
+        day = jalali.format_input(r["date"]) if r.get("date") else "بدون تاریخ"
+        out.write(f"DIFFERENT [{title}]: {r['branch']} / {day} / {r['kind']}"
                   + (f" / {r['supplier']}" if r.get("supplier") else "")
                   + f" / {r['why']} / {r['amounts']} / اختلاف {r['difference']:,}"
                   + f" / تاریخ‌ها {r['dates']}"

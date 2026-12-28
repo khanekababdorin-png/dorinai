@@ -69,8 +69,13 @@ class GoodsLoan(_Record):
     goods = models.CharField("نام کالا", max_length=120)
     quantity = models.DecimalField("مقدار", max_digits=12, decimal_places=3)
     unit = models.CharField("واحد", max_length=30)
+    # T-101 (owner, D-119): OPTIONAL warehouse item. With one, `quantity` is in the item's unit (kg / piece) and an
+    # APPROVED loan moves stock (lender −, borrower +; an approved return the opposite), read live in
+    # warehouse.stock._loan_moves. Quantity only — no money, no debt. Old loans without an item stay as they are.
+    stock_item = models.ForeignKey("warehouse.Item", null=True, blank=True, on_delete=models.PROTECT, related_name="+",
+                                   verbose_name="کالای انبار")
 
-    FIELDS = ("loan_date", "goods", "quantity", "unit", "note")
+    FIELDS = ("loan_date", "stock_item", "goods", "quantity", "unit", "note")
 
     class Meta:
         ordering = ["-loan_date", "-id"]
@@ -91,7 +96,7 @@ class GoodsLoan(_Record):
     def snapshot(self):
         return {"lender": self.lender.name, "borrower": self.borrower.name, "date": self.loan_date.isoformat(),
                 "goods": self.goods, "quantity": str(self.quantity), "unit": self.unit, "note": self.note,
-                "status": self.status, "review_note": self.review_note, "cancel_reason": self.cancel_reason}
+                "stock_item": self.stock_item_id, "status": self.status, "review_note": self.review_note, "cancel_reason": self.cancel_reason}
 
 
 class GoodsLoanReturn(_Record):

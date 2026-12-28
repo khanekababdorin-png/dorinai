@@ -13,6 +13,14 @@ def editable(day, request):
 
 
 @register.filter
+def staff_title(expense):
+    """T-101 (D-119): a staff payment shows the person's CURRENT name (read live from the linked employee; a renamed
+    person's older payments follow) — personnel.services.staff_payment_title; other expenses their description."""
+    from apps.personnel.services import staff_payment_title
+    return staff_payment_title(expense) or expense.description
+
+
+@register.filter
 def over_short_label(value):
     """کسر و اضافه: positive = اضافه, negative = کسری, zero = برابر."""
     if value is None:

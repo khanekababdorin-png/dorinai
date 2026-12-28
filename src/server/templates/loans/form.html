@@ -8,7 +8,7 @@
   {% if hint %}<p class="hint">{{ hint }}</p>{% endif %}
   {% for field in form %}{% include "accounts/_field.html" %}{% endfor %}
   <datalist id="loan-units">{% for u in units %}<option value="{{ u }}">{% endfor %}</datalist>
-  <p class="hint">فقط کالا و مقدار؛ هیچ مبلغی ثبت نمی‌شود و روی هیچ حساب، کارت، صندوق یا بدهی اثر ندارد. تا تأیید طرف مقابل حساب نمی‌شود.</p>
+  <p class="hint">فقط کالا و مقدار؛ هیچ مبلغی ثبت نمی‌شود و روی هیچ حساب، کارت، صندوق یا بدهی اثر ندارد. با «کالای انبار»، بعد از تأیید از موجودی دهنده کم و به گیرنده اضافه می‌شود.</p>
   <div class="form__actions form__actions--bar"><button type="submit" class="btn btn--primary" data-once>{{ submit }}</button>
     <a class="btn btn--ghost" href="{{ back_url }}">انصراف</a></div>
 </form>

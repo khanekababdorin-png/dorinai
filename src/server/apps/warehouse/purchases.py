@@ -425,6 +425,10 @@ def save_purchase(request, *, account, purchase=None, day, rows, external_ref=""
     else:
         action = "warehouse.purchase.update"
     _write_lines(request, purchase, planned)
+    if action == "warehouse.purchase.update":
+        close_stale_drafts(request, purchase, keep=draft)       # T-101 (D-119)
+    from apps.finance.goods import fill_unpriced
+    fill_unpriced(request)            # T-101 (D-119): a purchase price can make an exit's price valid for its day
     specials = sum(1 for r in planned if r.special)
     audit.log(request, action, obj=purchase, before={"lines": before} if before is not None else None,
               after={"entry": entry.pk, "amount": total, "lines": _lines_snapshot(purchase)},
@@ -443,6 +447,7 @@ def void_purchase(request, purchase, reason):
     if not can_write(request.user, purchase):
         raise BusinessError(named("این خرید قابل ابطال نیست (ثبت مالک، یا خارج از بازهٔ مجاز)."))
     parties.void_entry(request, purchase.entry, reason, goods=True)
+    close_stale_drafts(request, purchase)                      # T-101 (D-119)
     return purchase
 
 
@@ -483,15 +488,47 @@ def _require_owner(user):
         raise PermissionDenied
 
 
+STALE_NOTE = "خرید بعد از این درخواست اصلاح یا باطل شد؛ درخواست بسته شد."
+
+
+def close_stale_drafts(request, purchase, keep=None) -> int:
+    """T-101 (owner, D-119): an open request to EDIT `purchase` was made from an older state of it — after the purchase
+    is edited or voided on any path, it is closed (never approved over the newer purchase: stock and debt). Audited."""
+    n = 0
+    for d in (PurchaseDraft.objects.select_for_update().filter(edit_of=purchase, status=PurchaseDraft.Status.PENDING)
+              .exclude(pk=getattr(keep, "pk", None))):
+        before = d.snapshot()
+        d.status, d.decision_note = PurchaseDraft.Status.REJECTED, STALE_NOTE
+        d.decided_by, d.decided_at = request.user, timezone.now()
+        d.save(update_fields=["status", "decision_note", "decided_by", "decided_at"])
+        audit.log(request, "warehouse.purchase.draft_closed", obj=d, before=before, after=d.snapshot(),
+                  summary=STALE_NOTE)
+        n += 1
+    return n
+
+
+def draft_is_stale(draft) -> bool:
+    """An old open request (made before T-101) whose purchase was edited or voided after it was sent."""
+    if draft.edit_of is None:
+        return False
+    from apps.core.models import AuditLog
+    if draft.edit_of.entry.is_void:
+        return True
+    return AuditLog.objects.filter(object_type="Purchase", object_id=str(draft.edit_of_id),
+                                   action="warehouse.purchase.update", created_at__gt=draft.created_at).exists()
+
+
 @transaction.atomic
 def approve_draft(request, draft):
-    """Owner: record the purchase as sent (through save_purchase; the owner's save marks the special prices)."""
+    """Owner: record the purchase as sent (through save_purchase; the owner's save marks the special prices).
+    T-101: None = the request was made from an older state of the purchase and is closed instead (nothing recorded)."""
     _require_owner(request.user)
     draft = PurchaseDraft.objects.select_for_update().get(pk=draft.pk)
     if draft.status != PurchaseDraft.Status.PENDING:
         raise BusinessError("این درخواست قبلاً بررسی شده است.")
-    if draft.edit_of is not None and draft.edit_of.entry.is_void:
-        raise BusinessError("خریدی که باید اصلاح می‌شد باطل شده است؛ درخواست را رد کنید.")
+    if draft_is_stale(draft):          # T-101: never overwrite a newer purchase silently — close it, one short line
+        close_stale_drafts(request, draft.edit_of)
+        return None
     p = save_purchase(request, account=draft.account, purchase=draft.edit_of, day=draft.purchase_date,
                       rows=[RowInput.from_json(r) for r in draft.payload], external_ref=draft.external_ref,
                       draft=draft)

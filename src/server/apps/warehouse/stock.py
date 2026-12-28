@@ -384,6 +384,27 @@ def _goods_moves(place, ids):
         yield g.item_id, Move("goods", g.exit_date, -1, {}, g.qty, g, g.unit == g.item.unit, place=place)
 
 
+def _loan_moves(place, ids):
+    """T-101 (owner, D-119): «قرض کالا» with a warehouse item, read live (never copied): an APPROVED loan leaves the
+    lender and enters the borrower on its date; an APPROVED return goes back the other way on its date. Pending,
+    rejected or cancelled = no movement; an approved edit changes the loan itself, so the movement follows on read.
+    Quantity only — no money, no debt."""
+    from django.db.models import Q as Q_
+    from apps.loans.models import GoodsLoan, GoodsLoanReturn, Status as LS
+    for loan in (GoodsLoan.objects.filter(status=LS.APPROVED, stock_item_id__in=ids)
+                 .filter(Q_(lender=place) | Q_(borrower=place)).select_related("lender", "borrower", "created_by")):
+        out = loan.lender_id == place.pk
+        yield loan.stock_item_id, Move("loan_out" if out else "loan_in", loan.loan_date, -1 if out else +1, {},
+                                       _d(loan.quantity), loan, True, place=loan.borrower if out else loan.lender)
+    for r in (GoodsLoanReturn.objects.filter(status=LS.APPROVED, loan__stock_item_id__in=ids)
+              .filter(Q_(loan__lender=place) | Q_(loan__borrower=place))
+              .select_related("loan__lender", "loan__borrower", "created_by")):
+        back_in = r.loan.lender_id == place.pk
+        yield r.loan.stock_item_id, Move("loan_back_in" if back_in else "loan_back_out", r.return_date,
+                                         +1 if back_in else -1, {}, _d(r.quantity), r, True,
+                                         place=r.loan.borrower if back_in else r.loan.lender)
+
+
 def current_size(item, day):
     v = pricing.version_for(item, day)
     raw = None if v is None else (v.pack_pieces if item.is_piece else v.pack_kg)
@@ -402,9 +423,10 @@ def load(place, items, day=None) -> dict:
     moves, counts = defaultdict(list), defaultdict(dict)
     if central:
         sources = (_purchase_moves(ids), _sale_moves(ids), _return_moves(ids), _back_moves(ids), _waste_moves(place, ids),
-                   _goods_moves(place, ids))
+                   _goods_moves(place, ids), _loan_moves(place, ids))
     else:
-        sources = (_sale_moves(ids, place), _back_moves(ids, place), _waste_moves(place, ids), _goods_moves(place, ids))
+        sources = (_sale_moves(ids, place), _back_moves(ids, place), _waste_moves(place, ids), _goods_moves(place, ids),
+                   _loan_moves(place, ids))
     for source in sources:
         for item_id, m in source:
             moves[item_id].append(m)
@@ -490,7 +512,10 @@ def count_reminder(place, today=None, group=None):
 KIND_TEXT = {"purchase": ("خرید", "tl--pay"), "sale": ("فروش به شعبه", "tl--inv"), "return": ("مرجوعی به تأمین‌کننده", "tl--ret"),
              "waste": ("ضایعات", "tl--inv"), "in": ("از مرکزی", "tl--pay"), "back": ("برگشت به مرکزی", "tl--ret"),
              "use": ("مصرف فروش", "tl--inv"),       # T-094: a branch's moves (on central's page «back» = from a branch)
-             "goods": ("برداشت کالا (خروج شریک)", "tl--inv")}      # T-100: finance.GoodsExit
+             "goods": ("برداشت کالا (خروج شریک)", "tl--inv"),      # T-100: finance.GoodsExit
+             # T-101 (D-119): «قرض کالا» with an item (loans.GoodsLoan / GoodsLoanReturn, approved only)
+             "loan_out": ("قرض داده شد", "tl--inv"), "loan_in": ("قرض گرفته شد", "tl--pay"),
+             "loan_back_in": ("برگشت قرض", "tl--pay"), "loan_back_out": ("پس دادن قرض", "tl--ret")}
 
 
 def history(s: ItemStock, user):
@@ -546,6 +571,11 @@ def record_url(m, user):
             user.is_owner or user.manages_branch(m.place)) else ""
     if m.kind in ("back", "goods"):
         return ""
+    if m.kind.startswith("loan"):      # T-101: the loan's own page (whoever may see that place)
+        from apps.loans import services as loans
+        loan = m.obj if m.kind in ("loan_out", "loan_in") else m.obj.loan
+        here = loan.lender if m.kind in ("loan_out", "loan_back_in") else loan.borrower
+        return reverse("loans:detail", args=[here.code, loan.pk]) if loans.can_view(user, here) else ""
     if m.kind == "waste" and not access.is_central(m.obj.location):
         return reverse("warehouse:waste_edit", args=[m.obj.location.code, m.obj.pk]) if can_write(user, m.obj.location, m.obj) else ""
     if not (user.is_owner or user.is_central_manager):

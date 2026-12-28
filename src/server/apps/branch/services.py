@@ -687,6 +687,24 @@ def cash_month_to_date(location, day, window=None) -> MtdCell:
     return MtdCell(label="صندوق", total=total if counted else None, counted=counted, missing=len(days) - counted)
 
 
+def _follow_report_date(request, closing):
+    """T-101 B9 (owner, D-119): the customer debts («وجه مانده») and their payments created BY a cash report keep the
+    report's date: a report moved to another day takes them with it (as its central payments, PART A). Audited."""
+    day = closing.business_date
+    for r in Receivable.objects.filter(closing=closing).exclude(created_on=day):
+        before = r.snapshot()
+        r.created_on = day
+        r.save(update_fields=["created_on"])
+        audit.log(request, "receivable.update", obj=r, location=closing.location, before=before, after=r.snapshot(),
+                  summary=f"تاریخ طلب «{r.customer_label}» هم‌گام با تاریخ گزارش صندوق: {jalali.format_date(day)}")
+    for p in ReceivablePayment.objects.filter(closing=closing).exclude(paid_on=day):
+        before = p.snapshot()
+        p.paid_on = day
+        p.save(update_fields=["paid_on"])
+        audit.log(request, "receivable_payment.update", obj=p, location=closing.location, before=before,
+                  after=p.snapshot(), summary=f"تاریخ وصول طلب هم‌گام با تاریخ گزارش صندوق: {jalali.format_date(day)}")
+
+
 def refresh_day(request, location, day):
     """T-024: recomputes `covered` for the live reports of one day (a shift beside a live «کل شیفت» is covered) and
     keeps the automatic barats in step (a covered or deleted report has none). Called after every save, soft delete,
@@ -701,6 +719,7 @@ def refresh_day(request, location, day):
             c.covered = cov
         if request is not None:
             sync_closing_barats(request, c)
+            _follow_report_date(request, c)
     refresh_shortage_alert(location, day)                      # T-054 (D-065)
     # T-060 (D-073): the card alert is month-to-date and computed on read — no stored card alert to refresh
 

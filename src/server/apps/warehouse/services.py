@@ -290,6 +290,8 @@ def add_version(request, item: Item, *, effective_date, data: dict, note="", add
                                    created_by=request.user, simple=pricing.is_simple(item), **clean)
     for n, (add, amount) in enumerate(rows):
         VersionAdditive.objects.create(version=v, additive=add, amount=amount, sort_order=n)
+    from apps.finance.goods import fill_unpriced
+    fill_unpriced(request)            # T-101 (D-119): an exit «بدون قیمت» takes the price now valid for its day
     after = v.snapshot()
     if rows_changed:
         after["additive_rows"] = "تغییر کرد"         # never the content (owner, T-093a)

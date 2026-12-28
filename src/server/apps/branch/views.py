@@ -356,7 +356,7 @@ def expense_list(request):
     loc = request.location
     day = _day_from_query(request)
     day_qs = Expense.objects.filter(location=loc, expense_date=day)
-    every = services.with_central_used(day_qs.select_related("payment_source", "created_by"))
+    every = services.with_central_used(day_qs.select_related("payment_source", "created_by", "employee"))
     # T-090: the owner's deletes leave the LIST only; the per-source totals below read every row (is_void filter)
     shown = set(hide_deleted(day_qs).values_list("pk", flat=True))
     expenses = [e for e in every if e.pk in shown]
@@ -444,11 +444,13 @@ def expense_edit(request, pk):
                 lock_location(loc)          # T-101 (finance-reviewer): the guard again, under the branch lock
                 central_services.check_expense_change(Expense.objects.get(pk=e.pk), new_amount=d["amount"],
                                                       new_date=d["expense_date"], user=request.user)
+                stored = Expense.objects.select_related("employee").get(pk=e.pk)     # T-101 B2: link by id
                 for k in ("expense_date", "expense_time", "amount", "payment_source"):
                     setattr(e, k, d[k])
                 e.description, e.source_note = d["description"].strip(), d["source_note"].strip()
                 e.updated_by, e.updated_at = request.user, timezone.now()
-                personnel_services.link_expense(e, personnel_services.parse_month(d.get("salary_month")))   # T-011/T-011a
+                personnel_services.link_expense(e, personnel_services.parse_month(d.get("salary_month")),   # T-011/T-011a
+                                                stored=stored)
                 e.save()
                 audit.log(request, "expense.update", obj=e, location=loc, before=before, after=e.snapshot(),
                           summary=f"ویرایش هزینه — {e.description}")

@@ -144,6 +144,29 @@ def save(request, *, letter, item, day: date, qty, note="", client_token=None) -
     return g
 
 
+def fill_unpriced(request, items=None) -> int:
+    """T-101 (owner, D-119): a live goods exit saved «بدون قیمت» takes its value as soon as a price is valid for its
+    day (same unit_price as on saving). A value once set is FIXED on purpose: a later price change never changes it.
+    Called after every write that can make a price valid (a price version, a goods purchase). Audited. Returns how many
+    exits got a value."""
+    qs = GoodsExit.objects.filter(is_void=False, value__isnull=True).select_related("item", "location")
+    if items is not None:
+        qs = qs.filter(item_id__in=[getattr(i, "pk", i) for i in items])
+    n = 0
+    for g in qs:
+        price = unit_price(g.item, g.exit_date)
+        if price is None:
+            continue
+        before = g.snapshot()
+        g.unit_price, g.value = price, value_of(g.qty, price)
+        g.save(update_fields=["unit_price", "value"])
+        audit.log(request, "goods_exit.priced", obj=g, location=g.location, before=before, after=g.snapshot(),
+                  summary=f"خروج کالا {g.get_title_display()}: {g.item.name} — {jalali.format_input(g.exit_date)} — "
+                          f"قیمت آن روز ثبت شد: {g.value:,} ریال")
+        n += 1
+    return n
+
+
 def can_void(user, g) -> bool:
     """Its writer (still allowed to record that person) or the owner; never a voided record."""
     if g.is_void or not can_record(user, g.title, g.location):

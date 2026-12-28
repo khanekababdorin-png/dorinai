@@ -188,6 +188,9 @@ def delete_record(request, obj) -> str:
         if it._meta.label_lower == "central.centralinvoice":        # T-092: an open edit proposal ends with it
             from apps.central.services import _close_open_change
             _close_open_change(request, it, "فاکتور توسط مالک حذف شد")
+        if it._meta.label_lower == "parties.counterpartyentry" and _is_goods(it):   # T-101: an open request too
+            from apps.warehouse.purchases import close_stale_drafts
+            close_stale_drafts(request, it.goods)
     return batch
 
 
@@ -228,6 +231,9 @@ def restore(request, batch: str) -> int:
         restored.append(obj)
         audit.log(request, "owner.restore", obj=obj, location=loc, before=before, after=snapshot(obj),
                   summary="برگشت حذف مالک: " + r.summary)
+    if any(o._meta.label_lower == "finance.goodsexit" for o in restored):
+        from apps.finance.goods import fill_unpriced        # T-101: a restored exit «بدون قیمت» takes a valid price
+        fill_unpriced(request)
     from apps.central.services import check_payment_caps
     for obj in restored:
         if obj._meta.label_lower == "central.centralpayment":

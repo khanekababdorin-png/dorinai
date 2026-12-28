@@ -151,15 +151,30 @@ def can_review_change(user, change, place) -> bool:
 
 # ------------------------------------------------------------------ loans
 
+def _stock_item(value):
+    """T-101: the optional warehouse item (an Item, its id, or empty)."""
+    if value in (None, "", "None"):
+        return None
+    from apps.warehouse.stock import stock_items
+    pk = getattr(value, "pk", value)
+    item = stock_items().filter(pk=int(pk)).first() if str(pk).isdigit() else None   # the same list as the form
+    if item is None:
+        raise BusinessError("کالای انبار پیدا نشد.")
+    return item
+
+
 def _validate_loan(data):
+    item = _stock_item(data.get("stock_item"))
     goods, unit = (data.get("goods") or "").strip(), (data.get("unit") or "").strip()
+    if item is not None:          # T-101: with a warehouse item the name and the unit are the item's (kg / piece)
+        goods, unit = item.name, item.get_unit_display()
     if not goods:
         raise BusinessError("نام کالا را بنویسید.")
     if not unit:
         raise BusinessError("واحد را بنویسید (مثلاً کارتن، کیلو، عدد).")
     _check_date(data.get("loan_date"))
     return {"loan_date": data["loan_date"], "goods": goods[:120], "quantity": parse_qty(data.get("quantity")),
-            "unit": unit[:30], "note": (data.get("note") or "").strip()[:300]}
+            "unit": unit[:30], "note": (data.get("note") or "").strip()[:300], "stock_item": item}
 
 
 def _by_token(model, token):
@@ -303,7 +318,9 @@ def request_change(request, obj, place, kind, data=None, reason=""):
         clean = _validate_loan(data) if isinstance(obj, GoodsLoan) else _validate_return(obj.loan, data, exclude=obj)
         if isinstance(obj, GoodsLoan):
             _check_loan_qty(obj, clean["quantity"])
-        payload = {k: (v.isoformat() if hasattr(v, "isoformat") else str(v)) for k, v in clean.items()}
+        payload = {k: (v.isoformat() if hasattr(v, "isoformat") else (v.pk if hasattr(v, "pk") else
+                                                                       ("" if v is None else str(v))))
+                   for k, v in clean.items()}
     try:
         with transaction.atomic():           # DB constraint: one pending request per loan / return (two clicks at once)
             ch = GoodsLoanChange.objects.create(loan=obj if isinstance(obj, GoodsLoan) else obj.loan,
@@ -341,6 +358,8 @@ def approve_change(request, change, place):
         d = dict(change.data)
         date_key = "loan_date" if isinstance(obj, GoodsLoan) else "return_date"
         d[date_key] = datetime.date.fromisoformat(d[date_key])
+        if isinstance(obj, GoodsLoan) and "stock_item" not in d:     # a request made before T-101 keeps the item
+            d["stock_item"] = obj.stock_item_id
         clean = _validate_loan(d) if isinstance(obj, GoodsLoan) else _validate_return(obj.loan, d, exclude=obj)
         if isinstance(obj, GoodsLoan):
             _check_loan_qty(obj, clean["quantity"])

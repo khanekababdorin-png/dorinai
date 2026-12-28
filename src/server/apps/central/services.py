@@ -1204,6 +1204,8 @@ def edit_direct(request, payment, *, amount, day=None, note=None):
         day = day or e.expense_date
         check_edit_day(request.user, loc, e.expense_date)
         check_edit_day(request.user, loc, day)
+        # T-102 part 5: the same guard as DIRECT_SUPPLIER — an old mismatched document is refused (resolve_doc first)
+        check_expense_change(e, new_amount=amount, new_date=day, user=request.user)
         eb = e.snapshot()
         e.amount, e.expense_date, e.updated_by, e.updated_at = amount, day, request.user, timezone.now()
         if note is not None:

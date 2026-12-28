@@ -209,6 +209,23 @@ def _who(request):
     return "مالک" if request.user.is_owner else "مدیر شعبه"
 
 
+def _check_stored_doc(request, old):
+    """T-102 part 5: `old` = the STORED CentralPayment or Barat. Its STORED payment's STORED expense must not be an old
+    mismatched document (central.services.doc_mismatch); otherwise BusinessError, nothing saved."""
+    from apps.branch.models import Expense
+    from apps.central.models import CentralPayment
+    from apps.central.services import doc_mismatch, mismatch_message
+    pay_id = old.pk if isinstance(old, CentralPayment) else old.central_payment_id
+    if not pay_id:
+        return
+    exp_id = CentralPayment.objects.filter(pk=pay_id).values_list("expense_id", flat=True).first()
+    if not exp_id:
+        return
+    expense = Expense.objects.get(pk=exp_id)
+    if doc_mismatch(expense):
+        raise BusinessError(mismatch_message(request.user))
+
+
 @transaction.atomic
 def save_edit(request, obj, form):
     """Applies the owner's edit. Raises BusinessError when a guard refuses it (nothing is saved then)."""
@@ -221,6 +238,11 @@ def save_edit(request, obj, form):
              Barat.objects.filter(central_payment_id=old.pk, origin=Barat.Origin.CLOSING).exists()):
         raise BusinessError("این تسویه‌ی مرکزی خودکار از گزارش صندوق ساخته شده است؛ آن را از ردیف «اشخاص» همان گزارش "
                             "(✎ کنار ردیف) تغییر دهید تا دو بار حساب نشود.")
+    if model._meta.label_lower in ("central.centralpayment", "parties.barat"):
+        # T-102 part 5 (D-119 reverse direction): the card expense follows the payment / barat (sync_auto_expense), so
+        # ANY save — also only the note — of an old mismatched document is refused until the owner picked the right
+        # figure on the expense page (resolve_doc). Read from the STORED rows, before form.save.
+        _check_stored_doc(request, old)
     new = form.save(commit=False)
     if model._meta.label_lower == "personnel.employee":       # T-074 (D-093): salary change = owner only
         from apps.personnel.services import check_salary_change

@@ -664,12 +664,17 @@ def _goods_rows_from_purchase(p):
             continue
         ch = children.get(l.pk)
         rows.append({
-            "item": str(l.item_id) if l.item_id else "new", "name": l.typed_name, "qty": _q(l.qty),
+            # T-105: a package line comes back as packages (never qty together with a per-package price)
+            "item": str(l.item_id) if l.item_id else "new", "name": l.typed_name, "qty": "" if l.pack_content else _q(l.qty),
             "price": str(l.price) if l.price_kind == "typed" else "", "second": _q(ch.qty) if ch else "",
             "rfull": str(l.real_full_packs) if l.is_corrected and l.real_full_packs is not None else "",
             "rpart": _q(l.real_partial) if l.is_corrected else "",
             "srfull": str(ch.real_full_packs) if ch and ch.is_corrected and ch.real_full_packs is not None else "",
-            "srpart": _q(ch.real_partial) if ch and ch.is_corrected else ""})
+            "srpart": _q(ch.real_partial) if ch and ch.is_corrected else "",
+            # T-105: a package line comes back with ITS content, packages and loose units (price = per package)
+            "packs": str(l.packs) if l.pack_content and l.packs is not None else "",
+            "content": _q(l.pack_content) if l.pack_content else "",
+            "loose": _q(l.loose) if l.pack_content and l.loose else ""})
     return rows
 
 
@@ -691,7 +696,8 @@ def _goods_ctx(request, *, purchase=None, post=None, error="", locks=None, simil
         day = jalali.parse(date)
     except ValueError:
         day = timezone.localdate()
-    blank = {"item": "", "name": "", "qty": "", "price": "", "second": "", "rfull": "", "rpart": "", "srfull": "", "srpart": ""}
+    blank = {"item": "", "name": "", "qty": "", "price": "", "second": "", "rfull": "", "rpart": "", "srfull": "", "srpart": "",
+             "packs": "", "content": "", "loose": ""}
     rows = rows + [dict(blank) for _ in range(max(3 - len(rows), 1))]
     catalog = wp.form_catalog(day)
     # T-099 (owner): the supplier chips — the most used (last 60 days) first

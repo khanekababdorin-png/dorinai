@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}نیاز به تکمیل{% endblock %}
+{% block content %}
+{# T-105 (owner only, D-122): every goods item that still misses something — one after the other, ONE save. The unit #}
+{# changes only before the item's first purchase, sale, count or dish-analysis row. Prices: per item unit, from today. #}
+{% include "warehouse/_head.html" with title="نیاز به تکمیل" live=True %}
+{% if error %}<div class="msg msg--error" role="alert">{{ error }}</div>{% endif %}
+{% if rows %}
+<form method="post" class="form" novalidate>
+  {% csrf_token %}
+  <p class="hint">{{ rows|length|fa }} کالا. هر خانه‌ای را که می‌دانید پر کنید؛ بقیه خالی بماند. قیمت = قیمت خرید هر واحد (کیلو، عدد یا لیتر).</p>
+  <ol class="wh-fill">
+  {% for r in rows %}
+    <li class="wh-fill__row">
+      <input type="hidden" name="item" value="{{ r.item.pk }}">
+      <p class="wh-fill__name">{{ r.item.name }} <small class="muted">· {{ r.item.group.name }}</small></p>
+      <p class="wh-fill__todo">{{ r.what|join:" · " }}</p>
+      <div class="wh-fill__grid">
+        <div class="field"><label for="u-{{ r.item.pk }}">واحد</label>
+          {% if r.locked %}<input type="hidden" name="unit-{{ r.item.pk }}" value="{{ r.item.unit }}"><p id="u-{{ r.item.pk }}">{{ r.item.get_unit_display }} <small class="muted">(قفل: سابقه دارد)</small></p>
+          {% else %}<select id="u-{{ r.item.pk }}" name="unit-{{ r.item.pk }}" data-no-choice>{% for v, l in units %}<option value="{{ v }}"{% if r.unit == v %} selected{% endif %}>{{ l }}</option>{% endfor %}</select>{% endif %}</div>
+        <div class="field"><label for="p-{{ r.item.pk }}">بستهٔ خرید</label>
+          <input id="p-{{ r.item.pk }}" name="pack-{{ r.item.pk }}" type="text" maxlength="20" autocomplete="off" placeholder="کارتون، بسته، حلب…" value="{{ r.pack }}"></div>
+        <div class="field"><label for="c-{{ r.item.pk }}">هر بسته چند واحد؟</label>
+          <input id="c-{{ r.item.pk }}" name="content-{{ r.item.pk }}" type="text" inputmode="decimal" dir="ltr" autocomplete="off" value="{{ r.content }}"></div>
+        {% if r.show_grams %}<div class="field"><label for="g-{{ r.item.pk }}">گرم در هر {{ r.item.get_unit_display }} <small>(اختیاری)</small></label>
+          <input id="g-{{ r.item.pk }}" name="grams-{{ r.item.pk }}" type="text" inputmode="decimal" dir="ltr" autocomplete="off" value="{{ r.grams }}"></div>
+        {% else %}<input type="hidden" name="grams-{{ r.item.pk }}" value="{{ r.grams }}">{% endif %}
+        <div class="field"><label for="pr-{{ r.item.pk }}">قیمت خرید هر {{ r.item.get_unit_display }} (ریال)</label>
+          <input id="pr-{{ r.item.pk }}" name="price-{{ r.item.pk }}" type="text" inputmode="numeric" dir="ltr" class="amount" autocomplete="off" value="{{ r.price }}"></div>
+      </div>
+      {% if r.item.todo %}<label class="check"><input type="checkbox" name="done-{{ r.item.pk }}" value="1"{% if r.done %} checked{% endif %}> درست است (یادداشت «{{ r.item.todo|truncatechars:40 }}» برداشته شود)</label>{% endif %}
+    </li>
+  {% endfor %}
+  </ol>
+  <div class="form__actions form__actions--bar"><button type="submit" class="btn btn--primary">ذخیرهٔ همه</button></div>
+</form>
+{% else %}
+<section class="card"><p>همهٔ کالاها کامل‌اند.</p></section>
+{% endif %}
+{% endblock %}

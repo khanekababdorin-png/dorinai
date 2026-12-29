@@ -392,6 +392,16 @@ Check the diff for:
      central payment or barat (`owner.record_edit._check_stored_doc`, `central.services.edit_direct`) are refused while
      `doc_mismatch` is not empty (owner void excepted). A path that lets a payment / barat save rewrite a mismatched
      expense = BLOCKER.
+   T-105 (D-122, owner 1405/10/09) — purchases in packages, price per base unit:
+     (f) A package purchase line keeps ITS OWN `pack_content` / `packs` / `loose`; qty = packs × content + loose; the
+     line `amount` is computed ONCE (`warehouse.purchases.package_amount`, half up) and is the exact figure of the
+     supplier debt (entry amount = Σ line amounts). Rounding again, re-deriving the amount from a per-unit price, or a
+     change of the item's usual content touching an earlier line / stock / count = BLOCKER.
+     (g) Prices are compared, averaged and used per BASE unit (`PurchaseLine.base_money`, `pricing.latest_purchase`);
+     the 25 % lock compares per base unit for package lines; old lines must read exactly as before (qty × price). A
+     carton of 1000 read as a price jump against a carton of 500, or a per-unit price stored as money = BLOCKER.
+     (h) An item's unit is locked after its first purchase, sale, count, waste, start or dish-analysis row
+     (`warehouse.stock.has_records`). Branch managers never see purchase prices.
 7. Also: money as float (must be integer rial), calculations in views/templates, missing data shown as 0 instead of
    «داده ثبت نشده» / «ناقص», business rules changed without a D-entry, new tests missing for changed behaviour.
 

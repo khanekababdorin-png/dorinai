@@ -162,6 +162,8 @@ def _row_values(rows, labels):
                 r.qty = None
         if getattr(r, "was_skewers", None) is not None and r.qty is None and not note:
             note = f"قبلاً {_num(r.was_skewers)} سیخ بود؛ «سیخ از هر کیلو» نداشت. مقدار را به گرم بنویسید."
+        if not note and r.item_id and unit == Unit3.GRAM and svc.needs_grams(r.item):
+            note = "نیاز به تکمیل: «گرم در هر لیتر» این کالا ثبت نشده؛ تا آن وقت از موجودی کم نمی‌شود."   # T-105
         out.append({"what": what, "label": labels.get(what, ""), "unit": unit, "word": svc.UNIT_WORD.get(unit, ""),
                     "qty": _num(r.qty), "note": note})
     return out

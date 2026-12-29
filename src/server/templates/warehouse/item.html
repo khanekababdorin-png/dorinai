@@ -103,6 +103,22 @@
   </section>
 </form>
 
+{% if item and not item.is_cold and not item.is_additive %}
+{# T-105 (owner only, D-122): the buying package — a starting value for later purchase lines; old records keep theirs #}
+<section class="card" aria-labelledby="wh-pack-h">
+  <h2 id="wh-pack-h">بستهٔ خرید</h2>
+  {% if item.todo %}<p class="wh-fill__todo">نیاز به تکمیل: {{ item.todo }}</p>{% endif %}
+  <form method="post" class="form wh-fill__grid" novalidate>
+    {% csrf_token %}<input type="hidden" name="form" value="package">
+    <div class="field"><label for="wh-pn">نام بسته</label><input id="wh-pn" name="pack_name" type="text" maxlength="20" autocomplete="off" placeholder="کارتون، بسته، حلب…" value="{{ item.pack_name }}"></div>
+    <div class="field"><label for="wh-pc">هر بسته چند {{ item.get_unit_display }}؟</label><input id="wh-pc" name="pack_content" type="text" inputmode="decimal" dir="ltr" autocomplete="off" value="{% if item.pack_content %}{{ item.pack_content.normalize }}{% endif %}"></div>
+    {% if item.unit != "kg" %}<div class="field"><label for="wh-gr">گرم در هر {{ item.get_unit_display }} <small>(اختیاری)</small></label><input id="wh-gr" name="grams_per_unit" type="text" inputmode="decimal" dir="ltr" autocomplete="off" value="{% if item.grams_per_unit %}{{ item.grams_per_unit.normalize }}{% endif %}"></div>{% endif %}
+    {% if item.todo %}<label class="check"><input type="checkbox" name="done" value="1"> درست است (یادداشت برداشته شود)</label>{% endif %}
+    <div class="form__actions"><button type="submit" class="btn btn--primary">ذخیرهٔ بسته</button></div>
+  </form>
+</section>
+{% endif %}
+
 {% if yield_stat %}
 {# T-093a (owner only): the average real yield from the central side's corrected counts; one tap = the new yield #}
 <section class="card" aria-labelledby="wh-yield-h">

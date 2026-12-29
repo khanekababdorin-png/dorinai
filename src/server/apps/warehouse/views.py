@@ -22,7 +22,7 @@ from . import access, parts, stock_views
 
 SAFE = ("GET", "HEAD", "OPTIONS")
 POST_PAGES = frozenset({"items", "item", "pending", "count", "waste", "waste_edit", "start", "groups", "group",
-                        "switches", "dishes", "dish", "koobideh", "cm_items", "swaps"})   # every other page: GET only
+                        "switches", "dishes", "dish", "koobideh", "cm_items", "swaps", "complete"})   # every other page: GET only
 
 
 def warehouse_view(page, part):
@@ -306,8 +306,64 @@ def items(request):
         rows=services.item_rows(group=g) if g is not None else [],
         pending_count=purchases.pending_count(), official=services.official_start(), pilot=purchases.pilot_open(),
         setting=WarehouseSetting.objects.filter(pk=1).select_related("changed_by").first(),
-        changed_count=len(services.changed_invoices()), form=OfficialStartForm(), back=reverse("warehouse:home")))
+        changed_count=len(services.changed_invoices()), form=OfficialStartForm(), back=reverse("warehouse:home"),
+        need_count=len(services.need_list())))          # T-105: «نیاز به تکمیل» (owner only page)
     return groups.remember(response, g, request)
+
+
+@warehouse_view("complete", "items")
+def complete(request):
+    """T-105 (owner, D-122): «نیاز به تکمیل» — every goods item that still misses something, one after the other: unit
+    (until its first record), package name, content, grams per liter / piece and purchase price; ONE save, nothing typed
+    is lost on an error (the page comes back with the typed values and the message)."""
+    from decimal import Decimal, InvalidOperation
+    from apps.core.money import parse_amount
+    from . import pricing, services
+    from .models import Item
+    from .stock import has_records
+    today = timezone.localdate()
+    pending = services.need_list(today)
+    error, typed = "", {}
+    if request.method == "POST":
+        rows = []
+        try:
+            for pk in request.POST.getlist("item"):
+                if not pk.isdigit():
+                    continue
+                it = Item.objects.filter(pk=int(pk)).select_related("group").first()
+                if it is None:
+                    continue
+                g = lambda k: (request.POST.get(f"{k}-{pk}") or "").strip()    # noqa: E731
+                typed[it.pk] = {k: g(k) for k in ("unit", "pack", "content", "grams", "price", "done")}
+                try:
+                    content = pricing.parse_qty(g("content"))
+                    grams = pricing.parse_qty(g("grams"))
+                    price = parse_amount(g("price"), allow_zero=False) if g("price") else None
+                except (pricing.LineError, ValueError, InvalidOperation) as e:
+                    raise BusinessError(f"«{it.name}»: {e}") from e
+                rows.append(services.FillRow(item=it, unit=g("unit"), pack_name=g("pack"),
+                                             pack_content=Decimal(content) if content is not None else None,
+                                             grams=Decimal(grams) if grams is not None else None, price=price,
+                                             done=g("done") == "1"))
+            n = services.quick_fill(request, rows)
+        except BusinessError as e:
+            error = str(e)
+        else:
+            messages.success(request, f"{jalali.to_fa_digits(n)} کالا ذخیره شد." if n else "چیزی تغییر نکرد.")
+            return redirect("warehouse:complete")
+    out = []
+    for it, what in pending:
+        t = typed.get(it.pk, {})
+        out.append({"item": it, "what": what, "locked": has_records(it),
+                    "unit": t.get("unit", it.unit), "pack": t.get("pack", it.pack_name),
+                    "content": t.get("content", _q(it.pack_content)), "grams": t.get("grams", _q(it.grams_per_unit)),
+                    "price": t.get("price", ""), "done": t.get("done") == "1", "show_grams": it.unit != Item.Unit.KG})
+    return render(request, "warehouse/complete.html", _ctx(
+        request, "items", rows=out, error=error, units=Item.Unit.choices, back=reverse("warehouse:items")))
+
+
+def _q(x):
+    return "" if x is None else format(x.normalize(), "f")
 
 
 @warehouse_view("groups", "items")
@@ -402,6 +458,21 @@ def item(request, pk=None):
     from .models import Item, ItemGroup, ItemVersion
     from django import forms as dj_forms
     obj = get_object_or_404(Item.objects.select_related("group"), pk=pk) if pk else None
+    if obj is not None and request.method == "POST" and request.POST.get("form") == "package":     # T-105
+        from decimal import Decimal
+        try:
+            content = pricing.parse_qty(request.POST.get("pack_content"))
+            grams = pricing.parse_qty(request.POST.get("grams_per_unit"))
+            services.save_package(request, obj, pack_name=request.POST.get("pack_name", ""),
+                                  pack_content=Decimal(content) if content is not None else None,
+                                  grams_per_unit=Decimal(grams) if grams is not None else (
+                                      obj.grams_per_unit if "grams_per_unit" not in request.POST else None),
+                                  done=request.POST.get("done") == "1")
+        except (BusinessError, pricing.LineError) as e:
+            messages.error(request, str(e))
+        else:
+            messages.success(request, "بستهٔ خرید ذخیره شد.")
+        return redirect("warehouse:item", pk=obj.pk)
     asked = request.GET.get("group") or ""
     start_group = obj.group_id if obj else (
         asked if ItemGroup.objects.filter(code=asked, is_active=True).exists() else Item.Group.COLD)

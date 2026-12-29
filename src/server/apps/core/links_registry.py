@@ -19,7 +19,7 @@ LINKS = {
                                            "parties.services.sync_closing_barats"),
     "branch.cashdaynote": (LIVE, "a note only"),
     "branch.cashshortagealert": (SYNC, "recomputed from the day: branch.services.refresh_shortage_alert"),
-    "branch.charcoalusage": (LIVE, "quantity of the day, read where shown"),
+    "branch.charcoalusage": (LIVE, "quantity of the day, read where shown; T-105: the branch stock of «زغال» reads it live"),
     "branch.closingoverride": (FIXED, "an owner figure typed over a computed one (owner, T-024)"),
     "branch.expense": (SYNC, "its central payments / supplier barat follow it both ways: central.services.expense_links "
                              "+ sync_auto_payment / sync_auto_expense; staff link: personnel.services.link_expense; "

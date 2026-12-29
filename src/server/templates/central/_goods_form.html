@@ -40,8 +40,17 @@
         </select></div>
       <div class="field gp-row__name" data-gp-name-box{% if r.item != "new" %} hidden{% endif %}><label for="gp-name-{{ forloop.counter }}">نام کالا</label>
         <input id="gp-name-{{ forloop.counter }}" name="g_name" type="text" maxlength="100" autocomplete="off" value="{{ r.name }}"></div>
+      {# T-105 (D-122): a packaged item — packages + content of THIS line (prefilled, changeable) + loose units #}
+      <div class="gp-row__qty gp-pack" data-gp-pack hidden>
+        <div class="field"><label for="gp-packs-{{ forloop.counter }}">تعداد <span data-gp-pname>بسته</span></label>
+          <input id="gp-packs-{{ forloop.counter }}" name="g_packs" type="text" inputmode="numeric" dir="ltr" autocomplete="off" value="{{ r.packs }}"></div>
+        <div class="field"><label for="gp-content-{{ forloop.counter }}">هر <span data-gp-pname2>بسته</span> چند <span data-gp-base>واحد</span>؟</label>
+          <input id="gp-content-{{ forloop.counter }}" name="g_content" type="text" inputmode="decimal" dir="ltr" autocomplete="off" value="{{ r.content }}" data-gp-content></div>
+        <div class="field"><label for="gp-loose-{{ forloop.counter }}">تکی <small>(<span data-gp-base2>واحد</span>، اگر هست)</small></label>
+          <input id="gp-loose-{{ forloop.counter }}" name="g_loose" type="text" inputmode="decimal" dir="ltr" autocomplete="off" value="{{ r.loose }}"></div>
+      </div>
       <div class="gp-row__qty">
-        <div class="field"><label for="gp-qty-{{ forloop.counter }}">مقدار <small data-gp-unit></small></label>
+        <div class="field" data-gp-qty-box><label for="gp-qty-{{ forloop.counter }}">مقدار <small data-gp-unit></small></label>
           <input id="gp-qty-{{ forloop.counter }}" name="g_qty" type="text" inputmode="decimal" dir="ltr" autocomplete="off" value="{{ r.qty }}"></div>
         <div class="field"><label for="gp-price-{{ forloop.counter }}">قیمت هر <span data-gp-unit2>واحد</span> (ریال)</label>
           <input id="gp-price-{{ forloop.counter }}" name="g_price" type="text" inputmode="numeric" dir="ltr" class="amount" autocomplete="off" value="{{ r.price }}" data-gp-price>
@@ -50,6 +59,7 @@
       <div class="field gp-row__second" data-gp-second-box hidden><label for="gp-second-{{ forloop.counter }}"><span data-gp-second-name></span> <small>(کیلوی خام از همین خرید)</small></label>
         <input id="gp-second-{{ forloop.counter }}" name="g_second" type="text" inputmode="decimal" dir="ltr" autocomplete="off" placeholder="۰" value="{{ r.second }}"></div>
       <div class="gp-row__out" aria-live="polite">
+        <p class="gp-count" data-gp-ptotal hidden></p>
         <p class="gp-count" data-gp-count></p>
         <p class="gp-count" data-gp-scount hidden></p>
         <p class="gp-amount" data-gp-amount></p>

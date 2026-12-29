@@ -60,19 +60,30 @@ class RowInput:
     real_partial: Decimal | None = None
     second_real_full: int | None = None
     second_real_partial: Decimal | None = None
+    # T-105 (D-122): a packaged item — packages + loose units; the content of THIS line (prefilled, changeable)
+    packs: int | None = None
+    loose: Decimal | None = None
+    content: Decimal | None = None
 
     def as_json(self):
         s = lambda x: None if x is None else str(x)     # noqa: E731
         return {"item": self.item_id, "name": self.name, "qty": s(self.qty), "price": self.price,
                 "second": s(self.second), "real_full": self.real_full, "real_partial": s(self.real_partial),
-                "second_real_full": self.second_real_full, "second_real_partial": s(self.second_real_partial)}
+                "second_real_full": self.second_real_full, "second_real_partial": s(self.second_real_partial),
+                "packs": self.packs, "loose": s(self.loose), "content": s(self.content)}
 
     @classmethod
     def from_json(cls, d):
         dec = lambda x: None if x in (None, "") else Decimal(x)     # noqa: E731
         return cls(item_id=d.get("item"), name=d.get("name") or "", qty=dec(d.get("qty")), price=d.get("price"),
                    second=dec(d.get("second")), real_full=d.get("real_full"), real_partial=dec(d.get("real_partial")),
-                   second_real_full=d.get("second_real_full"), second_real_partial=dec(d.get("second_real_partial")))
+                   second_real_full=d.get("second_real_full"), second_real_partial=dec(d.get("second_real_partial")),
+                   packs=d.get("packs"), loose=dec(d.get("loose")), content=dec(d.get("content")))
+
+    @property
+    def by_package(self):
+        """Packages were typed (with a content): qty = packs × content + loose, price = per package."""
+        return self.content is not None and self.content > 0 and (self.packs is not None or self.loose is not None)
 
 
 @dataclass
@@ -109,6 +120,11 @@ class RowPlan:
     count: Count_ | None = None
     child: "RowPlan | None" = None
     second_item: Item | None = None
+    pack_name: str = ""                # T-105: a package line (name, content, packages, loose)
+    pack_content: Decimal | None = None
+    packs: int | None = None
+    loose: Decimal | None = None
+    unit_price: Decimal | None = None  # exact price per item unit (amount ÷ qty): compared, averaged — never money
 
 
 def _fa(n):
@@ -185,6 +201,27 @@ def count_simple(item, version, qty, real_full=None, real_partial=None) -> Count
     return _apply_real(item, c, real_full, real_partial)
 
 
+def count_package(item, content, packs, loose) -> Count_:
+    """T-105 (D-122): a package line adds its packages AS BOUGHT (size = this line's content) + the loose units: one
+    stock, packages of different sizes kept apart (warehouse.stock)."""
+    c = Count_(piece=item.is_piece, pack_size=Decimal(content))
+    c.calc_full = int(packs or 0)
+    c.calc_partial = Decimal(loose) if loose else None
+    if item.is_piece and c.calc_partial is not None and c.calc_partial != c.calc_partial.to_integral_value():
+        raise BusinessError(f"«{item.name}»: تعداد تکی باید عدد صحیح باشد.")
+    if item.is_piece and Decimal(content) != Decimal(content).to_integral_value():
+        raise BusinessError(f"«{item.name}»: محتوای هر {item.pack_name or 'بسته'} باید عدد صحیح باشد.")
+    c.real_full, c.real_partial = c.calc_full, c.calc_partial
+    return c
+
+
+def package_amount(packs, loose, content, pack_price) -> int:
+    """T-105: the EXACT line total = packages × price of one package + loose × (price ÷ content), rounded ONCE (half up).
+    This integer is what the supplier debt adds; nothing is rounded again later."""
+    exact = Decimal(packs or 0) * pack_price + Decimal(loose or 0) * Decimal(pack_price) / Decimal(content)
+    return pricing.rial(exact)
+
+
 def _apply_real(item, c, real_full, real_partial):
     if real_full is None and real_partial is None:
         c.real_full, c.real_partial = c.calc_full, c.calc_partial
@@ -259,27 +296,54 @@ def plan(day, inputs, *, user, purchase=None, preview=False):
             errors.append(f"{label}: کالا را انتخاب کنید یا نام کالای تازه را بنویسید.")
             continue
         name = item.name if item else ri.name.strip()[:100]
-        if ri.qty is None or ri.qty <= 0:
+        # T-105 (D-122): a packaged item typed in packages (+ loose units) with this line's content; an empty content
+        # never blocks — the quantity is then typed in the item's unit (the normal path below)
+        # decided by the ROW's own data (finance review): an edited package line stays a package line even when the
+        # item's usual package was cleared later — never qty × package price
+        pkg = item is not None and not item.is_cold and item.buy_unit == item.unit and ri.by_package
+        qty = ri.qty
+        if pkg:
+            if (ri.packs or 0) < 0 or (ri.loose is not None and ri.loose < 0):
+                errors.append(f"«{name}»: تعداد بسته و تکی نمی‌تواند منفی باشد.")
+                continue
+            qty = (Decimal(ri.packs or 0) * Decimal(ri.content) + Decimal(ri.loose or 0)).quantize(Q3)
+        if qty is None or qty <= 0:
             errors.append(f"«{name}»: مقدار خرید را بنویسید.")
             continue
         version = pricing.version_for(item, day) if item is not None else None
         price, kind, owner_missing, reference, lock = ri.price, PurchaseLine.PriceKind.TYPED, False, None, ""
+        unit_price = None
         if item is not None and pricing.uses_owner_price(item, version):
             if pricing.owner_buy_price(item, version) is not None:
                 price, kind = pricing.owner_buy_price(item, version), PurchaseLine.PriceKind.FIXED
+                if pkg:                       # the owner's price is per unit: one package = price × content
+                    price = pricing.rial(Decimal(price) * Decimal(ri.content))
             else:
                 owner_missing = True          # «ثابت» but the owner has not defined the price: typed + notice
         elif item is not None:
             reference = pricing.reference_price(item, day, exclude_purchase=purchase)
-            if price is not None and pricing.beyond_lock(price, reference) and old_special.get(item.pk) != price:
-                lock = (f"«{name}»: قیمت {format_amount(price)} ریال بیش از ۲۵٪ با قیمت قبلی "
-                        f"({format_amount(reference)} ریال) فرق دارد.")
+            # T-105: the 25 % lock compares the price PER UNIT (a carton of 1000 is no price jump against one of 500)
+            compare = price
+            if pkg and price is not None and price > 0:
+                compare = Decimal(package_amount(ri.packs, ri.loose, ri.content, price)) / qty
+            if price is not None and pricing.beyond_lock(compare, reference) and old_special.get(item.pk) != price:
+                lock = (f"«{name}»: قیمت هر {item.unit_word} {format_amount(pricing.rial(compare))} ریال بیش از ۲۵٪ با "
+                        f"قیمت قبلی ({format_amount(reference)} ریال) فرق دارد.")
         valid = price is not None and price > 0
         if not valid and not preview:
-            errors.append(f"«{name}»: قیمت هر {unit_label(item)} را بنویسید.")
-        row = RowPlan(n=n, item=item, name=name, version=version, qty=ri.qty, price=price if valid else None,
-                      amount=pricing.rial(Decimal(ri.qty) * price) if valid else None, price_kind=kind,
-                      owner_price_missing=owner_missing, reference=reference)
+            what = (item.pack_name or "بسته") if pkg else unit_label(item)
+            errors.append(f"«{name}»: قیمت هر {what} را بنویسید.")
+        if valid:
+            amount = package_amount(ri.packs, ri.loose, ri.content, price) if pkg else pricing.rial(Decimal(qty) * price)
+            if pkg and kind == PurchaseLine.PriceKind.FIXED:     # the owner's price per unit × qty, rounded ONCE
+                amount = pricing.rial(Decimal(pricing.owner_buy_price(item, version)) * qty)
+            unit_price = Decimal(amount) / qty if pkg else Decimal(price)
+        row = RowPlan(n=n, item=item, name=name, version=version, qty=qty, price=price if valid else None,
+                      amount=amount if valid else None, price_kind=kind,
+                      owner_price_missing=owner_missing, reference=reference, unit_price=unit_price)
+        if pkg:
+            row.pack_name, row.pack_content = item.pack_name or "بسته", Decimal(ri.content)
+            row.packs, row.loose = int(ri.packs or 0), (Decimal(ri.loose) if ri.loose else None)
         rows.append(row)
         if lock:
             if getattr(user, "is_owner", False):
@@ -312,7 +376,8 @@ def plan(day, inputs, *, user, purchase=None, preview=False):
                 errors.append(str(e))
         elif item is not None:          # T-093g: a simple-rule version; T-095 part C: an additive is stocked too
             try:
-                row.count = count_simple(item, version, ri.qty, ri.real_full, ri.real_partial)
+                row.count = (count_package(item, ri.content, ri.packs, ri.loose) if pkg else
+                             count_simple(item, version, qty, ri.real_full, ri.real_partial))
             except BusinessError as e:
                 errors.append(str(e))
     if not rows and not errors:
@@ -374,7 +439,8 @@ def _create_line(request, purchase, r, parent, order):
         lock_warned=bool(r.warn),
         reference_price=r.reference, output_qty=c.output_qty, yield_kg=c.yield_kg, ready_kg=c.ready_kg,
         pack_size=c.pack_size, piece_kg=c.piece_kg, calc_full_packs=c.calc_full, calc_partial=c.calc_partial,
-        real_full_packs=c.real_full, real_partial=c.real_partial, sort_order=order, created_by=request.user)
+        real_full_packs=c.real_full, real_partial=c.real_partial, sort_order=order, created_by=request.user,
+        pack_name=r.pack_name, pack_content=r.pack_content, packs=r.packs, loose=r.loose)
 
 
 def _lines_snapshot(purchase):
@@ -698,6 +764,10 @@ def form_catalog(day):
         own = pricing.owner_buy_price(it, v) if fixed else None
         last, last_day = pricing.latest_purchase(it, day)     # T-099: prefilled on the form (the central side's own prices)
         out.append({"id": it.pk, "name": it.name, "group": it.group_id, "unit": it.get_buy_unit_display(),
+                    # T-105: a packaged item — package name + usual content (prefilled, changeable for one line)
+                    "pack": it.pack_name if it.packaged else "",
+                    "content": format(it.pack_content.normalize(), "f") if (it.packaged and it.pack_content) else "",
+                    "base": it.unit_word,
                     "stock": it.is_goods, "fixed": fixed, "owner_price": own if own is not None else "",
                     "second": it.second_output.name if it.second_output_id else "", "frequent": bool(freq.get(it.pk)),
                     "last": last if last is not None else "", "last_day": jalali.format_date(last_day) if last_day else ""})
@@ -711,7 +781,10 @@ def preview_json(day, rows, *, user, purchase=None):
     for r in planned:
         d = {"n": r.n, "amount": r.amount, "price": r.price if r.price_kind == PurchaseLine.PriceKind.FIXED else None,
              "fixed": r.price_kind == PurchaseLine.PriceKind.FIXED, "owner_missing": r.owner_price_missing,
-             "lock": r.lock or r.warn, "special": r.special, "count": None}
+             "lock": r.lock or r.warn, "special": r.special, "count": None,
+             # T-105: a package line — the live total in the item's unit and the price per unit (shown, never money)
+             "qty": _dec_show(r.qty) if r.pack_content else None,
+             "unit_price": pricing.rial(r.unit_price) if (r.pack_content and r.unit_price is not None) else None}
         for key, c in (("count", r.count), ("second", r.child.count if r.child else None)):
             if c is not None:
                 d[key] = {"text": count_text(Count_(real_full=c.calc_full, real_partial=c.calc_partial, piece=c.piece)),

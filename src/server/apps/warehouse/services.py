@@ -9,6 +9,8 @@ T-093a (owner): items have a group («سردخانه» / «افزودنی»), a 
 cold item's version may carry additive rows (VersionAdditive, OWNER ONLY — the audit log writes only «changed» for
 them, never their content). Central purchases: warehouse.purchases.
 """
+from dataclasses import dataclass
+
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.utils import timezone
@@ -191,7 +193,7 @@ def save_item(request, item: Item | None, *, name, unit, is_active=True, group=N
     if g.fixed_unit and not g.is_additive:
         unit = g.fixed_unit
     if unit not in Item.Unit.values:
-        raise BusinessError("واحد را انتخاب کنید (کیلو یا عدد).")
+        raise BusinessError("واحد را انتخاب کنید (کیلو، عدد یا لیتر).")
     if item is not None and item.buy_unit != buy_unit:
         from .models import PurchaseLine        # T-093g: an old purchase price is never read in another buying unit
         if PurchaseLine.objects.filter(item=item).exists():
@@ -307,6 +309,108 @@ def add_version(request, item: Item, *, effective_date, data: dict, note="", add
     audit.log(request, "warehouse.item.version", obj=v, before=cur.snapshot() if cur else None, after=after,
               summary=summary)
     return v
+
+
+# ------------------------------------------------------------------ T-105 (owner, D-122): packages, «نیاز به تکمیل»
+
+def needs(item, day=None) -> list:
+    """What the owner still has to fill for a goods item (OWNER ONLY): his own note (`todo`, set by the T-105 load for
+    «؟» / uncertain sizes) and a missing price (no purchase and no starting price). Cold storage has its own pages."""
+    if item.is_cold or item.is_additive:
+        return []
+    out = [item.todo] if item.todo else []
+    if pricing.reference_price(item, day or timezone.localdate()) is None:
+        out.append("قیمت ثبت نشده")
+    return out
+
+
+def need_list(day=None):
+    """[(item, [what is missing])] — active goods items with something to fill, by group."""
+    out = []
+    for it in (Item.objects.filter(is_active=True).exclude(group__in=(ItemGroup.COLD, ItemGroup.ADDITIVE))
+               .select_related("group").order_by("group__sort_order", "sort_order", "id")):
+        n = needs(it, day)
+        if n:
+            out.append((it, n))
+    return out
+
+
+def _positive(value, label):
+    if value is not None and value <= 0:
+        raise BusinessError(f"«{label}» باید بیشتر از صفر باشد (یا خالی بماند).")
+    return value
+
+
+@transaction.atomic
+def save_package(request, item, *, pack_name, pack_content, grams_per_unit, done=False):
+    """The owner sets / changes the buying package of a goods item (name + usual content in the item's unit) and the
+    grams per liter / piece — any time, no coding. Only later purchase lines are prefilled with it: an old purchase,
+    stock or count keeps the content saved on it. `done` = the owner confirmed what the load marked («نیاز به تکمیل»)."""
+    _require_owner(request.user)
+    item = Item.objects.select_for_update().get(pk=item.pk)
+    if item.is_cold or item.is_additive:
+        raise BusinessError("بستهٔ خرید فقط برای کالاهای غیر سردخانه است (سردخانه وزن بستهٔ خودش را دارد).")
+    name = (pack_name or "").strip()[:20]
+    _positive(pack_content, "محتوای هر بسته")
+    _positive(grams_per_unit, "گرم در هر واحد")
+    if name and item.buy_unit != item.unit:
+        raise BusinessError(f"«{item.name}» با «{item.get_buy_unit_display()}» خریده می‌شود؛ بستهٔ تازه فقط برای کالایی است "
+                            f"که با واحد خودش خریده می‌شود.")
+    if item.is_piece and pack_content is not None and pack_content != pack_content.to_integral_value():
+        raise BusinessError(f"«{item.name}»: محتوای هر بسته باید عدد صحیح باشد.")
+    before = item.snapshot()
+    item.pack_name, item.pack_content = name, (pack_content if name else None)
+    item.grams_per_unit = grams_per_unit
+    if done:
+        item.todo = ""
+    if item.snapshot() == before:
+        return item
+    item.updated_by, item.updated_at = request.user, timezone.now()
+    item.save(update_fields=["pack_name", "pack_content", "grams_per_unit", "todo", "updated_by", "updated_at"])
+    audit.log(request, "warehouse.item.update", obj=item, before=before, after=item.snapshot(),
+              summary=f"کالا «{item.name}»: بستهٔ خرید / گرم در هر واحد اصلاح شد")
+    return item
+
+
+@dataclass
+class FillRow:
+    item: Item
+    unit: str = ""
+    pack_name: str = ""
+    pack_content: Decimal | None = None
+    grams: Decimal | None = None
+    price: int | None = None
+    done: bool = False
+
+
+def quick_fill(request, rows) -> int:
+    """T-105: the owner's quick list — unit, package, content, grams and purchase price (per item unit, from today, a
+    new version) of MANY items in one save. All of it or nothing (an error names the item; the page keeps every typed
+    value). Returns the number of items changed. The unit changes only before the item's first record (save_item)."""
+    _require_owner(request.user)
+    today = timezone.localdate()
+    changed = 0
+    with transaction.atomic():
+        for r in rows:
+            it = Item.objects.get(pk=r.item.pk)
+            snap = it.snapshot()
+            try:
+                if r.unit and r.unit != it.unit:
+                    it = save_item(request, it, name=it.name, unit=r.unit, is_active=it.is_active, group=it.group_id,
+                                   buy_unit=r.unit if it.buy_unit == it.unit else it.buy_unit)
+                it = save_package(request, it, pack_name=r.pack_name, pack_content=r.pack_content,
+                                  grams_per_unit=r.grams, done=r.done)
+                v = None
+                if r.price is not None:
+                    cur = pricing.version_for(it, today)
+                    data = {f: (getattr(cur, f) if cur is not None else None) for f in ItemVersion.DATA_FIELDS}
+                    data["purchase_price"] = r.price
+                    v = add_version(request, it, effective_date=today, data=data, note="فهرست تکمیل سریع (T-105)")
+            except BusinessError as e:
+                raise BusinessError(f"«{it.name}»: {e}") from e
+            if it.snapshot() != snap or v is not None:
+                changed += 1
+    return changed
 
 
 PILOT_FIELDS = ("purchase_price", "pack_kg", "pack_pieces")

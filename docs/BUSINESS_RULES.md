@@ -1020,6 +1020,33 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   PC gets the same plain files in backups\server\sales-files\<branch>\, a renamed file is renamed there by its SHA-256,
   an old name is removed only when its bytes are kept under the new name.
 
+* [DONE-REVIEW] (owner 1405/10/09 (2026-12-30), D-122, T-105 part B) **Dry goods, disposables, detergents, drinks;
+  buying packages with a changeable size.**
+  (1) Stock is kept in a base unit: عدد, کیلو or لیتر (لیتر added: decimals like کیلو). A goods item (not cold storage)
+  may have a buying package: a name (کارتون، بسته، حلب …) and its usual content in the base unit, set and changed by the
+  owner any time (item page, or «نیاز به تکمیل»). It is only a starting value.
+  (2) Purchase line of such an item: number of packages + loose units, the content prefilled and changeable for THAT
+  line only (saved on the line); the total in the base unit is shown live. qty = packages × content + loose; the price
+  typed = one package; the line amount = packages × price + loose × price ÷ content, rounded ONCE (half up) = the exact
+  figure of the supplier debt. Earlier purchases, stock and the item's usual size never change. One item = one stock;
+  packages of different sizes are kept apart in stock and counts (the count asks for every size in stock). An empty
+  content never blocks: the quantity is then typed in the base unit.
+  (3) Prices are compared, averaged and used per BASE unit (a carton of 1000 is no price jump against one of 500); the
+  25 % lock compares per base unit; same lock rules as before; old purchase lines read exactly as before.
+  (4) Dish analysis stays «گرم» / «عدد». A liter item in grams needs the owner's «گرم در هر لیتر» (optional; oils start
+  with 920); without it the row shows «نیاز به تکمیل» and nothing is deducted (never a wrong number). Cold storage
+  keeps its own versioned pack weight (unchanged).
+  (5) An item's unit may be changed by the owner only until its first purchase, sale, count, waste, start or analysis
+  row; then it is locked.
+  (6) The owner's list (groups: ظروف و بسته‌بندی، مواد غذایی، برنج، شوینده و بهداشتی، نوشیدنی و ماست، زغال) is loaded by
+  the data migration warehouse/0016: an existing group / item (name ignoring spaces, half-spaces, ي/ی ك/ک) is used, never
+  duplicated or overwritten (only empty package fields filled); no price, no stock, no purchase, no debt; «؟» / uncertain
+  sizes marked «نیاز به تکمیل» (owner only). An item without a price is usable for quantities.
+  (7) «زغال»: the branch use is read live from «مصرف ذغال» of «گزارش صندوق» (no second record).
+  (8) Owner only: filter «نیاز به تکمیل» with its count on «کالاها و قیمت‌ها» and a quick list (unit, package, content,
+  grams, purchase price per base unit from today) with ONE save, all or nothing, typed values kept on an error.
+  Access unchanged: branch managers never see purchase prices.
+
 * [DONE-REVIEW] (owner 1405/10/07 (2026-12-28), D-118, T-099) **The simple warehouse.**
   (1) «انبار» is a main menu item for every role that has it, once; the phone menu stays one row (shorter words on a
   phone). Central manager: «شعبه‌ها، خرید، انبار، بیشتر» («پرسنل مرکزی», «قرض کالا» under «بیشتر»).

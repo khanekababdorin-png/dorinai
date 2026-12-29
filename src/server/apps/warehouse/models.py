@@ -89,6 +89,7 @@ class Item(models.Model):
     class Unit(models.TextChoices):
         KG = "kg", "کیلو"
         PIECE = "piece", "عدد"
+        LITER = "liter", "لیتر"          # T-105 (owner, D-122): oils, dish soap — counted with decimals like kg
 
     class Group:                               # T-093a codes; T-093g: the groups themselves are ItemGroup rows
         COLD = ItemGroup.COLD
@@ -118,6 +119,14 @@ class Item(models.Model):
     # T-094 (owner): «سیخ از هر کیلوی آماده» — how many skewers one ready kg gives. Used for skewer rows of «آنالیز
     # غذاها» and for skewers counted in a branch fridge. Owner only (warehouse.dishes); empty = skewers are not converted.
     skewers_per_kg = models.DecimalField("سیخ از هر کیلوی آماده", max_digits=8, decimal_places=3, null=True, blank=True)
+    # T-105 (owner, D-122): the BUYING PACKAGE of a goods item (not cold storage: its packs stay on the versions) — a
+    # name (کارتون، بسته، حلب …) and its USUAL content in the item's unit. Only a starting value: each purchase line
+    # keeps the content it was bought with (PurchaseLine.pack_content); a change here never touches an old record.
+    pack_name = models.CharField("نام بستهٔ خرید", max_length=20, blank=True)
+    pack_content = models.DecimalField("محتوای معمول هر بسته", max_digits=12, decimal_places=3, null=True, blank=True)
+    # grams in one liter (liter item) or one bottle / piece — optional, for «آنالیز غذاها» in grams (empty = not known)
+    grams_per_unit = models.DecimalField("گرم در هر واحد", max_digits=10, decimal_places=3, null=True, blank=True)
+    todo = models.CharField("نیاز به تکمیل", max_length=300, blank=True)   # what the owner still has to fill / confirm
     created_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
@@ -126,7 +135,20 @@ class Item(models.Model):
     class Meta:
         ordering = ["-is_active", "sort_order", "id"]
         constraints = [models.CheckConstraint(name="wh_item_skewers_positive",
-                                              condition=Q(skewers_per_kg__isnull=True) | Q(skewers_per_kg__gt=0))]
+                                              condition=Q(skewers_per_kg__isnull=True) | Q(skewers_per_kg__gt=0)),
+                       models.CheckConstraint(name="wh_item_pack_content_positive",
+                                              condition=Q(pack_content__isnull=True) | Q(pack_content__gt=0)),
+                       models.CheckConstraint(name="wh_item_grams_positive",
+                                              condition=Q(grams_per_unit__isnull=True) | Q(grams_per_unit__gt=0))]
+
+    @property
+    def unit_word(self):
+        return self.get_unit_display()
+
+    @property
+    def packaged(self):
+        """T-105: bought in packages whose content may change per purchase (goods item, bought in its own unit)."""
+        return bool(self.pack_name) and not self.is_cold and self.buy_unit == self.unit
 
     def __str__(self):
         return self.name
@@ -150,9 +172,11 @@ class Item(models.Model):
         return self.group_id != ItemGroup.ADDITIVE
 
     def snapshot(self):
+        s = lambda x: None if x is None else str(x)     # noqa: E731
         return {"key": self.key, "name": self.name, "unit": self.unit, "is_active": self.is_active,
                 "sort_order": self.sort_order, "group": self.group_id, "buy_unit": self.buy_unit,
-                "second_output": self.second_output_id}
+                "second_output": self.second_output_id, "pack_name": self.pack_name,
+                "pack_content": s(self.pack_content), "grams_per_unit": s(self.grams_per_unit), "todo": self.todo}
 
 
 class ItemVersion(models.Model):
@@ -299,6 +323,13 @@ class PurchaseLine(models.Model):
     calc_partial = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)   # kg, or pieces
     real_full_packs = models.PositiveIntegerField(null=True, blank=True)
     real_partial = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)
+    # T-105 (owner, D-122): bought in packages — the package name and content OF THIS LINE (prefilled from the item,
+    # changeable for this line only), the number of packages and loose units. Then `qty` = packs × content + loose
+    # (item's unit), `price` = the price of ONE package as typed, `amount` = the exact line total for the supplier debt.
+    pack_name = models.CharField("بسته", max_length=20, blank=True)
+    pack_content = models.DecimalField("محتوای هر بسته", max_digits=12, decimal_places=3, null=True, blank=True)
+    packs = models.PositiveIntegerField("تعداد بسته", null=True, blank=True)
+    loose = models.DecimalField("تکی", max_digits=12, decimal_places=3, null=True, blank=True)
     notice_seen_at = models.DateTimeField(null=True, blank=True)        # owner saw «ثابت بدون قیمت» / connected
     resolved_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     resolved_at = models.DateTimeField(null=True, blank=True)
@@ -314,7 +345,15 @@ class PurchaseLine(models.Model):
             models.CheckConstraint(name="wh_pline_qty_positive", condition=Q(qty__gt=0)),
             models.CheckConstraint(name="wh_pline_money_not_negative", condition=Q(price__gte=0) & Q(amount__gte=0)),
             models.CheckConstraint(name="wh_pline_item_or_name", condition=Q(item__isnull=False) | ~Q(typed_name="")),
+            models.CheckConstraint(name="wh_pline_pack_content_positive",
+                                   condition=Q(pack_content__isnull=True) | Q(pack_content__gt=0)),
         ]
+
+    def base_money(self):
+        """T-105: the line's money for a per-unit price: a package line = its exact amount; else qty × price (as
+        before, so the old lines read exactly as before)."""
+        from decimal import Decimal
+        return Decimal(self.amount) if self.pack_content else Decimal(self.qty) * self.price
 
     @classmethod
     def live(cls):
@@ -334,6 +373,7 @@ class PurchaseLine(models.Model):
         return {"item": self.item_id, "typed_name": self.typed_name, "parent": self.parent_id, "qty": s(self.qty),
                 "price": self.price, "amount": self.amount, "price_kind": self.price_kind,
                 "special_price": self.special_price, "output_qty": s(self.output_qty),
+                "pack": [self.pack_name, s(self.pack_content), self.packs, s(self.loose)] if self.pack_content else None,
                 "calc": [self.calc_full_packs, s(self.calc_partial)], "real": [self.real_full_packs, s(self.real_partial)]}
 
 

@@ -276,6 +276,10 @@ LOGGING = {
 # back); T-024 tests switch it on with override_settings.
 _TESTING = len(sys.argv) > 1 and sys.argv[1] == "test"
 PILOT_SOFT_RULES = os.environ.get("DORIN_PILOT_SOFT_RULES", "0" if _TESTING else "1") == "1"
+# T-105 (D-122): migration warehouse/0016 loads the owner's dry goods / disposables / drinks list into every real
+# database (server, dev). The test database starts without them (older tests count the items of a group); the load
+# itself is tested by calling it directly (apps/warehouse/tests_t105.py).
+WAREHOUSE_LOAD_T105 = os.environ.get("DORIN_WAREHOUSE_LOAD_T105", "0" if _TESTING else "1") == "1"
 
 # T-083: tests do not depend on the hour (home 15:00 rule); only `manage.py test` uses this.
 TEST_RUNNER = "apps.core.test_runner.DorinTestRunner"

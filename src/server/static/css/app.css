@@ -1936,3 +1936,14 @@ button.chip { font: inherit; font-weight: 700; }
 .sf-days { margin: 8px 0; padding-inline-start: 1.2rem; }
 .sf-dateform { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
 .sf-dateform .field { flex: 1 1 12rem; margin: 0; }
+/* T-105 (D-122): package fields of a purchase line; the owner's quick-fill list of items «نیاز به تکمیل» */
+.gp-pack[hidden], [data-gp-qty-box][hidden] { display: none; }
+.wh-fill { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.wh-fill__row { border: 1px solid var(--line, #e6dfd3); border-radius: 12px; padding: 12px; background: #fff; }
+.wh-fill__name { font-weight: 800; font-size: 1.05rem; margin: 0 0 4px; }
+.wh-fill__todo { color: var(--bad, #a3262a); margin: 0 0 8px; font-size: 1rem; }
+.wh-fill__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 10px; }
+.wh-fill__grid .field { margin-bottom: 10px; }
+.wh-fill__grid input, .wh-fill__grid select { width: 100%; min-height: var(--tap); font-size: 1rem; }
+@media (min-width: 820px) { .wh-fill__grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+.wh-need { display: inline-flex; gap: 6px; align-items: center; }

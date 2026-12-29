@@ -57,8 +57,15 @@ def amount_in_unit(item, unit, qty):
     if unit == Unit3.PIECE:
         return qty if item.is_piece else None
     if unit == Unit3.GRAM:
+        if item.unit == Item.Unit.LITER:     # T-105: liters from grams only with the owner's «گرم در هر لیتر»
+            return qty / Decimal(item.grams_per_unit) if item.grams_per_unit else None
         return None if item.is_piece else qty / Decimal(1000)
     return None
+
+
+def needs_grams(item):
+    """T-105: a liter item without «گرم در هر لیتر» — its gram rows show «نیاز به تکمیل» (never a wrong number)."""
+    return item is not None and item.unit == Item.Unit.LITER and not item.grams_per_unit
 
 
 def _in_force(versions, day):
@@ -233,7 +240,8 @@ def describe_rows(rows, best=None):
         elif getattr(r, "sub_id", None):
             bits.append(f"{q} عدد {shown_name(r.sub.code, r.sub, best)}")
         else:
-            bits.append(f"{q} {UNIT_WORD.get(r.unit, '')} {r.item.name}")
+            need = " (نیاز به تکمیل: گرم در هر لیتر)" if (r.unit == Unit3.GRAM and needs_grams(r.item)) else ""
+            bits.append(f"{q} {UNIT_WORD.get(r.unit, '')} {r.item.name}{need}")
     return " + ".join(bits)
 
 

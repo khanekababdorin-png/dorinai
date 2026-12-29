@@ -292,9 +292,9 @@ def latest_purchase(item, day, exclude_purchase=None):
     if last is None:
         return None, None
     total_qty, total_money = Decimal(0), Decimal(0)
-    for qty, price in qs.filter(purchase__entry__entry_date=last).values_list("qty", "price"):
-        total_qty += Decimal(qty)
-        total_money += Decimal(qty) * price
+    for line in qs.filter(purchase__entry__entry_date=last).only("qty", "price", "amount", "pack_content"):
+        total_qty += Decimal(line.qty)
+        total_money += line.base_money()      # T-105: a package line = its exact amount (price is per package)
     if total_qty <= 0:
         return None, None
     return rial(total_money / total_qty), last

@@ -6,7 +6,8 @@
 {# missing (tap = the item's form, which says what is missing). No price is ever written in code. #}
 {% include "warehouse/_head.html" with title="کالاها و قیمت‌ها" live=True %}
 {# T-093g: the groups first (large buttons, the choice is remembered); «گروه‌ها» = the owner's group page #}
-<p class="wh-groups-link"><a class="btn btn--ghost" href="{% url 'warehouse:groups' %}">گروه‌ها</a></p>
+<p class="wh-groups-link"><a class="btn btn--ghost" href="{% url 'warehouse:groups' %}">گروه‌ها</a>
+  {% if need_count %}<a class="btn btn--ghost wh-need" href="{% url 'warehouse:complete' %}">نیاز به تکمیل <span class="pill pill--warn">{{ need_count|fa }}</span></a>{% endif %}</p>
 {% include "warehouse/_groups.html" %}
 {% if group and group.is_additive %}
 {# T-093a (owner only): additives — name right, current price per buying unit left (latest purchase, else the starting price) #}
@@ -26,7 +27,7 @@
   <div class="wh-listhead" aria-hidden="true"><span>کالا</span><span>قیمت فروش <small>(ریال)</small></span></div>
   <ul class="wh-rows">{% for r in rows %}<li{% if not r.item.is_active %} class="is-off"{% endif %}><a class="sumline" href="{% url 'warehouse:item' r.item.pk %}">
     <span class="sumline__label">{{ r.item.name }}{% if not r.item.is_active %} <span class="pill pill--muted">غیرفعال</span>{% endif %}
-      <small class="wh-unitnote">{% if r.item.is_piece %}هر عدد{% else %}هر کیلو{% endif %}{% if r.version.price_type %} · {{ r.version.get_price_type_display|named }}{% endif %}</small></span>
+      <small class="wh-unitnote">هر {{ r.item.get_unit_display }}{% if r.item.packaged %} · {{ r.item.pack_name }}{% if r.item.pack_content %} {{ r.item.pack_content.normalize|fa }}{% endif %}{% endif %}{% if r.version.price_type %} · {{ r.version.get_price_type_display|named }}{% endif %}</small></span>
     {% if r.price.unit_price is None %}<span class="sumline__amt wh-dash" aria-label="داده ثبت نشده">—</span>{% else %}<span class="sumline__amt">{{ r.price.unit_price|rial }}</span>{% endif %}</a></li>{% endfor %}</ul>
   {% else %}<p class="hint">این گروه هنوز کالا ندارد.</p>{% endif %}
   {% if group.is_active %}<div class="form__actions"><a class="btn btn--primary" href="{% url 'warehouse:item_new' %}?group={{ group.code }}">+ کالای تازه</a></div>{% endif %}

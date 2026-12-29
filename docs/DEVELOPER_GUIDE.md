@@ -408,6 +408,9 @@ openings. Refused in production and for any DB outside `data/dev/`. Take a backu
 | T-105: the sales date of a file (main proof «کل فیش», collected money, time until 12:00, invoice numbers) | `salesfiles.dating.decide` (one function, all branches); cash side read only `dating.cash_days` |
 | T-105: recheck after a cash report is entered / edited; owner list; owner confirm / restore | `salesfiles.services.recheck` (from `branch.services.refresh_day`, on_commit), `owner_waiting`, `set_date`, `restore` |
 | Sales file of one night from «گزارش صندوق»: the box (T-093f, D-113; T-105: no notes, no choice) | `salesfiles.services.night_file`; box `salesfiles.views.day_box` (`day_warnings` / `save_for_day` removed in T-105) |
+| T-105 (D-122): a purchase line in packages (content per line, qty, exact amount), price per base unit, lock | `warehouse.purchases.plan` / `package_amount` / `count_package`; `PurchaseLine.base_money`; `pricing.latest_purchase` |
+| T-105: buying package of an item, «نیاز به تکمیل», quick list, unit lock | `warehouse.services.save_package` / `needs` / `need_list` / `quick_fill`; `warehouse.stock.has_records` |
+| T-105: liter items (words, dish grams), «زغال» from «مصرف ذغال» | `warehouse.stock.unit_flag` / `unit_word` / `_charcoal_moves`; `warehouse.dishes.amount_in_unit` / `needs_grams` |
 | Where an original sales file is stored, its name (T-105 replaces T-093f) | `salesfiles.models.sales_name` / `old_name`; moves ONLY via `salesfiles.names.place` inside `services._run`; existing files → `manage.py sales_files_tidy` |
 | Sold goods of nights — THE source for warehouse stage 3 (T-093c) | `salesfiles.services.night_rows` |
 | «تحلیل فروش»: which files count (month file never with night files), ranks, pairs, sudden change (T-093c) | `salesfiles.analysis.sources` / `build` / `trend` |

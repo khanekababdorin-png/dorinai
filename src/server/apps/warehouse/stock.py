@@ -107,7 +107,7 @@ class Qty:
 
     @property
     def unit(self):
-        return "عدد" if self.piece else "کیلو"
+        return unit_word(self.piece)
 
     @property
     def total_text(self):
@@ -120,11 +120,27 @@ class Qty:
         for s in sorted(self.packs, reverse=True):
             n = self.packs[s]
             if n:
-                bits.append(f"{_fa(n)} بسته" + (f"ٔ {_dec_show(s)} {'عددی' if self.piece else 'کیلویی'}"
+                bits.append(f"{_fa(n)} بسته" + (f"ٔ {_dec_show(s)} {unit_word(self.piece).replace('کیلو', 'کیلوی')}ی"
                                                if len(self.packs) > 1 else ""))
         if self.loose:
             bits.append(amount_text(self.loose, self.piece))
         return " + ".join(bits)
+
+
+class LiterFlag(int):
+    """T-105: the `piece` flag of a LITER item — false like kg (decimals allowed, same rules), but written «لیتر»."""
+
+
+LITER = LiterFlag(0)
+
+
+def unit_flag(item):
+    """The `piece` flag of an item for amounts: True (عدد), False (کیلو) or LITER (لیتر, false like kg)."""
+    return LITER if item.unit == Item.Unit.LITER else item.is_piece
+
+
+def unit_word(piece):
+    return "عدد" if piece else ("لیتر" if isinstance(piece, LiterFlag) else "کیلو")
 
 
 def amount_text(x, piece=False, sign=""):
@@ -132,7 +148,7 @@ def amount_text(x, piece=False, sign=""):
     x = Decimal(x)
     sign = sign or ("−" if x < 0 else "")
     n = _dec_show(abs(x)) if x else "۰"
-    return f"\u2066{sign}{n}\u2069 {'عدد' if piece else 'کیلو'}" if sign else f"{n} {'عدد' if piece else 'کیلو'}"
+    return f"\u2066{sign}{n}\u2069 {unit_word(piece)}" if sign else f"{n} {unit_word(piece)}"
 
 
 def extra_kg(rec) -> Decimal:
@@ -219,7 +235,7 @@ class ItemStock:
 
     @property
     def piece(self):
-        return self.item.is_piece
+        return unit_flag(self.item)          # T-105: LITER for a liter item (false like kg, written «لیتر»)
 
     def _base(self, day, include_day):
         """(day, record) of the latest count / start whose end-of-day stock is the base of `day`."""
@@ -334,6 +350,36 @@ def _purchase_moves(ids):
                               l.purchase, known)
 
 
+CHARCOAL_NAMES = ("زغال", "ذغال")
+
+
+def charcoal_item_ids(ids=None):
+    """T-105 (owner, D-122): the warehouse item «زغال» (kg). Its branch use is NOT a second record: it is read live from
+    «مصرف ذغال» of the cash report (branch.CharcoalUsage, T-068)."""
+    qs = Item.objects.filter(unit=Item.Unit.KG, name__in=CHARCOAL_NAMES)
+    if ids is not None:
+        qs = qs.filter(pk__in=ids)
+    return list(qs.values_list("pk", flat=True))
+
+
+def _charcoal_moves(place, ids):
+    """T-105: «مصرف ذغال» of a branch day (جمع کل, else ناهار + شام) leaves the branch's «زغال» — the SAME record as the
+    cash report (read only, nothing copied). A day without a figure moves nothing."""
+    from apps.branch.models import CashClosing, CharcoalUsage
+    item_ids = charcoal_item_ids(ids)
+    if not item_ids:
+        return
+    # a day whose cash reports were all deleted (soft) does not lower the stock (finance review)
+    days = CashClosing.objects.filter(location=place).values_list("business_date", "is_void")
+    gone = {d for d, _v in days} - {d for d, v in days if not v}
+    for item_id in item_ids:
+        for c in CharcoalUsage.objects.filter(location=place).exclude(business_date__in=gone).select_related("created_by"):
+            total = c.total_kg if c.total_kg is not None else (
+                (c.lunch_kg or 0) + (c.dinner_kg or 0) if (c.lunch_kg is not None or c.dinner_kg is not None) else None)
+            if total:
+                yield item_id, Move("charcoal", c.business_date, -1, {}, _d(total), c, True)
+
+
 def _sale_moves(ids, branch=None):
     """Item invoice lines. Central (branch=None): every current line of a not-void invoice leaves central. A branch
     (T-094): its own lines come in — a confirmed invoice counts, a pending / sent-back one is only «در راه»."""
@@ -406,6 +452,8 @@ def _loan_moves(place, ids):
 
 
 def current_size(item, day):
+    if item.packaged and item.pack_content:          # T-105: the usual buying package (other sizes come from stock)
+        return _size(item.pack_content)
     v = pricing.version_for(item, day)
     raw = None if v is None else (v.pack_pieces if item.is_piece else v.pack_kg)
     return _size(raw) if raw else None
@@ -426,7 +474,7 @@ def load(place, items, day=None) -> dict:
                    _goods_moves(place, ids), _loan_moves(place, ids))
     else:
         sources = (_sale_moves(ids, place), _back_moves(ids, place), _waste_moves(place, ids), _goods_moves(place, ids),
-                   _loan_moves(place, ids))
+                   _loan_moves(place, ids), _charcoal_moves(place, ids))
     for source in sources:
         for item_id, m in source:
             moves[item_id].append(m)
@@ -512,6 +560,7 @@ def count_reminder(place, today=None, group=None):
 KIND_TEXT = {"purchase": ("خرید", "tl--pay"), "sale": ("فروش به شعبه", "tl--inv"), "return": ("مرجوعی به تأمین‌کننده", "tl--ret"),
              "waste": ("ضایعات", "tl--inv"), "in": ("از مرکزی", "tl--pay"), "back": ("برگشت به مرکزی", "tl--ret"),
              "use": ("مصرف فروش", "tl--inv"),       # T-094: a branch's moves (on central's page «back» = from a branch)
+             "charcoal": ("مصرف ذغال (گزارش صندوق)", "tl--inv"),     # T-105: branch.CharcoalUsage, read live
              "goods": ("برداشت کالا (خروج شریک)", "tl--inv"),      # T-100: finance.GoodsExit
              # T-101 (D-119): «قرض کالا» with an item (loans.GoodsLoan / GoodsLoanReturn, approved only)
              "loan_out": ("قرض داده شد", "tl--inv"), "loan_in": ("قرض گرفته شد", "tl--pay"),
@@ -571,6 +620,9 @@ def record_url(m, user):
             user.is_owner or user.manages_branch(m.place)) else ""
     if m.kind in ("back", "goods"):
         return ""
+    if m.kind == "charcoal":         # T-105: corrected where it was typed — «گزارش صندوق» of that day
+        return f"{reverse('branch:cash', args=[m.obj.location.code])}?date={jalali.format_input(m.obj.business_date)}" if (
+            user.is_owner or user.manages_branch(m.obj.location)) else ""
     if m.kind.startswith("loan"):      # T-101: the loan's own page (whoever may see that place)
         from apps.loans import services as loans
         loan = m.obj if m.kind in ("loan_out", "loan_in") else m.obj.loan
@@ -964,13 +1016,17 @@ def check_restore(obj):
 
 def has_records(item) -> bool:
     """The item was already bought, returned, counted, started or wasted: its unit (kg / piece) no longer changes
-    (warehouse.services.save_item), so old amounts are never read in another unit."""
-    from apps.central.models import CentralReturn
+    (warehouse.services.save_item), so old amounts are never read in another unit. T-105 (owner, D-122): also after
+    its first SALE to a branch (item invoice line) or its first row in «آنالیز غذاها»."""
+    from apps.central.models import CentralInvoiceLine, CentralReturn
     from apps.parties.models import CounterpartyEntry
+    from .models_dishes import DishRow, KoobidehRow
     return (PurchaseLine.objects.filter(item=item).exists() or CounterpartyEntry.objects.filter(stock_item=item).exists()
             or CentralReturn.objects.filter(stock_item=item).exists()
             or StockCount.objects.filter(item=item).exists() or StockStart.objects.filter(item=item).exists()
-            or StockWaste.objects.filter(item=item).exists() or _has_goods_exits(item))
+            or StockWaste.objects.filter(item=item).exists() or _has_goods_exits(item)
+            or CentralInvoiceLine.objects.filter(item=item).exists() or DishRow.objects.filter(item=item).exists()
+            or KoobidehRow.objects.filter(item=item).exists())
 
 
 def _has_goods_exits(item):

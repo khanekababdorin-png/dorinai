@@ -238,7 +238,8 @@ def parse_sale_post(post):
     return day, lines, typed, (post.get("external_ref") or "").strip()[:64], (post.get("note") or "").strip()[:500]
 
 
-ROW_KEYS = ("g_item", "g_name", "g_qty", "g_price", "g_second", "g_rfull", "g_rpart", "g_srfull", "g_srpart")
+ROW_KEYS = ("g_item", "g_name", "g_qty", "g_price", "g_second", "g_rfull", "g_rpart", "g_srfull", "g_srpart",
+            "g_packs", "g_content", "g_loose")      # T-105: packages, content of this line, loose units
 
 
 def parse_purchase_post(post, *, need_account=True):
@@ -260,7 +261,7 @@ def parse_purchase_post(post, *, need_account=True):
     for n in range(len(cols["g_item"])):
         v = {k: ((cols[k][n] if n < len(cols[k]) else "") or "").strip() for k in ROW_KEYS}
         label = f"ردیف {jalali.to_fa_digits(n + 1)}"
-        if not v["g_item"] and not any(v[k] for k in ("g_name", "g_qty", "g_price")):
+        if not v["g_item"] and not any(v[k] for k in ("g_name", "g_qty", "g_price", "g_packs", "g_loose")):
             continue
         if v["g_item"] not in ("new", "") and not v["g_item"].isdigit():
             raise pricing.LineError(f"{label}: کالا را از فهرست انتخاب کنید.")
@@ -277,7 +278,9 @@ def parse_purchase_post(post, *, need_account=True):
                 qty=pricing.parse_qty(v["g_qty"]), price=price, second=pricing.parse_qty(v["g_second"]),
                 real_full=int(rf) if rf is not None else None, real_partial=pricing.parse_qty(v["g_rpart"]),
                 second_real_full=int(srf) if srf is not None else None,
-                second_real_partial=pricing.parse_qty(v["g_srpart"])))
+                second_real_partial=pricing.parse_qty(v["g_srpart"]),
+                packs=int(pk) if (pk := pricing.parse_qty(v["g_packs"], whole=True)) is not None else None,
+                loose=pricing.parse_qty(v["g_loose"]), content=pricing.parse_qty(v["g_content"])))
         except pricing.LineError as e:
             raise pricing.LineError(f"{label}: {e}")
     return (day, int(acc) if acc.isdigit() else None, rows, (post.get("external_ref") or "").strip()[:60],

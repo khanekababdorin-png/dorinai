@@ -16,14 +16,39 @@
     var val = function (li, name) { var el = li.querySelector('[name="' + name + '"]'); return el ? el.value.trim() : ""; };
 
     function filled(li) {
-      return !!(val(li, "g_item") || val(li, "g_name") || val(li, "g_qty") || val(li, "g_price"));
+      return !!(val(li, "g_item") || val(li, "g_name") || val(li, "g_qty") || val(li, "g_price") || val(li, "g_packs") || val(li, "g_loose"));
+    }
+
+    // T-105 (D-122): a packaged item is typed in packages (+ loose units); an empty content = the quantity in its unit
+    function packShape(li, c) {
+      var box = q(li, "[data-gp-pack]"), content = q(li, "[data-gp-content]");
+      var qtyNow = val(li, "g_qty"), own = !!content.value.trim() && !content.dataset.prefill;  // a saved package line
+      var on = !!(c && (c.pack || own));
+      box.hidden = !on;
+      if (!on) {
+        box.querySelectorAll("input").forEach(function (el) { el.value = ""; });
+        q(li, "[data-gp-qty-box]").hidden = false;
+        return false;
+      }
+      q(li, "[data-gp-pname]").textContent = c.pack || "بسته"; q(li, "[data-gp-pname2]").textContent = c.pack || "بسته";
+      q(li, "[data-gp-base]").textContent = c.base; q(li, "[data-gp-base2]").textContent = c.base;
+      // an old line typed in the item's unit keeps its quantity: no content is prefilled over it (finance review)
+      if (!content.value.trim() && !qtyNow && content.dataset.prefill !== String(c.id) && c.content) {
+        content.value = toFa(c.content).replace(".", "٫");             // the usual content: changeable for THIS line
+        content.dataset.prefill = String(c.id);
+      }
+      var byPack = !!content.value.trim();
+      q(li, "[data-gp-qty-box]").hidden = byPack;
+      if (byPack) { var qi = q(li, '[name="g_qty"]'); if (qi) qi.value = ""; }
+      return byPack;
     }
 
     function shape(li) {                 // show / hide by the chosen item (no number is computed here)
       var id = val(li, "g_item"), c = cat[id];
       q(li, "[data-gp-name-box]").hidden = id !== "new";
-      var unit = c ? c.unit : "واحد";
-      q(li, "[data-gp-unit]").textContent = c ? "(" + unit + ")" : "";
+      var byPack = packShape(li, c);
+      var unit = c ? (byPack ? c.pack : c.unit) : "واحد";
+      q(li, "[data-gp-unit]").textContent = c ? "(" + c.unit + ")" : "";
       q(li, "[data-gp-unit2]").textContent = unit;
       var price = q(li, "[data-gp-price]"), owner = q(li, "[data-gp-owner]");
       if (c && c.fixed && c.owner_price !== "") {
@@ -39,13 +64,14 @@
         owner.hidden = !(c && c.fixed);
         owner.textContent = c && c.fixed ? "قیمت ثابت هنوز تعیین نشده؛ قیمت را بنویسید (" + boss + " می‌بیند)." : "";
         // T-099 (owner): the last purchase price is filled in (it can be changed); a price typed by hand is never replaced
-        if (c && c.last !== "" && c.last !== undefined && (!price.value.trim() || (price.dataset.prefill && price.dataset.prefill !== id))) {
+        // T-105: not for a package line (the last price is per unit, the field asks the price of one package)
+        if (c && !byPack && c.last !== "" && c.last !== undefined && (!price.value.trim() || (price.dataset.prefill && price.dataset.prefill !== id))) {
           price.value = money(c.last);
           price.dataset.prefill = id;
         } else if (price.dataset.prefill && price.dataset.prefill !== id) { price.value = ""; delete price.dataset.prefill; }
         if (c && c.last !== "" && c.last !== undefined && !c.fixed) {
           owner.hidden = false;
-          owner.textContent = "آخرین خرید: " + money(c.last) + " ریال · " + c.last_day;
+          owner.textContent = "آخرین خرید: " + money(c.last) + " ریال هر " + (c.base || c.unit) + " · " + c.last_day;
         }
       }
       var second = q(li, "[data-gp-second-box]");
@@ -55,7 +81,7 @@
         q(li, "[data-gp-second-name2]").textContent = c.second;
       }
       if (!(c && c.second)) second.querySelector("input").value = "";
-      q(li, "[data-gp-fix]").hidden = !(c && c.stock);          // T-093g: every stocked group
+      q(li, "[data-gp-fix]").hidden = !(c && c.stock) || byPack;  // T-093g: every stocked group (T-105: not packages)
     }
 
     function refreshRows() {           // the filled rows + one empty row; «+ کالای دیگر» adds more
@@ -74,7 +100,8 @@
       list.querySelectorAll("[data-gp-row]").forEach(function (li) {
         if (!filled(li)) return;
         sent.push(li);
-        ["g_item", "g_name", "g_qty", "g_price", "g_second", "g_rfull", "g_rpart", "g_srfull", "g_srpart"].forEach(function (k) {
+        ["g_item", "g_name", "g_qty", "g_price", "g_second", "g_rfull", "g_rpart", "g_srfull", "g_srpart",
+         "g_packs", "g_content", "g_loose"].forEach(function (k) {
           params.append(k, val(li, k));
         });
       });
@@ -99,6 +126,9 @@
             if (!li) return;
             var c = cat[val(li, "g_item")];
             q(li, "[data-gp-amount]").textContent = r.amount === null ? "" : "مبلغ: " + money(r.amount) + " ریال" + (r.special ? " (قیمت ویژه‌ی " + boss + ")" : "");
+            var pt = q(li, "[data-gp-ptotal]");                 // T-105: the live total in the item's unit
+            pt.hidden = !r.qty;
+            pt.textContent = r.qty ? "جمع: " + r.qty + " " + (c ? c.base : "") + (r.unit_price ? " · هر " + (c ? c.base : "واحد") + " " + money(r.unit_price) + " ریال" : "") : "";
             var lock = q(li, "[data-gp-lock]");
             lock.hidden = !r.lock; lock.textContent = r.lock || "";
             var cnt = q(li, "[data-gp-count]");
@@ -126,7 +156,7 @@
 
     function changed(e) {
       var li = e && e.target && e.target.closest ? e.target.closest("[data-gp-row]") : null;
-      if (li && e.target.matches("[data-gp-item]")) shape(li);
+      if (li && (e.target.matches("[data-gp-item]") || e.target.matches("[data-gp-content]"))) shape(li);
       refreshRows();
       clearTimeout(timer);
       timer = setTimeout(ask, 350);
@@ -141,7 +171,7 @@
         var n = rows.length + 1;
         hidden.querySelectorAll("[id]").forEach(function (el) { el.id = el.id.replace(/-\d+$/, "-" + n); });
         hidden.querySelectorAll("label[for]").forEach(function (el) { el.htmlFor = el.htmlFor.replace(/-\d+$/, "-" + n); });
-        hidden.querySelectorAll("input").forEach(function (el) { el.value = ""; el.readOnly = false; el.placeholder = el.name === "g_second" ? "۰" : ""; });
+        hidden.querySelectorAll("input").forEach(function (el) { el.value = ""; el.readOnly = false; delete el.dataset.prefill; el.placeholder = el.name === "g_second" ? "۰" : ""; });
         hidden.querySelector("select").value = "";
         hidden.querySelectorAll("[data-gp-count],[data-gp-amount],[data-gp-scount],[data-gp-lock]").forEach(function (el) { el.textContent = ""; });
         list.appendChild(hidden);

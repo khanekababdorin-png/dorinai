@@ -15,6 +15,7 @@ urlpatterns = [
     path("items/changed/", v.changed, name="changed"),           # owner only (T-092)
     path("items/<int:pk>/yield/", v.item_yield, name="item_yield"),     # owner only (T-093a)
     path("items/pending/", v.pending, name="pending"),           # owner only (T-093a)
+    path("items/complete/", v.complete, name="complete"),        # owner only (T-105): «نیاز به تکمیل», quick fill
     path("groups/", v.groups_page, name="groups"),               # owner only (T-093g)
     path("groups/<int:pk>/", v.group_page, name="group"),        # owner only (T-093g)
     path("switches/", v.switches, name="switches"),              # owner only (T-094)

@@ -981,6 +981,45 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   barat (any field, also only the note) and the central page edit of a card «پرداخت بدهی به مرکزی» are refused until the
   owner picked the right figure on the expense page (`resolve_doc`); the owner may still void it.
 
+* [DONE-REVIEW] (owner 1405/10/09 (2026-12-30), D-121, T-105 part A) **Sales files: the app finds the sales date; names
+  by sales date.** (Supersedes «the date is always confirmed by a person» of D-111 / T-093c and the box notes and the
+  month folders / «_vN» names of D-113 / T-093f.)
+  (1) Managers NEVER enter the date: no date field, no question, no warning (page «فایل فروش» and the box in «گزارش
+  صندوق» = one upload; the open day of the cash page is not used as the date). The app finds it with ONE function for
+  all three branches (`salesfiles.dating.decide`), strongest first:
+  MAIN PROOF: the file total (Σ «جمع کل» of the rows) against «کل فیش» of the branch's complete cash report of one
+  working day (all shifts). An exact match with one free day sets the date, even against the time; a group of files
+  uploaded together is matched together, each day once; equal totals on two days → the invoice numbers, else doubtful.
+  A small difference (≤ 5 %) is never «exact»: the nearest day and the difference are shown to the owner. A «کل فیش»
+  written FROM a sales file (origin «file», filling not built) is never proof. Without a typed «کل فیش»: the money
+  really collected (= «کل صندوق», the figure of کسر و اضافه = کل صندوق − کل فیش) — never exact; it decides only when
+  one day is clearly the nearest (≤ 15 % and the second clearly farther) AND the time or the invoice numbers agree;
+  otherwise doubtful with the nearest two days and their differences (never a day because a shortage looks smaller).
+  TIME: a working day runs until 12:00 noon of the next day (Asia/Tehran); the date + time in the file name (Sepidz
+  export moment) or else the upload time; a date without a time in the name = that night.
+  INVOICE NUMBERS (layout «لیست اقلام فاکتور ها»): the file must fit between the neighbouring nights; they may prove
+  the one free night (a late file, several nights uploaded at once).
+  (2) The same content as a live file of the branch = a duplicate: not stored again, never deducted twice. A corrected
+  re-upload of the same night (same working day of upload, or overlapping invoices) replaces it as before. A night taken
+  by other sales, or evidence that disagrees: never replaced silently — both kept, the new one HELD (no stock effect,
+  not in «تحلیل فروش») unless the invoice numbers prove a free night.
+  (3) Only the OWNER sees doubtful files: one line «تاریخ فایل فروش» in «منتظر شما» (branch, file, suggested date,
+  reason); one tap confirms or picks another day (a counted file on that day is replaced, kept); name, folder, stock and
+  analysis follow at once. A file waiting for a cash report is checked again by itself when a cash report of the
+  branch is entered or edited; a held file that is then proven gets its date; a counted automatic date that is
+  contradicted is NOT changed — the owner sees it. A date the owner confirmed never changes by itself. Read only: this
+  never changes a cash report, a sales figure or a debt.
+  (4) Names: the stored file = sales/<branch>/<Jalali sales date>.xlsx (1405-10-02.xlsx; month file 1405-08.xlsx; a
+  second live file of the same date «-2»); replaced / voided files sales/<branch>/old/<date>_f<id>.xlsx (never the name
+  of a live file). A date change, replace, void or restore (owner, voided files only) renames at once; the database
+  path and the file on disk always agree (one transaction, files put back on any error). The upload name stays in the
+  record and the log. Existing files: `manage.py sales_files_tidy` (rehearsal by default; names only, never contents;
+  never deletes; twice = nothing); its date check only marks a disagreement for the owner — no date with a stock effect
+  changes without the owner.
+  (5) Backup: the server's sales store is a mirror of these folders (a store file found nowhere else is kept aside); the
+  PC gets the same plain files in backups\server\sales-files\<branch>\, a renamed file is renamed there by its SHA-256,
+  an old name is removed only when its bytes are kept under the new name.
+
 * [DONE-REVIEW] (owner 1405/10/07 (2026-12-28), D-118, T-099) **The simple warehouse.**
   (1) «انبار» is a main menu item for every role that has it, once; the phone menu stays one row (shorter words on a
   phone). Central manager: «شعبه‌ها، خرید، انبار، بیشتر» («پرسنل مرکزی», «قرض کالا» under «بیشتر»).

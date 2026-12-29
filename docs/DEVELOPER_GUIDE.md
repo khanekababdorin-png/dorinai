@@ -404,8 +404,11 @@ openings. Refused in production and for any DB outside `data/dev/`. Take a backu
 | Shown names of people and exits (T-093c, D-111). In Python use `named(...)` / `OWNER` / `exit_label`, in templates write the plain word — the loader converts it; never hard-code a person's name | `core.names`; exit names `finance.services.set_exit_names`; crawler test `core/tests_t093c_names.py` |
 | Messages: who may write to whom, who sees a message and its files, reply, unread (T-093c) | `files.messaging.allowed_recipients` / `visible_to` / `can_see` / `send` / `reply` / `unread_count` |
 | Sales files: upload, confirm + replace, void, missing nights (T-093c) | `salesfiles.services.can_upload` / `add_draft` / `confirm` / `void` / `missing_nights` / `same_file` |
-| Sales file of one night from «گزارش صندوق»: the box, its notes, save for the day (T-093f, D-113) | `salesfiles.services.night_file` / `day_warnings` / `save_for_day`; box `salesfiles.views.day_box` |
-| Where an original sales file is stored, its name (T-093f) | `salesfiles.models.sales_name` / `sales_path`; old names → `manage.py sales_files_tidy` |
+| T-105 (D-121): upload WITHOUT a date (page and box), duplicates, held files | `salesfiles.services.upload` (→ `dating.decide`), `duplicate_of`; counted = `live_files` (`held=False`) |
+| T-105: the sales date of a file (main proof «کل فیش», collected money, time until 12:00, invoice numbers) | `salesfiles.dating.decide` (one function, all branches); cash side read only `dating.cash_days` |
+| T-105: recheck after a cash report is entered / edited; owner list; owner confirm / restore | `salesfiles.services.recheck` (from `branch.services.refresh_day`, on_commit), `owner_waiting`, `set_date`, `restore` |
+| Sales file of one night from «گزارش صندوق»: the box (T-093f, D-113; T-105: no notes, no choice) | `salesfiles.services.night_file`; box `salesfiles.views.day_box` (`day_warnings` / `save_for_day` removed in T-105) |
+| Where an original sales file is stored, its name (T-105 replaces T-093f) | `salesfiles.models.sales_name` / `old_name`; moves ONLY via `salesfiles.names.place` inside `services._run`; existing files → `manage.py sales_files_tidy` |
 | Sold goods of nights — THE source for warehouse stage 3 (T-093c) | `salesfiles.services.night_rows` |
 | «تحلیل فروش»: which files count (month file never with night files), ranks, pairs, sudden change (T-093c) | `salesfiles.analysis.sources` / `build` / `trend` |
 | A shortage is always red (T-093c); the limit only decides the alert | class `is-bad` / `pill--bad`; limit `branch.services.shortage_alert_due`, `finance.services.card_month_to_date` |

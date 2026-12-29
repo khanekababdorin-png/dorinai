@@ -95,7 +95,7 @@ def fmt_qty(q):
 
 
 def latest_night(locs, today):
-    return (SalesFile.objects.filter(is_live=True, kind=Kind.DAY, location__in=locs, period_start__lte=today)
+    return (SalesFile.objects.filter(is_live=True, held=False, kind=Kind.DAY, location__in=locs, period_start__lte=today)
             .order_by("-period_start").values_list("period_start", flat=True).first()) or today - timedelta(days=1)
 
 
@@ -194,7 +194,7 @@ def trend(locs, end: date) -> list:
         if not t.enough:
             continue
         now, old, names = defaultdict(Decimal), defaultdict(Decimal), {}
-        rows = (SalesRow.objects.filter(file__is_live=True, file__kind=Kind.DAY, file__location=loc, is_free=False,
+        rows = (SalesRow.objects.filter(file__is_live=True, file__held=False, file__kind=Kind.DAY, file__location=loc, is_free=False,
                                         file__period_start__range=(start, end))
                 .values("code", "name", "file__period_start").annotate(q=Sum("quantity")).order_by("file__period_start"))
         for r in rows:

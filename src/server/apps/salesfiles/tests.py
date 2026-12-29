@@ -83,6 +83,13 @@ def up(data, name="fatemi-1405-10-05.xlsx"):
     return SimpleUploadedFile(name, data)
 
 
+def _tehran(jdate, hh, mm):
+    """T-105: an aware moment in Asia/Tehran (to stand the clock on an upload time)."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    return datetime.combine(jalali.parse(jdate), datetime.min.time()).replace(hour=hh, minute=mm, tzinfo=ZoneInfo("Asia/Tehran"))
+
+
 BASIC = [inv(101, 1, "کالای یک", 1_000_000, 2), inv(102, 1, "کالای دو", 500_000, 1, tax=50_000),
          inv(101, 2, "کالای یک", 1_200_000, 1), inv(900, 3, "غذای پرسنل آزمون", 0, 3)]
 BASIC_TOTAL = 2_000_000 + 550_000 + 1_200_000
@@ -196,22 +203,16 @@ class UploadTests(Base):
         return f"/branch/{code}/sales-files/{tail}"
 
     def test_whole_flow_for_every_branch(self):
+        """T-105: no check page and no date field — the files are saved at once with the date the app found."""
         for code in BRANCHES:
             self.login(self.mgr[code])
-            r = self.client.post(self.url(code), {"files": [up(invoice_book(*BASIC), f"{code}-1405-10-04.xlsx"),
-                                                            up(items_book(("7", "کالا", 1000, 4)), f"{code}-1405-08.xlsx")]})
-            self.assertRedirects(r, self.url(code, "check/"), fetch_redirect_response=False)
-            self.assertFalse(SalesFile.objects.filter(location=self.locs[code]).exists())       # nothing before the confirm
-            page = self.client.get(self.url(code, "check/")).content.decode()
-            for text in ("۱۴۰۵/۱۰/۰۴", "۱۴۰۵/۰۸/۰۱", "۳٬۷۵۰٬۰۰۰", "در این فایل نیست"):
-                self.assertIn(text, page)
-            self.assertNotIn("نام این فایل برای", page)
-            a, b = SalesDraft.objects.filter(location=self.locs[code])
             with self.captureOnCommitCallbacks(execute=True):
-                r = self.client.post(self.url(code, "check/"), {
-                    f"kind-{a.pk}": "day", f"day-{a.pk}": "1405/10/04", f"kind-{b.pk}": "month", f"day-{b.pk}": "1405/08/20"})
+                r = self.client.post(self.url(code), {"files": [up(invoice_book(*BASIC), f"{code}-1405-10-04.xlsx"),
+                                                                up(items_book(("7", "کالا", 1000, 4)), f"{code}-1405-08.xlsx")]})
             self.assertRedirects(r, self.url(code), fetch_redirect_response=False)
             files = SalesFile.objects.filter(location=self.locs[code])
+            self.assertEqual({f.file.name for f in files}, {f"sales/{code}/1405-10-04.xlsx", f"sales/{code}/1405-08.xlsx"})
+            self.assertFalse(files.filter(held=True).exists())
             self.assertEqual({(f.kind, f.period_start) for f in files},
                              {("day", jalali.parse("1405/10/04")), ("month", jalali.parse("1405/08/01"))})
             self.assertEqual(files.get(kind="day").rows.count(), 4)
@@ -225,45 +226,39 @@ class UploadTests(Base):
 
     def test_the_branch_is_the_users_never_the_file_names(self):
         self.login(self.mgr["shahin"])
-        self.client.post(self.url("shahin"), {"files": [up(invoice_book(*BASIC), "fatemi-1405-10-04.xlsx")]})
-        page = self.client.get(self.url("shahin", "check/")).content.decode()
-        self.assertIn("نام این فایل برای شعبه فاطمی است", page)
-        self.assertEqual(SalesDraft.objects.get().location, self.locs["shahin"])
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(self.url("shahin"), {"files": [up(invoice_book(*BASIC), "fatemi-1405-10-04.xlsx")]})
+        self.assertEqual(SalesFile.objects.get().location, self.locs["shahin"])
 
     def test_same_night_again_replaces_and_is_never_counted_twice(self):
+        """T-105: a corrected re-upload of the same night (same working day of upload) replaces it, as before."""
         first = self.save("fatemi", invoice_book(*BASIC), D5)
         self.login(self.mgr["fatemi"])
-        self.client.post(self.url("fatemi"), {"files": [up(items_book(("7", "کالا", 1000, 4)), "بدون تاریخ.xlsx")]})
-        d = SalesDraft.objects.get()
-        data = {f"kind-{d.pk}": "day", f"day-{d.pk}": "1405/10/05", f"seen-{d.pk}": ""}
-        r = self.client.post(self.url("fatemi", "check/"), data)                               # told first
-        self.assertContains(r, "قبلاً فایل ثبت شده است")
-        self.assertContains(r, "فایل قبلی فاکتورها را داشت")
-        self.assertEqual(SalesFile.objects.get(), first)
         with self.captureOnCommitCallbacks(execute=True):
-            r = self.client.post(self.url("fatemi", "check/"), {**data, f"seen-{d.pk}": first.pk})
+            r = self.client.post(self.url("fatemi"), {"files": [up(items_book(("7", "کالا", 1000, 4)), "fatemi 1405-10-05.xlsx")]})
         self.assertEqual(r.status_code, 302)
         live = SalesFile.objects.get(is_live=True)
         first.refresh_from_db()
         self.assertEqual((first.is_live, first.replaced_by, first.rows.count()), (False, live, 4))      # kept, not counted
         self.assertEqual(sum(r.total for r in services.night_rows(self.locs["fatemi"], D5, D5)), 4000)
+        self.assertEqual((live.file.name, first.file.name), ("sales/fatemi/1405-10-05.xlsx", f"sales/fatemi/old/1405-10-05_f{first.pk}.xlsx"))
         self.assertEqual(len([p for p in self.stored()]), 2)                                    # both originals stay
         with self.assertRaises(IntegrityError), transaction.atomic():
             SalesFile.objects.filter(pk=first.pk).update(is_live=True)
 
-    def test_the_same_file_for_another_night_or_twice_is_a_warning(self):
+    def test_the_same_file_again_is_never_stored_twice(self):
+        """T-105: the same content again is a duplicate (no second record, no second stock deduction)."""
         data = invoice_book(*BASIC)
-        self.save("fatemi", data, D5)
+        first = self.save("fatemi", data, D5)
         self.login(self.mgr["fatemi"])
-        self.client.post(self.url("fatemi"), {"files": [up(data, "fatemi-1405-10-04.xlsx")]})
-        page = self.client.get(self.url("fatemi", "check/")).content.decode()
-        self.assertIn("همین فایل قبلاً برای «", page)
-        self.assertNotIn("همین فایل دو بار", page)
-        self.client.post(self.url("fatemi"), {"files": [up(data, "fatemi-1405-10-03.xlsx")]})
-        self.assertEqual(self.client.get(self.url("fatemi", "check/")).content.decode().count("همین فایل دو بار"), 2)
-        self.login(self.mgr["shahin"])                                       # another branch never learns of it
-        self.client.post(self.url("shahin"), {"files": [up(data, "shahin-1405-10-04.xlsx")]})
-        self.assertNotIn("همین فایل", self.client.get(self.url("shahin", "check/")).content.decode())
+        r = self.client.post(self.url("fatemi"), {"files": [up(data, "fatemi-1405-10-04.xlsx")]}, follow=True)
+        self.assertContains(r, "قبلاً ثبت شده بود")
+        self.assertEqual(list(SalesFile.objects.all()), [first])
+        self.assertFalse(SalesDraft.objects.exists())
+        self.login(self.mgr["shahin"])                                       # another branch: its own file
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(self.url("shahin"), {"files": [up(data, "shahin-1405-10-04.xlsx")]})
+        self.assertEqual(SalesFile.objects.filter(location=self.locs["shahin"]).count(), 1)
 
     def test_bad_files_change_nothing(self):
         self.login(self.mgr["shahin"])
@@ -336,9 +331,11 @@ class AccessTests(Base):
                     self.assertEqual(r.status_code == 200, sees, (u.username, url))
                     if sees and url.endswith("download/"):
                         r.close()
-                n = SalesDraft.objects.count()
-                r = self.client.post(base, {"files": [up(invoice_book(*BASIC))]})
-                self.assertEqual(SalesDraft.objects.count() - n, 1 if writes else 0, (u.username, code))
+                n = SalesFile.objects.count()
+                self.k = getattr(self, "k", 0) + 1                                  # T-105: new content every time
+                with self.captureOnCommitCallbacks(execute=True):
+                    r = self.client.post(base, {"files": [up(invoice_book(inv(1, 1, "x", 10, self.k)), "sales.xlsx")]})
+                self.assertEqual(SalesFile.objects.count() - n, 1 if writes else 0, (u.username, code))
                 if not writes:
                     self.assertIn(r.status_code, (403, 404))
                     self.assertIn(self.client.post(f"{base}{s[code].pk}/void/", {"reason": "x"}).status_code, (403, 404))
@@ -348,7 +345,7 @@ class AccessTests(Base):
                         services.void(self.req(u), s[code], "x")
                 other = next(c for c in BRANCHES if c != code)                       # a file of another branch by its number
                 self.assertIn(self.client.get(f"{base}{s[other].pk}/").status_code, (403, 404))
-        self.assertEqual(SalesFile.objects.filter(is_live=True).count(), 3)
+        self.assertEqual(SalesFile.objects.filter(pk__in=[f.pk for f in s.values()], is_live=True).count(), 3)
         self.client.logout()
         self.assertEqual(self.client.get("/sales-analysis/").status_code, 302)
 
@@ -456,7 +453,8 @@ class SeparationTests(Base):
         # the cash figures never read a sales file (test_cash_figures_never_read_the_sales_file)
         # T-094 (owner): the warehouse reads the night QUANTITIES (night_rows) and the dish codes (codes_seen), never an amount
         allowed = {"home/services.py", "branch/views.py", "warehouse/use.py", "warehouse/dishes.py",
-                   "core/links_registry.py"}     # T-101 (D-119): only NAMES the models (LIVE / SYNC / FIXED), reads nothing
+                   "core/links_registry.py",     # T-101 (D-119): only NAMES the models (LIVE / SYNC / FIXED), reads nothing
+                   "branch/services.py"}         # T-105 (D-121): asks the sales files to check their date again (read only)
         for p in root.rglob("*.py"):
             rel = p.relative_to(root).as_posix()
             if rel.startswith("salesfiles/") or "tests" in rel:
@@ -531,53 +529,39 @@ class DayBoxTests(Base):
         self.assertIn('"X-Dorin-Box": "1"', js)                     # sent with fetch: only the box is replaced
         self.assertIn("data-no-dirty", js)
 
-    def test_upload_for_the_open_day_then_replace_in_every_branch(self):
+    def test_upload_from_the_box_finds_the_date_itself_in_every_branch(self):
+        """T-105: the export moment in the name is the evidence (19:08 on 10/05 → night 10/05), not the open page day."""
         for code in BRANCHES:
             self.login(self.mgr[code])
             r = self.post(code, invoice_book(*BASIC), name="InvoiceSalesItem - 1405_10_05 19_08.xlsx")  # export time only
-            self.assertContains(r, "ثبت شده")
-            self.assertContains(r, "InvoiceSalesItem")
+            self.assertContains(r, "فایل فروش ثبت شد")
+            self.assertNotContains(r, "msg--warning")
             first = SalesFile.objects.get(location=self.locs[code], is_live=True)
-            self.assertEqual((first.kind, first.period_start, first.file.name),
-                             (Kind.DAY, D4, f"sales/{code}/1405-10/{code}_1405-10-04.xlsx"))
-            self.assertIn("InvoiceSalesItem", self.cash(code))
-            r = self.post(code, invoice_book(inv(1, 1, "x", 10, 1)), name="new.xlsx", replace=first.pk)
-            self.assertContains(r, "new.xlsx")
-            first.refresh_from_db()
-            live = SalesFile.objects.get(location=self.locs[code], is_live=True)
-            self.assertEqual((first.is_live, first.replaced_by), (False, live))
-            self.assertEqual(live.file.name, f"sales/{code}/1405-10/{code}_1405-10-04_v2.xlsx")
-        self.assertEqual(len(self.stored()), 6)                                     # every original stays
+            self.assertEqual((first.kind, first.period_start, first.file.name, first.held),
+                             (Kind.DAY, D5, f"sales/{code}/1405-10-05.xlsx", False))
+            self.assertIn("InvoiceSalesItem", self.cash(code, D5))
         self.assertFalse(SalesDraft.objects.exists())
 
-    def test_a_file_already_there_is_never_replaced_without_a_look(self):
+    def test_a_night_taken_by_other_sales_is_never_replaced_silently(self):
         old = self.save("shahin", invoice_book(*BASIC), D4)
         self.login(self.mgr["shahin"])
-        r = self.post("shahin", items_book(("7", "کالا", 1000, 4)))                  # the page showed no file (old tab)
-        self.assertContains(r, "جایگزین می‌شود")
-        self.assertContains(r, "فاکتورها را دارد")
-        self.assertEqual(SalesFile.objects.get(is_live=True), old)
-        r = self.decide("shahin", SalesDraft.objects.get(), "day")
-        self.assertContains(r, "ثبت شده")
-        self.assertNotEqual(SalesFile.objects.get(is_live=True), old)
+        with mock.patch("django.utils.timezone.now", return_value=_tehran("1405/10/04", 23, 50)):
+            r = self.post("shahin", items_book(("7", "کالا", 1000, 4)))             # uploaded that night, other sales
+        self.assertContains(r, "فایل فروش ثبت شد")                                    # nothing more for the manager
+        self.assertEqual(SalesFile.objects.get(is_live=True, held=False), old)
+        new = SalesFile.objects.get(held=True)
+        self.assertEqual((new.period_start, new.file.name), (D4, "sales/shahin/1405-10-04-2.xlsx"))
+        self.assertFalse(services.night_rows(self.locs["shahin"], D4, D4).filter(file=new).exists())    # no stock effect
+        self.assertEqual(services.owner_waiting(), [new])
 
-    def test_another_date_in_the_name_is_a_neutral_note_and_the_person_chooses(self):
+    def test_a_date_in_the_name_is_used_without_a_question(self):
         self.login(self.mgr["shahrara"])
         r = self.post("shahrara", invoice_book(*BASIC), name="shahrara-1405-10-03.xlsx")
-        self.assertContains(r, "نام فایل تاریخ")
+        self.assertNotContains(r, "نام فایل تاریخ")
         self.assertContains(r, "msg--error", count=0)
-        self.assertContains(r, 'value="named"')
-        self.assertFalse(SalesFile.objects.exists())
-        r = self.decide("shahrara", SalesDraft.objects.get(), "named", named="1405/10/03")
         self.assertEqual(SalesFile.objects.get().period_start, jalali.parse("1405/10/03"))
-        self.assertContains(r, "فایل برای «")
         self.assertContains(r, "فایل فروش این روز ثبت نشده است")                    # the open day (10/04) still has none
-        self.post("shahrara", invoice_book(inv(1, 1, "x", 10, 1)), name="shahrara-1405-10-02.xlsx")
-        self.decide("shahrara", SalesDraft.objects.get(), "cancel")
-        self.assertFalse(SalesDraft.objects.exists())
-        self.assertEqual(SalesFile.objects.count(), 1)
         self.post("shahrara", invoice_book(inv(1, 1, "x", 10, 2)), name="fatemi-1405-10-04.xlsx")   # another branch named
-        self.assertContains(self.decide("shahrara", SalesDraft.objects.get(), "day"), "ثبت شده")
         self.assertEqual(SalesFile.objects.get(period_start=D4).location, self.locs["shahrara"])
 
     def test_without_a_script_the_post_comes_back_to_the_same_day(self):
@@ -586,10 +570,7 @@ class DayBoxTests(Base):
         self.assertEqual(r.status_code, 302)
         self.assertTrue(r["Location"].startswith("/branch/fatemi/cash/?date="))
         self.assertTrue(r["Location"].endswith("&col=2#sales-day"))
-        r = self.post("fatemi", invoice_book(*BASIC), name="fatemi-1405-10-01.xlsx", box=False)
-        self.assertIn("&sd=", r["Location"])
-        page = self.client.get(r["Location"].split("#")[0]).content.decode()
-        self.assertIn("نام فایل تاریخ", page)
+        self.assertNotIn("&sd=", r["Location"])
 
     def test_bad_file_and_future_day(self):
         self.login(self.mgr["fatemi"])
@@ -598,8 +579,9 @@ class DayBoxTests(Base):
         future = date.today() + timedelta(days=3)
         self.login(self.owner)
         self.assertNotIn("data-sfd-file", self.cash("fatemi", future))
-        self.assertContains(self.post("fatemi", invoice_book(*BASIC), day=future), "آینده")
         self.assertFalse(SalesFile.objects.exists() or SalesDraft.objects.exists())
+        self.post("fatemi", invoice_book(*BASIC), name="fatemi-1406-01-01.xlsx")     # a future date in a name: never future
+        self.assertLessEqual(SalesFile.objects.get().period_start, date.today())
 
     def test_another_branch_and_other_roles_are_refused_by_direct_address(self):
         s = self.save("fatemi", invoice_book(*BASIC), D4)
@@ -632,42 +614,50 @@ class DayBoxTests(Base):
 
 class StorageTests(Base):
     def test_folder_and_file_names(self):
+        """T-105 (replaces the T-093f month folders): sales/<branch>/<Jalali date>.xlsx."""
         from apps.salesfiles.models import sales_name
         far = jalali.parse("1405/01/09")
         for code in BRANCHES:
-            self.assertEqual(sales_name(code, Kind.DAY, far), f"sales/{code}/1405-01/{code}_1405-01-09.xlsx")
-            self.assertEqual(sales_name(code, Kind.MONTH, far, 3), f"sales/{code}/1405-01/{code}_1405-01_month_v3.xlsx")
+            self.assertEqual(sales_name(code, Kind.DAY, far), f"sales/{code}/1405-01-09.xlsx")
+            self.assertEqual(sales_name(code, Kind.MONTH, far, 3), f"sales/{code}/1405-01-3.xlsx")
             m = self.save(code, items_book(("7", "کالا", 1000, 4)), jalali.parse("1405/08/20"), kind=Kind.MONTH)
-            self.assertEqual(m.file.name, f"sales/{code}/1405-08/{code}_1405-08_month.xlsx")
+            self.assertEqual(m.file.name, f"sales/{code}/1405-08.xlsx")
         voided = self.save("fatemi", invoice_book(*BASIC), D5)
         services.void(self.req(self.owner), voided, "شب اشتباه")
-        again = self.save("fatemi", invoice_book(*BASIC), D5)                      # a voided file keeps its name too
-        self.assertEqual(again.file.name, "sales/fatemi/1405-10/fatemi_1405-10-05_v2.xlsx")
+        voided.refresh_from_db()
+        self.assertEqual(voided.file.name, f"sales/fatemi/old/1405-10-05_f{voided.pk}.xlsx")   # never a live name
+        again = self.save("fatemi", invoice_book(*BASIC), D5)
+        self.assertEqual(again.file.name, "sales/fatemi/1405-10-05.xlsx")
         rx = re.compile(r"^[A-Za-z0-9_\-/]+\.xlsx$")                              # the pull script's rule for names
         self.assertTrue(all(rx.match(p) for p in self.stored()))
 
-    def test_tidy_command_rehearsal_then_copy_never_deletes(self):
+    def test_tidy_command_rehearsal_then_move_never_deletes(self):
         from django.core.management import call_command
         s = self.save("shahin", invoice_book(*BASIC), D5)
-        old = "sales/shahin/2026/12/0123456789abcdef.xlsx"                       # a name of the T-093c storage
-        Path(self.root, old).parent.mkdir(parents=True)
-        shutil.copy(Path(self.root, s.file.name), Path(self.root, old))
+        old = "sales/shahin/1405-10/shahin_1405-10-05.xlsx"                       # a name of the T-093f storage
+        orig = "sales/shahin/2026/12/0123456789abcdef.xlsx"                       # the T-093c original T-093f left behind
+        for p in (old, orig):
+            Path(self.root, p).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(Path(self.root, s.file.name), Path(self.root, p))
         Path(self.root, s.file.name).unlink()
         SalesFile.objects.filter(pk=s.pk).update(file=old)
+        before = self.stored()
         out = io.StringIO()
         call_command("sales_files_tidy", stdout=out)
         self.assertIn("rehearsal", out.getvalue())
+        self.assertIn(f"-> sales/shahin/1405-10-05.xlsx", out.getvalue())
         s.refresh_from_db()
-        self.assertEqual((s.file.name, self.stored()), (old, [old]))
+        self.assertEqual((s.file.name, self.stored()), (old, before))
+        data = Path(self.root, old).read_bytes()
         call_command("sales_files_tidy", "--apply", stdout=io.StringIO())
         s.refresh_from_db()
-        self.assertEqual(s.file.name, "sales/shahin/1405-10/shahin_1405-10-05.xlsx")
-        self.assertEqual(self.stored(), sorted([old, s.file.name]))                # the original stays
-        self.assertEqual(Path(self.root, old).read_bytes(), Path(self.root, s.file.name).read_bytes())
+        self.assertEqual(s.file.name, "sales/shahin/1405-10-05.xlsx")
+        self.assertEqual(self.stored(), sorted([s.file.name, "sales-old-names/shahin/2026/12/0123456789abcdef.xlsx"]))
+        self.assertEqual(Path(self.root, s.file.name).read_bytes(), data)          # the bytes never change
         self.assertTrue(AuditLog.objects.filter(action="sales.tidy_name").exists())
         out = io.StringIO()
         call_command("sales_files_tidy", "--apply", stdout=out)
-        self.assertIn("0 file(s) to tidy", out.getvalue())
+        self.assertIn("names: 0 file(s) to move; leftovers: 0", out.getvalue())
 
     def test_files_page_by_branch_and_month(self):
         self.save("fatemi", invoice_book(*BASIC), D5)
@@ -747,7 +737,9 @@ class BackupScriptTests(TestCase):
     def test_pull_script_rules(self):
         """The Windows pull keeps a file that was not sent from its own copy, reports a missing one, never fails on it."""
         ps = (self.ROOT / "scripts/pull-server-backup.ps1").read_text(encoding="utf-8-sig")
-        self.assertIn("elseif (Test-Path -LiteralPath $kept)", ps)
+        sync = (self.ROOT / "scripts/sales-sync.ps1").read_text(encoding="utf-8-sig")
+        self.assertIn('. (Join-Path $PSScriptRoot "sales-sync.ps1")', ps)          # T-105: the logic moved there
+        self.assertIn("elseif ($byHash.ContainsKey($want)", sync)                  # its own copy, also under an old name
         self.assertIn("SALES-MISSING.txt", ps)
         self.assertIn('"--all-sales"', ps)
         sh = (self.ROOT / "scripts/server/dorin-backup.sh").read_text(encoding="utf-8")

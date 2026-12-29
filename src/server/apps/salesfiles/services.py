@@ -1,25 +1,34 @@
 """T-093c part D (owner, D-111): uploading the Sepidz sales files. One function per rule.
 
 * who may upload ........ `can_upload(user, loc)`: the branch's own manager, and the owner for every branch
-* read, check, confirm .. `add_draft` → the page shows the check → `confirm` (the date is always confirmed by a person)
-* the same night again .. replaces the old file (`confirm`), never counted twice (also a database constraint)
+* upload ................ T-105 (D-121): `upload` — the app finds the date itself (salesfiles.dating), no date field;
+                          a doubtful file is held (no stock effect) for the owner (`owner_waiting`, `set_date`)
+                          (Superseded 1405/10/09: «the date is always confirmed by a person» — T-093c / T-093f.)
+* names on disk ......... salesfiles.names (sales/<branch>/<Jalali date>.xlsx), moved in the same transaction (`_run`)
+* the same night again .. replaces the old file, never counted twice (also a database constraint)
 * missing nights ........ `missing_nights` (from 1 Dey 1405 to last night), a neutral reminder only
 * what is counted ....... `live_files`; a month file is never added to the night files (see analysis.month_source)
 
 NO EFFECT on stock, cash, cards or any account: this module writes only its own three tables and the audit log."""
 import hashlib
+import logging
 import os
+from dataclasses import dataclass, field
 from datetime import date, timedelta
+from decimal import Decimal
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.branch.services import BusinessError
 from apps.core import audit, jalali
 from apps.core.models import Location
-from . import sepidz
-from .models import Kind, Layout, SalesDraft, SalesFile, SalesRow
+from . import dating, names, sepidz
+from .models import DateSource, Kind, Layout, SalesDraft, SalesFile, SalesRow
+
+log = logging.getLogger(__name__)
 
 START = date(2026, 12, 22)            # 1405/10/01 (owner): nights before this are never called missing
 MAX_FILES = 20                        # in one upload (the web server takes 20 MB in one request)
@@ -41,7 +50,8 @@ def branches():
 
 
 def live_files(loc=None):
-    qs = SalesFile.objects.filter(is_live=True)
+    """The COUNTED files: live and not waiting for the owner (T-105: a held file has no stock or analysis effect)."""
+    qs = SalesFile.objects.filter(is_live=True, held=False)
     return qs.filter(location=loc) if loc is not None else qs
 
 
@@ -133,33 +143,48 @@ def confirm(request, *, location, choices) -> list:
         plan.append((pk, kind, start))
     if not plan:
         raise BusinessError("فایلی برای ثبت نیست.")
-    out, written = [], []
+    src = DateSource.OWNER if request.user.is_owner else DateSource.PERSON
+
+    def work(journal, written):
+        Location.objects.select_for_update().get(pk=location.pk)           # one confirmation of a branch at a time
+        out = []
+        for pk, kind, start in plan:
+            d = drafts(request.user, location).select_for_update().filter(pk=pk).first()
+            if d is None:
+                raise BusinessError("یکی از فایل‌ها دیگر در انتظار ثبت نیست. صفحه را دوباره باز کنید.")
+            old = live_files(location).select_for_update().filter(kind=kind, period_start=start).first()
+            out.append(_store(request, d, kind, start, written, journal, replace=old, source=src))
+        return out
+    return _run(work)
+
+
+def _run(work):
+    """T-105: database changes and file moves together — all of it, or nothing (the files go back, a new file is
+    removed again). `work(journal, written)` runs inside one transaction."""
+    journal, written = names.Journal(), []
     try:
         with transaction.atomic():
-            Location.objects.select_for_update().get(pk=location.pk)       # one confirmation of a branch at a time
-            for pk, kind, start in plan:
-                d = drafts(request.user, location).select_for_update().filter(pk=pk).first()
-                if d is None:
-                    raise BusinessError("یکی از فایل‌ها دیگر در انتظار ثبت نیست. صفحه را دوباره باز کنید.")
-                out.append(_store(request, d, kind, start, written))
+            return work(journal, written)
     except BaseException:
+        journal.undo()
         for storage, name in written:                                      # nothing was saved: no stray file either
             storage.delete(name)
         raise
-    return out
 
 
-def _store(request, d, kind, start, written) -> SalesFile:
+def _store(request, d, kind, start, written, journal, *, replace=None, held=False, source=DateSource.AUTO,
+           note="", suggest=None) -> SalesFile:
     with d.file.open("rb") as f:
         p = sepidz.parse(f)
-        old = live_files(d.location).select_for_update().filter(kind=kind, period_start=start).first()
+        old = replace
         if old:
             before = old.snapshot()
             old.is_live = False
             old.save(update_fields=["is_live"])
         s = SalesFile(location=d.location, kind=kind, period_start=start, original_name=d.original_name, size=d.size,
                       layout=p.layout, row_count=len(p.rows), invoice_count=p.invoice_count, total=p.total,
-                      created_by=request.user, sha256=d.sha256)
+                      created_by=request.user, sha256=d.sha256, held=held, date_source=source, date_note=note[:300],
+                      suggest=suggest or {})
         f.seek(0)
         s.file.save(d.original_name, f, save=False)
         written.append((s.file.storage, s.file.name))
@@ -168,33 +193,282 @@ def _store(request, d, kind, start, written) -> SalesFile:
     if old:
         old.replaced_by = s
         old.save(update_fields=["replaced_by"])
+    names.place(d.location, journal, kind=kind, start=start, files=[s] + ([old] if old else []))
+    s.refresh_from_db()
+    if old:
+        old.refresh_from_db()
         audit.log(request, "sales.replace", obj=old, location=d.location, before=before, after=old.snapshot(),
                   summary=f"فایل فروش {sepidz.period_label(kind, start)} شعبه {d.location.name} با فایل تازه جایگزین شد")
-    audit.log(request, "sales.upload", obj=s, location=d.location, after=s.snapshot(),
-              summary=f"فایل فروش {sepidz.period_label(kind, start)} شعبه {d.location.name}: {s.original_name}")
+    audit.log(request, "sales.upload", obj=s, location=d.location, after={**s.snapshot(), "date_note": s.date_note},
+              summary=f"فایل فروش {sepidz.period_label(kind, start)} شعبه {d.location.name}: {s.original_name}"
+                      + (" (منتظر تأیید تاریخ توسط مالک)" if held else ""))
     storage, name = d.file.storage, d.file.name
     d.delete()
     transaction.on_commit(lambda: storage.delete(name))
     return s
 
 
-@transaction.atomic
 def void(request, sales_file, reason) -> SalesFile:
-    """A file saved for a wrong night: voided with a reason, kept, never counted."""
+    """A file saved for a wrong night: voided with a reason, kept, never counted. T-105: it leaves the live name at
+    once (sales/<branch>/old/…); a file waiting for the owner on the same night takes the plain name."""
     reason = (reason or "").strip()[:300]
-    s = SalesFile.objects.select_for_update().get(pk=sales_file.pk)
-    if not can_upload(request.user, s.location):
-        raise BusinessError("اجازه‌ی این کار را ندارید.")
-    if not s.is_live:
-        raise BusinessError("این فایل از قبل کنار گذاشته شده است.")
-    if not reason:
-        raise BusinessError("دلیل ابطال را بنویسید.")
-    before = s.snapshot()
-    s.is_live, s.void_reason, s.voided_by, s.voided_at = False, reason, request.user, timezone.now()
-    s.save(update_fields=["is_live", "void_reason", "voided_by", "voided_at"])
-    audit.log(request, "sales.void", obj=s, location=s.location, before=before, after=s.snapshot(),
-              summary=f"ابطال فایل فروش {sepidz.period_label(s.kind, s.period_start)} شعبه {s.location.name}: {reason}")
-    return s
+
+    def work(journal, written):
+        s = SalesFile.objects.select_for_update().get(pk=sales_file.pk)
+        if not can_upload(request.user, s.location):
+            raise BusinessError("اجازه‌ی این کار را ندارید.")
+        if not s.is_live:
+            raise BusinessError("این فایل از قبل کنار گذاشته شده است.")
+        if not reason:
+            raise BusinessError("دلیل ابطال را بنویسید.")
+        before = s.snapshot()
+        s.is_live, s.void_reason, s.voided_by, s.voided_at = False, reason, request.user, timezone.now()
+        s.save(update_fields=["is_live", "void_reason", "voided_by", "voided_at"])
+        names.place(s.location, journal, kind=s.kind, start=s.period_start, files=[s])
+        s.refresh_from_db()
+        audit.log(request, "sales.void", obj=s, location=s.location, before=before, after=s.snapshot(),
+                  summary=f"ابطال فایل فروش {sepidz.period_label(s.kind, s.period_start)} شعبه {s.location.name}: {reason}")
+        return s
+    return _run(work)
+
+
+def restore(request, sales_file) -> SalesFile:
+    """T-105: the owner brings back a VOIDED file (a replaced one stays history). Its night free → counted again with
+    its plain name; the night has another counted file → it comes back waiting for the owner (no stock effect, «-2»)."""
+    def work(journal, written):
+        s = SalesFile.objects.select_for_update().select_related("location").get(pk=sales_file.pk)
+        if not request.user.is_owner:
+            raise BusinessError("فقط مالک فایل باطل‌شده را برمی‌گرداند.")
+        if s.is_live or not s.voided_at or s.replaced_by_id:
+            raise BusinessError("فقط فایل باطل‌شده برگردانده می‌شود.")
+        before = s.snapshot()
+        busy = live_files(s.location).filter(kind=s.kind, period_start=s.period_start).exists()
+        s.is_live, s.held = True, busy
+        s.void_reason, s.voided_by, s.voided_at = "", None, None
+        if busy:
+            s.date_note = "برگردانده شد؛ برای این روز فایل دیگری شمرده می‌شود."
+            s.suggest = {"day": str(s.period_start), "days": []}
+        s.save(update_fields=["is_live", "held", "void_reason", "voided_by", "voided_at", "date_note", "suggest"])
+        names.place(s.location, journal, kind=s.kind, start=s.period_start, files=[s])
+        s.refresh_from_db()
+        audit.log(request, "sales.restore", obj=s, location=s.location, before=before, after=s.snapshot(),
+                  summary=f"بازگردانی فایل فروش {sepidz.period_label(s.kind, s.period_start)} شعبه {s.location.name}")
+        return s
+    return _run(work)
+
+
+def set_date(request, sales_file, day) -> SalesFile:
+    """T-105: the OWNER confirms or changes the date of a file (one tap in «منتظر شما», or on the file page). The name,
+    folder, stock use and «تحلیل فروش» follow at once. A counted file already on that night is replaced (kept). A date
+    the owner confirmed never changes by itself afterwards."""
+    if day is None:
+        raise BusinessError("تاریخ را انتخاب کنید.")
+    if day > timezone.localdate():
+        raise BusinessError("تاریخ فروش نمی‌تواند آینده باشد.")
+
+    def work(journal, written):
+        s = SalesFile.objects.select_for_update().select_related("location").get(pk=sales_file.pk)
+        if not request.user.is_owner:
+            raise BusinessError("فقط مالک تاریخ فایل فروش را تأیید می‌کند.")
+        if not s.is_live:
+            raise BusinessError("این فایل کنار گذاشته شده است؛ اول آن را برگردانید.")
+        start = jalali.month_start(day) if s.kind == Kind.MONTH else day
+        before, prev = s.snapshot(), s.period_start
+        old = live_files(s.location).select_for_update().filter(kind=s.kind, period_start=start).exclude(pk=s.pk).first()
+        if old:
+            old_before = old.snapshot()
+            old.is_live, old.replaced_by = False, s
+            old.save(update_fields=["is_live", "replaced_by"])
+        s.period_start, s.held, s.date_source, s.flag, s.suggest = start, False, DateSource.OWNER, "", {}
+        s.date_note = "تاریخ را مالک تأیید کرد."
+        s.save(update_fields=["period_start", "held", "date_source", "flag", "suggest", "date_note"])
+        names.place(s.location, journal, kind=s.kind, start=prev, files=[s] + ([old] if old else []))
+        s.refresh_from_db()
+        if old:
+            old.refresh_from_db()
+            audit.log(request, "sales.replace", obj=old, location=s.location, before=old_before, after=old.snapshot(),
+                      summary=f"فایل فروش {sepidz.period_label(s.kind, start)} شعبه {s.location.name} با تأیید مالک جایگزین شد")
+        audit.log(request, "sales.set_date", obj=s, location=s.location, before=before, after=s.snapshot(),
+                  summary=f"تاریخ فایل فروش شعبه {s.location.name}: {sepidz.period_label(s.kind, start)} (تأیید مالک)")
+        return s
+    return _run(work)
+
+
+# ------------------------------------------------------------------ T-105: upload without a date (managers never enter it)
+
+def fingerprint_rows(rows) -> str:
+    """The CONTENT of a file (not its bytes): the same sales exported twice give the same fingerprint."""
+    key = sorted((str(r["code"]), str(r.get("invoice_no", "")), str(Decimal(r["quantity"]).normalize()), int(r["total"]))
+                 for r in rows)
+    return hashlib.sha256(repr(key).encode()).hexdigest()
+
+
+def fingerprint_file(s) -> str:
+    return fingerprint_rows(SalesRow.objects.filter(file=s).values("code", "invoice_no", "quantity", "total"))
+
+
+def duplicate_of(loc, sha, rows, total, layout):
+    """A live file of this branch with the same bytes or the same content, or None (never stored twice, never deducted
+    twice)."""
+    same = SalesFile.objects.filter(location=loc, is_live=True)
+    hit = same.filter(sha256=sha).first()
+    if hit:
+        return hit
+    fp = None
+    for s in same.filter(total=total, row_count=len(rows), layout=layout):
+        fp = fp or fingerprint_rows(rows)
+        if fingerprint_file(s) == fp:
+            return s
+    return None
+
+
+@dataclass
+class Uploaded:
+    saved: list = field(default_factory=list)
+    duplicates: list = field(default_factory=list)       # [(original name, the file already there)]
+    errors: list = field(default_factory=list)
+
+
+def upload(request, *, location, files) -> Uploaded:
+    """T-105 (owner, D-121): the ONE upload path (page «فایل فروش» and the box in «گزارش صندوق»). Every file is read;
+    the app finds its date (salesfiles.dating.decide, all files of one upload together) and saves it at once — sure →
+    counted; doubtful → kept WITHOUT stock effect until the owner confirms. No date field, no question, no warning for
+    the manager. The same content again is not stored a second time."""
+    if not can_upload(request.user, location):
+        raise BusinessError("اجازه‌ی بارگذاری فایل فروش این شعبه را ندارید.")
+    res = Uploaded()
+    parsed = []
+    seen = {}
+    for f in files:
+        try:
+            d = add_draft(request, location=location, f=f)
+        except BusinessError as e:
+            res.errors.append(f"{f.name}: {e}")
+            continue
+        with d.file.open("rb") as fh:
+            p = sepidz.parse(fh)
+        fp = fingerprint_rows(p.rows)
+        dup = duplicate_of(location, d.sha256, p.rows, p.total, p.layout)
+        if dup or fp in seen:
+            res.duplicates.append((d.original_name, dup))
+            drop_draft(d)
+            continue
+        seen[fp] = d
+        parsed.append((d, p))
+    if not parsed:
+        return res
+    clues = [dating.clue_for(d.pk, original_name=d.original_name, uploaded_at=d.created_at, layout=p.layout,
+                             total=p.total, invoices=[r["invoice_no"] for r in p.rows],
+                             has_money=sepidz.has_money(p.layout)) for d, p in parsed]
+
+    def work(journal, written):
+        Location.objects.select_for_update().get(pk=location.pk)
+        verdicts = dating.decide(location, clues)
+        out = []
+        for d, p in sorted(parsed, key=lambda dp: (verdicts[dp[0].pk].held, verdicts[dp[0].pk].day)):
+            v = verdicts[d.pk]
+            replace = v.replace if not v.held else None
+            if v.kind == Kind.MONTH and not v.held:
+                replace = live_files(location).filter(kind=Kind.MONTH, period_start=v.day).first()
+            if replace is not None:
+                replace = SalesFile.objects.select_for_update().get(pk=replace.pk)
+            out.append(_store(request, d, v.kind, v.day, written, journal, replace=replace, held=v.held,
+                              note=v.note, suggest=v.suggest))
+        return out
+    try:
+        res.saved = _run(work)
+    except BaseException:
+        for d, _p in parsed:                       # nothing was saved: the read uploads go too
+            if SalesDraft.objects.filter(pk=d.pk).exists():
+                drop_draft(d)
+        raise
+    transaction.on_commit(lambda: recheck_safely(location))
+    return res
+
+
+def recheck_safely(loc, day=None):
+    """recheck() after a commit: a problem there is logged and never breaks the upload or the cash report."""
+    try:
+        recheck(loc, day)
+    except Exception:                                   # noqa: BLE001 — read-only extra; the owner can run the command
+        log.exception("sales date recheck failed for %s %s", getattr(loc, "code", loc), day)
+
+
+def recheck(loc, day=None):
+    """T-105: the dates found WITHOUT a full proof are checked again by themselves — after a cash report of the branch
+    is entered or edited (branch.services.refresh_day) and after an upload. A held file that is now proven gets its
+    date (and its stock effect); a counted automatic date that is now contradicted is NOT changed: it is shown to the
+    owner (`flag`). A date the owner confirmed, or one chosen by a person before T-105, is never touched. Read only
+    towards cash."""
+    qs = SalesFile.objects.filter(location=loc, kind=Kind.DAY, is_live=True).filter(
+        Q(held=True) | Q(date_source=DateSource.AUTO)).select_related("location")
+    if day is not None:
+        qs = qs.filter(period_start__range=(day - timedelta(days=dating.WINDOW), day + timedelta(days=dating.WINDOW)))
+    files = list(qs.order_by("period_start", "pk"))
+    held = [s for s in files if s.held]
+    if held:                                  # the held files together (several nights uploaded at once stay a group)
+        verdicts = dating.decide(loc, [dating.clue_of_file(s) for s in held], skip={s.pk for s in held})
+        for s in held:
+            v = verdicts[s.pk]
+            if not v.held and v.replace is None and v.day:
+                _auto_place(s, v)
+            elif (s.date_note, s.suggest) != (v.note[:300], v.suggest):
+                SalesFile.objects.filter(pk=s.pk).update(date_note=v.note[:300], suggest=v.suggest)
+    for s in files:
+        if s.held:
+            continue
+        v = dating.decide(loc, [dating.clue_of_file(s)], skip={s.pk})[s.pk]
+        flag = "" if (not v.held and v.day == s.period_start) else (
+            f"پیشنهاد: {jalali.format_date(v.day, with_weekday=True)}. {v.note}"[:300])
+        if flag != s.flag:
+            SalesFile.objects.filter(pk=s.pk).update(flag=flag, suggest=v.suggest if flag else {})
+
+
+def _auto_place(s, v):
+    def work(journal, written):
+        f = SalesFile.objects.select_for_update().get(pk=s.pk)
+        if not (f.is_live and f.held) or live_files(f.location).filter(kind=Kind.DAY, period_start=v.day).exists():
+            return None
+        before, prev = f.snapshot(), f.period_start
+        f.period_start, f.held, f.date_note, f.suggest = v.day, False, v.note[:300], {}
+        f.save(update_fields=["period_start", "held", "date_note", "suggest"])
+        names.place(f.location, journal, kind=f.kind, start=prev, files=[f])
+        f.refresh_from_db()
+        audit.log(None, "sales.auto_date", obj=f, location=f.location, before=before, after=f.snapshot(),
+                  summary=f"تاریخ فایل فروش شعبه {f.location.name} با بررسی دوباره پیدا شد: "
+                          f"{sepidz.period_label(f.kind, f.period_start)} — {v.note[:120]}")
+        return f
+    return _run(work)
+
+
+def owner_waiting():
+    """T-105: «منتظر شما» — files whose date waits for the owner (held) or was contradicted later (flag)."""
+    out = list(SalesFile.objects.filter(is_live=True).filter(Q(held=True) | ~Q(flag=""))
+               .select_related("location").order_by("location__name", "period_start", "pk"))
+    for s in out:
+        s.suggested = suggested_day(s)
+        s.reason = s.flag or s.date_note
+    return out
+
+
+def near_days(s):
+    """[(day, difference in rial or None)] — the nearest days the app compared (owner only)."""
+    out = []
+    for raw, diff in (s.suggest or {}).get("days", []):
+        try:
+            out.append((date.fromisoformat(raw), None if diff is None else abs(int(diff))))
+        except (TypeError, ValueError):
+            continue
+    return out
+
+
+def suggested_day(s):
+    """The day offered to the owner for one tap."""
+    raw = (s.suggest or {}).get("day")
+    try:
+        return date.fromisoformat(raw) if raw else s.period_start
+    except ValueError:
+        return s.period_start
 
 
 def night_file(loc, day):
@@ -202,35 +476,8 @@ def night_file(loc, day):
     return live_files(loc).filter(kind=Kind.DAY, period_start=day).select_related("created_by").first()
 
 
-def day_warnings(draft, day, replace_pk=None) -> list:
-    """T-093f: what a person should see before a file read in the box of «گزارش صندوق» is saved for `day`. Neutral
-    notes, never a block: [(code, text, other day or None)]. Empty = saved at once. The same checks as the check page."""
-    out = []
-    kind, named = sepidz.guess_period(draft.original_name)
-    if kind == Kind.DAY and named != day:
-        out.append(("name_day", f"نام فایل تاریخ «{jalali.format_date(named, with_weekday=True)}» را نشان می‌دهد.", named))
-    elif kind == Kind.MONTH:
-        out.append(("name_month", f"نام فایل یک ماه کامل («{sepidz.period_label(Kind.MONTH, named)}») را نشان می‌دهد. "
-                                  "فایل ماه از صفحه‌ی «فایل فروش» فرستاده می‌شود.", None))
-    other = sepidz.branch_in_name(draft.original_name, branches())
-    if other and other.pk != draft.location_id:
-        out.append(("branch", f"نام فایل شعبه‌ی «{other.name}» را نشان می‌دهد.", None))
-    old = existing_for(draft.location, Kind.DAY, day)
-    if old and str(old.pk) != str(replace_pk or ""):
-        out.append(("replace", f"برای این روز فایل «{old.original_name}» ثبت شده است و جایگزین می‌شود.", None))
-    if loses_invoices(old, draft.layout):
-        out.append(("invoices", "فایل فعلی فاکتورها را دارد و فایل تازه («لیست کالاها») ندارد.", None))
-    saved, _ = same_file(draft, old)
-    if saved:
-        out.append(("same", f"همین فایل قبلاً برای «{sepidz.period_label(saved.kind, saved.period_start)}» ثبت شده است.", None))
-    return out
-
-
-def save_for_day(request, *, location, draft_pk, day) -> SalesFile:
-    """T-093f: a draft of the box saved as the night file of `day` (replaces that night's live file, as on the check
-    page). The one writer stays `confirm`."""
-    return confirm(request, location=location, choices=[(draft_pk, Kind.DAY, day)])[0]
-
+# T-105: day_warnings / save_for_day (T-093f, notes and a choice for the person) removed — no question, no warning for
+# the manager any more; the date comes from salesfiles.dating.
 
 def no_staff_meal(sales_file) -> bool:
     """T-094 (owner): a night file with prices but without any zero-price row (staff meal) — a small neutral reminder
@@ -250,7 +497,7 @@ def missing_nights(loc, today=None) -> list:
 def night_rows(loc, first: date, last: date):
     """THE ONE source for whoever needs the sold goods of nights (T-094: warehouse.use, quantities only): the rows of the live NIGHT
     files only — never a month file, never a replaced or voided one."""
-    return SalesRow.objects.filter(file__is_live=True, file__kind=Kind.DAY, file__location=loc,
+    return SalesRow.objects.filter(file__is_live=True, file__held=False, file__kind=Kind.DAY, file__location=loc,
                                    file__period_start__range=(first, last))
 
 

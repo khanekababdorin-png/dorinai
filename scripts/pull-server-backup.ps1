@@ -13,6 +13,10 @@
 #      date folder, so each date folder is complete without a second copy.
 #      T-093f: the server sends only the sales files of the last 14 days; every other file listed in SALES.sha256 must
 #      already be in sales-files (checked by its SHA-256). Readable folders: sales-files\<branch>\<Jalali yyyy-mm>\.
+#      T-105 (D-121, superseded the month folders): sales-files\<branch>\1405-10-02.xlsx (replaced / voided in old\),
+#      plain files; a file renamed on the server is renamed here by its SHA-256 (no second download, no duplicate under
+#      the old name); a file whose bytes are not kept under a listed name goes to sales-files\_not-on-server\ (never
+#      deleted). Logic: scripts\sales-sync.ps1.
 #      A listed file that is on neither side (this PC was off for more than 14 days, or a new PC) does NOT stop the
 #      pull: the date folder is kept with SALES-MISSING.txt, the log says WARNING and the exit code is 3. Then run once:
 #        .\scripts\pull-server-backup.ps1 -Manual -AllSales
@@ -121,36 +125,12 @@ try {
     $missingSales = @()
     if ((Test-Path -LiteralPath $daySales) -and -not (Test-Path -LiteralPath $salesList)) { throw "$Day has sales files but no SALES.sha256" }
     if (Test-Path -LiteralPath $salesList) {
-        $store = Join-Path $Dest "sales-files"
-        $nAll = 0; $nNew = 0; $nSent = 0
-        foreach ($line in Get-Content $salesList) {
-            if (-not $line.Trim()) { continue }
-            if ($line -notmatch '^([0-9a-fA-F]{64}) [ *]\./([A-Za-z0-9_\-/]+\.xlsx)$') { throw "bad SALES.sha256 line: $line" }
-            $want = $Matches[1].ToLower(); $rel = $Matches[2].Replace("/", "\")
-            $src = Join-Path $daySales $rel
-            $kept = Join-Path $store $rel
-            if (Test-Path -LiteralPath $src) {
-                $nSent++
-                if ((Get-FileHash -LiteralPath $src -Algorithm SHA256).Hash.ToLower() -ne $want) { throw "checksum mismatch: $rel" }
-                if (Test-Path -LiteralPath $kept) {
-                    if ((Get-FileHash -LiteralPath $kept -Algorithm SHA256).Hash.ToLower() -ne $want) { throw "kept sales file differs: $rel" }
-                    Remove-Item -LiteralPath $src -Force
-                } else {
-                    New-Item -ItemType Directory -Force (Split-Path -Parent $kept) | Out-Null
-                    Move-Item -LiteralPath $src -Destination $kept
-                    $nNew++
-                }
-            } elseif (Test-Path -LiteralPath $kept) {
-                if ((Get-FileHash -LiteralPath $kept -Algorithm SHA256).Hash.ToLower() -ne $want) { throw "kept sales file differs: $rel" }
-            } else {
-                $missingSales += $Matches[2]
-                continue
-            }
-            New-Item -ItemType Directory -Force (Split-Path -Parent $src) | Out-Null
-            New-Item -ItemType HardLink -Path $src -Value $kept | Out-Null
-            $nAll++
-        }
-        $salesNote = "; sales files: $nAll ($nSent sent, $nNew new)"
+        # T-105 (D-121): the same tidy names as the app; a file renamed on the server is found here by its SHA-256,
+        # an old name is removed only when its bytes are kept under the new name (scripts\sales-sync.ps1).
+        . (Join-Path $PSScriptRoot "sales-sync.ps1")
+        $sync = Sync-SalesFiles -DaySales $daySales -SalesList $salesList -Store (Join-Path $Dest "sales-files")
+        $missingSales = @($sync.Missing)
+        $salesNote = "; sales files: $($sync.All) ($($sync.Sent) sent, $($sync.New) new, $($sync.Renamed) renamed here, $($sync.Removed) old names removed, $($sync.Aside) kept aside)"
         if ($missingSales.Count -gt 0) {
             $txt = @("These sales files are listed in SALES.sha256 but are not on this PC (not sent: older than 14 days).",
                      "Run once:  .\scripts\pull-server-backup.ps1 -Manual -AllSales", "") + $missingSales

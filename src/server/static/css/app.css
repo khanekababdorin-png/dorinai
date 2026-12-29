@@ -1927,3 +1927,12 @@ button.chip { font: inherit; font-weight: 700; }
 .is-wiz .wh-fields--count { grid-template-columns: 1fr; }
 .wh-wiz__nav [hidden] { display: none !important; }
 .is-wiz .wh-item { padding-bottom: 14px; }
+/* T-105 (D-121): sales-file dates for the owner («منتظر شما» line, file page) — phone first, 16px text */
+.sales-date { flex-wrap: wrap; gap: 8px 12px; }
+.sales-date .entry-row__title { flex: 1 1 100%; }
+.sales-date__why { display: block; color: var(--ink-600, #555); font-size: 1rem; margin-top: 4px; }
+.sales-date__form { display: flex; gap: 8px; align-items: center; flex: 1 1 100%; }
+.sales-date__form .jdate { flex: 1 1 auto; min-width: 0; max-width: 12rem; min-height: var(--tap); font-size: 1rem; }
+.sf-days { margin: 8px 0; padding-inline-start: 1.2rem; }
+.sf-dateform { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+.sf-dateform .field { flex: 1 1 12rem; margin: 0; }

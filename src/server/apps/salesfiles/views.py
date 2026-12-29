@@ -44,15 +44,11 @@ def files(request):
         elif len(chosen) > services.MAX_FILES:
             errors.append(f"هر بار حداکثر {jalali.to_fa_digits(services.MAX_FILES)} فایل بفرستید.")
         else:
-            for f in chosen:
-                try:
-                    services.add_draft(request, location=loc, f=f)
-                except BusinessError as e:
-                    errors.append(f"{f.name}: {e}")
-            if services.drafts(request.user, loc).exists():
-                for e in errors:
-                    messages.error(request, e)
-                return redirect("sales:check", location_code=loc.code)
+            res = services.upload(request, location=loc, files=chosen)      # T-105: the app finds the date itself
+            errors = res.errors
+            _upload_messages(request, res)
+            if not errors:
+                return redirect(_files_url(loc))
     qs = SalesFile.objects.filter(location=loc, is_live=True).select_related("created_by")
     months = _months(qs)
     month = request.GET.get("m", "")
@@ -66,7 +62,6 @@ def files(request):
         s.label = sepidz.period_label(s.kind, s.period_start)
     return render(request, "salesfiles/files.html", {
         "may_upload": may, "errors": errors, "page": page, "missing": services.missing_nights(loc),
-        "waiting": services.drafts(request.user, loc).count() if may else 0,
         "months": [(k, sepidz.period_label(Kind.MONTH, v)) for k, v in months.items()], "month": month,
         "other_branches": [b for b in services.branches() if b.pk != loc.pk and request.user.can_view_location(b)]
         if not request.user.is_branch_manager else []})
@@ -81,56 +76,23 @@ def _months(qs):
     return out
 
 
+def _upload_messages(request, res):
+    """T-105: the manager sees only «ثبت شد» (no date question, no warning); a file already there is said plainly."""
+    if res.saved:
+        messages.success(request, f"{jalali.to_fa_digits(len(res.saved))} فایل فروش ثبت شد.")
+    for name, _old in res.duplicates:
+        messages.info(request, f"«{name}» قبلاً ثبت شده بود؛ دوباره ثبت نشد.")
+
+
 @branch_access()
 def check(request):
-    """The short check of every read file and its date: suggested from the file name, confirmed by the person."""
+    """T-105: the old date check page (the person chose the date) is gone — the app finds the date itself. Kept as an
+    address so an old link still lands on «فایل فروش»; an upload left unconfirmed from before (never a record) is
+    removed, the manager simply sends it again."""
     _need_upload(request)
-    loc = request.location
-    waiting = list(services.drafts(request.user, loc))
-    error = ""
-    if request.method == "POST":
-        choices = []
-        try:
-            for d in waiting:
-                if f"kind-{d.pk}" not in request.POST:             # not on the page the person confirmed: stays waiting
-                    continue
-                raw = request.POST.get(f"day-{d.pk}", "").strip()
-                try:
-                    day = jalali.parse(raw) if raw else None
-                except ValueError as e:
-                    raise BusinessError(f"{d.original_name}: {e}") from e
-                kind = request.POST[f"kind-{d.pk}"]
-                choices.append((d.pk, kind, day))
-                old = services.existing_for(loc, kind, day)
-                if old and str(old.pk) != request.POST.get(f"seen-{d.pk}", ""):      # a replacement is never a surprise
-                    raise BusinessError(f"برای «{sepidz.period_label(old.kind, old.period_start)}» قبلاً فایل ثبت شده است. "
-                                        "اگر تاریخ درست است دوباره «ثبت» را بزنید تا جایگزین شود.")
-            saved = services.confirm(request, location=loc, choices=choices)
-        except BusinessError as e:
-            error = str(e)
-        else:
-            messages.success(request, f"{jalali.to_fa_digits(len(saved))} فایل فروش ثبت شد.")
-            return redirect(_files_url(loc))
-    if not waiting:
-        return redirect(_files_url(loc))
-    all_branches = services.branches()
-    for d in waiting:
-        kind, start = sepidz.guess_period(d.original_name)
-        named = sepidz.branch_in_name(d.original_name, all_branches)
-        d.other_branch = named if named and named.pk != loc.pk else None
-        d.kind_value = request.POST.get(f"kind-{d.pk}") or kind or Kind.DAY
-        d.day_value = request.POST.get(f"day-{d.pk}") or (jalali.format_input(start) if start else "")
-        try:
-            shown = jalali.parse(d.day_value) if d.day_value else None
-        except ValueError:
-            shown = None
-        d.old = services.existing_for(loc, d.kind_value, shown)
-        d.old_label = sepidz.period_label(d.old.kind, d.old.period_start) if d.old else ""
-        d.loses = services.loses_invoices(d.old, d.layout)
-        same, d.twin = services.same_file(d, d.old)
-        d.same_label = sepidz.period_label(same.kind, same.period_start) if same else ""
-    return render(request, "salesfiles/check.html", {"waiting": waiting, "error": error, "kinds": Kind.choices,
-                                                     "back_url": _files_url(loc)})
+    for d in services.drafts(request.user, request.location):
+        services.drop_draft(d)
+    return redirect(_files_url(request.location))
 
 
 @branch_access()
@@ -138,7 +100,7 @@ def check(request):
 def drop(request, pk):
     _need_upload(request)
     services.drop_draft(get_object_or_404(services.drafts(request.user, request.location), pk=pk))
-    return redirect("sales:check", location_code=request.location.code)
+    return redirect(_files_url(request.location))
 
 
 # ------------------------------------------------------------------ T-093f: the box in «گزارش صندوق»
@@ -149,17 +111,14 @@ def can_see_box(user, loc) -> bool:
     return bool(user.is_owner or user.is_partner or (user.is_branch_manager and user.location_id == loc.pk))
 
 
-def day_box(request, loc, day, *, draft=None, warnings=None, error=""):
-    """The context of salesfiles/_day_box.html for ONE day. A missing file never blocks anything."""
+def day_box(request, loc, day, *, error="", note="", **_old):
+    """The context of salesfiles/_day_box.html for ONE day. A missing file never blocks anything. T-105: no date
+    question and no warning for the manager — the app finds the date of an uploaded file itself."""
     today = timezone.localdate()
     f = services.night_file(loc, day)
-    if draft is not None and warnings is None:
-        warnings = services.day_warnings(draft, day)
-    named = next((w[2] for w in warnings or () if w[0] == "name_day"), None)
     return {"sfd": {
-        "day": day, "file": f, "draft": draft, "warnings": warnings or [], "error": error,
+        "day": day, "file": f, "error": error, "note": note,
         "no_staff": services.no_staff_meal(f),        # T-094: a neutral reminder only
-        "named": named if named and named <= today else None, "named_future": bool(named and named > today),
         "may_upload": services.can_upload(request.user, loc) and day <= today,
         "col": request.POST.get("show_col") or request.GET.get("col") or ""}}
 
@@ -168,8 +127,6 @@ def _cash_back(loc, day, col="", draft=None):
     url = f"{reverse('branch:cash', args=[loc.code])}?date={jalali.format_input(day)}"
     if col in ("1", "2", "3"):
         url += f"&col={col}"
-    if draft is not None:
-        url += f"&sd={draft.pk}"
     return url + "#sales-day"
 
 
@@ -179,7 +136,9 @@ def _box_reply(request, loc, day, **kw):
         return render(request, "salesfiles/_day_box.html", day_box(request, loc, day, **kw))
     if kw.get("error"):
         messages.error(request, kw["error"])
-    return redirect(_cash_back(loc, day, request.POST.get("show_col", ""), kw.get("draft")))
+    elif kw.get("note"):
+        messages.success(request, kw["note"])
+    return redirect(_cash_back(loc, day, request.POST.get("show_col", "")))
 
 
 def _posted_day(request, name="date"):
@@ -192,8 +151,8 @@ def _posted_day(request, name="date"):
 @branch_access()
 @require_POST
 def day_upload(request):
-    """ONE file for the day open in «گزارش صندوق»: read with the existing reader and checks (services.add_draft); saved
-    at once when nothing needs a look, otherwise the box shows the neutral notes and the person chooses."""
+    """ONE file sent from the box of «گزارش صندوق». T-105 (D-121): the same upload as the page «فایل فروش» — the app
+    finds the sales date itself (the open day of the page is not used as the date); the manager only sees «ثبت شد»."""
     _need_upload(request)
     loc, day = request.location, _posted_day(request)
     if day is None:
@@ -202,50 +161,59 @@ def day_upload(request):
     f = request.FILES.get("file")
     if f is None:
         return _box_reply(request, loc, day, error="فایلی انتخاب نشده است.")
-    try:
-        draft = services.add_draft(request, location=loc, f=f)
-    except BusinessError as e:
-        return _box_reply(request, loc, day, error=str(e))
-    warnings = services.day_warnings(draft, day, request.POST.get("replace"))
-    if warnings:
-        return _box_reply(request, loc, day, draft=draft, warnings=warnings)
-    try:
-        services.save_for_day(request, location=loc, draft_pk=draft.pk, day=day)
-    except BusinessError as e:
-        services.drop_draft(draft)
-        return _box_reply(request, loc, day, error=str(e))
-    if request.headers.get("X-Dorin-Box") != "1":
-        messages.success(request, "فایل فروش این روز ثبت شد.")
-    return _box_reply(request, loc, day)
+    res = services.upload(request, location=loc, files=[f])
+    if res.errors:
+        return _box_reply(request, loc, day, error=res.errors[0].split(": ", 1)[-1])
+    if res.duplicates:
+        return _box_reply(request, loc, day, note="این فایل قبلاً ثبت شده بود؛ دوباره ثبت نشد.")
+    return _box_reply(request, loc, day, note="فایل فروش ثبت شد.")
 
 
 @branch_access()
 @require_POST
 def day_decide(request, pk):
-    """The person's choice after the notes: save for the cash day, save for the date in the file name, or drop it."""
+    """T-105: the old choice after the notes is gone (no question for the manager). An upload left from before is
+    removed; the box comes back."""
     _need_upload(request)
     loc, day = request.location, _posted_day(request)
     if day is None:
         raise Http404
-    draft = get_object_or_404(services.drafts(request.user, loc), pk=pk)
-    to = request.POST.get("to")
-    if to == "cancel":
-        services.drop_draft(draft)
-        return _box_reply(request, loc, day)
-    target = _posted_day(request, "named") if to == "named" else day
-    if target is None:
+    services.drop_draft(get_object_or_404(services.drafts(request.user, loc), pk=pk))
+    return _box_reply(request, loc, day)
+
+
+@login_required
+@require_POST
+def owner_date(request, pk):
+    """T-105: the owner confirms the suggested date of a file, or picks another day (one tap in «منتظر شما» or on the
+    file page). Everyone else 404."""
+    if not request.user.is_owner:
         raise Http404
+    s = get_object_or_404(SalesFile, pk=pk)
+    day = _posted_day(request)
     try:
-        services.save_for_day(request, location=loc, draft_pk=draft.pk, day=target)
+        services.set_date(request, s, day)
     except BusinessError as e:
-        return _box_reply(request, loc, day, draft=draft, error=str(e))
-    note = "" if target == day else f"فایل برای «{jalali.format_date(target, with_weekday=True)}» ثبت شد."
-    if request.headers.get("X-Dorin-Box") == "1":
-        ctx = day_box(request, loc, day)
-        ctx["sfd"]["note"] = note
-        return render(request, "salesfiles/_day_box.html", ctx)
-    messages.success(request, note or "فایل فروش این روز ثبت شد.")
-    return redirect(_cash_back(loc, day, request.POST.get("show_col", "")))
+        messages.error(request, str(e))
+    else:
+        messages.success(request, f"تاریخ فایل فروش شعبه {s.location.name}: {jalali.format_date(day, with_weekday=True)}.")
+    nxt = request.POST.get("next", "")
+    return redirect(nxt if nxt.startswith("/") and not nxt.startswith("//") else reverse("sales:detail", args=[s.location.code, s.pk]))
+
+
+@login_required
+@require_POST
+def owner_restore(request, pk):
+    if not request.user.is_owner:
+        raise Http404
+    s = get_object_or_404(SalesFile, pk=pk)
+    try:
+        services.restore(request, s)
+    except BusinessError as e:
+        messages.error(request, str(e))
+    else:
+        messages.success(request, "فایل فروش برگردانده شد.")
+    return redirect(reverse("sales:detail", args=[s.location.code, s.pk]))
 
 
 def _file_or_404(request, pk):
@@ -258,7 +226,10 @@ def detail(request, pk):
     s.label = sepidz.period_label(s.kind, s.period_start)
     return render(request, "salesfiles/detail.html", {
         "s": s, "may_upload": services.can_upload(request.user, s.location) and s.is_live, "back_url": _files_url(s.location),
-        "free_count": s.rows.filter(is_free=True).count()})
+        "free_count": s.rows.filter(is_free=True).count(),
+        "suggested": services.suggested_day(s) if request.user.is_owner else None,       # T-105: owner only
+        "near_days": services.near_days(s) if request.user.is_owner else [],
+        "may_restore": request.user.is_owner and not s.is_live and s.voided_at and not s.replaced_by_id})
 
 
 @branch_access()

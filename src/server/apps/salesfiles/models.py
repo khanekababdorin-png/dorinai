@@ -18,25 +18,29 @@ from apps.core import jalali
 from apps.core.models import Location
 
 
-def sales_name(code, kind, start, n=1):
-    """T-093f (owner): one tidy place — sales/<branch>/<Jalali year-month>/<branch>_<Jalali date>.xlsx
-    (a month file: <branch>_<year-month>_month.xlsx). Only Latin letters, digits, «_» and «-» (safe on Linux, Windows
-    and in the backup lists). n > 1 = a later file of the same period (a replacement): «_v2», «_v3» …"""
+def period_stem(kind, start):
+    """T-105 (owner, D-121): the Jalali sales date with Latin digits — «1405-10-02» (a month file «1405-08»)."""
     jy, jm, jd = jalali.to_jalali(start)
-    stem = f"{code}_{jy:04d}-{jm:02d}" + ("_month" if kind == Kind.MONTH else f"-{jd:02d}")
-    return f"sales/{code}/{jy:04d}-{jm:02d}/{stem}{f'_v{n}' if n > 1 else ''}.xlsx"
+    return f"{jy:04d}-{jm:02d}" if kind == Kind.MONTH else f"{jy:04d}-{jm:02d}-{jd:02d}"
+
+
+def sales_name(code, kind, start, n=1, ext=".xlsx"):
+    """T-105 (owner, D-121; replaces the T-093f month folders): sales/<branch>/<Jalali date>.xlsx, e.g.
+    sales/shahin/1405-10-02.xlsx, a month file sales/shahin/1405-08.xlsx. n > 1 = a second live file of the same branch
+    and date (one waiting for the owner): «-2», «-3» … Only Latin letters, digits, «_» and «-» (safe on Linux, Windows
+    and in the backup lists). The ONE place that moves files to these names: salesfiles.names."""
+    return f"sales/{code}/{period_stem(kind, start)}{f'-{n}' if n > 1 else ''}{ext}"
+
+
+def old_name(code, kind, start, pk, ext=".xlsx"):
+    """T-105: a replaced or voided file never keeps the name of a live one: sales/<branch>/old/<date>_f<id>.xlsx."""
+    return f"sales/{code}/old/{period_stem(kind, start)}_f{pk}{ext}"
 
 
 def sales_path(instance, filename):
-    """Under MEDIA_ROOT/sales/ (outside public access and git). A stored file is written once and NEVER overwritten or
-    renamed later (a replaced file keeps its name, the new one gets the next free «_vN»): the nightly backup copies a
-    path only once (scripts/server/dorin-backup.sh), so a path must never get other bytes. (Only exception: a save that
-    fails and is rolled back removes its file within the same request — services.confirm; a nightly copy in that instant is practically impossible.)"""
-    storage = instance.file.storage
-    n = 1
-    while storage.exists(name := sales_name(instance.location.code, instance.kind, instance.period_start, n)):
-        n += 1
-    return name
+    """First save only: a temporary unique name under sales/<branch>/; salesfiles.names gives the final name in the same
+    transaction (and puts it back if anything fails)."""
+    return f"sales/{instance.location.code}/.new/{uuid.uuid4().hex}{os.path.splitext(filename)[1].lower() or '.xlsx'}"
 
 
 def draft_path(instance, filename):
@@ -47,6 +51,12 @@ class Layout(models.TextChoices):
     INVOICE = "invoice", "لیست اقلام فاکتور ها"
     ITEMS = "items", "لیست کالاها"
     SHORT = "short", "کد، کالا، تعداد"          # T-094: no money at all — its amounts are «داده ثبت نشده», never 0
+
+
+class DateSource(models.TextChoices):
+    PERSON = "person", "انتخاب شخص (پیش از T-105)"
+    AUTO = "auto", "پیدا شده توسط برنامه"
+    OWNER = "owner", "تأیید مالک"
 
 
 class Kind(models.TextChoices):
@@ -88,17 +98,30 @@ class SalesFile(ReadResult):
     void_reason = models.CharField("دلیل ابطال", max_length=300, blank=True)
     voided_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     voided_at = models.DateTimeField(null=True, blank=True)
+    # T-105 (owner, D-121): the app finds the sales date itself (salesfiles.dating); managers never enter it.
+    held = models.BooleanField("منتظر تأیید مالک", default=False)    # doubtful date: kept, NO stock / analysis effect
+    date_source = models.CharField("تاریخ از", max_length=8, choices=DateSource.choices, default=DateSource.PERSON)
+    date_note = models.CharField("دلیل تاریخ", max_length=300, blank=True)       # why this date (owner only)
+    suggest = models.JSONField("پیشنهاد برای مالک", default=dict, blank=True)    # {"day", "days": [[day, diff]]}
+    flag = models.CharField("ناهمخوانی بعدی", max_length=300, blank=True)       # a later contradiction (owner only)
 
     class Meta:
         ordering = ["-period_start", "-id"]
-        constraints = [models.UniqueConstraint(fields=["location", "kind", "period_start"], condition=Q(is_live=True),
-                                               name="one_live_sales_file_per_period")]
+        constraints = [models.UniqueConstraint(fields=["location", "kind", "period_start"],
+                                               condition=Q(is_live=True, held=False),
+                                               name="one_counted_sales_file_per_period")]
+
+    @property
+    def counted(self):
+        """Live and not waiting for the owner: only such a file lowers stock and enters «تحلیل فروش»."""
+        return self.is_live and not self.held
 
     def snapshot(self):
         return {"location": self.location.code, "kind": self.kind, "period_start": str(self.period_start),
                 "layout": self.layout, "rows": self.row_count, "invoices": self.invoice_count, "total": self.total,
                 "original_name": self.original_name, "is_live": self.is_live, "replaced_by": self.replaced_by_id,
-                "void_reason": self.void_reason}
+                "void_reason": self.void_reason, "held": self.held, "date_source": self.date_source,
+                "file": self.file.name}
 
 
 class SalesRow(models.Model):

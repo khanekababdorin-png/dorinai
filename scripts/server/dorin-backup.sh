@@ -13,8 +13,9 @@
 #                     (T-093c: without its sales/ folder, which is the next item)
 #   sales/            T-093c: ALL original sales files, as hard links to /opt/dorin/backups/sales-files (each file is
 #                     copied there once; a night adds only the new files and uses no space for the old ones)
-#                     (T-093f: the same readable folders as the app: sales/<branch>/<Jalali yyyy-mm>/<branch>_<date>.xlsx;
-#                     dorin-backup-export sends only the recent ones to the PC, which keeps the others already)
+#                     (T-093f: the same readable folders as the app; T-105: sales/<branch>/1405-10-02.xlsx, replaced /
+#                     voided files sales/<branch>/old/…; dorin-backup-export sends only the recent ones to the PC,
+#                     which keeps the others already and finds a renamed one by its SHA-256)
 #   SALES.sha256      checksums of the files in sales/ (ALL of them: the PC checks its own copies against it)
 #   SHA256SUMS        checksums of the two files (db.dump, uploads.tar.gz)
 # Every file is verified (pg_restore --list / tar -t) before it replaces an older backup of the same day.
@@ -31,7 +32,8 @@ set -Eeuo pipefail
 
 APP=/opt/dorin/server
 NIGHTLY=/opt/dorin/backups/nightly
-SALES_STORE=/opt/dorin/backups/sales-files     # T-093c: one copy of every sales file, only new files are added
+SALES_STORE=/opt/dorin/backups/sales-files     # T-093c: one copy of every sales file (T-105: a mirror of the app folder)
+SALES_ORPHANS=/opt/dorin/backups/sales-files-orphans   # T-105: a store file found nowhere in the app folder (never deleted)
 LOG=/var/log/dorin-backup.log
 LOCK=/run/dorin-deploy.lock
 LOCK_WAIT=7200
@@ -111,32 +113,67 @@ else
     printf 'upload folder not found at backup time: %s\n' "$UPLOAD_DIR" > "$WORK/uploads-MISSING.txt"
 fi
 
-# ---------------------------------------------------------------- sales files (T-093c)
-# The original sales files never change after they are saved, so each one is copied ONCE into $SALES_STORE (only new
-# files). The day folder gets hard links to the store: every day folder is complete by itself, without using the space
-# again, and deleting an old day folder (step 4) never deletes a file from the store. Nothing is ever deleted there.
-STEP="(2b) پشتیبان فایل‌های فروش (فقط فایل‌های تازه)"
+# ---------------------------------------------------------------- sales files (T-093c, T-105)
+# T-105 (D-121): the app now RENAMES a sales file when its date is found or changed (sales/<branch>/1405-10-02.xlsx,
+# replaced / voided files in sales/<branch>/old/). So $SALES_STORE is a MIRROR of the app's sales folder (same paths,
+# same bytes) instead of «each path copied once» (T-093c, superseded 1405/10/09). A store file whose path is gone is
+# removed only when its bytes are still in the app folder under another name (a rename); otherwise it is moved to
+# $SALES_ORPHANS — never deleted. The day folder still gets hard links to the store: every day folder is complete by
+# itself, and deleting an old day folder (step 4) never deletes a file. Hidden work folders (.new, .moving) are skipped.
+# >>> sales_mirror (T-105; run by apps/salesfiles/tests_t105.py with GNU bash)
+sales_mirror() {
+    local src=$1 store=$2 orphans=$3 rel sum dst i n_new=0 n_gone=0 n_orph=0
+    local -A want=() keep=()
+    mkdir -p "$store"
+    find "$store" -type f -name '*.part' -delete                  # half-copied file of an interrupted run
+    if [[ -d "$src" ]]; then
+        while IFS= read -r -d '' rel; do
+            rel=${rel#./}
+            want["$rel"]=1
+            if [[ -f "$store/$rel" ]] && cmp -s -- "$src/$rel" "$store/$rel"; then continue; fi
+            if [[ -f "$store/$rel" ]]; then                       # the path now holds other bytes: old bytes aside
+                mkdir -p "$store/.replaced/$(dirname "$rel")"
+                mv -- "$store/$rel" "$store/.replaced/$rel.$(date +%s%N)"
+            fi
+            mkdir -p "$store/$(dirname "$rel")"
+            cp -- "$src/$rel" "$store/$rel.part"
+            cmp -s -- "$src/$rel" "$store/$rel.part"
+            mv -- "$store/$rel.part" "$store/$rel"
+            n_new=$((n_new + 1))
+        done < <(cd "$src" && find . -type f ! -path '*/.*' -print0)
+        while read -r sum _; do keep["$sum"]=1; done < <(cd "$src" && find . -type f ! -path '*/.*' -print0 | xargs -0 -r sha256sum --)
+    fi
+    while IFS= read -r -d '' rel; do
+        rel=${rel#./}
+        [[ -n "${want[$rel]:-}" ]] && continue
+        sum=$(sha256sum -- "$store/$rel" | cut -d' ' -f1)
+        if [[ -n "${keep[$sum]:-}" ]]; then                        # renamed: the same bytes are under the new name
+            rm -f -- "$store/$rel"
+            n_gone=$((n_gone + 1))
+        else                                                       # nowhere else: kept aside, never deleted
+            dst="$orphans/${rel#.replaced/}"; i=2
+            while [[ -e "$dst" ]]; do dst="$orphans/${rel#.replaced/}.$i"; i=$((i + 1)); done
+            mkdir -p "$(dirname "$dst")"
+            mv -- "$store/$rel" "$dst"
+            n_orph=$((n_orph + 1))
+        fi
+    done < <(cd "$store" && find . -type f -print0)
+    find "$store" -mindepth 1 -type d -empty -delete
+    echo "$n_new $n_gone $n_orph"
+}
+# <<< sales_mirror
+STEP="(2b) پشتیبان فایل‌های فروش (آینه‌ی پوشه‌های مرتب برنامه)"
 log "$STEP"
 mkdir -p "$SALES_STORE"
 chmod 700 "$SALES_STORE"
-find "$SALES_STORE" -type f -name '*.part' -delete             # half-copied file of an interrupted run
-n_new=0
-if [[ -d "$UPLOAD_DIR/sales" ]]; then
-    while IFS= read -r -d '' rel; do
-        [[ -e "$SALES_STORE/$rel" ]] && continue
-        mkdir -p "$SALES_STORE/$(dirname "$rel")"
-        cp -- "$UPLOAD_DIR/sales/$rel" "$SALES_STORE/$rel.part"
-        cmp -s -- "$UPLOAD_DIR/sales/$rel" "$SALES_STORE/$rel.part"
-        mv -- "$SALES_STORE/$rel.part" "$SALES_STORE/$rel"
-        n_new=$((n_new + 1))
-    done < <(cd "$UPLOAD_DIR/sales" && find . -type f -print0)
-fi
+mirror_out=$(sales_mirror "$UPLOAD_DIR/sales" "$SALES_STORE" "$SALES_ORPHANS")    # a failure stops the backup (set -E)
+read -r n_new n_gone n_orph <<< "$mirror_out"
 n_sales=$(find "$SALES_STORE" -type f | wc -l)
 if (( n_sales > 0 )); then
     cp -al -- "$SALES_STORE" "$WORK/sales"
     ( cd "$WORK/sales" && find . -type f -print0 | sort -z | xargs -0 sha256sum -- ) > "$WORK/SALES.sha256"
 fi
-log "    $n_new فایل تازه، جمعاً $n_sales فایل فروش"
+log "    $n_new فایل تازه یا با نام تازه، $n_gone نام قدیمی برداشته شد، $n_orph فایل کنار گذاشته شد ($SALES_ORPHANS)، جمعاً $n_sales فایل فروش"
 
 STEP="(3) ثبت checksum و جایگزینی"
 log "$STEP"     # T-038: step 3 is logged too (the log went from (2) to (4))

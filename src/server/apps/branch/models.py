@@ -235,6 +235,10 @@ class CashClosingValue(models.Model):
     closing = models.ForeignKey(CashClosing, on_delete=models.PROTECT, related_name="values")
     field = models.ForeignKey(CashFieldDef, on_delete=models.PROTECT, related_name="+")
     amount = models.BigIntegerField()
+    # T-105 (owner, D-121): who wrote the figure. «کل فیش» filled LATER from a sales file (not built yet) is never proof
+    # of that file's own date (the sales-file date check reads only «person» values as proof).
+    origin = models.CharField("منشأ", max_length=8, default="person",
+                              choices=[("person", "تایپ شخص"), ("file", "از فایل فروش")])
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["closing", "field"], name="uniq_closing_value")]

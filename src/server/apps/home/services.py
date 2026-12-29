@@ -311,6 +311,7 @@ def _owner_extras(day, locs) -> dict:
     from apps.branch import services as branch
     from apps.central.services import mismatched_documents, pending_changes, pending_invoices
     from apps.personnel.services import pending_bonuses
+    from apps.salesfiles.services import owner_waiting
     from apps.sitefeed.services import unseen_count
 
     waiting = {
@@ -320,6 +321,7 @@ def _owner_extras(day, locs) -> dict:
         "site": unseen_count(),                       # T-081 (D-098): database only, never a fetch here
         "shortages": branch.open_shortage_alerts(),   # T-054 (D-065): until «دیدم»
         "links": mismatched_documents(),              # T-101 (D-119): old documents whose three records differ
+        "sales": owner_waiting(),                     # T-105 (D-121): sales files whose date waits for the owner
     }
     waiting["any"] = any(waiting.values())
     waiting["invoice_count"] = len(waiting["invoices"]) + len(waiting["changes"])     # a count of items, not money

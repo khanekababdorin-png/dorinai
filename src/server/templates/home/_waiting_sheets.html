@@ -59,6 +59,25 @@
   </div>
 </section>
 {% endif %}
+{% if waiting.sales %}{# T-105 (owner, D-121): sales files whose date the app could not prove — one tap confirms or picks another day #}
+<section class="sheet" id="sales-dates" aria-labelledby="sales-dates-t">
+  <header class="sheet__head"><h2 id="sales-dates-t">تاریخ فایل فروش ({{ waiting.sales|length|fa }})</h2><a class="sheet__close" href="#top" data-close>بستن</a></header>
+  <div class="sheet__body">
+  <ul class="entry-list">
+    {% for s in waiting.sales %}<li class="entry-row sales-date">
+      <span class="entry-row__title">شعبه {{ s.location.name }} — <a href="{% url 'sales:detail' s.location.code s.pk %}"><bdi>{{ s.original_name }}</bdi></a>
+        <small class="sales-date__why">{% if s.held %}بدون اثر تا تأیید شما. {% endif %}{{ s.reason }}</small></span>
+      <form method="post" action="{% url 'sales:owner_date' s.pk %}" class="sales-date__form">{% csrf_token %}
+        <input type="hidden" name="next" value="/#sales-dates">
+        <label class="visually-hidden" for="sd-{{ s.pk }}">روز فروش</label>
+        <input id="sd-{{ s.pk }}" type="text" name="date" value="{{ s.suggested|jinput }}" class="jdate" dir="ltr" readonly autocomplete="off">
+        <button type="submit" class="btn btn--primary btn--sm">تأیید</button>
+      </form>
+    </li>{% endfor %}
+  </ul>
+  </div>
+</section>
+{% endif %}
 {% if waiting.links %}{# T-101 (owner, D-119): old documents whose expense / central payment / barat differ — the owner picks #}
 <section class="sheet" id="central-links" aria-labelledby="central-links-t">
   <header class="sheet__head"><h2 id="central-links-t">سند ناهمسان ({{ waiting.links|length|fa }})</h2><a class="sheet__close" href="#top" data-close>بستن</a></header>

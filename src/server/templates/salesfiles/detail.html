@@ -13,4 +13,22 @@
   <div class="btn-row"><a class="btn btn--ghost" href="{% url 'sales:download' s.location.code s.pk %}">دریافت فایل</a>
     {% if may_upload %}<a class="btn btn--ghost" href="{% url 'sales:void' s.location.code s.pk %}">ابطال</a>{% endif %}</div>
 </section>
+{% if request.user.is_owner %}{# T-105 (D-121): how the app found the date — the owner only; managers never see a doubt #}
+<section class="card narrow sf-date">
+  <h2>تاریخ فروش</h2>
+  {% if s.held %}<div class="msg msg--warning">منتظر تأیید شما — تا تأیید، روی موجودی و «تحلیل فروش» اثری ندارد.</div>{% endif %}
+  {% if s.flag %}<div class="msg msg--warning">{{ s.flag }}</div>{% endif %}
+  <p>{{ s.get_date_source_display }}{% if s.date_note %}: {{ s.date_note }}{% endif %}</p>
+  {% if near_days %}<ul class="sf-days">{% for d, diff in near_days %}<li>{{ d|jdate:"weekday" }}{% if diff is not None %} — اختلاف با جمع فایل {{ diff|rial }} ریال{% endif %}</li>{% endfor %}</ul>{% endif %}
+  {% if s.is_live %}
+  <form method="post" action="{% url 'sales:owner_date' s.pk %}" class="form sf-dateform">{% csrf_token %}
+    <div class="field"><label for="sf-day">روز فروش</label>
+      <input id="sf-day" type="text" name="date" value="{{ suggested|jinput }}" class="jdate" dir="ltr" readonly autocomplete="off"></div>
+    <button type="submit" class="btn btn--primary">تأیید این روز</button>
+  </form>
+  {% elif may_restore %}
+  <form method="post" action="{% url 'sales:owner_restore' s.pk %}">{% csrf_token %}<button type="submit" class="btn btn--ghost">برگرداندن فایل</button></form>
+  {% endif %}
+</section>
+{% endif %}
 {% endblock %}

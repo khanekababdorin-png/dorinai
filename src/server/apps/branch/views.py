@@ -133,17 +133,12 @@ def _render_cash(request, day, post=None, errors=None):
 
 
 def _sales_box(request, loc, day):
-    """T-093f (owner): the box under «مصرف ذغال» — the sales file of the open day (salesfiles owns every rule). A file
-    read but waiting for the person's choice comes back with ?sd= after a plain (script-less) form post."""
-    from apps.salesfiles import services as sales_services
+    """T-093f (owner): the box under «مصرف ذغال» — the sales file of the open day (salesfiles owns every rule).
+    T-105: no choice is waiting any more (the app finds the date itself)."""
     from apps.salesfiles.views import can_see_box, day_box
     if not can_see_box(request.user, loc):
         return {}
-    draft = None
-    sd = request.GET.get("sd", "")
-    if sd.isdigit() and sales_services.can_upload(request.user, loc):
-        draft = sales_services.drafts(request.user, loc).filter(pk=int(sd)).first()
-    return day_box(request, loc, day, draft=draft)
+    return day_box(request, loc, day)
 
 
 def _central_debts_on_grid(user, loc, grid):

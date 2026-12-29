@@ -722,6 +722,9 @@ def refresh_day(request, location, day):
             _follow_report_date(request, c)
     refresh_shortage_alert(location, day)                      # T-054 (D-065)
     # T-060 (D-073): the card alert is month-to-date and computed on read — no stored card alert to refresh
+    # T-105 (D-121): the sales files of the branch check their date again against this day's «کل فیش» (read only)
+    from apps.salesfiles.services import recheck_safely        # local import: salesfiles imports branch
+    transaction.on_commit(lambda: recheck_safely(location, day))
 
 
 def derived_shift(location, day):

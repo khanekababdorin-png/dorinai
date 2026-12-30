@@ -238,9 +238,15 @@ def salary_month_start(today=None):
     return jalali.month_start(today or timezone.localdate())
 
 
+def is_first_entry(rates) -> bool:
+    """No salary was ever entered: no amount and no dated row (a dated NULL row = the salary was cleared, so the next
+    entry counts from ITS month, not «از ابتدا»)."""
+    return not any(r.amount is not None or r.from_month is not None for r in rates)
+
+
 def salary_change_hint(employee=None, today=None):
     """The one line beside the salary field of the form (and after saving)."""
-    if employee is None or not any(r.amount is not None for r in salary_rates(employee)):
+    if employee is None or is_first_entry(salary_rates(employee)):
         return "اولین حقوق از شروع کار حساب می‌شود."
     jy, jm = month_of(salary_month_start(today))
     return f"از ۱ {jalali.MONTHS[jm - 1]} حساب می‌شود؛ ماه‌های قبل تغییر نمی‌کند."
@@ -280,7 +286,7 @@ def set_salary(request, *, employee, amount, today=None):
         raise BusinessError("حقوق ماهانه باید بیشتر از صفر باشد (یا خالی بماند).")
     check_salary_change(request.user, locked, amount)
     rates = list(SalaryRate.objects.filter(employee_id=locked.pk))
-    first_entry = not any(r.amount is not None for r in rates)
+    first_entry = is_first_entry(rates)
     if first_entry and amount is None:
         first_entry = False      # finance-reviewer WARN: a stored copy without history is cleared from THIS month, audited
     key = None if first_entry else salary_month_start(today)

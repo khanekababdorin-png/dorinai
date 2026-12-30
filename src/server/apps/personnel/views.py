@@ -682,7 +682,7 @@ def salary_fix_person(request, pk):
                     error = "از زمان پیش‌نمایش داده‌ها تغییر کرده است؛ پیش‌نمایش تازه را ببینید و دوباره تأیید کنید."
                     stage = "preview"
                 else:
-                    salary_fix.confirm(request, employee=e, choice=choice, proposed=proposed, changes=changes,
+                    salary_fix.confirm(request, employee=e, choice=choice, proposed=proposed,
                                        preview_token=tok)
                     messages.success(request, f"اصلاح حقوق ماه‌های قبل «{e.full_name}» ثبت شد."
                                      if choice == SalaryReview.Choice.APPLY else
@@ -712,6 +712,7 @@ def salary_fix_person(request, pk):
             m = services.shift_month(*m, 1)
     return render(request, "personnel/salary_fix_person.html", {
         "e": e, "changes": changes, "diffs": diffs, "rows": rows, "months": months, "stage": stage, "token": tok,
+        "current_change": salary_fix.current_change(e, proposed) if stage == "preview" else None,
         "choice": choice, "error": error, "choices": SalaryReview.Choice, "add_choices": add_choices,
         "add_month": request.POST.get("add_month", "") if request.method == "POST" else "",
         "add_amount": request.POST.get("add_amount", "") if request.method == "POST" else "",

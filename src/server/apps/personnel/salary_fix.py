@@ -108,8 +108,9 @@ def as_rates(plan):
     return [_Rate(k, v) for k, v in plan.items()]
 
 
-def worked_months(employee, today=None):
-    """Earlier months (before the current month) the person worked in, outside «شروع از این موجودی», oldest first."""
+def worked_months(employee, today=None, with_current=False):
+    """Earlier months (before the current month) the person worked in, outside «شروع از این موجودی», oldest first.
+    with_current: the current month too (the preview must show every month a correction changes)."""
     today = today or timezone.localdate()
     periods = list(employee.periods.all())
     if not periods:
@@ -118,7 +119,7 @@ def worked_months(employee, today=None):
     op = ps.current_opening(employee)
     opening = ps.month_of(op.start_date) if op is not None else None
     m, out = ps.month_of(min(p.start_date for p in periods)), []
-    while m < cur:
+    while m < cur or (with_current and m == cur):
         if (opening is None or m >= opening) and ps.worked_days(employee, *m) > 0:
             out.append(m)
         m = ps.shift_month(*m, 1)
@@ -201,8 +202,9 @@ class Row:
 
 def form_rows(employee, changes):
     """The editable history rows: «از ابتدا», every change month of the log and every existing row (up to this month).
-    Prefill = the log's amount; a row already written by a NEWER normal salary change keeps its own amount."""
-    plan = log_plan(changes)
+    Prefill = the log's amount, only while a difference is OPEN; a row written by a NEWER normal salary change or by an
+    earlier correction keeps its own amount. Nothing open (decided, or opened from the person) = the stored rows."""
+    plan = log_plan(changes) if open_differences(employee, changes) else {}
     current = {r.from_month: r for r in ps.salary_rates(employee)}
     keys = set(plan) | set(current) | {None}
     month_now = ps.salary_month_start()
@@ -212,7 +214,8 @@ def form_rows(employee, changes):
             continue
         cur = current.get(k)
         newer = cur is not None and cur.source == SalaryRate.Source.ENTRY     # written by set_salary (after T-106)
-        if newer or k not in plan:
+        corrected = cur is not None and cur.source == SalaryRate.Source.CORRECTION
+        if newer or corrected or k not in plan:
             amount = cur.amount if cur is not None else None
         else:
             amount = plan[k]
@@ -224,9 +227,21 @@ def parse_rows(employee, post, changes):
     """{key: amount} from the posted form (amounts as typed; empty = «ثبت نشده»); plus the optional added month."""
     from apps.core.money import parse_amount
     out = {}
-    for r in form_rows(employee, changes):
-        raw = (post.get(f"amount_{r.name}") or "").strip()
-        out[r.key] = _amount(raw, parse_amount)
+    rows = form_rows(employee, changes)
+    if {k for k in post if k.startswith("amount_")} - {f"amount_{r.name}" for r in rows}:
+        # finance-reviewer WARN: a typed amount is never dropped silently (decided in another tab meanwhile)
+        raise BusinessError("این صفحه قدیمی شده است؛ مبلغ‌های تازه را ببینید و دوباره پیش‌نمایش بگیرید.")
+    for r in rows:
+        if f"amount_{r.name}" not in post:
+            # finance-reviewer BLOCKER: the row appeared AFTER the form was opened (e.g. a normal salary change in another
+            # tab). It keeps its stored amount; only a field that was there and is empty means «ثبت نشده».
+            if r.current is not MISSING:
+                out[r.key] = r.current
+            continue
+        amount = _amount(post[f"amount_{r.name}"].strip(), parse_amount)
+        if amount is None and r.key is None and r.current is MISSING:
+            continue                                     # no «از ابتدا» row and none typed: nothing to write
+        out[r.key] = amount
     add_m, add_a = (post.get("add_month") or "").strip(), (post.get("add_amount") or "").strip()
     if add_m and add_a:
         ym = ps.parse_month(add_m)
@@ -272,7 +287,7 @@ def preview(employee, proposed: dict, changes, today=None):
     merged.update(proposed)
     after_rates = as_rates(merged)
     out = []
-    for m in worked_months(employee, today):
+    for m in worked_months(employee, today, with_current=True):
         if ps.salary_for(employee, *m, rates=current) == ps.salary_for(employee, *m, rates=after_rates):
             continue
         now = ps.month_salary(employee, *m, today=today, rates=current)
@@ -281,6 +296,16 @@ def preview(employee, proposed: dict, changes, today=None):
         pays = [x for x in now.expenses if not x.is_void and since is not None and x.created_at > since]
         out.append(MonthPreview(m, now, after, pays))
     return out
+
+
+def current_change(employee, proposed: dict):
+    """(now, after) of the CURRENT salary when the correction changes it, else None — shown in the preview also when no
+    worked month changes (e.g. a person without a hire date)."""
+    merged = {r.from_month: r.amount for r in ps.salary_rates(employee)}
+    now = ps.salary_for(employee, *ps.month_of(timezone.localdate()), rates=as_rates(merged))
+    merged.update(proposed)
+    after = ps.salary_for(employee, *ps.month_of(timezone.localdate()), rates=as_rates(merged))
+    return None if now == after else (now, after)
 
 
 def token(employee, proposed, choice, months, changes):
@@ -297,7 +322,7 @@ def token(employee, proposed, choice, months, changes):
 
 
 @transaction.atomic
-def confirm(request, *, employee, choice, proposed, changes, preview_token):
+def confirm(request, *, employee, choice, proposed, preview_token):
     """The owner's decision for ONE person (after the preview). «apply» writes only the history rows that differ
     (services.correct_salary_history); «keep» writes nothing but the decision. Both are audited; the decided
     differences do not come back. Returns the SalaryReview."""
@@ -305,7 +330,8 @@ def confirm(request, *, employee, choice, proposed, changes, preview_token):
         raise BusinessError(named("اصلاح حقوق ماه‌های قبل فقط کار مالک است."))
     if choice not in SalaryReview.Choice.values:
         raise BusinessError("یکی از دو گزینه را انتخاب کنید.")
-    Employee.objects.select_for_update().get(pk=employee.pk)
+    employee = Employee.objects.select_for_update().get(pk=employee.pk)     # everything below read fresh, under the lock
+    changes = log_changes(employee)
     # finance-reviewer WARN: the preview token is checked HERE too (under the lock), not only in the view
     if preview_token != token(employee, proposed, choice, preview(employee, proposed, changes), changes):
         raise StalePreview("از زمان پیش‌نمایش داده‌ها تغییر کرده است؛ پیش‌نمایش تازه را ببینید و دوباره تأیید کنید.")

@@ -164,6 +164,18 @@ class ReaderWriterTests(T106Base):
         self.assertIsNone(ps.salary_for(e, 1405, 11))
         self.assertEqual(ps.salary_for(e, 1405, 12), A)
 
+    def test_copy_without_history_cleared_then_entered_again(self):
+        from apps.core.models import AuditLog
+        e = self.person(self.locs["shahin"], hire_date=self.first(-2), monthly_salary=None)
+        Employee.objects.filter(pk=e.pk).update(monthly_salary=A)              # a stored copy with no history row
+        self.edit(e, monthly_salary=None)
+        self.assertEqual(list(SalaryRate.objects.filter(employee=e).values_list("from_month", "amount")),
+                         [(self.first(0), None)])
+        self.assertEqual(AuditLog.objects.filter(action="employee.salary").count(), 1)
+        self.edit(e, monthly_salary=B)                                         # counts from this month at once
+        e = Employee.objects.get(pk=e.pk)
+        self.assertEqual((e.monthly_salary, ps.salary_for(e, *self.cur), ps.salary_for(e, *self.m(-1))), (B, B, None))
+
     def test_saving_other_fields_writes_nothing(self):
         e = self.person(self.locs["fatemi"], hire_date=self.first(-3), monthly_salary=A)
         n = SalaryRate.objects.count()
@@ -417,17 +429,72 @@ class OldWrongMonthsTests(T106Base):
         changes = salary_fix.log_changes(e)
         proposed = {r.key: r.amount for r in salary_fix.form_rows(e, changes)}
         with self.assertRaises(salary_fix.StalePreview):
-            salary_fix.confirm(req(self.owner), employee=e, choice="apply", proposed=proposed, changes=changes,
+            salary_fix.confirm(req(self.owner), employee=e, choice="apply", proposed=proposed,
                                preview_token="wrong")
         self.assertEqual(ps.salary_for(e, *self.m(-4)), B)
         tok = salary_fix.token(e, proposed, "apply", salary_fix.preview(e, proposed, changes), changes)
         with self.assertRaises(ps.BusinessError):                              # owner only, also in the service
-            salary_fix.confirm(req(self.partner), employee=e, choice="apply", proposed=proposed, changes=changes,
+            salary_fix.confirm(req(self.partner), employee=e, choice="apply", proposed=proposed,
                                preview_token=tok)
-        salary_fix.confirm(req(self.owner), employee=e, choice="apply", proposed=proposed, changes=changes,
+        salary_fix.confirm(req(self.owner), employee=e, choice="apply", proposed=proposed,
                            preview_token=tok)
         self.assertEqual(AuditLog.objects.filter(action="employee.salary_correction").count(), 2)   # start + month −1
         self.assertEqual(ps.salary_for(Employee.objects.get(pk=e.pk), *self.m(-4)), A)
+
+    def test_salary_changed_in_another_tab_survives_two_confirms(self):
+        """finance-reviewer BLOCKER: a row that appeared after the form was opened is never read as «cleared»."""
+        e = self.legacy(self.locs["shahin"])
+        first = self.page(e)
+        p = self.page(e, self.form_post(first))
+        self.edit(e, monthly_salary=C)                                         # another tab: a normal change now
+        old_tab = self.form_post(first, action="confirm", token=p.context["token"])
+        p2 = self.page(e, old_tab)
+        self.assertEqual(p2.context["stage"], "preview")
+        self.assertEqual({r.key: r.amount for r in p2.context["rows"]}[self.first(0)], C)
+        for post in (self.form_post(first, action="confirm", token=p2.context["token"]),      # the old fields again
+                     self.form_post(p2, action="confirm", token=p2.context["token"])):         # the fresh form
+            self.page(e, post)
+            e = Employee.objects.get(pk=e.pk)
+            self.assertEqual((e.monthly_salary, ps.salary_for(e, *self.cur)), (C, C))
+        self.assertEqual([ps.salary_for(e, *self.m(k)) for k in (-4, -1)], [A, B])
+
+    def test_old_form_after_a_decision_in_another_tab_is_refused(self):
+        e = self.legacy(self.locs["shahrara"])
+        first = self.page(e)
+        p = self.page(e, self.form_post(first, choice="keep"))
+        self.page(e, self.form_post(first, choice="keep", action="confirm", token=p.context["token"]))
+        r = self.page(e, self.form_post(first))                                # the other tab still has the log's rows
+        self.assertEqual((r.context["stage"], r.context["token"]), ("form", ""))
+        self.assertIn("قدیمی", r.context["error"])
+        self.assertEqual(SalaryRate.objects.get(employee=e).amount, B)
+
+    def test_preview_shows_a_changed_current_salary_without_worked_months(self):
+        e = self.person(self.locs["fatemi"], hire_date=None, monthly_salary=A)
+        p = self.page(e, self.form_post(self.page(e), amount_start=str(B)))
+        self.assertEqual((p.context["months"], p.context["current_change"]), ([], (A, B)))
+        self.assertIn("حقوق فعلی", p.content.decode())
+        self.assertNotIn("رقم هیچ ماهی عوض نمی‌شود", p.content.decode())
+
+    def test_preview_shows_the_current_month(self):
+        e = self.person(self.locs["fatemi"], hire_date=self.first(-2), monthly_salary=A)
+        self.edit(e, monthly_salary=B)
+        r = self.page(e)
+        p = self.page(e, self.form_post(r, **{f"amount_{self.first(0).isoformat()}": str(C)}))
+        self.assertEqual([(m.month, m.now.salary, m.after.salary) for m in p.context["months"]], [(self.cur, B, C)])
+
+    def test_reopened_page_never_brings_the_log_amounts_back(self):
+        e = self.legacy(self.locs["shahrara"])
+        r = self.page(e)
+        post = self.form_post(r, amount_start=str(A + 500_000))                # corrected to another amount
+        p = self.page(e, post)
+        self.page(e, {**post, "action": "confirm", "token": p.context["token"]})
+        self.assertEqual(self.page(e).context["rows"][0].amount, A + 500_000)
+        self.assertEqual(self.page(e).context["months"], [])
+        k = self.legacy(self.locs["shahin"])                                   # «همین بماند»
+        r = self.page(k)
+        p = self.page(k, self.form_post(r, choice="keep"))
+        self.page(k, self.form_post(r, choice="keep", action="confirm", token=p.context["token"]))
+        self.assertEqual([(x.key, x.amount) for x in self.page(k).context["rows"]], [(None, B)])
 
     def test_waiting_line_on_home(self):
         self.legacy(self.locs["shahin"])

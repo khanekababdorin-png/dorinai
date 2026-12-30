@@ -33,17 +33,19 @@
   </details>
 
   {% if months %}<h2>ماه‌هایی که عوض می‌شود {% if stage == "preview" %}<span class="pill pill--warn">پیش‌نمایش</span>{% endif %}</h2>
-  <ul class="plines">{% for m in months %}<li><details class="pline"{% if stage == "preview" %} open{% endif %}>
-    <summary><span class="pline__t">{{ m.label }}{% if m.now.settled %} <span class="pill pill--good">تسویه‌شده</span>{% endif %}</span>
-      <b class="pline__v">مانده {% if m.now.remaining is None %}ناقص{% else %}{{ m.now.remaining|rial }}{% endif %} ← {% if m.after.remaining is None %}ناقص{% else %}{{ m.after.remaining|rial }}{% endif %}</b></summary>
+  <ul class="plines">{% for m in months %}<li><details class="pline" open>
+    <summary><span class="pline__t">{{ m.label }}{% if m.now.settled %} <span class="pill pill--good">تسویه‌شده</span>{% endif %}</span></summary>
     <div class="pline__body"><dl class="kv kv--tight">
       <div><dt>حقوق ماهانه</dt><dd>{% if m.now.salary is None %}ثبت نشده{% else %}{{ m.now.salary|rial }}{% endif %} ← {% if m.after.salary is None %}ثبت نشده{% else %}{{ m.after.salary|rial }}{% endif %}</dd></div>
       <div><dt>قابل پرداخت</dt><dd>{% if m.now.payable is None %}ناقص{% else %}{{ m.now.payable|rial }}{% endif %} ← {% if m.after.payable is None %}ناقص{% else %}{{ m.after.payable|rial }}{% endif %}</dd></div>
-      <div><dt>پرداخت‌شده</dt><dd>{{ m.now.settlements|rial }}</dd></div></dl>
+      <div><dt>پرداخت‌شده</dt><dd>{{ m.now.settlements|rial }}</dd></div>
+      <div><dt>مانده</dt><dd>{% if m.now.remaining is None %}ناقص{% else %}{{ m.now.remaining|rial }}{% endif %} ← {% if m.after.remaining is None %}ناقص{% else %}{{ m.after.remaining|rial }}{% endif %}</dd></div></dl>
       {% if m.payments %}<p>پرداخت‌های ثبت‌شده بعد از تغییر حقوق (شاید «مساعده»ی ماه بعد یا بیش‌پرداخت باشد؛ فقط با ✎ اصلاح کنید):</p>
       <ul class="pline__list">{% for x in m.payments %}<li>{{ x.expense_date|jdate }} — {{ x.staff_kind_label }} — {{ x.amount|rial }}{% owner_pencil x %}</li>{% endfor %}</ul>{% endif %}
     </div></details></li>{% endfor %}</ul>
-  {% elif stage == "preview" %}<p class="muted">با این انتخاب رقم هیچ ماهی عوض نمی‌شود.</p>{% endif %}
+  {% elif stage == "preview" and not current_change %}<p class="muted">با این انتخاب رقم هیچ ماهی عوض نمی‌شود.</p>{% endif %}
+
+  {% if current_change %}<div class="msg msg--warning">حقوق فعلی: {% if current_change.0 is None %}ثبت نشده{% else %}{{ current_change.0|rial }}{% endif %} ← {% if current_change.1 is None %}ثبت نشده{% else %}{{ current_change.1|rial }}{% endif %}</div>{% endif %}
 
   <div class="form__actions form__actions--bar">
     {% if stage == "preview" %}<input type="hidden" name="token" value="{{ token }}">

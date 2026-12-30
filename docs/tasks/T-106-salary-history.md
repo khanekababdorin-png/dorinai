@@ -4,7 +4,7 @@
 |---|---|
 | Owner prompt | 1405/10/09 (2026-12-30) (owner travelling: no questions, safest option, listed below) |
 | Decision | D-124 — docs/BUSINESS_RULES.md, WORKLOG |
-| Change history | W-134 |
+| Change history | W-134, W-135 |
 | Branch | feature/shahin-central-account-files |
 | Status | review |
 
@@ -64,14 +64,23 @@ staff. Earlier months already wrong are corrected only by the owner, per person.
 - PostgreSQL: not tested (none on this PC).
 
 ## 6. Tests
-`personnel/tests_t106.py`: 24 tests (reader / writer, earlier months identical in every state with form and ✎, access,
+`personnel/tests_t106.py`: 30 tests (24 before /task-close) (reader / writer, earlier months identical in every state with form and ✎, access,
 correction page, migration, guards, pages). Checked against the old behaviour: the earlier-months tests fail with the
-old live read. Full suite once at the end: 1378 tests, OK (`manage.py test --parallel`; the T-105 PowerShell test needs the process-only execution policy `PSExecutionPolicyPreference=RemoteSigned` in this shell, as the owner's own venv command sets). `manage.py check`: no issues; `makemigrations --check`: no changes.
+old live read. Full suite: 1378 OK on fee376d, 1384 OK on the final code (W-135) (`manage.py test --parallel`; the T-105 PowerShell test needs the process-only execution policy `PSExecutionPolicyPreference=RemoteSigned` in this shell, as the owner's own venv command sets). `manage.py check`: no issues; `makemigrations --check`: no changes.
 
 ## 7. finance-reviewer
 PASS, no blocker. 5 WARNs: audit inside `correct_salary_history` (fixed), clearing a copy without history (fixed:
 audited NULL row of the current month), token checked in the service too (fixed), unused `Employee.pay_missing`
 (removed), owner home speed (BACKLOG §5, proposed).
+
+Second review (at /task-close, 1405/10/09 (2026-12-30), of commit fee376d, because the fixes above were made after the first
+review): BLOCKER — with the correction page open in one tab and the salary changed normally in another, two confirmations in
+the first tab cleared the new salary (a field missing from the form was read as empty, and the preview did not list the
+current month). Fixed: a missing field keeps the stored amount; the preview includes the current month; rows already
+corrected or decided are no longer prefilled from the log; `confirm` reads person and log again under the lock; after a
+cleared salary the next entry counts from its own month (`is_first_entry`). Third look: PASS; its 2 WARNs fixed after it (an old
+form with rows that no longer exist is refused; the preview shows a changed current salary also without a worked month).
+6 tests added.
 
 ## 8. Owner after the server update
 `dorin-update` applies the 2 migrations; then «منتظر شما» → «اصلاح حقوق ماه‌های قبل», one person at a time; payments

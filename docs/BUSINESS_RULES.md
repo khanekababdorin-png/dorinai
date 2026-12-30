@@ -932,6 +932,8 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   own. (Supersedes «only the owner sees all», D-111 (C).) The old branch messages (T-009) stay owner only.
   (4) Cash report: one optional «توضیحات» at the bottom of each night's report, saved with that day (older versions kept,
   audited), seen by the branch, the owner and the partners; never required, no effect on any amount.
+  (Superseded in part 1405/10/09 (2026-12-30), D-123 / T-104: real exit amounts of persons only for the owner —
+  everyone else sees them ÷ the share; the central manager also records A / F / M goods from central. See D-123.)
   (5) Goods exits: A, F, M record taking goods from CENTRAL (item, amount, date) — central stock goes down. O (Shahin)
   and H (Fatemi) take goods from THEIR OWN branch, recorded by whoever may already record that person's exits; that
   branch's stock goes down where it is in use; no new debt to central. Value = the central-to-branch sale price valid on
@@ -1019,6 +1021,42 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   (5) Backup: the server's sales store is a mirror of these folders (a store file found nowhere else is kept aside); the
   PC gets the same plain files in backups\server\sales-files\<branch>\, a renamed file is renamed there by its SHA-256,
   an old name is removed only when its bytes are kept under the new name.
+
+* [DONE-REVIEW] (owner 1405/10/09 (2026-12-30), D-123, T-104) **Exit amounts per share for everyone but the owner;
+  central manager goods exits; ✎ messages; dish name; charcoal key; warning before saving.**
+  (1) Real exit amounts of persons are the OWNER's only. Everyone else who sees shares or exits of persons (partners, O,
+  H, a manager «همه» / «فقط خودش», any other role) sees every such figure ÷ the share, labelled «به نسبت سهم»: in «سهم
+  خروج‌ها» each card shows only the name, «برداشت این ماه (به نسبت سهم)» = this month ÷ the share, and «برای برابر شدن:
+  … ریال دیگر» or, for the highest, «بیشترین برداشت، با ماه‌های قبل» — never the earlier months, «جمع برداشت», the real
+  amount, the cumulative per share or an opening. The home «خروج‌ها» window, its sheets, every per-person exit list and
+  the goods exits follow the same rule (single records and totals ÷ the share). The unit = the share sides of today's
+  «هر سهم» (A 1, F 2, M 3; Shahin O 25 / Dorin 75; Fatemi H 15 / Dorin 85; one function `finance.exitshare.Units`); no
+  unit = «—», never the real amount. Enforced on the server: the hidden figures are never sent. The CALCULATION does not
+  change (openings and earlier months stay in the comparison, in who is red and in «برای برابر شدن»). Unchanged: the
+  forms where a permitted person records / edits an exit, the cash and card pages with their totals and balances, the
+  accountant's single exits total. The owner sees everything and, on tap, every withdrawal and goods exit of a side
+  (date, real amount, source, who recorded it), newest first. «سهم‌ها و شروع»: beside «شروع از اول ماه» the line «فقط
+  وقتی این خروج‌ها در مبلغ‌ها نیامده‌اند». (Supersedes the real-amount views of D-117 (6) / D-120 for non-owners.)
+  (2) A branch or central manager's ✎ on a confirmed invoice: before saving a note names the fields that go into the
+  proposal; after saving a message names every changed field that was NOT changed. No rule change.
+  (3) The central manager records goods exits for A, F and M from the central kitchen only (never O or H, never from a
+  branch); day = the central edit window (`central.services.can_edit_invoice_day`), no future day; central stock goes
+  down, the exit counts in the shares as before; no money or debt changes. They see the live goods exits of central (who,
+  which goods, quantity, date — never a value), void only their own records (the owner any); the name in the central
+  stock history follows the same visibility. They never see cash exits, «سهم خروج‌ها», the home exits window or a
+  total per person. (Replaces that part of D-117 (5): «from central — the owner and the partners».) Accountant and
+  branch managers unchanged.
+  (4) Dish analysis: the dish name with a visible ✎ (saved in place, no unsaved row lost); «تحلیل فروش» shows the same
+  name, display only (matching stays by code; a confidential dish keeps the file's name).
+  (5) «زغال» is linked to «مصرف ذغال» by its fixed key «charcoal» (data migration warehouse/0017), not by its name.
+  (6) Warning before saving (PILOT: warn only, never a new block; existing blocks unchanged): ONE mechanism
+  (`core.prewarn`), one window after «ثبت» with every warning of that form, «اصلاح می‌کنم» / «درست است، ثبت شود»;
+  checked on the server; nothing saved before the confirmation; the confirmation holds only for exactly the figures
+  shown; an ✎ warns only about what changed; «usual» only from ≥ 5 recent own records; a warning never shows a figure the
+  role may not see; a record saved in spite of a warning keeps it in the edit log with a small mark on its row; the
+  owner gets one line in «منتظر شما» with a count, «دیدم» clears it. No rule, amount or balance changes because of a
+  warning. Limits and the table of warnings: docs/DEVELOPER_GUIDE.md §13. Stage 1 connected the card page (expense,
+  supplier payment, exit) and «خروج کالا»; the rest = BACKLOG «هشدار پیش از ثبت — مرحله ۲».
 
 * [DONE-REVIEW] (owner 1405/10/09 (2026-12-30), D-122, T-105 part B) **Dry goods, disposables, detergents, drinks;
   buying packages with a changeable size.**

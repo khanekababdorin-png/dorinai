@@ -78,6 +78,10 @@ Who writes what in a task file: PM = header, Goal, Acceptance criteria, Constrai
   [docs/DEVELOPER_GUIDE.md §12](docs/DEVELOPER_GUIDE.md), with the reason. A new model with an amount, a quantity or a
   business date is added to `apps/core/links_registry.py` (LIVE / SYNC / FIXED) — `apps/core/tests_t101.py` fails
   otherwise. The owner must never have to correct the second place by hand.
+- Warning before saving (owner, 1405/10/09 (2026-12-30), T-104, D-123): every new form that writes data uses the ONE
+  mechanism `apps/core/prewarn.py` (one window, warn only in the pilot, server checked, confirmation tied to the exact
+  figures, never reveals a hidden figure) and is listed in `apps/core/prewarn_registry.py` —
+  `apps/core/tests_t104_prewarn.py` fails otherwise. Table of warnings and limits: docs/DEVELOPER_GUIDE.md §13.
 - Shell hygiene (owner, 1405/09/28 (2026-12-19)) — to avoid permission prompts: no `cd … &&` / `;` chains; no paths
   built from variables; no `cmd /c`; create or change files only with the Edit/Write tools (never `sed`, `awk`,
   `cat >>`, `echo >`); temp files only inside the repo and gitignored, e.g. named `*.tmp` (never system temp).

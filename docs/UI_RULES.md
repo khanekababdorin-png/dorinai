@@ -27,6 +27,10 @@ of a design change.
 11. The system computes; people enter the REAL value; the difference sits right under it — shortage red, surplus
     green. Missing data is «داده ثبت نشده» / «ناقص» (or «—» on a preview), never zero and never an invented number.
 12. Everything already known is filled in automatically.
+12a. (T-104, D-123) Every form that writes data warns BEFORE saving through the one window `core/_prewarn.html`
+    (`apps/core/prewarn.py`): all warnings of the form together, one short sentence each with the typed and the usual
+    figure (never a figure the role may not see), «اصلاح می‌کنم» / «درست است، ثبت شود»; nothing when all is normal; an
+    empty optional field is only a «نیاز به تکمیل» mark, never a window. Pilot: warn only.
 
 ## 5. Devices
 13. Phone first (≈390px), including iPhone Safari; then desktop. Never break the desktop design.

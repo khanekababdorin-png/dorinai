@@ -477,6 +477,12 @@ openings. Refused in production and for any DB outside `data/dev/`. Take a backu
 | Branch daily expenses over a range (= day_summary.expenses) (T-085) | `branch.services.daily_expenses` / `daily_expenses_many` |
 | Menus (owner bar of 4 + «بیشتر», branch items of 4, manager badge) (T-086, D-101) | `core.context_processors.nav` / `owner_groups` (`OWNER_MAIN`) / `branch_tab_items` / `branch_more_items` / `central_waiting`; pages `owner:more`, `branch:more` (`templates/core/more.html`) |
 | Minimum sizes for the working pages (14px text, 44px controls; not the home) (T-086) | `static/css/app.css` block «T-086» (`--t-min`, `--tap`) |
+| Real exit amounts of persons = owner only; everyone else ÷ the share («به نسبت سهم») (T-104, D-123) | `finance.exitshare.real` / `Units.unit` / `per_share`; shares `finance.shares.public_view` (template `finance/_share_sides_public.html`), owner records `shares.records`; home window `finance.services.home_exits` → `_as_share`; goods `finance.exit_views.goods_page` |
+| Central manager records A / F / M goods from central, no value shown (T-104, D-123) | `finance.goods.is_central_recorder` / `shows_value` / `can_record` / `visible` / `_check_day` (central window `central.services._check_day`) |
+| ✎ on a confirmed invoice: which fields are not in the proposal (T-104) | `owner.record_edit.proposal_only` / `proposal_dropped` / `proposal_fields_note`; message in `owner.views.record_edit` |
+| Dish shown name ✎ (fetch, no reload) and in «تحلیل فروش» (display only, by code) (T-104) | `warehouse.dish_views.dish` (action «name», `X-Requested-With: fetch`), `static/js/dish.js`; `salesfiles.analysis.shown_names` / `_named` |
+| «زغال» ↔ «مصرف ذغال» by the fixed key «charcoal» (T-104) | `warehouse.stock.charcoal_item_ids` (`CHARCOAL_KEY`); data migration `warehouse/0017_t104_charcoal_key` |
+| Warning before saving (one window, warn only, server checked) (T-104, D-123) | `core.prewarn` (`LIMITS`, `Gate`, `far_from_usual`, `old_day`, `changed`, `unseen_count`, `mark_seen`, `warned_ids`); window `templates/core/_prewarn.html`; form checks `finance.prechecks`, `finance.goods.prechecks`; registry + guard `core.prewarn_registry` / `core/tests_t104_prewarn.py`; owner list `owner.views.warnings_page` — table §13 |
 
 ## 12. One event, one source record (T-101, D-119)
 
@@ -512,3 +518,48 @@ FIXED ON PURPOSE (these do not follow later changes):
 - an edit that waits for the other side: the confirmed figures count until approval;
 - dish analysis «از امروز به بعد» (earlier days keep the earlier analysis);
 - an announced contest result, and an owner figure typed over a computed one.
+
+## 13. Warning before saving (T-104, D-123)
+
+Rule (owner, 1405/10/09 (2026-12-30)): ONE mechanism for the whole app, every role, three branches and central —
+`apps/core/prewarn.py`. PILOT: it only warns, never blocks; blocks that existed before stay. One window after «ثبت»
+(`templates/core/_prewarn.html`, placed inside the form) lists every warning of that form; «اصلاح می‌کنم» goes back to
+the field (nothing typed is lost), «درست است، ثبت شود» sends the same values with `warn_ok` = a signature of exactly
+these warnings and figures (`Gate`). Nothing is saved before it; a changed figure checks again. A record saved in
+spite of a warning gets an AuditLog line `warning.accepted` (which warnings, who, when) — the row mark («⚠ با هشدار»)
+and the owner's «منتظر شما» line «ثبت با وجود هشدار» (list `owner:warnings`, «دیدم» = `warning.seen`) read it.
+Setting `PREWARN_ENABLED` (env `DORIN_PREWARN`): on in every real database, off in the test database (older tests post
+old days without the second tap); warning tests use `override_settings(PREWARN_ENABLED=True)`.
+Standing rule: every NEW form that writes data uses this mechanism; `apps/core/prewarn_registry.py` lists every writing
+page with its state and `apps/core/tests_t104_prewarn.py` fails when one is missing.
+
+Limits (one place, `prewarn.LIMITS`; starting values chosen so normal work gives no window):
+
+| Limit | Value |
+|---|---|
+| `times` — amount far from the usual | ≥ 8 × the usual, or ≤ the usual ÷ 8 |
+| `min_history` — records needed for «usual» | 5 (fewer = only the fixed checks) |
+| `history_days` / `history_max` | the newest 40 of the last 120 days, same kind and place |
+| `old_days` — unusually old day | more than 30 days before today |
+| `qty_times` — warehouse quantity far | ≥ 8 × the usual quantity of the same item and place |
+| `price_times` — price per unit far from the last purchase | ≥ 3 × or ≤ ÷ 3 (reserved for stage 2) |
+
+Warnings in stage 1 (place · condition · limit · sentence):
+
+| Place | Condition | Limit | Sentence (shape) |
+|---|---|---|---|
+| Card page — «+ هزینه» | amount far from the usual of the same category in this branch | `times`, `min_history` | «مبلغ «نان» (… ریال) حدود ۱۰ برابر همیشه (… ریال) است؛ شاید تومان به‌جای ریال یا یک صفر اضافه.» |
+| Card page — «+ هزینه» | probable duplicate: same branch, day, card and amount (T-036 rule, moved here) | exact | «احتمالاً این هزینه قبلاً ثبت شده است: … ریال، همان روز و همان کارت، ثبت …» |
+| Card page — expense / exit / supplier payment | more than the card's balance (card with an opening; the card page's own figure) | balance − amount < 0 | «این هزینه (… ریال) بیشتر از موجودی «…» (… ریال) است؛ موجودی منفی می‌شود.» |
+| Card page — «+ خروج» | amount far from the usual of the same person in this branch | `times`, `min_history` | owner: with figures; everyone else WITHOUT figures: «مبلغ این خروج خیلی بیشتر از همیشه است …» |
+| Card page — every form | unusually old day | `old_days` | «این تاریخ بیش از ۳۰ روز پیش است؛ تاریخ درست است؟» |
+| «خروج کالا» | stock of that place would become negative | stock − qty < 0 | «با این خروج موجودی «…» منفی می‌شود (موجودی …).» |
+| «خروج کالا» | quantity far above the usual of the item and place | `qty_times`, `min_history` | «این مقدار (…) خیلی بیشتر از همیشه (…) است؛ شاید بسته به‌جای واحد نوشته شده.» |
+| «خروج کالا» | unusually old day | `old_days` | as above |
+
+Existing own warnings kept as they are (state OWN; to be moved in stage 2, never shown twice): duplicate expense on
+the branch expense page (`branch.views._duplicates`), similar counterparty / item names (`parties/_similar_warning.html`,
+`warehouse.quick.similar`), the purchase 25 % lock (`warehouse.purchases`), dish rows «این مقدار درست است؟»
+(`warehouse.dishes.odd_rows`), the after-save balance message (`finance.services.source_balance_warning`, skipped when
+the window already showed it). The count difference stays in the count's last summary (unchanged). Not connected yet:
+BACKLOG «هشدار پیش از ثبت — مرحله ۲».

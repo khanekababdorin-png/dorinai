@@ -402,6 +402,21 @@ Check the diff for:
      carton of 1000 read as a price jump against a carton of 500, or a per-unit price stored as money = BLOCKER.
      (h) An item's unit is locked after its first purchase, sale, count, waste, start or dish-analysis row
      (`warehouse.stock.has_records`). Branch managers never see purchase prices.
+   T-104 (D-123, owner 1405/10/09):
+     (a) Real exit amounts of persons are visible in the shares and exit windows ONLY to the owner («سهم خروج‌ها», the
+     home «خروج‌ها» window and its sheets, per-person exit lists, goods exits). Everyone else sees THIS MONTH's amount
+     per share (`finance.exitshare.Units`, the same share sides as «هر سهم»; `shares.public_view`, `services._as_share`)
+     — the real figure is never put into their response (HTML, data attribute, JSON, message, export, direct address).
+     A real amount, an earlier-months figure, «جمع برداشت» or an opening reaching a non-owner there = BLOCKER. Hiding
+     NEVER changes the comparison: red and «برای برابر شدن» come from the same `shares.view` = else BLOCKER. Cash / card
+     pages and the exit record / edit forms stay as they are (not in this rule).
+     (b) The central manager records goods exits only for A / F / M from the central kitchen (`goods.can_record`,
+     central edit window, no future day), never sees a value, a cash exit, «سهم خروج‌ها», the home exits window or a
+     total per person, voids only own records = else BLOCKER.
+     (c) Warnings before saving (`core.prewarn`) never change, block or duplicate a record (only the confirmation tap;
+     existing blocks unchanged) and never reveal a hidden figure (exit amounts of persons for non-owners, purchase
+     prices, koobideh, another branch). A warning that writes, blocks a save that was allowed, or shows a hidden figure =
+     BLOCKER. A new writing view missing from `core/prewarn_registry.py` = WARN (the guard test fails).
 7. Also: money as float (must be integer rial), calculations in views/templates, missing data shown as 0 instead of
    «داده ثبت نشده» / «ناقص», business rules changed without a D-entry, new tests missing for changed behaviour.
 

@@ -118,6 +118,23 @@ def audit_log(request):
 # gone. The data (ExpenseReview, StandingApproval, ExitReview) is kept as it was; nothing is deleted.
 
 
+@owner_required
+def warnings_page(request):
+    """T-104 part 3e (owner, D-123): records saved in spite of a warning (core.prewarn) — which warning, who, when.
+    «دیدم» (POST) removes the line from «منتظر شما»; the list stays in the edit log."""
+    from apps.core import prewarn
+    from apps.core.models import AuditLog
+    if request.method == "POST":
+        prewarn.mark_seen(request)
+        messages.success(request, "دیده شد.")
+        return redirect("owner:warnings")
+    new_ids = set(prewarn.unseen().values_list("id", flat=True))
+    rows = list(AuditLog.objects.filter(action=prewarn.ACCEPTED).select_related("actor", "location").order_by("-id")[:100])
+    for r in rows:
+        r.is_new = r.id in new_ids
+    return render(request, "owner/warnings.html", {"rows": rows, "unseen": len(new_ids)})
+
+
 # ------------------------------------------------------------------ T-024: owner edits / soft-deletes any record
 
 @login_required
@@ -159,6 +176,10 @@ def record_edit(request, key, pk):
                 res = re_.save_edit(request, obj, form)
                 if getattr(res, "t101_proposal", None) is not None:          # T-101 B4: a confirmed invoice
                     messages.success(request, "پیشنهاد اصلاح ثبت شد؛ تا تأیید طرف مقابل، همان مبلغ قبلی حساب می‌شود.")
+                    dropped = getattr(res, "t104_dropped", None)             # T-104 part 3: never silently
+                    if dropped:
+                        messages.warning(request, "این خانه‌ها تغییر نکرد (در پیشنهاد اصلاح نمی‌آیند): "
+                                                  + "، ".join(f"«{d}»" for d in dropped) + ".")
                 else:
                     messages.success(request, "تغییرات ذخیره شد؛ مقدار قبلی در سوابق عملیات ثبت شد.")
                 return redirect(back)
@@ -166,6 +187,7 @@ def record_edit(request, key, pk):
             messages.error(request, str(e))
     return render(request, "owner/record_edit.html", {
         "form": form, "obj": obj, "label": model._meta.verbose_name, "back": back,
+        "proposal_note": re_.proposal_fields_note(request.user, obj),          # T-104 part 3
         "can_delete": hasattr(obj, "is_void") or hasattr(obj, "is_active") or hasattr(obj, "superseded_at")})
 
 

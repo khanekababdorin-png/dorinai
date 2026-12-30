@@ -8,6 +8,7 @@
   {% csrf_token %}
   <input type="hidden" name="next" value="{{ back }}">
   {% for e in form.non_field_errors %}<div class="msg msg--error">{{ e }}</div>{% endfor %}
+  {% if proposal_note %}<p class="msg msg--warn" role="note">{{ proposal_note }}</p>{% endif %}{# T-104 part 3 #}
   {% for field in form %}{% include "accounts/_field.html" %}{% empty %}<p class="muted">این رکورد فیلد قابل ویرایش ندارد.</p>{% endfor %}
   <div class="form__actions form__actions--sticky">
     <button type="submit" name="save" value="1" class="btn btn--primary">ذخیره‌ی تغییرات</button>

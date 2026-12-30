@@ -226,6 +226,35 @@ def _check_stored_doc(request, old):
         raise BusinessError(mismatch_message(request.user))
 
 
+def proposal_only(user, obj) -> bool:
+    """T-104 part 3: a non-owner's ✎ on a CONFIRMED central invoice becomes a proposal (only CentralInvoiceChange.FIELDS)."""
+    from apps.central.models import CentralInvoice
+    return (obj._meta.label_lower == "central.centralinvoice" and not getattr(user, "is_owner", False)
+            and obj.status == CentralInvoice.Status.CONFIRMED)
+
+
+def proposal_dropped(old, new) -> list:
+    """T-104 part 3: the labels of the fields changed in `new` that a proposal cannot carry (they stay as they are)."""
+    from apps.central.models import CentralInvoiceChange
+    out = []
+    for f in editable_fields(type(old)):
+        if f in CentralInvoiceChange.FIELDS:
+            continue
+        if getattr(new, f) != getattr(old, f):
+            out.append(str(type(old)._meta.get_field(f).verbose_name))
+    return out
+
+
+def proposal_fields_note(user, obj) -> str:
+    """T-104 part 3: the note shown on the ✎ page BEFORE saving (empty when every field may change)."""
+    if not proposal_only(user, obj):
+        return ""
+    from apps.central.models import CentralInvoiceChange
+    names = "، ".join(CentralInvoiceChange.LABELS[f] for f in CentralInvoiceChange.FIELDS)
+    return (f"این فاکتور تأیید شده است: فقط {names} به‌صورت پیشنهاد اصلاح ثبت می‌شود و تا تأیید طرف مقابل همان "
+            "مبلغ قبلی حساب می‌شود. تغییر بقیه‌ی خانه‌ها انجام نمی‌شود.")
+
+
 @transaction.atomic
 def save_edit(request, obj, form):
     """Applies the owner's edit. Raises BusinessError when a guard refuses it (nothing is saved then)."""
@@ -267,8 +296,12 @@ def save_edit(request, obj, form):
             # T-101 B4 (D-084, D-119): the same as the invoice page — a PROPOSAL; the confirmed figures keep counting
             # until the other side approves (was: sent back to «pending», out of the branch's debt)
             from apps.central.services import propose_change
+            # T-104 part 3 (owner): a changed field that cannot be part of the proposal is NOT changed — and the person
+            # is told which (the message after saving; before, an «only these fields» note on the ✎ page)
+            dropped = proposal_dropped(old, new)
             ch = propose_change(request, old, {f: getattr(new, f) for f in CentralInvoiceChange.FIELDS})
             old.t101_proposal = ch
+            old.t104_dropped = dropped
             return old
     if model._meta.label_lower == "branch.expense":
         from apps.central.services import check_expense_change

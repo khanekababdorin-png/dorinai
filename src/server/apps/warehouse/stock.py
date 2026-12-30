@@ -351,15 +351,22 @@ def _purchase_moves(ids):
 
 
 CHARCOAL_NAMES = ("زغال", "ذغال")
+CHARCOAL_KEY = "charcoal"          # T-104 part 3d: the fixed key (migration warehouse/0017); a rename keeps the link
 
 
 def charcoal_item_ids(ids=None):
     """T-105 (owner, D-122): the warehouse item «زغال» (kg). Its branch use is NOT a second record: it is read live from
-    «مصرف ذغال» of the cash report (branch.CharcoalUsage, T-068)."""
-    qs = Item.objects.filter(unit=Item.Unit.KG, name__in=CHARCOAL_NAMES)
+    «مصرف ذغال» of the cash report (branch.CharcoalUsage, T-068). T-104 part 3d (owner, D-123): found by its FIXED key
+    «charcoal», never by its name — at most ONE item, so a rename never breaks the link and nothing is counted twice.
+    Only while no item has the key yet (a database before warehouse/0017) the old name rule is used."""
+    keyed = Item.objects.filter(key=CHARCOAL_KEY, unit=Item.Unit.KG)
+    qs = keyed if keyed.exists() else \
+        Item.objects.filter(unit=Item.Unit.KG, name__in=CHARCOAL_NAMES).order_by("pk")[:1]
+    pks = list(qs.values_list("pk", flat=True))
     if ids is not None:
-        qs = qs.filter(pk__in=ids)
-    return list(qs.values_list("pk", flat=True))
+        keep = set(ids)
+        pks = [p for p in pks if p in keep]
+    return pks
 
 
 def _charcoal_moves(place, ids):

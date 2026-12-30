@@ -23,7 +23,9 @@ def exit_links(user):
     from apps.finance import goods, shares
     out = []
     if user.is_owner or user.is_partner or goods.choices_for(user):
-        out.append({"label": "خروج کالا", "url": reverse("exits:goods"), "state": "برداشت کالای شرکا و O / H"})
+        # T-104 part 3b: the central manager — A, F, M from central only
+        state = "برداشت کالای شرکا از مرکزی" if goods.is_central_recorder(user) else "برداشت کالای شرکا و O / H"
+        out.append({"label": "خروج کالا", "url": reverse("exits:goods"), "state": state})
     if shares.groups_for(user):
         out.append({"label": "سهم خروج‌ها", "url": reverse("exits:shares"), "state": "سهم هر نفر از برداشت‌ها"})
     return out

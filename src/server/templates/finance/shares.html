@@ -17,7 +17,7 @@
   </div>
   <p class="share-group__shares">سهم: {% for r in v.rows %}<bdi>{{ r.label }}</bdi>&nbsp;{{ r.weight|fa }}{% if not forloop.last %}، {% endif %}{% endfor %}</p>
   {% if v.gap %}<p class="share-gap"><span class="pill pill--warn">خروج‌های {{ v.gap.first|jshort:"noweek" }} تا پیش از {{ v.gap.start|jshort:"noweek" }}</span> فقط اگر در مبلغ شروع آمده باشند حساب می‌شوند. <a href="{% url 'exits:share_settings' v.group.code %}">بررسی</a></p>{% endif %}
-  {% include "finance/_share_sides.html" %}
+  {% if is_owner %}{% include "finance/_share_sides.html" %}{% else %}{% include "finance/_share_sides_public.html" %}{% endif %}
 </section>
 {% endfor %}
 <p class="note">خروج‌های باطل‌شده، ردشده و «خروج مرکزی» حساب نمی‌شوند.{% if central_goods_group %} کالای برداشته‌شده از مرکزی فقط در «{{ central_goods_group.name }}» حساب می‌شود.{% endif %} هیچ پولی جابه‌جا نمی‌شود؛ فقط نمایش است.</p>

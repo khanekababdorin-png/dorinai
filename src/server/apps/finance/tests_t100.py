@@ -190,7 +190,8 @@ class ShareBalanceTests(T100Base):
         labels = [x.label for x in r.context["views"][0].rows]
         self.assertEqual(labels, [labels[0], "درین"])                     # Dorin = ONE sum, never A / F / M
         html = r.content.decode()
-        self.assertIn("۳۴۰", html)
+        self.assertNotIn("۳۴۰", html)                                     # T-104 (D-123): real amounts = owner only
+        self.assertIn("۵", html)                                          # Dorin 340 ÷ 75 = 4.5 → 5 (per share)
         self.assertNotIn("۱۱۰", html)
         self.assertNotIn("۲۳۰", html)
         self.assertEqual(self.client.get(reverse("exits:share_settings", args=["branch-o"])).status_code, 404)
@@ -242,16 +243,16 @@ class GoodsExitTests(T100Base):
         self.assertEqual([c for c, _ in goods.choices_for(self.partner)], ["A", "F", "M", "O", "H"])
         self.assertEqual([c for c, _ in goods.choices_for(self.o_mgr)], ["O"])
         self.assertEqual([c for c, _ in goods.choices_for(self.h_mgr)], ["H"])
-        for u in (self.cm, self.acct, self.mgr["shahrara"]):
+        for u in (self.acct, self.mgr["shahrara"]):
             self.assertEqual(goods.choices_for(u), [])
+        # T-104 part 3b (owner, D-123): the central manager now records A / F / M from central (tests_t104)
+        self.assertEqual([c for c, _ in goods.choices_for(self.cm)], ["A", "F", "M"])
         with self.assertRaises(BusinessError):
             goods.save(req(self.o_mgr), letter="A", item=self.plain, day=self.today, qty=D(1))
         with self.assertRaises(BusinessError):
             goods.save(req(self.o_mgr), letter="H", item=self.plain, day=self.today, qty=D(1))
         with self.assertRaises(BusinessError):
-            goods.save(req(self.cm), letter="A", item=self.plain, day=self.today, qty=D(1))
-        self.login(self.cm)
-        self.assertEqual(self.client.get(reverse("exits:goods")).status_code, 404)
+            goods.save(req(self.cm), letter="O", item=self.plain, day=self.today, qty=D(1))
 
     def test_branch_person_from_own_branch_no_central_debt(self):
         g = goods.save(req(self.h_mgr), letter="H", item=self.plain, day=self.today, qty=D(1))
@@ -314,9 +315,10 @@ class GoodsExitTests(T100Base):
         def goods_rows(place, user):
             s = stock.load(place, [self.plain])[self.plain.pk]
             return [r for r in stock.history(s, user) if r["kind"] == "goods"]
-        for u in (self.cm, self.acct):
-            r = goods_rows(self.kitchen, u)[0]
-            self.assertEqual((r["what"], r["note"], r["by"]), ("برداشت کالا", "", None))
+        r = goods_rows(self.kitchen, self.acct)[0]
+        self.assertEqual((r["what"], r["note"], r["by"]), ("برداشت کالا", "", None))
+        # T-104 part 3b (D-123): the central manager now sees who took central goods (same visibility as the list)
+        self.assertEqual(goods_rows(self.kitchen, self.cm)[0]["note"], letter_name("M"))
         r = goods_rows(self.kitchen, self.owner)[0]
         self.assertEqual(r["note"], letter_name("M"))
         mgr = self.mgr["fatemi"]

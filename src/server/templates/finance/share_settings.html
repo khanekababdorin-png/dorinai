@@ -32,7 +32,8 @@
   {% if gap.unpriced %}<p><span class="pill pill--warn">{{ gap.unpriced|fa }} کالا بدون قیمت</span></p>{% endif %}
   <p class="note">فقط اگر داخل مبلغ‌های بالا باشند حساب می‌شوند.</p>
   <form method="post" novalidate>{% csrf_token %}<input type="hidden" name="form" value="month_first">
-    <div class="form__actions"><button type="submit" class="btn btn--ghost">شروع از اول ماه</button></div></form>
+    <div class="form__actions"><button type="submit" class="btn btn--ghost">شروع از اول ماه</button>
+      <span class="hint">فقط وقتی این خروج‌ها در مبلغ‌ها نیامده‌اند</span></div></form>
 </section>
 {% endif %}
 {% if opening %}

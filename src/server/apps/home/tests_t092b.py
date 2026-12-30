@@ -232,11 +232,11 @@ class ExitPeopleTests(HomeBase):
         self.assertEqual((ex.mode, ex.people), ("partner", []))
         # Shahin «فقط خودش» O: only O itself, the rest as one total
         ex = services.build(self.mgr["shahin"], now=at(D, 12))["exits"]
-        self.assertEqual((ex.mode, ex.total, ex.people), ("own", 2 * M, []))
+        self.assertEqual((ex.mode, ex.total, ex.people), ("own", round(2 * M / 25), []))     # T-104: ÷ the share
         self.assertEqual({x.title for x in ex.rows}, {"O"})
         # Fatemi «فقط خودش» H
         ex = services.build(self.mgr["fatemi"], now=at(D, 12))["exits"]
-        self.assertEqual((ex.mode, ex.total), ("own", 3 * M))
+        self.assertEqual((ex.mode, ex.total), ("own", round(3 * M / 15)))
         self.assertEqual({x.location for x in ex.rows}, {self.locs["fatemi"]})
         # Shahrara «هیچ»: no window
         self.assertIsNone(services.build(self.mgr["shahrara"], now=at(D, 12))["exits"])
@@ -245,7 +245,8 @@ class ExitPeopleTests(HomeBase):
         m.exit_access, m.exit_letter = ExitAccess.FULL, ""
         m.save()
         ex = services.build(m, now=at(D, 12))["exits"]
-        self.assertEqual((ex.mode, ex.total, ex.people), ("all", 6 * M, []))
+        # T-104 (D-123): all of Shahin (O 25 + Dorin 75) ÷ 100
+        self.assertEqual((ex.mode, ex.total, ex.people), ("all", round(6 * M / 100), []))
         # central manager / accountant: no home
         for u in (self.cm, self.accountant):
             self.assertIsNone(finance.home_exits(u, D, services.home_locations(self.owner)))

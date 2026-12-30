@@ -124,7 +124,7 @@ class TodayAndFifteenRuleTests(HomeBase):
                         self.assertEqual([s.expenses for _, s in ctx["expenses"]],
                                          [day_summary(loc, ctx["day"]).expenses for loc, _ in ctx["expenses"]])
                     if u == self.mgr["fatemi"]:
-                        self.assertEqual(ctx["exits"].total, 400_000)
+                        self.assertEqual(ctx["exits"].total, round(400_000 / 15))     # T-104: ÷ H's share
 
     def test_first_of_month_at_10(self):
         first = jalali.month_start(D)

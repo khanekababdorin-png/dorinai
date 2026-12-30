@@ -1,0 +1,20 @@
+{% load fa %}{# T-104 (owner, D-123): «سهم خروج‌ها» for everyone EXCEPT the owner (shares.public_view): the name, this month's #}
+{# withdrawal ÷ the share and the state. No real amount, earlier months, total or opening is ever sent to this page. #}
+{% if not v.balanced %}
+  <p class="note">{% if v.before_start %}این ماه پیش از تاریخ شروع حساب سهم است؛ فقط برداشت‌های این ماه، بدون مقایسه.{% else %}شروع حساب سهم هنوز ثبت نشده؛ فقط برداشت‌های این ماه (بدون مقایسه).{% endif %}</p>
+{% elif v.level %}<p class="share-level"><span class="pill pill--good">همه برابرند</span></p>{% endif %}
+<ul class="share-sides">
+{% for r in v.rows %}
+  <li class="share-side{% if r.red %} share-side--high{% endif %}">
+    <p class="share-side__name">{{ r.label }}</p>
+    <p class="share-side__state">برداشت این ماه (به نسبت سهم)</p>
+    <p class="share-side__total num">{{ r.month_share|rial }} <small>ریال</small></p>
+    {% if v.balanced %}
+      {% if r.red %}<p class="share-side__state">بیشترین برداشت، با ماه‌های قبل</p>
+      {% elif r.need %}<p class="share-side__state">برای برابر شدن: <b class="num">{{ r.need|rial }}</b> ریال دیگر</p>
+      {% elif not v.level %}<p class="share-side__state">برابر با بیشترین</p>{% endif %}
+    {% endif %}
+    {% if r.unpriced %}<p class="share-side__state"><span class="pill pill--warn">{{ r.unpriced|fa }} کالا بدون قیمت — ناقص</span></p>{% endif %}
+  </li>
+{% endfor %}
+</ul>

@@ -158,9 +158,13 @@ class PageTextTests(Base):
                 html = self.page(u)
                 text = main_text(html)
                 self.assertNotIn("مانده", text)
-                self.assertIn("جمع برداشت", text)
-                self.assertIn("برداشت پیش از", text)                           # the start is on the 7th
-                self.assertIn("برداشت از", text)
+                if u == self.owner:              # T-104 (D-123): the detailed lines are the owner's only
+                    self.assertIn("جمع برداشت", text)
+                    self.assertIn("برداشت پیش از", text)                       # the start is on the 7th
+                    self.assertIn("برداشت از", text)
+                else:
+                    self.assertNotIn("جمع برداشت", text)
+                    self.assertIn("برداشت این ماه (به نسبت سهم)", text)
                 if u != self.h_mgr:                                              # Fatemi: all level (no exits)
                     self.assertIn("برای برابر شدن", text)
                 if u in (self.o_mgr, self.h_mgr):

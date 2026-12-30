@@ -573,6 +573,7 @@ class HomeExits:
     people: list = field(default_factory=list)        # T-089 owner: [(code, label, amount, rows)] in the order A F M O H
     unpriced: int = 0                                 # T-100: goods exits without a price («بدون قیمت», not counted)
     goods_record: bool = False                        # T-100: the user may record a goods exit (finance.goods)
+    per_share: bool = False                           # T-104 (D-123): every figure ÷ the share (finance.exitshare)
 
 
 def _goods_rows(user, start, day, locations):
@@ -599,6 +600,54 @@ def _gsum(goods_rows, letters=None):
 
 
 def home_exits(user, day: date, locations) -> HomeExits | None:
+    """T-104 (owner, D-123): the owner gets the real amounts; everyone else every figure ÷ the share (`_as_share`) —
+    the real amounts are never put into their page."""
+    hx = _home_exits(user, day, locations)
+    if hx is None:
+        return None
+    from . import exitshare
+    if exitshare.real(user):
+        for x in hx.rows:
+            x.shown = x.amount
+            x.value_known = getattr(x, "value", None) is not None
+        return hx
+    return _as_share(hx, list(locations))
+
+
+def _as_share(hx, locations):
+    """T-104 (D-123): the SAME window with every person figure divided by its share (finance.exitshare.Units) — the
+    real amounts are dropped from the object, so no template can show them. Display only."""
+    from . import exitshare
+    u = exitshare.Units()
+    loc = locations[0] if len(locations) == 1 else None
+    branch_letters = "".join(c for c in ((loc.exit_titles or "") if loc else "")
+                             if c not in SourceExit.CENTRAL_EXPENSE_TITLES)
+    for x in hx.rows:
+        place = getattr(x, "location", None)
+        x.shown = u.per_share(x.amount, x.title, None if getattr(x, "is_goods", False) else place)
+        x.amount = None                                   # never sent (finance-reviewer: no real amount in the page)
+        if getattr(x, "is_goods", False):
+            x.value_known = x.value is not None
+            x.value = x.unit_price = None
+    if hx.mode == "partner":
+        hx.total = u.per_share(hx.total, hx.letter) if hx.letter else None
+        hx.others_total = u.per_share(hx.others_total, "AFM")       # = «مجموع A و F و M» (partner_exits combined)
+    elif hx.mode == "all":
+        hx.total = u.per_share(hx.total, branch_letters, loc) if loc else None
+        hx.by_title = [(lab, u.per_share(v, code, loc)) for lab, v, code in getattr(hx, "_codes", [])]
+    elif hx.mode == "own":
+        hx.total = u.per_share(hx.total, hx.letter, loc)
+        others = "".join(c for c in branch_letters if c not in hx.letter)
+        hx.others_total = u.per_share(hx.others_total, others, loc) if hx.others_total is not None else None
+        hx.by_title = [(lab, u.per_share(v, code, loc)) for lab, v, code in getattr(hx, "_codes", [])]
+    hx.people = []
+    hx.rejected = []
+    hx.__dict__.pop("_codes", None)                      # finance review: no real per-title sum left on the object
+    hx.per_share = True
+    return hx
+
+
+def _home_exits(user, day: date, locations) -> HomeExits | None:
     """T-084 (owner): None = no window (manager «هیچ», central manager, accountant). Owner: every partner exit of the
     branches (= the partner_exits boxes) + the old rejected exits (not counted). Partner: their own exits (letter
     chosen by the owner in the user form) and the month's A + F + M (= the partner_exits combined box); details: every
@@ -625,12 +674,15 @@ def home_exits(user, day: date, locations) -> HomeExits | None:
         cash = list(qs.select_related("location", "source", "created_by").order_by("-exit_date", "-id"))
         return _merged(cash, [g for g in grows if letters is None or g.title in letters])
 
-    def per_title(qs):
+    def per_code(qs):
         sums = dict(qs.order_by().values("title").annotate(s=Sum("amount")).values_list("title", "s"))
         for g in grows:
             if g.value is not None:
                 sums[g.title] = (sums.get(g.title) or 0) + g.value
-        return [(labels.get(c, c), sums[c]) for c in order if sums.get(c)]
+        return [(labels.get(c, c), sums[c], c) for c in order if sums.get(c)]
+
+    def per_title(qs):
+        return [(lab, v) for lab, v, _ in per_code(qs)]
 
     if user.is_owner or user.is_partner:
         _, boxes, combined = partner_exits(day, locations)
@@ -667,12 +719,16 @@ def home_exits(user, day: date, locations) -> HomeExits | None:
     # branch manager: «همه» (scope None) or «فقط خودش»
     seen = visible_exits(user, month)
     if scope is None:
-        return HomeExits(start, day, "all", sum_amount(seen) + _gsum(grows), per_title(seen), rows=statement(seen),
-                         can_record=True, unpriced=unpriced, goods_record=may_goods)
+        hx = HomeExits(start, day, "all", sum_amount(seen) + _gsum(grows), per_title(seen), rows=statement(seen),
+                       can_record=True, unpriced=unpriced, goods_record=may_goods)
+        hx._codes = per_code(seen)
+        return hx
     own = [c for c in sorted(scope) if c not in SourceExit.CENTRAL_EXPENSE_TITLES]
-    return HomeExits(start, day, "own", sum_amount(seen) + _gsum(grows), per_title(seen), letter="".join(own),
-                     others_label=EXITS_TOTAL_LABEL, others_total=hidden_exits_total(user, month),
-                     rows=statement(seen), can_record=True, unpriced=unpriced, goods_record=may_goods)
+    hx = HomeExits(start, day, "own", sum_amount(seen) + _gsum(grows), per_title(seen), letter="".join(own),
+                   others_label=EXITS_TOTAL_LABEL, others_total=hidden_exits_total(user, month),
+                   rows=statement(seen), can_record=True, unpriced=unpriced, goods_record=may_goods)
+    hx._codes = per_code(seen)
+    return hx
 
 
 def central_expense_exits(day: date, locations):

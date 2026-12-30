@@ -12,11 +12,15 @@ from django.views.decorators.http import require_POST
 
 from apps.branch.services import BusinessError
 from apps.core import jalali
-from . import goods, shares
+from . import exitshare, goods, shares
 from .forms import GoodsExitForm, ShareOpeningForm
 from .models import GoodsExit, ShareGroup
 
 RECENT = 60
+
+
+class _Held(Exception):
+    """T-104 part 3e: warnings not confirmed yet — nothing is saved, the form opens again with the window."""
 
 
 def _day(request):
@@ -46,28 +50,60 @@ def goods_page(request):
         raise Http404
     day = _day(request)
     form = None
+    prewarn_gate = None
     if people:
         form = GoodsExitForm(request.POST or None, people=people, items=goods.items(),
                              initial={"exit_date": day, "client_token": uuid.uuid4().hex,
                                       "title": people[0][0] if len(people) == 1 else None})
         if request.method == "POST" and form.is_valid():
             d = form.cleaned_data
+            from apps.core import prewarn as pw
+            # T-104 part 3e (D-123): warnings before saving, one window; the permission checks stay blocking first
+            gate = pw.Gate(request, goods.prechecks(u, d["title"], d["item"], d["exit_date"], d["qty"])
+                           if goods.can_record(u, d["title"], goods.place_for(d["title"])) else [],
+                           {"t": d["title"], "i": getattr(d["item"], "pk", None), "d": d["exit_date"], "q": d["qty"]})
             try:
-                g = goods.save(request, letter=d["title"], item=d["item"], day=d["exit_date"], qty=d["qty"],
-                               note=d["note"], client_token=d["client_token"] or None)
+                if not gate.passed:
+                    raise _Held
+                from django.db import transaction
+                with transaction.atomic():                               # finance review: save + its mark together
+                    g = goods.save(request, letter=d["title"], item=d["item"], day=d["exit_date"], qty=d["qty"],
+                                   note=d["note"], client_token=d["client_token"] or None)
+                    gate.record(request, g, g.location, texts=exitshare.real(u))
+            except _Held:
+                prewarn_gate = gate
             except BusinessError as e:
                 form.add_error(None, str(e))
             else:
-                messages.success(request, f"خروج کالا ثبت شد: {g.item.name} {g.qty_text} — "
-                                          + (f"{g.value:,} ریال" if g.priced else goods.NO_PRICE)
+                # T-104 (D-123): the real value only for the owner; everyone else ÷ the share
+                if not goods.shows_value(u):          # T-104 part 3b: the central manager — never a value
+                    shown = "از موجودی مرکزی کم شد"
+                elif exitshare.real(u):
+                    shown = f"{g.value:,} ریال" if g.priced else goods.NO_PRICE
+                else:
+                    ps = exitshare.Units().per_share(g.value, g.title) if g.priced else None
+                    shown = goods.NO_PRICE if not g.priced else (f"{ps:,} ریال {exitshare.LABEL}" if ps is not None
+                                                                 else "ثبت شد")
+                messages.success(request, f"خروج کالا ثبت شد: {g.item.name} {g.qty_text} — " + shown
                                           + " (پول کارت و صندوق تغییری نکرد).")
                 return redirect(f"{request.path}?date={jalali.format_input(g.exit_date)}")
     elif request.method == "POST":
         raise Http404
     rows = list(seen.select_related("item", "location", "created_by").order_by("-exit_date", "-id")[:RECENT])
+    real, show_value = exitshare.real(u), goods.shows_value(u)
+    units = None if real or not show_value else exitshare.Units()
     for g in rows:
         g.may_void = goods.can_void(u, g)
-    return render(request, "finance/goods.html", {"form": form, "rows": rows, "day": day,
+        g.value_known = g.value is not None
+        if real:
+            g.shown = g.value
+        elif show_value:                      # T-104: never the real value / unit price in the page
+            g.shown = units.per_share(g.value, g.title)
+            g.value = g.unit_price = None
+        else:                                 # T-104 part 3b: the central manager — who, goods, quantity, date only
+            g.shown = g.value = g.unit_price = None
+    return render(request, "finance/goods.html", {"form": form, "rows": rows, "day": day, "prewarn": prewarn_gate,
+                                                  "per_share": show_value and not real, "show_value": show_value,
                                                   "show_price_missing": u.is_owner})
 
 
@@ -95,6 +131,12 @@ def shares_page(request):
     if request.user.is_owner:                 # T-102: owner only — exits before a mid-month start date (link to settings)
         for v in views:
             v.gap = shares.start_gap(v.group, v.opening) if v.opening else None
+            # T-104 (D-123): owner only — on tap every withdrawal and goods exit of the month shown, newest first
+            m_first = max(v.first, v.opening.start_date) if v.balanced else v.first
+            for r in v.rows:
+                r.records = shares.records(v.group, r.side, m_first, v.last)
+    else:                                     # T-104: everyone else — this month ÷ the share; real figures never sent
+        views = [shares.public_view(v) for v in views]
     first = views[0].first
     prev_day = first - timedelta(days=1)
     nxt = views[0].last + timedelta(days=1)

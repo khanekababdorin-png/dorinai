@@ -266,10 +266,13 @@ class ExitsWindowTests(HomeBase):
         # Fatemi manager «فقط خودش» H: own figure + «خروج درین» total, never another letter's amount
         html = self.page(self.mgr["fatemi"])
         self.assertIn("خروج شما (H)", html)
-        self.assertIn(str(rial(1_100_000)), html)
+        # T-104 (owner, D-123): everyone but the owner sees exits ÷ the share (H 15, Dorin 85 in Fatemi), never real
+        self.assertNotIn(str(rial(1_100_000)), html)
+        self.assertIn(str(rial(round(1_100_000 / 15))), html)
         hidden = sum(x.amount for t, x in f_exits.items() if t != "H")
         self.assertIn("خروج درین", html)
-        self.assertIn(str(rial(hidden)), html)
+        self.assertNotIn(str(rial(hidden)), html)
+        self.assertIn(str(rial(round(hidden / 85))), html)
         for t, x in f_exits.items():
             if t != "H":
                 self.assertNotIn(str(rial(x.amount)), html)
@@ -292,13 +295,17 @@ class ExitsWindowTests(HomeBase):
             html = self.page(self.partner)
             self.assertIn("خروج شما (F)", html)
             body = html.split('id="h-exits"')[1].split("</article>")[0]
-            self.assertIn(str(rial(3_300_000)), body)              # counted as soon as recorded
-            self.assertIn(str(rial(combined.total)), body)
+            # T-104 (D-123): the partner sees ÷ the share (F 2, A + F + M 6), never the real amounts
+            self.assertIn(str(rial(round(3_300_000 / 2))), body)    # counted as soon as recorded
+            from fractions import Fraction
+            from apps.finance.exitshare import rial as half_up
+            self.assertIn(str(rial(half_up(Fraction(combined.total, 6)))), body)
+            self.assertNotIn(str(rial(3_300_000)), body)
             # an OLD exit the owner had rejected is left out of the partner's total (T-087), never out of the card
             ExitReview.objects.create(exit=f_exits["F"], location=f_exits["F"].location,
                                       status=ExitReview.Status.REJECTED)
             body = self.page(self.partner).split('id="h-exits"')[1].split("</article>")[0]
-            self.assertNotIn(str(rial(3_300_000)), body)
+            self.assertNotIn(str(rial(round(3_300_000 / 2))), body)
 
     def test_partner_letter_in_user_form(self):
         self.login(self.owner)

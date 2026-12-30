@@ -3,9 +3,14 @@ each, enforced on the server:
 
 * who takes from where ....... `place_for(letter)`: A, F, M from CENTRAL (accounts.forms.PARTNER_OWN_LETTERS); any other
                                letter (O, H) from the branch whose exit titles have it (config, Location.exit_titles)
-* who records ................ `can_record(user, letter, place)`: from central — the owner and the partners; from a
-                               branch — whoever may already record that person's exits there (finance.services
+* who records ................ `can_record(user, letter, place)`: from central — the owner, the partners and (T-104
+                               part 3b, owner, D-123, replaces that part of D-117) the central manager, only A / F / M,
+                               day = THE central edit window (central.services.can_edit_invoice_day), no future day;
+                               from a branch — whoever may already record that person's exits there (finance.services
                                exit_scope / can_see_exit + writing in that branch). Nobody else (blocking).
+* central manager sees ....... the live goods exits of central (who, goods, quantity, date) — never a value, a cash
+                               exit, «سهم خروج‌ها», the home exits window or a total per person (`shows_value`); voids
+                               only their own records (the owner any).
 * the value .................. `unit_price(item, day)`: the central-to-branch sale price of one unit on that date (the
                                same calculation as an item invoice, warehouse.pricing). Stored with the record. No price
                                = «بدون قیمت»: stored without a value, never counted as zero.
@@ -13,7 +18,9 @@ each, enforced on the server:
                                its stock is on). A void / owner delete / restore moves them back on read.
 * money ...................... none: no cash, card, branch ↔ central or supplier balance reads GoodsExit.
 * who sees ................... `visible(user, qs)`: owner and partners every record; a branch manager only the letters
-                               of its exit scope in its own branch; everyone else nothing."""
+                               of its exit scope in its own branch; the central manager the central records (no
+                               value); everyone else nothing. T-104 part 1 (D-123): the value only for the owner,
+                               everyone else ÷ the share (finance.exitshare)."""
 from datetime import date
 from decimal import Decimal
 
@@ -57,9 +64,21 @@ def can_record(user, letter, place) -> bool:
     if place_for(letter) is None or place_for(letter).pk != place.pk:
         return False
     if place.kind == Location.Kind.KITCHEN:
-        return bool(user.is_owner or user.is_partner)
+        # T-104 part 3b (owner, D-123, replaces that part of D-117): the central manager too — only A, F, M (place_for
+        # gives central only to them), only from central; never O / H, never from a branch
+        return bool(user.is_owner or user.is_partner or is_central_recorder(user))
     return bool(can_see_exit(user, letter) and user.can_write_location(place)
                 and letter in (place.exit_titles or ""))
+
+
+def is_central_recorder(user) -> bool:
+    """T-104 part 3b: the central manager (not the owner, not a partner) — records A / F / M goods from central."""
+    return bool(getattr(user, "is_central_manager", False) and not user.is_owner and not user.is_partner)
+
+
+def shows_value(user) -> bool:
+    """T-104 part 3b: the central manager sees who, which goods, quantity and date — never a value or a per-person sum."""
+    return not is_central_recorder(user)
 
 
 def choices_for(user):
@@ -74,8 +93,11 @@ def choices_for(user):
 
 def visible(user, qs):
     from .services import exit_scope
-    if user is None or not user.is_authenticated or getattr(user, "is_accountant", False) \
-            or getattr(user, "is_central_manager", False):
+    if user is None or not user.is_authenticated or getattr(user, "is_accountant", False):
+        return qs.none()
+    if is_central_recorder(user):                    # T-104 part 3b: the live goods exits of the central kitchen only
+        return qs.filter(location__kind=Location.Kind.KITCHEN, title__in=list(PARTNER_OWN_LETTERS))
+    if getattr(user, "is_central_manager", False):
         return qs.none()
     scope = exit_scope(user)
     if scope is None and (user.is_owner or user.is_partner):
@@ -109,6 +131,21 @@ def items():
     return sale_items()
 
 
+def _check_day(user, place, day):
+    """The day rule of the place: a branch — its own rule (check_edit_day); central — the central manager by THE central
+    edit window (central.services.can_edit_invoice_day, T-104 part 3b), no future day; everyone else no future day
+    (the owner any day)."""
+    if place.kind == Location.Kind.BRANCH:
+        check_edit_day(user, place, day)            # the branch's own day rule (pilot: a warning outside the window)
+    elif is_central_recorder(user):
+        from apps.central.services import _check_day as central_day
+        if day > timezone.localdate():
+            raise BusinessError("تاریخ آینده مجاز نیست.")
+        central_day(user, place, day)
+    elif day > timezone.localdate() and not user.is_owner:
+        raise BusinessError("تاریخ آینده مجاز نیست.")
+
+
 @transaction.atomic
 def save(request, *, letter, item, day: date, qty, note="", client_token=None) -> GoodsExit:
     user = request.user
@@ -129,10 +166,7 @@ def save(request, *, letter, item, day: date, qty, note="", client_token=None) -
         raise BusinessError("مقدار باید بیشتر از صفر باشد.")
     if day is None:
         raise BusinessError("تاریخ را انتخاب کنید.")
-    if place.kind == Location.Kind.BRANCH:
-        check_edit_day(user, place, day)            # the branch's own day rule (pilot: a warning outside the window)
-    elif day > timezone.localdate() and not user.is_owner:
-        raise BusinessError("تاریخ آینده مجاز نیست.")
+    _check_day(user, place, day)
     lock_location(place)
     price = unit_price(item, day)
     g = GoodsExit.objects.create(location=place, title=letter, item=item, exit_date=day, unit=item.unit, qty=qty,
@@ -142,6 +176,44 @@ def save(request, *, letter, item, day: date, qty, note="", client_token=None) -
               summary=f"خروج کالا {g.get_title_display()}: {item.name} {qty.normalize():f} — "
                       f"{jalali.format_input(day)} — " + (f"{g.value:,} ریال" if g.priced else NO_PRICE))
     return g
+
+
+def prechecks(user, letter, item, day, qty) -> list:
+    """T-104 part 3e (owner, D-123): the warnings before saving a goods exit (core.prewarn: warn only, never block).
+    * the stock of that place would become negative (the warehouse engine's own figure; unknown stock = no warning);
+    * the quantity is far above the usual of the same item and place (≥ LIMITS["qty_times"] × the median of at least
+      LIMITS["min_history"] recent goods exits);
+    * an unusually old day."""
+    from apps.core import prewarn
+    from apps.core.prewarn import Warn
+    from apps.warehouse import stock
+    out = []
+    place = place_for(letter)
+    try:
+        qty = Decimal(qty)
+    except Exception:
+        return out
+    if place is None or item is None or qty <= 0:
+        return out
+    try:
+        s = stock.load(place, [item]).get(item.pk)
+        total = s.state(day).total if s is not None else None
+    except Exception:                                # a place without stock: nothing to compare with
+        total = None
+    if total is not None and total - qty < 0:
+        out.append(Warn("stock_negative", f"با این خروج موجودی «{item.name}» منفی می‌شود "
+                                          f"(موجودی {stock.amount_text(total, piece=item.unit == 'piece')}).", "qty"))
+    hist = [g for g in GoodsExit.objects.filter(location=place, item=item, is_void=False)
+            .order_by("-exit_date", "-id").values_list("qty", flat=True)[:prewarn.LIMITS["history_max"]]]
+    if len(hist) >= prewarn.LIMITS["min_history"]:
+        from statistics import median
+        u = median(hist)
+        if u > 0 and qty >= u * prewarn.LIMITS["qty_times"]:
+            out.append(Warn("qty_far", f"این مقدار ({stock.amount_text(qty, piece=item.unit == 'piece')}) خیلی بیشتر از "
+                                       f"همیشه ({stock.amount_text(u, piece=item.unit == 'piece')}) است؛ شاید بسته "
+                                       "به‌جای واحد نوشته شده.", "qty"))
+    out.append(prewarn.old_day(day, field="exit_date"))
+    return [w for w in out if w]
 
 
 def fill_unpriced(request, items=None) -> int:
@@ -182,8 +254,8 @@ def void(request, g, reason):
     reason = (reason or "").strip()
     if not reason:
         raise BusinessError("دلیل ابطال را بنویسید.")
-    if g.location.kind == Location.Kind.BRANCH:
-        check_edit_day(request.user, g.location, g.exit_date)
+    if g.location.kind == Location.Kind.BRANCH or is_central_recorder(request.user):
+        _check_day(request.user, g.location, g.exit_date)
     before = g.snapshot()
     g.is_void, g.voided_by, g.voided_at, g.void_reason = True, request.user, timezone.now(), reason[:300]
     g.save(update_fields=["is_void", "voided_by", "voided_at", "void_reason"])

@@ -193,6 +193,71 @@ def views_for(user, day):
     return [view(g, day) for g in groups_for(user)]
 
 
+# ------------------------------------------------------------------ T-104 (owner, D-123): who sees which figure
+
+@dataclass
+class PublicSide:
+    """What everyone EXCEPT the owner sees of one side: the name, this month's withdrawal ÷ the share, and the state.
+    No real amount, no earlier months, no total, no cumulative per share, no opening (never put into the page)."""
+    label: str
+    weight: int
+    month_share: int
+    need: int | None
+    red: bool
+    unpriced: int
+
+
+@dataclass
+class PublicView:
+    group: ShareGroup
+    first: date
+    last: date
+    balanced: bool
+    level: bool
+    before_start: bool
+    rows: list
+
+
+def public_view(gv: GroupView) -> PublicView:
+    """T-104: the SAME comparison (red and «برای برابر شدن» come from `view`, unchanged) without the real figures."""
+    rows = [PublicSide(r.label, r.weight, _rial(Fraction(r.month, r.weight)), r.need, r.red, r.unpriced)
+            for r in gv.rows]
+    return PublicView(gv.group, gv.first, gv.last, gv.balanced, gv.level, gv.before_start, rows)
+
+
+@dataclass
+class Record:
+    day: date
+    amount: int | None                  # None = goods «بدون قیمت»
+    what: str                           # source name / «کالا: item qty»
+    place: str
+    by: str
+    at: object
+    is_goods: bool
+
+
+def records(group, side, first, last) -> list:
+    """OWNER ONLY (the caller checks): every withdrawal and goods exit of `side` in `group` from `first` to `last` —
+    exactly the records `withdrawn` counts (+ unpriced goods), newest first."""
+    from .services import counted_exits
+    if last is None or (first is not None and first > last):
+        return []
+    qs = SourceExit.objects.filter(title__in=list(side.letters), exit_date__lte=last)
+    if first is not None:
+        qs = qs.filter(exit_date__gte=first)
+    if group.location_id:
+        qs = qs.filter(location_id=group.location_id)
+    qs = counted_exits(qs).exclude(title__in=SourceExit.CENTRAL_EXPENSE_TITLES)
+    out = [Record(x.exit_date, x.amount, x.source.name, x.location.name, x.created_by.label if x.created_by else "",
+                  x.created_at, False)
+           for x in qs.select_related("source", "location", "created_by")]
+    for g in _goods(group, side.letters, first, last).select_related("item", "location", "created_by"):
+        out.append(Record(g.exit_date, g.value, f"کالا: {g.item.name} {g.qty_text}", g.place_label,
+                          g.created_by.label if g.created_by else "", g.created_at, True))
+    out.sort(key=lambda r: (r.day, r.at), reverse=True)
+    return out
+
+
 def preview(group, start_date, amounts: dict) -> GroupView:
     """T-102 (owner only, the caller checks): what «سهم خروج‌ها» will show for the CURRENT month once this opening is
     saved — THE SAME `view` with an unsaved opening ({side pk: total rial, exactly as typed}). Writes nothing."""

@@ -22,6 +22,14 @@
       <p class="share-side__state">برداشت این ماه</p>
     {% endif %}
     {% if r.unpriced %}<p class="share-side__state"><span class="pill pill--warn">{{ r.unpriced|fa }} کالا بدون قیمت — ناقص</span></p>{% endif %}
+    {% if r.records is not None %}{# T-104 (owner only): every withdrawal and goods exit of the month shown, newest first #}
+    <details class="share-recs"><summary>برداشت‌های این ماه ({{ r.records|length|fa }})</summary>
+      <ul class="person-recs">{% for x in r.records %}<li>
+        <span class="person-recs__date">{{ x.day|jshort:"noweek" }}</span>
+        <span class="person-recs__amt num">{% if x.amount is None %}<span class="pill pill--warn">بدون قیمت</span>{% else %}{{ x.amount|rial }}{% endif %}</span>
+        <span class="person-recs__src"><bdi>{{ x.what }}</bdi> — {{ x.place }} — <small>{{ x.by }}</small></span></li>
+      {% empty %}<li class="muted">در این ماه برداشتی ثبت نشده است.</li>{% endfor %}</ul>
+    </details>{% endif %}
   </li>
 {% endfor %}
 </ul>

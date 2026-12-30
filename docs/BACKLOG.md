@@ -13,6 +13,7 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 
 ## 1. Owner actions on the server / Windows
 
+- [ ] **owner** — T-106 (D-124): the next `dorin-update` applies `personnel/0017_t106_salary_rate` + `0018_t106_salary_rate_data` (no figure changes). Then on the home page «منتظر شما» → «اصلاح حقوق ماه‌های قبل»: decide each listed person (preview, then confirm); fix by hand with ✎ any payment shown there that was really a «مساعده» of the next month or an overpayment. PC: dev DB already backed up (`backups/pre-T106/`) and only these two migrations applied.
 - [ ] **owner** — T-105 part A (D-121): after the next `dorin-update`, rename the existing sales files on the server: rehearsal, `--apply`, check, one `dorin-backup`, one pull on the PC — exact commands in docs/tasks/T-105-sales-dates-and-warehouse-items.md §5; then «منتظر شما» → «تاریخ فایل فروش».
 
 - [ ] **owner** — `dorin-update` on the server, then the two `install` lines of docs/deploy/update-setup.md §6 once (T-029, T-029b).
@@ -26,6 +27,7 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [ ] **owner** — T-088: after `dorin-update` to `v1.6.1`, if «سایر» → «سایت، نظرات و آمار» says «به سایت وصل نیست», run `systemctl restart dorin` once (the service reads `.env` only when it starts).
 
 ## 2. Owner checks (phone 390px / desktop)
+- [ ] T-106 (D-124): phone + tablet + desktop — person form (the line beside «حقوق ماهانه»), message after saving, person page (month salary per month, «سابقه‌ی حقوق» in «مشخصات و مدارک», «بیشتر» → «اصلاح حقوق ماه‌های قبل»), the correction page with a real case on the server.
 - [ ] T-104 (D-123): phone + tablet + desktop — «سهم خروج‌ها» as a partner and as O / H (only «به نسبت سهم»), as owner (tap a card: the records); the home «خروج‌ها» window as partner / manager; «خروج کالا» as central manager (link on «انبار»); the dish page ✎ name; the warning window on a card page (a 10× amount); «منتظر شما» → «ثبت با وجود هشدار». Back up the dev DB and run `manage.py migrate` (warehouse/0017); then `manage.py check_balances` (0 different). Not seen in a browser by Claude Code.
 - [ ] T-105 part B: phone + desktop — «کالاها و قیمت‌ها» → «نیاز به تکمیل» (fill sizes / prices, one save), an item page «بستهٔ خرید», «خرید کالا» with a packaged item (packages, change the content, loose, live total, price per package); confirm or correct the marked sizes (قاشق، چنگال، ظرف زیتون / ماست خیار / سوپ / خورشتی، آملون، سس مایونز) and fill the «؟» ones.
 - [ ] T-105 part A: phone (390px) + desktop — «فایل فروش» (no date field; several nights at once), the box in «گزارش صندوق» (only «ثبت شد»), as owner «منتظر شما» → «تاریخ فایل فروش» (one tap confirm / another day), the file page (how the date was found, «برگرداندن فایل» of a voided file).
@@ -164,6 +166,7 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [ ] **decided** — deployment pieces still open: DNS record `app`, PostgreSQL install, public website to the VPS (D-022) (STATUS §19).
 
 ## 5. Technical follow-ups (proposed, need approval)
+- [ ] **proposed** — T-106 finance-reviewer WARN (speed only): «منتظر شما» → «اصلاح حقوق ماه‌های قبل» scans every Employee edit-log row on each owner home load; cache or limit when it matters on the server.
 - [ ] **proposed** — T-093g finance-reviewer WARN (older behaviour): refuse a price version dated on or before the item's latest purchase day when it changes the rule (group move / yield), so editing an old purchase never recounts it.
 
 - [ ] **proposed** — T-036 finance-reviewer WARNs: tests for `removable=False` and the stored-lines branch of `_person_group`; optional `select_related` in `current_person_lines`.
@@ -177,6 +180,7 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [x] 1405/10/09 (2026-12-30) T-104 part 1 — the line «فقط وقتی این خروج‌ها در مبلغ‌ها نیامده‌اند» beside «شروع از اول ماه» (owner decided). Was: **proposed** — T-102 finance-reviewer WARN: one more line beside «شروع از اول ماه» so a tap never counts them twice; owner decides.
 
 ## 6. Done (ticked)
+- [x] 1405/10/09 (2026-12-30) T-106 — a salary change counts from the 1st of its Jalali month, earlier months never change: salary history `SalaryRate`, one reader `salary_for`, one writer `set_salary`, update changes no figure, owner-only «اصلاح حقوق ماه‌های قبل» from the edit log (D-124).
 - [x] 1405/10/09 (2026-12-30) T-105 part B — dry goods, disposables, detergents, drinks and «زغال» loaded into «انبار» (data migration, no price), buying packages with a content per purchase line, price per base unit, لیتر, unit lock, owner «نیاز به تکمیل» quick list, «زغال» from «مصرف ذغال» (D-122).
 - [x] 1405/10/09 (2026-12-30) T-105 part A — sales files: the app finds the sales date (exact «کل فیش», collected money, time until 12:00, invoice numbers; groups of files; held for the owner when doubtful; recheck on cash entry), names by sales date (sales/<branch>/1405-10-02.xlsx, old/ for replaced / voided), `sales_files_tidy` for existing files, server store mirror + PC rename by SHA-256 (D-121).
 - [x] 1405/10/07 (2026-12-28) T-102 — «سهم خروج‌ها»: the opening reads as a withdrawal («برداشت ماه‌های قبل» + «برداشت این ماه» = «جمع برداشت», never «مانده»), exits before a mid-month start shown with «شروع از اول ماه», opening form = total amounts + live preview (same calculation); the main dashboard always shows now (never a chosen day, card links carry their day); the T-101 mismatch guard in the reverse direction (D-120).

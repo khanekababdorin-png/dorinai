@@ -181,7 +181,8 @@ def record_edit(request, key, pk):
                         messages.warning(request, "این خانه‌ها تغییر نکرد (در پیشنهاد اصلاح نمی‌آیند): "
                                                   + "، ".join(f"«{d}»" for d in dropped) + ".")
                 else:
-                    messages.success(request, "تغییرات ذخیره شد؛ مقدار قبلی در سوابق عملیات ثبت شد.")
+                    messages.success(request, "تغییرات ذخیره شد؛ مقدار قبلی در سوابق عملیات ثبت شد."
+                                     + (f" حقوق: {res.salary_note}" if getattr(res, "salary_note", "") else ""))
                 return redirect(back)
         except BusinessError as e:
             messages.error(request, str(e))

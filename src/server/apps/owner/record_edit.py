@@ -106,6 +106,9 @@ def lock_fields(user, obj, form):
         from apps.personnel.services import can_change_salary
         if not can_change_salary(user, obj):
             form.fields["monthly_salary"].disabled = True
+        else:                     # T-106 (D-124): one short line beside the field
+            from apps.personnel.services import salary_change_hint
+            form.fields["monthly_salary"].help_text = salary_change_hint(obj)
 
 
 def key_for_model(model):
@@ -273,9 +276,13 @@ def save_edit(request, obj, form):
         # figure on the expense page (resolve_doc). Read from the STORED rows, before form.save.
         _check_stored_doc(request, old)
     new = form.save(commit=False)
+    salary_wanted = None
     if model._meta.label_lower == "personnel.employee":       # T-074 (D-093): salary change = owner only
         from apps.personnel.services import check_salary_change
         check_salary_change(request.user, old, new.monthly_salary)
+        # T-106 (D-124): the salary is never written here as a plain field — set_salary (history row from the 1st of
+        # this month + the copy) runs after the save, in the same transaction
+        salary_wanted, new.monthly_salary = (new.monthly_salary,), old.monthly_salary
     if model._meta.label_lower == "finance.sourceexit":        # T-074 (D-093): exit access per user
         from apps.finance.services import check_exit_write
         check_exit_write(request.user, old.title)
@@ -328,6 +335,11 @@ def save_edit(request, obj, form):
         raise BusinessError("این تغییر با یک رکورد فعال دیگر تکراری می‌شود (مثلاً همان روز و شیفت)؛ "
                             "اول آن رکورد را حذف کنید.")
     _check_new_values(request, new)
+    if salary_wanted is not None:
+        from apps.personnel.services import salary_change_hint, set_salary
+        row = set_salary(request, employee=new, amount=salary_wanted[0])
+        if row is not None:
+            new.salary_note = salary_change_hint(new) if row.from_month is not None else "حقوق از شروع کار حساب می‌شود."
     if model._meta.label_lower == "central.centralinvoice" and not request.user.is_owner:
         # T-042 (finance-reviewer): a branch manager's change goes back to central for confirmation (as save_invoice)
         from apps.central.models import CentralInvoice

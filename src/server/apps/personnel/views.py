@@ -54,7 +54,8 @@ def owner_list(request):
     tabs = [{"code": l.code, "label": l.name if l.kind == Location.Kind.BRANCH else "مرکزی", "loc": l} for l in locs]
     code = request.GET.get("loc") or (tabs[0]["code"] if tabs else "")
     current = next((t for t in tabs if t["code"] == code), tabs[0] if tabs else None)
-    qs = Employee.objects.select_related("location").order_by("-is_active", "last_name")
+    qs = Employee.objects.select_related("location").prefetch_related("salary_rates", "periods").order_by(
+        "-is_active", "last_name")                                           # T-106: history read once per person
     rows = [_row(e, full=True) for e in qs.filter(location=current["loc"])] if current else []
     for r in rows:                                   # T-050 (D-060): «ترک کار — تسویه‌نشده» / «غیرفعال»
         r["status"], _ = services.employment_status(r["e"])
@@ -67,7 +68,8 @@ def owner_list(request):
 
 @branch_access(allow_kitchen=True)
 def employee_list(request):
-    rows = [_row(e, full=request.user.is_owner) for e in Employee.objects.filter(location=request.location)]
+    rows = [_row(e, full=request.user.is_owner) for e in Employee.objects.filter(location=request.location)
+            .prefetch_related("salary_rates", "periods")]                    # T-106: history read once per person
     # T-047 (owner): names only; T-050 (D-060): those who left but are not fully settled in their own open group,
     # only the settled / deactivated ones in the collapsed «غیرفعال‌ها» group below
     groups = {services.Status.ACTIVE: [], services.Status.LEFT_UNSETTLED: [], services.Status.INACTIVE: []}
@@ -92,6 +94,7 @@ def _office_tabs(request):
 @branch_access(write=True, allow_kitchen=True)
 def employee_new(request):
     form = EmployeeForm(request.POST or None)
+    form.fields["monthly_salary"].help_text = services.salary_change_hint()                    # T-106 (D-124)
     if request.method == "POST" and form.is_valid() and _docs_valid(request, form):
         request._docs_written = []
         try:
@@ -119,6 +122,8 @@ def employee_edit(request, pk):
     initial["role"] = cur.title if cur else ""
     form = EmployeeForm(request.POST or None, initial=initial, editing=True,
                         salary_locked=not services.can_change_salary(request.user, e))     # T-074 (D-093)
+    if services.can_change_salary(request.user, e):
+        form.fields["monthly_salary"].help_text = services.salary_change_hint(e)               # T-106 (D-124)
     if request.method == "POST" and form.is_valid() and _docs_valid(request, form):
         request._docs_written = []
         try:
@@ -133,7 +138,9 @@ def employee_edit(request, pk):
             documents.discard_written(request)
             raise
         else:
-            messages.success(request, "مشخصات کارمند ذخیره شد." + (f" {jalali.to_fa_digits(n)} مدرک بارگذاری شد." if n else ""))
+            messages.success(request, "مشخصات کارمند ذخیره شد."
+                             + (f" حقوق: {e.salary_note}" if getattr(e, "salary_note", "") else "")   # T-106 (D-124)
+                             + (f" {jalali.to_fa_digits(n)} مدرک بارگذاری شد." if n else ""))
             return redirect(_url("detail", request, e.pk))
     return render(request, "personnel/form.html", {"form": form, "title": f"ویرایش کارمند «{e.full_name}»",
                                                    "employee": e, "back_url": _url("detail", request, e.pk),
@@ -280,6 +287,8 @@ def _month_from_query(request):
 @branch_access(allow_kitchen=True)
 def employee_detail(request, pk):
     e = _emp(request, pk)
+    from django.db.models import prefetch_related_objects
+    prefetch_related_objects([e], "salary_rates", "periods")     # T-106: the salary history read ONCE for every month
     jy, jm = _month_from_query(request)
     sal = services.month_salary(e, jy, jm)
     periods = list(e.periods.all())
@@ -328,6 +337,8 @@ def employee_detail(request, pk):
         "history": AuditLog.objects.filter(object_type="Employee", object_id=str(e.pk)).select_related("actor"),
         "balance": services.employee_balance(e, salaries={(x["sal"].jy, x["sal"].jm): x["sal"] for x in months}),
         "months": months,                                                               # T-089
+        "salary_history": sorted(e.salary_rates.all(), key=lambda r: (r.from_month is not None, r.from_month)),  # T-106
+        "salary_fix_url": (reverse("owner:salary_fix_person", args=[e.pk]) if request.user.is_owner else ""),
         "span_end": end, "span_is_today": end == today, "span_days": (end - e.hire_date).days + 1 if e.hire_date and end else None})
 
 
@@ -628,3 +639,80 @@ def bonus_decide(request, pk):
 
 
 # (Superseded 1405/09/27, T-058 / D-070: the owner's «نقش‌های شغلی» page `roles` removed.)
+
+
+# ------------------------------------------------------------------ T-106 part 4 (owner, D-124): «اصلاح حقوق ماه‌های قبل»
+
+@owner_required
+def salary_fix_list(request):
+    """Owner only: every person whose earlier months get another salary from the edit log than the one used now.
+    Reads only; one person at a time on the next page."""
+    from . import salary_fix
+    rows = [{"e": e, "months": len(d), "loc": e.location} for e, d in salary_fix.waiting()]
+    return render(request, "personnel/salary_fix_list.html", {"rows": rows})
+
+
+@owner_required
+def salary_fix_person(request, pk):
+    """Owner only, ONE person: the changes from the log, the affected months now / after, the payments recorded after
+    the change (shown only, ✎ to fix by hand), the choice, a PREVIEW, then the confirmation. Also the only way to
+    correct a wrongly typed salary of an earlier month later on (opened from the person's «بیشتر»)."""
+    from django.db.models import prefetch_related_objects
+    from apps.personnel.models import SalaryReview
+    from . import salary_fix
+    e = get_object_or_404(Employee.objects.select_related("location"), pk=pk)
+    prefetch_related_objects([e], "periods", "openings")
+    changes = salary_fix.log_changes(e)
+    diffs = salary_fix.open_differences(e, changes)
+    rows = salary_fix.form_rows(e, changes)
+    proposed = {r.key: r.amount for r in rows}
+    choice = SalaryReview.Choice.APPLY
+    stage, error = "form", ""
+    if request.method == "POST":
+        choice = request.POST.get("choice") or SalaryReview.Choice.APPLY
+        try:
+            if choice == SalaryReview.Choice.KEEP:
+                proposed = {}
+            else:
+                proposed = salary_fix.parse_rows(e, request.POST, changes)
+            months = salary_fix.preview(e, proposed, changes)
+            tok = salary_fix.token(e, proposed, choice, months, changes)
+            if request.POST.get("action") == "confirm":
+                if request.POST.get("token") != tok:
+                    error = "از زمان پیش‌نمایش داده‌ها تغییر کرده است؛ پیش‌نمایش تازه را ببینید و دوباره تأیید کنید."
+                    stage = "preview"
+                else:
+                    salary_fix.confirm(request, employee=e, choice=choice, proposed=proposed, changes=changes,
+                                       preview_token=tok)
+                    messages.success(request, f"اصلاح حقوق ماه‌های قبل «{e.full_name}» ثبت شد."
+                                     if choice == SalaryReview.Choice.APPLY else
+                                     f"ثبت شد: ماه‌های قبل «{e.full_name}» همین می‌ماند.")
+                    return redirect("owner:salary_fix")
+            else:
+                stage = "preview"
+        except salary_fix.StalePreview as err:
+            error, stage = str(err), "preview"
+            months = salary_fix.preview(e, proposed, changes)
+            tok = salary_fix.token(e, proposed, choice, months, changes)
+        except BusinessError as err:
+            error, stage = str(err), "form"
+        if stage == "form":
+            months, tok = [], ""
+        for r in rows:                        # the form shows what was typed
+            if r.key in proposed:
+                r.amount = proposed[r.key]
+    else:
+        months, tok = salary_fix.preview(e, proposed, changes), ""
+    hire = e.hire_date or (min((p.start_date for p in e.periods.all()), default=None))
+    add_choices = []
+    if hire:
+        m, cur = services.month_of(hire), services.month_of(timezone.localdate())
+        while m <= cur:
+            add_choices.append((f"{m[0]}/{m[1]:02d}", services.month_label(*m)))
+            m = services.shift_month(*m, 1)
+    return render(request, "personnel/salary_fix_person.html", {
+        "e": e, "changes": changes, "diffs": diffs, "rows": rows, "months": months, "stage": stage, "token": tok,
+        "choice": choice, "error": error, "choices": SalaryReview.Choice, "add_choices": add_choices,
+        "add_month": request.POST.get("add_month", "") if request.method == "POST" else "",
+        "add_amount": request.POST.get("add_amount", "") if request.method == "POST" else "",
+        "person_url": reverse("personnel:detail", args=[e.location.code, e.pk])})

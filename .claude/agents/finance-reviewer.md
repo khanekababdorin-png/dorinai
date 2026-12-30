@@ -135,10 +135,12 @@ Check the diff for:
      rows via `month_days_rows` (`counted` = 1 when `cashier_full_day`), `save_attendance_day` never stores a cashier
      half. Rows before the date and other staff unchanged. A path that counts a cashier shift as half on / after the
      date, changes a row BEFORE it, or uses today's role instead of the row's date = BLOCKER.
-     (b) **Salary change = owner only**: every write of `Employee.monthly_salary` after creation must pass
-     `personnel.services.check_salary_change` / `can_change_salary` (person form AND the ✎ editor `save_edit`); a
+     (b) **Salary change = owner only**: every salary change after creation must pass
+     `personnel.services.check_salary_change` / `can_change_salary`; since T-106 the writers are
+     `personnel.services.set_salary` (called by `create_employee`, `update_employee` and the ✎ editor `save_edit`) and the
+     owner-only `correct_salary_history`; `Employee.monthly_salary` itself is written only by `_sync_salary_copy`. A
      manager / partner / central-manager path that changes it = BLOCKER. A manager entering the first salary of a NEW
-     person is allowed.
+     person (or of one saved without a salary) is allowed.
      (c) **ONE live real balance per source and day**: DB constraint `uniq_live_real_balance` (superseded_at NULL);
      `save_real_balance` supersedes the old row under `lock_location`. A path that creates a `SourceRealBalance`
      without superseding the live one, deletes a real balance, or drops the constraint = BLOCKER.
@@ -417,6 +419,12 @@ Check the diff for:
      existing blocks unchanged) and never reveal a hidden figure (exit amounts of persons for non-owners, purchase
      prices, koobideh, another branch). A warning that writes, blocks a save that was allowed, or shows a hidden figure =
      BLOCKER. A new writing view missing from `core/prewarn_registry.py` = WARN (the guard test fails).
+   T-106 (D-124, owner 1405/10/09):
+     A salary change counts from the 1st of the Jalali month in which it is made and for later months. Pay math reads
+     only salary_for(employee, year, month); reading Employee.monthly_salary in pay math, a salary change that alters any
+     earlier month (settled or not), a writer other than set_salary, or a repair of earlier months without the owner's
+     confirmation per person = BLOCKER. (The owner's confirmed per-person correction = `personnel.salary_fix.confirm` →
+     `services.correct_salary_history`, after a preview whose token must still match.)
 7. Also: money as float (must be integer rial), calculations in views/templates, missing data shown as 0 instead of
    «داده ثبت نشده» / «ناقص», business rules changed without a D-entry, new tests missing for changed behaviour.
 

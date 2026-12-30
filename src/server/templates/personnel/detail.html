@@ -103,7 +103,7 @@
   {% if not sal.pay_missing %}
     <li><details class="pline"><summary><span class="pline__t">کارکرد{% if sal.partial %} <span class="pill pill--muted">ماه ناقص</span>{% endif %}</span><b class="pline__v">{{ sal.worked_days|days }} از {{ sal.month_days|fa }} روز</b></summary>
       <div class="pline__body"><dl class="kv kv--tight">
-        <div><dt>حقوق ماهانه</dt><dd>{{ e.monthly_salary|rial }}</dd></div>
+        <div><dt>حقوق ماهانه‌ی {{ sal.label }}</dt><dd>{{ sal.salary|rial }}</dd></div>{# T-106 (D-124): the salary OF THIS MONTH #}
         <div><dt>حقوق روزانه</dt><dd>{{ sal.daily|rial }}</dd></div>
         <div><dt>پایه‌ی این ماه</dt><dd>{{ sal.base|rial }}</dd></div></dl></div></details></li>
     <li><details class="pline"><summary><span class="pline__t">آف / مرخصی</span><b class="pline__v">آف {{ sal.off_used|days }} · مرخصی {{ sal.leave_used|days }} از {{ sal.leave_allowed|fa }}</b></summary>
@@ -237,22 +237,29 @@
     <div><dt>شماره کارت</dt><dd dir="ltr">{{ e.card_number|default:"وارد نشده"|fa }}</dd></div>
     <div><dt>شماره شبا</dt><dd dir="ltr">{{ e.sheba|default:"وارد نشده" }}</dd></div>
     <div><dt>شروع به کار</dt><dd>{{ e.hire_label }}</dd></div>
-    <div><dt>حقوق ماهانه</dt><dd>{{ e.monthly_salary|rial }}</dd></div>
+    <div><dt>حقوق ماهانه (فعلی)</dt><dd>{% if e.monthly_salary is None %}ثبت نشده{% else %}{{ e.monthly_salary|rial }}{% endif %}</dd></div>
     <div><dt>وضعیت تأهل</dt><dd>{{ e.get_marital_status_display|default:"ثبت نشده" }}</dd></div>{# T-073 (D-092) #}
     <div><dt>بیمه</dt><dd>{{ e.get_insurance_display|default:"ثبت نشده" }}</dd></div>
     <div><dt>نقش شغلی</dt><dd>{% if role_now %}<bdi>{{ role_now.title }}</bdi>{% else %}وارد نشده{% endif %}</dd></div>
   </dl>
   {% if e.missing_info %}<p class="muted">وارد نشده: {{ e.missing_info|join:"، " }}</p>{% endif %}
 </section>
+{% if salary_history %}{# T-106 (owner, D-124): salary history — each change counts from the 1st of its month #}
+<section class="emp-part" id="salary-history">
+  <h3 class="sub-h">سابقه‌ی حقوق</h3>
+  <ul class="file-list">{% for r in salary_history %}<li class="file-item"><span class="file-item__name">{{ r.month_label }}</span>
+    <span class="file-item__meta">{% if r.amount is None %}ثبت نشده{% else %}{{ r.amount|rial }}{% endif %}</span></li>{% endfor %}</ul>
+</section>{% endif %}
 </details>
 {% if request.can_write %}{# T-086 (owner): rare actions moved from the top to here, under «بیشتر» #}
 <details class="card fold" id="more-actions">
-  <summary><h2>بیشتر: ویرایش مشخصات، ترک کار، غیرفعال‌سازی</h2></summary>
+  <summary><h2>بیشتر: ویرایش مشخصات، ترک کار، غیرفعال‌سازی{% if salary_fix_url %}، اصلاح حقوق{% endif %}</h2></summary>
   <div class="btn-row">
     <a class="btn btn--ghost" href="{% url 'personnel:edit' request.location.code e.pk %}">ویرایش مشخصات</a>
     {% if e.is_active %}<a class="btn btn--ghost" href="{% url 'personnel:resign' request.location.code e.pk %}">ترک کار</a>
       <a class="btn btn--ghost link--danger" href="{% url 'personnel:deactivate' request.location.code e.pk %}">غیرفعال‌سازی (اصلاح اشتباه)</a>
     {% else %}<a class="btn btn--primary" href="{% url 'personnel:reactivate' request.location.code e.pk %}">فعال‌سازی دوباره (دوره‌ی جدید)</a>{% endif %}
+    {% if salary_fix_url %}<a class="btn btn--ghost" href="{{ salary_fix_url }}">اصلاح حقوق ماه‌های قبل</a>{% endif %}{# T-106: owner only #}
   </div>
 </details>
 {% endif %}

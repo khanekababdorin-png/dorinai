@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}اصلاح حقوق ماه‌های قبل{% endblock %}
+{% block content %}
+{# T-106 part 4 (owner only, D-124): ONE person — log changes, affected months now / after, preview, then confirm #}
+<div class="page-head"><h1>اصلاح حقوق: <bdi>{{ e.full_name }}</bdi></h1>{% url 'owner:salary_fix' as back %}{% include "branch/_back.html" with url=back label="فهرست" %}</div>
+{% if error %}<div class="msg msg--error" role="alert">{{ error }}</div>{% endif %}
+
+<section class="card">
+  <h2>تغییرهای حقوق در سوابق</h2>
+  <ul class="plines">
+  {% for c in changes %}<li class="pline pline--empty"><span class="pline__t">{{ c.at|jdate }} — {{ c.who|default:"—" }}</span>
+    <b class="pline__v">{% if c.old is None %}ثبت نشده{% else %}{{ c.old|rial }}{% endif %} ← {% if c.new is None %}ثبت نشده{% else %}{{ c.new|rial }}{% endif %}</b></li>
+  {% empty %}<li class="pline pline--empty"><span class="pline__t muted">در سوابق تغییری نیست.</span></li>{% endfor %}
+  </ul>
+</section>
+
+<form method="post" class="card form" novalidate>{% csrf_token %}
+  <h2>حقوق هر ماه</h2>
+  {% if diffs %}<fieldset class="field"><legend>تصمیم شما</legend>
+    <label><input type="radio" name="choice" value="{{ choices.APPLY }}"{% if choice != choices.KEEP %} checked{% endif %}> {{ choices.APPLY.label }}</label>
+    <label><input type="radio" name="choice" value="{{ choices.KEEP }}"{% if choice == choices.KEEP %} checked{% endif %}> {{ choices.KEEP.label }}</label>
+  </fieldset>{% else %}<input type="hidden" name="choice" value="{{ choices.APPLY }}">{% endif %}
+  <p class="hint">هر مبلغ از اول همان ماه به بعد حساب می‌شود. خالی = «ثبت نشده».</p>
+  {% for r in rows %}<div class="field"><label for="amt-{{ r.name }}">{{ r.label }}{% if r.newer %} <span class="pill pill--muted">تغییر جدیدتر</span>{% endif %}</label>
+    <input id="amt-{{ r.name }}" type="text" name="amount_{{ r.name }}" class="amount" dir="ltr" inputmode="numeric" autocomplete="off" value="{% if r.amount is not None %}{{ r.amount }}{% endif %}">
+    <div class="amount-preview" data-for="amt-{{ r.name }}" aria-live="polite"></div></div>{% endfor %}
+  <details class="field"><summary>افزودن ماه دیگر</summary>
+    <label for="add-m">از ماه</label>
+    <select id="add-m" name="add_month"><option value="">—</option>{% for v, l in add_choices %}<option value="{{ v }}"{% if v == add_month %} selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+    <label for="add-a">مبلغ (ریال)</label>
+    <input id="add-a" type="text" name="add_amount" class="amount" dir="ltr" inputmode="numeric" autocomplete="off" value="{{ add_amount }}">
+  </details>
+
+  {% if months %}<h2>ماه‌هایی که عوض می‌شود {% if stage == "preview" %}<span class="pill pill--warn">پیش‌نمایش</span>{% endif %}</h2>
+  <ul class="plines">{% for m in months %}<li><details class="pline"{% if stage == "preview" %} open{% endif %}>
+    <summary><span class="pline__t">{{ m.label }}{% if m.now.settled %} <span class="pill pill--good">تسویه‌شده</span>{% endif %}</span>
+      <b class="pline__v">مانده {% if m.now.remaining is None %}ناقص{% else %}{{ m.now.remaining|rial }}{% endif %} ← {% if m.after.remaining is None %}ناقص{% else %}{{ m.after.remaining|rial }}{% endif %}</b></summary>
+    <div class="pline__body"><dl class="kv kv--tight">
+      <div><dt>حقوق ماهانه</dt><dd>{% if m.now.salary is None %}ثبت نشده{% else %}{{ m.now.salary|rial }}{% endif %} ← {% if m.after.salary is None %}ثبت نشده{% else %}{{ m.after.salary|rial }}{% endif %}</dd></div>
+      <div><dt>قابل پرداخت</dt><dd>{% if m.now.payable is None %}ناقص{% else %}{{ m.now.payable|rial }}{% endif %} ← {% if m.after.payable is None %}ناقص{% else %}{{ m.after.payable|rial }}{% endif %}</dd></div>
+      <div><dt>پرداخت‌شده</dt><dd>{{ m.now.settlements|rial }}</dd></div></dl>
+      {% if m.payments %}<p>پرداخت‌های ثبت‌شده بعد از تغییر حقوق (شاید «مساعده»ی ماه بعد یا بیش‌پرداخت باشد؛ فقط با ✎ اصلاح کنید):</p>
+      <ul class="pline__list">{% for x in m.payments %}<li>{{ x.expense_date|jdate }} — {{ x.staff_kind_label }} — {{ x.amount|rial }}{% owner_pencil x %}</li>{% endfor %}</ul>{% endif %}
+    </div></details></li>{% endfor %}</ul>
+  {% elif stage == "preview" %}<p class="muted">با این انتخاب رقم هیچ ماهی عوض نمی‌شود.</p>{% endif %}
+
+  <div class="form__actions form__actions--bar">
+    {% if stage == "preview" %}<input type="hidden" name="token" value="{{ token }}">
+      <button type="submit" name="action" value="confirm" class="btn btn--primary">تأیید و ثبت</button>{% endif %}
+    <button type="submit" name="action" value="preview" class="btn {% if stage == 'preview' %}btn--ghost{% else %}btn--primary{% endif %}">پیش‌نمایش</button>
+    <a class="btn btn--ghost" href="{{ person_url }}">صفحه‌ی شخص</a>
+  </div>
+</form>
+{% endblock %}

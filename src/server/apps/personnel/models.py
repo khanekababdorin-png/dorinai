@@ -116,10 +116,8 @@ class Employee(models.Model):
         fields = (self.FOREIGN_OPTIONAL if self.is_foreign else self.IRANIAN_OPTIONAL) + self.PAY_FIELDS
         return [label for k, label in fields if getattr(self, k) in (None, "")]
 
-    @property
-    def pay_missing(self):
-        """T-049 (D-058): what the pay math needs and is missing (hire date / salary) — pay is then not computed."""
-        return [label for k, label in self.PAY_FIELDS if getattr(self, k) is None]
+    # (Superseded 1405/10/09 (2026-12-30), T-106 / D-124: the property `pay_missing` read the current salary for every
+    # month; what a MONTH lacks = personnel.services.month_pay_missing (MonthSalary.pay_missing).)
 
     @property
     def is_central(self):
@@ -416,3 +414,75 @@ class EmployeeOpening(models.Model):
         return {"employee": self.employee_id, "direction": self.direction, "amount": self.amount,
                 "start_date": self.start_date.isoformat(), "note": self.note,
                 "superseded_at": self.superseded_at.isoformat() if self.superseded_at else None}
+
+
+class SalaryRate(models.Model):
+    """T-106 (owner, D-124): the monthly salary HISTORY of one person. A salary changed on any day of a Jalali month
+    counts from the 1st of that month and for every later month; earlier months never change.
+
+    from_month = the 1st (Gregorian date) of a Jalali month; NULL = «از ابتدا» (before any dated row). amount NULL =
+    «ثبت نشده» from that month on (pay not computed, never zero). THE ONE reader = services.salary_for; THE ONE writer of a
+    normal change = services.set_salary (the owner's confirmed correction of earlier months =
+    services.correct_salary_history). Employee.monthly_salary is only a copy of the latest row. Never deleted."""
+
+    class Source(models.TextChoices):
+        MIGRATION = "migration", "انتقال حقوق ذخیره‌شده (به‌روزرسانی T-106)"
+        ENTRY = "entry", "ثبت حقوق"
+        CORRECTION = "correction", "اصلاح حقوق ماه‌های قبل (تأیید مالک)"
+
+    employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name="salary_rates")
+    from_month = models.DateField("از ماه", null=True, blank=True)
+    amount = models.BigIntegerField("حقوق ماهانه (ریال)", null=True, blank=True)
+    source = models.CharField("منبع", max_length=12, choices=Source.choices, default=Source.ENTRY)
+    created_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")  # null = migration
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    updated_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["employee_id", "from_month", "id"]
+        constraints = [
+            models.CheckConstraint(name="salary_rate_positive_or_empty",
+                                   condition=Q(amount__isnull=True) | Q(amount__gt=0)),
+            # NULLs are never equal (PostgreSQL), so the «از ابتدا» row needs its own conditional unique constraint
+            models.UniqueConstraint(fields=["employee", "from_month"], condition=Q(from_month__isnull=False),
+                                    name="uniq_salary_rate_month"),
+            models.UniqueConstraint(fields=["employee"], condition=Q(from_month__isnull=True),
+                                    name="uniq_salary_rate_start"),
+        ]
+
+    @property
+    def month_label(self):
+        from apps.core import jalali
+        if self.from_month is None:
+            return "از ابتدا"
+        jy, jm, _ = jalali.to_jalali(self.from_month)
+        return f"از {jalali.MONTHS[jm - 1]} {jalali.to_fa_digits(jy)}"
+
+    def snapshot(self):
+        return {"employee": self.employee_id, "from_month": self.from_month.isoformat() if self.from_month else None,
+                "amount": self.amount, "source": self.source}
+
+
+class SalaryReview(models.Model):
+    """T-106 (owner, D-124): the owner's decision on «اصلاح حقوق ماه‌های قبل» for ONE person — «همین مبلغ درست است»
+    (the history rows were written) or «این تغییر اصلاح اشتباه بود؛ ماه‌های قبل همین بماند» (nothing written).
+    `fingerprint` = the log entries decided on; the person comes back only when a NEW difference appears. A record of
+    a decision only: no pay calculation reads it."""
+
+    class Choice(models.TextChoices):
+        APPLY = "apply", "همین مبلغ درست است"
+        KEEP = "keep", "این تغییر اصلاح اشتباه بود؛ ماه‌های قبل همین بماند"
+
+    employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name="salary_reviews")
+    choice = models.CharField("تصمیم", max_length=8, choices=Choice.choices)
+    fingerprint = models.TextField("سوابق بررسی‌شده", blank=True)
+    rows = models.JSONField("ردیف‌های تأییدشده", null=True, blank=True)
+    created_by = models.ForeignKey(USER, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+    def snapshot(self):
+        return {"employee": self.employee_id, "choice": self.choice, "fingerprint": self.fingerprint, "rows": self.rows}

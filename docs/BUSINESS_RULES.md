@@ -1058,6 +1058,33 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   warning. Limits and the table of warnings: docs/DEVELOPER_GUIDE.md §13. Stage 1 connected the card page (expense,
   supplier payment, exit) and «خروج کالا»; the rest = BACKLOG «هشدار پیش از ثبت — مرحله ۲».
 
+* [DONE-REVIEW] (owner 1405/10/09 (2026-12-30), D-124, T-106) **A salary change never touches earlier months.**
+  (1) A monthly salary changed on any day of a Jalali month counts from the 1st of that same month and for all later
+  months. Earlier months never change, settled or not (example: changed on 29 Dey = counts from 1 Dey; Azar stays as it
+  was). Same rule for the three branches and the central staff. The month is the Jalali month of the day of the change
+  in Asia/Tehran. Two changes in one month: the last one counts for that month.
+  (2) The FIRST salary ever entered (at hiring, or later for a person saved without a salary) counts «از ابتدا», so
+  months that were «ناقص» get calculated. Clearing a salary = «ثبت نشده» from the current month on (those months
+  «ناقص», never zero); earlier months stay calculated. Saving other fields never changes a salary.
+  (3) Each month's pay (daily pay, base, leave bonus / deduction, half days, absence, overtime, payable, remaining,
+  settled, the balance, the final settlement, warnings, which month a payment settles) uses the salary OF THAT MONTH.
+  (Supersedes the reading of ONE current salary for every month, T-011a / D-057.) Who may change a salary is unchanged
+  (D-093: the owner; others only the first salary). Every change is audited with the old amount, the new amount and the
+  month it counts from. The person form says «از ۱ {ماه جاری} حساب می‌شود؛ ماه‌های قبل تغییر نمی‌کند»; the person page
+  shows the salary history (month, amount) to those who see the salary.
+  (4) The update itself changes no figure: each person gets one «از ابتدا» row equal to today's stored salary.
+  (5) Earlier months already wrong because of a change before this update are NEVER repaired by themselves (no
+  migration, command or page view). The owner's page «اصلاح حقوق ماه‌های قبل» (one line with a count in «منتظر شما»)
+  lists each person whose edit log gives an earlier worked month another salary than the one used now (not: months
+  inside «شروع از این موجودی»; a salary that went back to the old amount within the same month). Per person: the
+  changes from the log (date, who, old, new), each affected month now and after (payable, remaining, settled), and the
+  payments recorded after the change that belong to that month — shown only, fixed by hand with ✎. The owner chooses
+  «همین مبلغ درست است» (amounts prefilled from the log, editable) or «این تغییر اصلاح اشتباه بود؛ ماه‌های قبل همین
+  بماند»; a preview comes first; one person at a time; if data changed since the preview it is shown again. Confirming
+  writes only the salary history rows (a row of a newer normal change keeps its amount unless the owner types another);
+  audited before / after; a decided difference does not come back unless a new one appears. Opened from a person
+  («بیشتر», owner only) the same page is the ONLY way to correct a wrongly typed salary of an earlier month later on.
+
 * [DONE-REVIEW] (owner 1405/10/09 (2026-12-30), D-122, T-105 part B) **Dry goods, disposables, detergents, drinks;
   buying packages with a changeable size.**
   (1) Stock is kept in a base unit: عدد, کیلو or لیتر (لیتر added: decimals like کیلو). A goods item (not cold storage)

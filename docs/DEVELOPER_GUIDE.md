@@ -242,7 +242,7 @@ owner's user form (`accounts.forms._ExitAccessMixin`); THE rule `finance.service
 `personnel.services.CASHIER_FULL_DAY_FROM`, `cashier_full_day`, `overtime_halves_of` (`month_adjustments`,
 `adjustment_amount`), `month_days_rows` (`counted`, `half_shown`), `save_attendance_day`; read-only list
 `manage.py cashier_full_day_report`. **Salary owner-only**: `personnel.services.can_change_salary` /
-`check_salary_change` (`update_employee`, `EmployeeForm(salary_locked)`, `record_edit.lock_fields` / `save_edit`).
+`check_salary_change` (`update_employee`, `EmployeeForm(salary_locked)`, `record_edit.lock_fields` / `save_edit`). T-106 (D-124): the salary of a MONTH = `salary_for`, the writer = `set_salary` — see §14.
 **One live real balance**: constraint `uniq_live_real_balance` (migration finance/0005 dedupes safely),
 `finance.services.save_real_balance` (lock + supersede + retry).
 **Absence per date** (T-052, D-062) → `AttendanceDay.Kind.ABSENCE`; month total = `personnel.services.month_absence`
@@ -561,5 +561,24 @@ Existing own warnings kept as they are (state OWN; to be moved in stage 2, never
 the branch expense page (`branch.views._duplicates`), similar counterparty / item names (`parties/_similar_warning.html`,
 `warehouse.quick.similar`), the purchase 25 % lock (`warehouse.purchases`), dish rows «این مقدار درست است؟»
 (`warehouse.dishes.odd_rows`), the after-save balance message (`finance.services.source_balance_warning`, skipped when
-the window already showed it). The count difference stays in the count's last summary (unchanged). Not connected yet:
+the window already showed it), T-106 «اصلاح حقوق ماه‌های قبل» (a preview with a token before every save). The count difference stays in the count's last summary (unchanged). Not connected yet:
 BACKLOG «هشدار پیش از ثبت — مرحله ۲».
+
+## 14. Salary history (T-106, D-124)
+
+Rule (owner, 1405/10/09 (2026-12-30)): a salary changed on any day of a Jalali month counts from the 1st of that month
+and for later months; earlier months never change. Three branches + central, one engine.
+
+| Rule | The one function |
+|---|---|
+| Salary of a month | `personnel.services.salary_for(employee, jy, jm, rates=None)` — latest `SalaryRate` with from_month ≤ the 1st, else «از ابتدا», else None. Never `Employee.monthly_salary`. |
+| Read the history once | `salary_rates(employee)` (uses a `prefetch_related("salary_rates")`; loops pass `rates=`) |
+| Normal entry / change | `set_salary(request, employee=, amount=)` — first ever = «از ابتدا»; later = row of the current month (Tehran), corrected in place; clear = NULL row; same amount = nothing; D-093 check; AuditLog `employee.salary` (old, new, month). Callers: `create_employee`, `update_employee`, `owner.record_edit.save_edit`. |
+| The copy | `_sync_salary_copy` — the ONLY writer of `Employee.monthly_salary` (= latest row; forms, lists, `can_change_salary`, snapshot). Guard: `personnel/tests_t106.py GuardTests`. |
+| A month lacks pay data | `month_pay_missing(employee, salary)` → `MonthSalary.pay_missing`; `MonthSalary.salary` = that month's salary |
+| Form line / message | `salary_change_hint(employee)` |
+| Earlier months already wrong | `personnel/salary_fix.py`: `log_changes` (AuditLog employee.create / employee.update / owner.record_edit, `monthly_salary` in before/after), `differences`, `waiting` («منتظر شما»), `form_rows`, `preview`, `token`, `confirm` → `services.correct_salary_history` (owner only). Pages `owner:salary_fix`, `owner:salary_fix_person`. Never automatic. |
+
+Tests that create an `Employee` directly (not through `create_employee`) need a `SalaryRate` row, or the months are «ناقص».
+Migrations: `personnel/0017_t106_salary_rate` (schema), `personnel/0018_t106_salary_rate_data` (one «از ابتدا» row = the
+stored amount; safe twice).

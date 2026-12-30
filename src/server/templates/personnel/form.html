@@ -8,7 +8,7 @@
   {% if hint %}<p class="hint">{{ hint }}</p>{% else %}<p class="hint"><span data-nat-hint>ایرانی: فقط نام، نام خانوادگی و کد ملی اجباری است. اتباع: فقط نام و نام خانوادگی. بقیه را می‌توانید خالی بگذارید.</span> بدون تاریخ شروع به کار یا حقوق ماهانه، حقوق محاسبه نمی‌شود و «اطلاعات ناقص» نشان داده می‌شود. مشخصات کارمند فقط برای مالک و مدیر همین {% if request.location.kind == "kitchen" %}مرکز{% else %}شعبه{% endif %} دیده می‌شود.</p>{% endif %}
   {% for field in form %}
     {% if field.name == "monthly_salary" %}<div class="field{% if field.errors %} has-error{% endif %}"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}
-      <div class="amount-preview" data-for="{{ field.id_for_label }}" aria-live="polite"></div>{% for e in field.errors %}<div class="field__error">{{ e }}</div>{% endfor %}</div>
+      <div class="amount-preview" data-for="{{ field.id_for_label }}" aria-live="polite"></div>{% if field.help_text %}<div class="field__help">{{ field.help_text }}</div>{% endif %}{% for e in field.errors %}<div class="field__error">{{ e }}</div>{% endfor %}</div>
     {% else %}{% include "accounts/_field.html" %}{% endif %}
   {% endfor %}
   {% if doc_kinds %}{# T-067 (owner, D-087): documents straight from the phone's camera or gallery; photos are shrunk before sending #}

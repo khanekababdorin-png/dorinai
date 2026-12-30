@@ -56,7 +56,7 @@ from apps.core.money import format_amount
 from apps.core.names import OWNER, named
 from apps.core.suggest import normalize
 from .models import (Attendance, AttendanceDay, Employee, EmploymentPeriod, Half, RoleChange, SalaryAdjustment,
-                     half_date_label)
+                     SalaryRate, half_date_label)
 
 # (Superseded 1405/09/26 (2026-12-17), T-048 / D-057: DAYS_FOR_DAILY = 30 — every month now uses its real length.)
 GRACE_ONE = 11                # T-047 (owner, D-056): 11–25 worked days -> 1 off day and 1 leave day
@@ -201,6 +201,144 @@ def check_salary_change(user, employee, new_salary):
         raise err
 
 
+# ------------------------------------------------------------------ T-106 (owner, D-124): salary history
+
+SALARY_LABEL = "حقوق ماهانه"
+
+
+def salary_rates(employee):
+    """Every SalaryRate row of the person (one read; a page that prefetched «salary_rates» costs no query)."""
+    cache = getattr(employee, "_prefetched_objects_cache", None) or {}
+    if "salary_rates" in cache:
+        return list(employee.salary_rates.all())
+    return list(SalaryRate.objects.filter(employee_id=employee.pk))
+
+
+def _rate_on(rates, first_day):
+    """The row in force on `first_day` (the 1st of a month): the latest dated row on / before it, else «از ابتدا»."""
+    best = start = None
+    for r in rates:
+        if r.from_month is None:
+            start = r
+        elif r.from_month <= first_day and (best is None or r.from_month > best.from_month):
+            best = r
+    return best or start
+
+
+def salary_for(employee, jy, jm, rates=None):
+    """T-106 (owner, D-124) — THE ONE reader of a person's monthly salary FOR A MONTH: the latest SalaryRate row with
+    from_month ≤ the 1st of that Jalali month, otherwise the «از ابتدا» row, otherwise None (= «ثبت نشده»). Never falls
+    back to Employee.monthly_salary. `rates` = salary_rates(employee), passed by a loop over many months."""
+    row = _rate_on(salary_rates(employee) if rates is None else rates, month_bounds(jy, jm)[0])
+    return row.amount if row is not None else None
+
+
+def salary_month_start(today=None):
+    """The 1st of the Jalali month in which a salary change made `today` (Asia/Tehran) counts."""
+    return jalali.month_start(today or timezone.localdate())
+
+
+def salary_change_hint(employee=None, today=None):
+    """The one line beside the salary field of the form (and after saving)."""
+    if employee is None or not any(r.amount is not None for r in salary_rates(employee)):
+        return "اولین حقوق از شروع کار حساب می‌شود."
+    jy, jm = month_of(salary_month_start(today))
+    return f"از ۱ {jalali.MONTHS[jm - 1]} حساب می‌شود؛ ماه‌های قبل تغییر نمی‌کند."
+
+
+def _sync_salary_copy(employee):
+    """Keeps Employee.monthly_salary = the amount of the LATEST history row (forms, lists, can_change_salary, snapshot).
+    The only code that writes that column (guard test personnel/tests_t106.py). No pay calculation reads it."""
+    rates = list(SalaryRate.objects.filter(employee_id=employee.pk))
+    dated = [r for r in rates if r.from_month is not None]
+    latest = max(dated, key=lambda r: r.from_month) if dated else next((r for r in rates if r.from_month is None), None)
+    amount = latest.amount if latest is not None else None
+    Employee.objects.filter(pk=employee.pk).update(monthly_salary=amount)
+    employee.monthly_salary = amount
+    cache = getattr(employee, "_prefetched_objects_cache", None)
+    if cache:
+        cache.pop("salary_rates", None)          # the page reads the new history at once
+    return amount
+
+
+@transaction.atomic
+def set_salary(request, *, employee, amount, today=None):
+    """T-106 (owner, D-124) — THE ONE writer of a normal salary entry / change (person form, ✎ editor, new person).
+    Same transaction, the person's row locked, the month from timezone.localdate() (Asia/Tehran):
+    - the FIRST salary ever entered (at hiring, or later when it was saved empty) = the «از ابتدا» row, so months that
+      were «ناقص» get calculated;
+    - every later change = the row of the CURRENT month, created or corrected in place (two changes in one month: the
+      last one counts). The «از ابتدا» row is never changed here, not even in the hiring month;
+    - clearing the salary = a NULL row from the current month on; earlier months stay calculated.
+    The same amount as now = nothing is written. Who may change it = can_change_salary (D-093). Audited with the old
+    amount, the new amount and the month it counts from. Returns the written row, or None."""
+    locked = Employee.objects.select_for_update().get(pk=employee.pk)
+    old = locked.monthly_salary
+    if amount == old:
+        return None
+    if amount is not None and amount <= 0:
+        raise BusinessError("حقوق ماهانه باید بیشتر از صفر باشد (یا خالی بماند).")
+    check_salary_change(request.user, locked, amount)
+    rates = list(SalaryRate.objects.filter(employee_id=locked.pk))
+    first_entry = not any(r.amount is not None for r in rates)
+    if first_entry and amount is None:
+        first_entry = False      # finance-reviewer WARN: a stored copy without history is cleared from THIS month, audited
+    key = None if first_entry else salary_month_start(today)
+    row = next((r for r in rates if r.from_month == key), None)
+    before = row.snapshot() if row is not None else None
+    if row is None:
+        row = SalaryRate(employee=locked, from_month=key, created_by=request.user)
+    else:
+        row.updated_by, row.updated_at = request.user, timezone.now()
+    row.amount, row.source = amount, SalaryRate.Source.ENTRY
+    row.save()
+    _sync_salary_copy(employee)
+    when = "از ابتدا" if key is None else f"از ۱ {month_label(*month_of(key))}"
+    audit.log(request, "employee.salary", obj=row, location=locked.location, before=before,
+              after={**row.snapshot(), "old_amount": old, "new_amount": amount},
+              summary=f"حقوق ماهانه «{locked.full_name}»: {format_amount(old) if old is not None else 'ثبت نشده'} → "
+                      f"{format_amount(amount) if amount is not None else 'ثبت نشده'} ریال، {when}")
+    return row
+
+
+@transaction.atomic
+def correct_salary_history(request, *, employee, rows):
+    """T-106 (owner, D-124) — the owner's CONFIRMED correction of earlier months («اصلاح حقوق ماه‌های قبل», one person):
+    writes only the given history rows {from_month or None: amount or None} that differ from the stored ones (the page
+    prefills a row of a NEWER normal salary change with its own amount, so it is not overwritten unless the owner types
+    another amount). Owner only. Never deletes a row. Returns [(key, before, after)] actually changed."""
+    if not getattr(request.user, "is_owner", False):
+        raise BusinessError(named("اصلاح حقوق ماه‌های قبل فقط کار مالک است."))
+    locked = Employee.objects.select_for_update().get(pk=employee.pk)
+    current = {r.from_month: r for r in SalaryRate.objects.filter(employee_id=locked.pk)}
+    month_now = salary_month_start()
+    changed = []
+    for key, amount in rows.items():
+        if key is not None and (key != jalali.month_start(key) or key > month_now):
+            raise BusinessError("ماه حقوق معتبر نیست (فقط اول یک ماه گذشته یا ماه جاری).")
+        if amount is not None and amount <= 0:
+            raise BusinessError("حقوق ماهانه باید بیشتر از صفر باشد (یا خالی بماند).")
+        row = current.get(key)
+        if row is not None and row.amount == amount:
+            continue
+        before = row.snapshot() if row is not None else None
+        if row is None:
+            row = SalaryRate(employee=locked, from_month=key, created_by=request.user)
+        else:
+            row.updated_by, row.updated_at = request.user, timezone.now()
+        row.amount, row.source = amount, SalaryRate.Source.CORRECTION
+        row.save()
+        changed.append((key, before, row.snapshot()))
+        audit.log(request, "employee.salary_correction", obj=row, location=locked.location, before=before,
+                  after=row.snapshot(),
+                  summary=f"اصلاح حقوق ماه‌های قبل «{locked.full_name}» {row.month_label}: "
+                          f"{format_amount((before or {}).get('amount')) if (before or {}).get('amount') is not None else 'ثبت نشده'}"
+                          f" → {format_amount(amount) if amount is not None else 'ثبت نشده'} ریال")
+    if changed:
+        _sync_salary_copy(employee)
+    return changed
+
+
 # ------------------------------------------------------------------ employee: create / edit / deactivate
 
 @transaction.atomic
@@ -208,7 +346,10 @@ def create_employee(request, *, location, data):
     _check_write(request.user, location)
     d = clean_employee_data(data, request.user)
     _check_unique_name(location, d["first_name"], d["last_name"])
-    e = Employee.objects.create(location=location, created_by=request.user, **{k: d[k] for k in FIELDS})
+    e = Employee.objects.create(location=location, created_by=request.user,
+                                **{k: d[k] for k in FIELDS if k != "monthly_salary"})
+    if d["monthly_salary"] is not None:      # T-106 (D-124): the first salary = the «از ابتدا» row (THE ONE writer)
+        set_salary(request, employee=e, amount=d["monthly_salary"])
     if e.hire_date:     # T-049: no hire date yet = no employment period yet (created when the date is entered)
         EmploymentPeriod.objects.create(employee=e, start_date=e.hire_date, start_half=e.hire_half, created_by=request.user)
     audit.log(request, "employee.create", obj=e, location=location, after=e.snapshot(),
@@ -236,9 +377,13 @@ def update_employee(request, *, employee, data, role_from=None):
         raise err
     before = employee.snapshot()
     for k in FIELDS:
-        setattr(employee, k, d[k])
+        if k != "monthly_salary":            # T-106 (D-124): the salary only through set_salary (history row + copy)
+            setattr(employee, k, d[k])
     employee.updated_by, employee.updated_at = request.user, timezone.now()
-    employee.save()
+    employee.save(update_fields=[k for k in FIELDS if k != "monthly_salary"] + ["updated_by", "updated_at"])
+    salary_row = set_salary(request, employee=employee, amount=d["monthly_salary"])
+    employee.salary_note = (salary_change_hint(employee) if salary_row is not None and salary_row.from_month is not None
+                            else ("حقوق از شروع کار حساب می‌شود." if salary_row is not None else ""))
     if first is None and employee.hire_date and employee.is_active:   # T-049: hire date entered later = first period
         EmploymentPeriod.objects.create(employee=employee, start_date=employee.hire_date,
                                         start_half=employee.hire_half, created_by=request.user)
@@ -1111,6 +1256,7 @@ class MonthSalary:
     absence_deduction: int = 0
     full_paid: bool = False           # T-042: a «تسویه حقوق کامل» is recorded for this month
     pay_missing: list = field(default_factory=list)   # T-049: hire date / salary not entered -> pay not computed
+    salary: int | None = None         # T-106 (D-124): the monthly salary OF THIS MONTH (salary_for); None = «ثبت نشده»
     advances: int = 0
     settlements: int = 0
     payable: int | None = None        # None = incomplete (no attendance)
@@ -1170,12 +1316,19 @@ def half_day_pay(days, daily) -> int:
     return int(Decimal(days) * 2) * daily // 2
 
 
-def month_salary(employee, jy, jm, today=None) -> MonthSalary:
+def month_pay_missing(employee, salary) -> list:
+    """T-049 (D-058) per month (T-106): what this month's pay math lacks — hire date / this month's salary."""
+    out = [] if employee.hire_date is not None else ["تاریخ شروع به کار"]
+    return out + ([SALARY_LABEL] if salary is None else [])
+
+
+def month_salary(employee, jy, jm, today=None, rates=None) -> MonthSalary:
     start, end = month_bounds(jy, jm)
     r = MonthSalary(employee, jy, jm, start, end)
     r.month_days = month_days(jy, jm)                       # T-048 (D-057): real month length
-    r.pay_missing = employee.pay_missing                     # T-049 (D-058)
-    r.daily = (employee.monthly_salary or 0) // r.month_days
+    r.salary = salary_for(employee, jy, jm, rates)           # T-106 (D-124): the salary OF THIS MONTH
+    r.pay_missing = month_pay_missing(employee, r.salary)    # T-049 (D-058)
+    r.daily = (r.salary or 0) // r.month_days
     adv = Expense.objects.filter(employee=employee, employee_kind=Expense.EmployeeKind.ADVANCE,
                                  expense_date__gte=start, expense_date__lte=end)
     sett = Expense.objects.filter(_settlement_q(jy, jm, start, end), employee=employee,
@@ -1203,7 +1356,7 @@ def month_salary(employee, jy, jm, today=None) -> MonthSalary:
                               "حساب نمی‌شود. ماه حقوق آن را اصلاح کنید.")
         return r
     r.partial = r.worked_days < r.month_days
-    r.base = employee.monthly_salary if not r.partial else half_day_pay(r.worked_days, r.daily)
+    r.base = r.salary if not r.partial else half_day_pay(r.worked_days, r.daily)
     r.off_allowed = r.leave_allowed = leave_allowance(r.worked_days)      # T-047 grace rule
     r.due = due_date(jy, jm)
     r.attendance = a = Attendance.objects.filter(employee=employee, jyear=jy, jmonth=jm).first()
@@ -1290,9 +1443,10 @@ def employee_balance(employee, today=None, salaries=None) -> EmployeeBalance:
     else:
         return EmployeeBalance(None)
     total, months, unknown = (op.signed_amount if op else 0), [], False
+    rates = salary_rates(employee)                           # T-106: one read for every month
     m = first
     while m <= last:
-        r = (salaries or {}).get(m) or month_salary(employee, *m, today=today)   # `salaries`: already read by a page
+        r = (salaries or {}).get(m) or month_salary(employee, *m, today=today, rates=rates)   # `salaries`: read by a page
         if not r.out_of_period:
             months.append(r)
             if r.remaining is None:
@@ -1398,9 +1552,10 @@ def adjustment_amount(x, daily=None):
     if x.kind != SalaryAdjustment.Kind.OVERTIME:
         return x.amount
     if daily is None:
-        if x.employee.monthly_salary is None:
+        salary = salary_for(x.employee, x.salary_jyear, x.salary_jmonth)    # T-106: the salary of ITS month
+        if salary is None:
             return None
-        daily = x.employee.monthly_salary // month_days(x.salary_jyear, x.salary_jmonth)
+        daily = salary // month_days(x.salary_jyear, x.salary_jmonth)
     return overtime_pay(overtime_halves_of(x), daily)                  # T-074 (D-093)
 
 
@@ -1562,10 +1717,11 @@ class FinalSettlement:
 def final_settlement(employee, period) -> FinalSettlement:
     """«ترک کار»: final month by the pay rules − every unsettled advance (see module docstring)."""
     fy, fm = month_of(period.end_date)
-    fs = FinalSettlement(period, month_salary(employee, fy, fm))
+    rates = salary_rates(employee)                           # T-106: one read; each month uses its own salary
+    fs = FinalSettlement(period, month_salary(employee, fy, fm, rates=rates))
     y, m = month_of(period.start_date)
     while (y, m) < (fy, fm):
-        r = month_salary(employee, y, m)
+        r = month_salary(employee, y, m, rates=rates)
         if r.has_movement:
             if r.remaining is None:
                 fs.incomplete_months.append(r.label)
@@ -1593,7 +1749,7 @@ def describe(r: MonthSalary) -> str:
     """One-line explanation of the calculation (shown under the figures)."""
     if r.pay_missing:
         return ""
-    return (f"روزانه = {format_amount(r.employee.monthly_salary)} ÷ {jalali.to_fa_digits(r.month_days)} (روزهای همین ماه) "
+    return (f"روزانه = {format_amount(r.salary)} ÷ {jalali.to_fa_digits(r.month_days)} (روزهای همین ماه) "
             f"= {format_amount(r.daily)} ریال (گرد به پایین). ماه کامل همیشه همان حقوق ماهانه است؛ سهم آف و مرخصی (هر کدام): کمتر از ۱۱ روز کارکرد = ۰، ۱۱ تا ۲۵ روز = ۱، "
             f"۲۶ روز و بیشتر = ۲. نیم‌روز (مرخصی، آف، شروع بعدازظهر یا ترک کار صبح) = ۰٫۵ روز. "
             f"مرخصیِ بیشتر از سهم، روز به روز کم می‌شود؛ آف در حقوق اثری ندارد.")

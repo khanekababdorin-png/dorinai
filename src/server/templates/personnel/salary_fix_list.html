@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}اصلاح حقوق ماه‌های قبل{% endblock %}
+{% block content %}
+{# T-106 part 4 (owner only, D-124): people whose earlier months get another salary from the edit log than now #}
+<div class="page-head"><h1>اصلاح حقوق ماه‌های قبل</h1>{% url 'owner:dashboard' as back %}{% include "branch/_back.html" with url=back %}</div>
+<p class="hint">پیش از این به‌روزرسانی، تغییر حقوق ماه‌های قبل را هم عوض می‌کرد. برای هر نفر جدا تصمیم بگیرید؛ تا تأیید شما چیزی عوض نمی‌شود.</p>
+<ul class="plines">
+  {% for r in rows %}<li class="pline pline--empty"><a class="pline__t" href="{% url 'owner:salary_fix_person' r.e.pk %}"><bdi>{{ r.e.full_name }}</bdi> — {% if r.loc.kind == "kitchen" %}مرکزی{% else %}{{ r.loc.name }}{% endif %}</a>
+    <b class="pline__v">{{ r.months|fa }} ماه</b></li>
+  {% empty %}<li class="pline pline--empty"><span class="pline__t">موردی نیست.</span></li>{% endfor %}
+</ul>
+{% endblock %}

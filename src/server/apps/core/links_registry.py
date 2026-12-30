@@ -59,11 +59,16 @@ LINKS = {
     "personnel.attendance": (LIVE, "salary reads it"),
     "personnel.attendanceday": (LIVE, "salary reads it"),
     "personnel.employee": (SYNC, "hire date → first period (owner.record_edit._after_edit); end of work only through "
-                                 "personnel.services.deactivate_employee / resign_employee (closes the period)"),
+                                 "personnel.services.deactivate_employee / resign_employee (closes the period); T-106: "
+                                 "monthly_salary = a copy of the latest SalaryRate row, written only by "
+                                 "personnel.services._sync_salary_copy (set_salary / correct_salary_history)"),
     "personnel.employeeopening": (FIXED, "an opening amount and its date"),
     "personnel.employmentperiod": (LIVE, "salary reads it"),
     "personnel.rolechange": (LIVE, "salary / role read it"),
     "personnel.salaryadjustment": (LIVE, "salary reads it"),
+    "personnel.salaryrate": (LIVE, "T-106 (D-124): every month's pay reads the salary OF THAT MONTH live "
+                                   "(personnel.services.salary_for); a change counts from the 1st of its month on"),
+    "personnel.salaryreview": (FIXED, "T-106: the owner's decision on correcting earlier months (no figure is read from it)"),
     # ---- sales files
     "salesfiles.salesfile": (LIVE, "a replaced / voided file leaves the stock use at once (warehouse.use)"),
     "salesfiles.salesrow": (LIVE, "stock use and dish figures read the live file"),

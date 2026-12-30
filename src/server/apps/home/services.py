@@ -313,6 +313,7 @@ def _owner_extras(day, locs) -> dict:
     from apps.personnel.services import pending_bonuses
     from apps.salesfiles.services import owner_waiting
     from apps.sitefeed.services import unseen_count
+    from apps.core import prewarn
 
     waiting = {
         "bonuses": pending_bonuses(),                 # T-073 (D-092)
@@ -322,6 +323,7 @@ def _owner_extras(day, locs) -> dict:
         "shortages": branch.open_shortage_alerts(),   # T-054 (D-065): until «دیدم»
         "links": mismatched_documents(),              # T-101 (D-119): old documents whose three records differ
         "sales": owner_waiting(),                     # T-105 (D-121): sales files whose date waits for the owner
+        "warned": prewarn.unseen_count(),             # T-104 3e (D-123): records saved in spite of a warning
     }
     waiting["any"] = any(waiting.values())
     waiting["invoice_count"] = len(waiting["invoices"]) + len(waiting["changes"])     # a count of items, not money

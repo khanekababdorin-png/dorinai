@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}ثبت با وجود هشدار{% endblock %}
+{% block content %}
+{# T-104 part 3e (owner only, D-123): records saved in spite of a warning before saving (apps/core/prewarn.py) #}
+<div class="page-head"><h1>ثبت با وجود هشدار</h1>{% url 'owner:dashboard' as back %}{% include "branch/_back.html" with url=back %}</div>
+{% if unseen %}<form method="post" class="card form narrow">{% csrf_token %}
+  <p>{{ unseen|fa }} مورد تازه.</p>
+  <div class="form__actions"><button type="submit" class="btn btn--primary">دیدم</button></div></form>{% endif %}
+<section class="card"><ol class="timeline" aria-label="جدیدترین بالا">
+  {% for r in rows %}<li class="tl{% if r.is_new %} tl--wait{% else %} tl--off{% endif %}">
+    <span class="tl__date">{{ r.created_at|jdatetime }}</span>
+    <span class="tl__what">{% if r.location %}{{ r.location.name }} — {% endif %}{{ r.actor.label|default:r.actor_username }}</span>
+    <ul class="prewarn__list">{% for t in r.after.warnings %}<li>{{ t }}</li>{% endfor %}</ul>
+  </li>{% empty %}<li class="muted">موردی نیست.</li>{% endfor %}
+</ol></section>
+{% endblock %}

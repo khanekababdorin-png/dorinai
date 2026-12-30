@@ -8,6 +8,7 @@
     <li id="site-notice"{% if not waiting.site %} hidden{% endif %}><a class="chip" href="{% url 'sitefeed:comments' %}">نظر جدید سایت <b data-site-new>{% if waiting.site %}{{ waiting.site|fa }}{% endif %}</b></a></li>
     {% if waiting.shortages %}<li><a class="chip chip--alert" href="#cash-shortages" data-sheet="cash-shortages">کسری صندوق <b>{{ waiting.shortages|length|fa }}</b></a></li>{% endif %}
     {% if waiting.sales %}<li><a class="chip chip--alert" href="#sales-dates" data-sheet="sales-dates">تاریخ فایل فروش <b>{{ waiting.sales|length|fa }}</b></a></li>{% endif %}
+    {% if waiting.warned %}<li><a class="chip chip--alert" href="{% url 'owner:warnings' %}">ثبت با وجود هشدار <b>{{ waiting.warned|fa }}</b></a></li>{% endif %}{# T-104 3e #}
     {% if waiting.links %}<li><a class="chip chip--alert" href="#central-links" data-sheet="central-links">سند ناهمسان <b>{{ waiting.links|length|fa }}</b></a></li>{% endif %}
   </ul>
   <span class="waitline__none">چیزی منتظر شما نیست.</span>

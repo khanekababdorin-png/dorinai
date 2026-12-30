@@ -22,7 +22,7 @@
       <summary>+ هزینه</summary>
       <form method="post" action="{% url 'finance:card_save' request.location.code source.pk %}" class="form form--row" novalidate data-no-date-banner>
         {% csrf_token %}<input type="hidden" name="action" value="expense"><input type="hidden" name="date" value="{{ day|jinput }}">
-        {% if open_form == "expense" %}{% include "branch/_duplicate_warning.html" %}{% endif %}
+        {% if open_form == "expense" %}{% include "core/_prewarn.html" with fix_id="cx-amt" %}{% endif %}
         <div class="field{% if errors.category %} has-error{% endif %}"><label for="cx-cat">دسته‌ی هزینه <small class="muted">(اختیاری)</small></label>
           <input id="cx-cat" type="text" name="category" maxlength="80" autocomplete="off" data-suggest="expense.category" value="{% if open_form == 'expense' %}{{ post.category }}{% endif %}" placeholder="مثلاً نان، گوشت، حمل">
           {% if errors.category %}<div class="field__error">{{ errors.category }}</div>{% endif %}</div>
@@ -42,6 +42,7 @@
       <summary>+ پرداخت به تأمین‌کننده</summary>{# T-057 (owner, D-067): first «مرکزی» / «شعبه», then the person #}
       <form method="post" action="{% url 'finance:card_save' request.location.code source.pk %}" class="form form--row" novalidate data-no-date-banner>
         {% csrf_token %}<input type="hidden" name="action" value="supplier"><input type="hidden" name="date" value="{{ day|jinput }}">
+        {% if open_form == "supplier" %}{% include "core/_prewarn.html" with fix_id="id_card_pay_amount" %}{% endif %}
         {% for field in pay_form %}{% if field.is_hidden %}{{ field }}{% elif field.name == "day" %}{% elif field.name == "amount" %}<div class="field{% if field.errors %} has-error{% endif %}"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}
           <div class="amount-preview" data-for="{{ field.id_for_label }}" aria-live="polite"></div></div>{% else %}{% include "accounts/_field.html" %}{% endif %}{% endfor %}
         <input type="hidden" name="day" value="{{ day|jinput }}">
@@ -79,6 +80,7 @@
       <summary>+ خروج</summary>
       <form method="post" action="{% url 'finance:card_save' request.location.code source.pk %}" class="form form--row" novalidate data-no-date-banner>
         {% csrf_token %}<input type="hidden" name="action" value="exit"><input type="hidden" name="date" value="{{ day|jinput }}">
+        {% if open_form == "exit" %}{% include "core/_prewarn.html" with fix_id="cx-xamt" %}{% endif %}
         <div class="field{% if errors.title %} has-error{% endif %}"><label for="cx-title">نوع خروج</label>
           <select id="cx-title" name="title"><option value="">— انتخاب —</option>{% for v, l in exit_titles %}<option value="{{ v }}"{% if open_form == 'exit' and post.title == v %} selected{% endif %}>{{ l }}</option>{% endfor %}</select>
           {% if errors.title %}<div class="field__error">{{ errors.title }}</div>{% endif %}</div>
@@ -104,6 +106,7 @@
         <span class="entry-row__title"><bdi>{{ x.subject|default:x.category|default:"بدون شرح" }}</bdi>
           {% if x.badge %}<span class="pill pill--muted">{{ x.badge }}</span>{% endif %}
           {% if x.review %}<span class="pill pill--{{ x.review_kind }}">{{ x.review }}</span>{% endif %}
+          {% if x.warned %}<span class="pill pill--warn" title="با وجود هشدار ثبت شد">⚠ با هشدار</span>{% endif %}
           {% if x.by %}<small class="entry-row__by muted" title="ثبت‌کننده">{{ x.by }}</small>{% endif %}</span>
         <span class="entry-row__act">{% if can_edit_day and x.edit_url %}<a class="icon-btn" href="{{ x.edit_url }}" title="ویرایش" aria-label="ویرایش {{ x.subject|default:x.category }}">✎</a>{% else %}{% owner_pencil x.obj %}{% endif %}</span>
         <span class="entry-row__amt num-col">{{ x.amount|rial }}{% owner_delete x.obj back %}</span>{# T-090: owner only, any date #}

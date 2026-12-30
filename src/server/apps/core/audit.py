@@ -3,6 +3,8 @@ from .models import AuditLog
 
 ACTION_LABELS = {
     "owner.record_edit": "ویرایش مالک (✎)",
+    "warning.accepted": "ثبت با وجود هشدار",                 # T-104 part 3e (D-123)
+    "warning.seen": "دیدن هشدارهای ثبت‌شده (مالک)",
     "owner.record_delete": "حذف نرم توسط مالک",
     "owner.record_restore": "بازگردانی توسط مالک",
     "owner.delete": "حذف مالک (با امکان برگشت)",          # T-090 (D-106)

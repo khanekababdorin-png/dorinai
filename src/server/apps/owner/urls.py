@@ -12,6 +12,7 @@ urlpatterns = [
     path("", views.dashboard, name="dashboard"),
     path("more/", views.more, name="more"),                              # T-086: «بیشتر»
     path("audit/", views.audit_log, name="audit_log"),
+    path("warnings/", views.warnings_page, name="warnings"),                             # T-104 part 3e (D-123)
     path("cash/", views.cash_pick, name="cash"),                                       # T-028
     path("shortage/<int:pk>/seen/", views.shortage_seen, name="shortage_seen"),          # T-054 (D-065)
     path("allowances/", views.allowances, name="allowances"),                            # T-060 (D-074)

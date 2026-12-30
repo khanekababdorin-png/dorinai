@@ -1769,6 +1769,9 @@ fieldset.wh-off:disabled input, fieldset.wh-off:disabled select, fieldset.wh-off
 .chip:has(input:focus-visible) { outline: 3px solid var(--gold); outline-offset: 2px; }
 .chips-set { border: 0; margin: 0 0 8px; padding: 0; }
 .chips-set legend { font-weight: 800; margin-bottom: 6px; }
+[data-dish-name-form][hidden] { display: none !important; }      /* T-104 part 3c */
+.wh-dishhead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.wh-dishpen { min-height: 44px; font-size: 1rem; }
 .wh-inline { display: flex; gap: 8px; align-items: center; }
 .wh-inline input { flex: 1 1 auto; min-width: 0; }
 .wh-dfind .chips { margin: 10px 0 0; }
@@ -1844,6 +1847,17 @@ fieldset.wh-off:disabled input, fieldset.wh-off:disabled select, fieldset.wh-off
 .share-side--high { background: var(--ruby-800); border-color: var(--ruby-800); border-top-color: var(--gold); color: #fbf6ea; }
 .share-side--high .share-side__name, .share-side--high .share-side__total, .share-side--high dt, .share-side--high dd,
 .share-side--high small, .share-side--high .share-side__state { color: #fbf6ea; }
+/* T-104 part 3e: the one warning window before saving (core/_prewarn.html) */
+.prewarn { margin: 0 0 10px; }
+.prewarn[hidden] { display: none !important; }
+.prewarn__list { margin: 6px 0 10px; padding-inline-start: 1.2rem; }
+.prewarn__list li { margin: 4px 0; overflow-wrap: anywhere; }
+.prewarn .btn-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.prewarn .btn { min-height: 44px; }
+/* T-104 (owner only): the records of one side on tap */
+.share-recs { margin-top: 8px; padding-top: 6px; border-top: 1px dashed var(--line); }
+.share-recs > summary { cursor: pointer; font-weight: 800; min-height: 44px; display: flex; align-items: center; }
+.share-side--high .share-recs, .share-side--high .share-recs .person-recs__src { color: #fbf6ea; }
 
 /* ---- T-099 (owner): the simple warehouse — dish rows (one choice + amount, unit beside it), count wizard, pick tiles,
    steppers, the owner's stock table and «کسری و اضافه». Reuses the T-089 components; only what they lack is here. ---- */

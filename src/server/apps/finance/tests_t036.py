@@ -4,6 +4,7 @@ Temporary test database only; invented amounts."""
 from pathlib import Path
 
 from django.conf import settings
+from django.test import override_settings
 from django.urls import reverse
 
 from apps.branch import cash
@@ -118,6 +119,7 @@ class DecisionTests(Base):
         self.assertEqual(rv.status, ExpenseReview.Status.PENDING)
 
 
+@override_settings(PREWARN_ENABLED=True)            # T-104: the duplicate is a warning of core.prewarn
 class DuplicateTests(Base):
     def test_card_duplicate_warns_with_recorder_then_saves_on_confirm_every_branch(self):
         for code in BRANCHES:
@@ -133,9 +135,10 @@ class DuplicateTests(Base):
             self.assertEqual(r.status_code, 200)
             self.assertContains(r, "احتمالاً این هزینه قبلاً ثبت شده است")
             self.assertContains(r, self.owner.label)
-            self.assertContains(r, "باز هم ثبت شود")
+            # T-104 part 3e (D-123): the duplicate is one warning of THE shared window (core.prewarn)
+            self.assertContains(r, "درست است، ثبت شود")
             self.assertEqual(Expense.objects.filter(location=loc).count(), 1)  # not saved yet, never blocked
-            r = self.client.post(save, dict(data, description="گوشت", confirm_duplicate="1"))
+            r = self.client.post(save, dict(data, description="گوشت", warn_ok=r.context["prewarn"].token))
             self.assertEqual(r.status_code, 302)
             self.assertEqual(Expense.objects.filter(location=loc).count(), 2)
             # another amount -> no warning

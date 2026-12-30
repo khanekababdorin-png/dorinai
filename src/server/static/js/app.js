@@ -641,6 +641,19 @@
     }
     f.querySelectorAll('button[type="submit"]').forEach(function (b) { b.disabled = true; });
   });
+  // T-104 part 3e (owner, D-123): the warning window before saving — «اصلاح می‌کنم» closes it and goes to the field
+  // (the typed values are still in the form; the next «ثبت» checks again on the server)
+  document.addEventListener("click", function (e) {
+    var fix = e.target.closest && e.target.closest("[data-prewarn-fix]");
+    if (!fix) return;
+    e.preventDefault();
+    var box = fix.closest("[data-prewarn]"), id = fix.getAttribute("data-prewarn-fix");
+    if (box) box.hidden = true;
+    var el = id && document.getElementById(id);
+    if (el) { el.focus(); if (el.select) el.select(); }
+  });
+  var pw = document.querySelector("[data-prewarn]");
+  if (pw) { pw.scrollIntoView({block: "center"}); }
   window.addEventListener("pageshow", function () {
     document.querySelectorAll("form[data-submitted]").forEach(function (f) {
       delete f.dataset.submitted;

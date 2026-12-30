@@ -22,13 +22,13 @@ from apps.branch.forms import ExpenseForm, VoidForm
 from apps.branch.models import Expense, PaymentSource, PersonAccount
 from apps.branch.services import BusinessError, can_edit_day
 from apps.central import services as central_services
-from apps.core import audit, jalali
+from apps.core import audit, jalali, prewarn
 from apps.core.deleted import hide_deleted
 from apps.core.models import AuditLog, Location
 from apps.core.names import OWNER
 from apps.core.nexturl import follow_next
 from apps.core.money import format_amount
-from . import services
+from . import prechecks, services
 from .forms import (CentralOpeningForm, SupplierPaymentForm, ExitForm, OpeningForm, PersonForm, RealBalanceForm, ReasonForm,
                     SourceAddForm, SourceExitTitlesForm, SourceRenameForm)
 from .models import SourceExit
@@ -460,7 +460,7 @@ def cards_home(request):
     return redirect(_card_url(loc, found[0]) + q)
 
 
-def _render_card(request, source, day, post=None, errors=None, open_form="", duplicates=None):
+def _render_card(request, source, day, post=None, errors=None, open_form="", duplicates=None, prewarn=None):
     from . import cards
     loc = request.location
     today = timezone.localdate()
@@ -486,7 +486,7 @@ def _render_card(request, source, day, post=None, errors=None, open_form="", dup
         "exit_titles": services.exit_titles(loc, source=source, user=request.user) if edit_day else [],   # T-074
         **(_staff_context(loc, day) if edit_day and source.is_active else {}),
         "pay_form": pay_form, "post": post or {}, "errors": errors or {}, "open_form": open_form,
-        "real_obj": services.current_real(source, day), "duplicates": duplicates or []})
+        "real_obj": services.current_real(source, day), "duplicates": duplicates or [], "prewarn": prewarn})
 
 
 def _staff_context(loc, day):
@@ -543,17 +543,21 @@ def card_save(request, pk):
             amount = amount_of()           # T-037 (D-047): the category is optional for now
             if errors:
                 raise BusinessError("موارد قرمز را اصلاح کنید؛ چیزی ذخیره نشد.")
-            # T-036 (owner): a likely duplicate (same branch + date + card + amount, any user) -> warning with
-            # «باز هم ثبت شود»; never blocks.
-            dups = branch_services.likely_duplicate_expenses(loc, day, source, amount)
-            if dups and not p.get("confirm_duplicate"):
-                return _render_card(request, source, day, post=p, open_form="expense", duplicates=dups)
+            # T-104 part 3e (D-123): every warning BEFORE saving in ONE window (core.prewarn); the T-036 duplicate
+            # warning is one of them now. Warn only, never blocks.
+            cat = (p.get("category") or "").strip()
+            gate = prewarn.Gate(request, prechecks.expense(request.user, loc, source, day, amount, cat),
+                                {"a": action, "d": day, "m": amount, "c": cat, "s": source.pk})
+            if not gate.passed:
+                return _render_card(request, source, day, post=p, open_form="expense", prewarn=gate)
             with transaction.atomic():
                 e = cards.create_expense(request, loc, source=source, day=day, amount=amount,
                                          category=p.get("category", ""), description=p.get("description", ""),
                                          note=p.get("note", ""))
+                gate.record(request, e, loc)
             messages.success(request, f"هزینه‌ی {format_amount(e.amount)} ریال ثبت شد ({e.category}).")
-            _warn(request, services.expense_balance_warning(e))
+            if not any(w.code == "balance" for w in gate.warns):         # never two warnings for one thing
+                _warn(request, services.expense_balance_warning(e))
         elif action == "supplier":
             form = SupplierPaymentForm(p, location=loc, user=request.user)
             if not form.is_valid():
@@ -561,13 +565,20 @@ def card_save(request, pk):
                                " ".join(str(e) for errs in form.errors.values() for e in errs))
                 return _render_card(request, source, day, post=p, open_form="supplier")
             d = form.cleaned_data
-            kind, doc = parties_services.pay_supplier(
-                request, location=loc, source=source, counterparty=d["counterparty"], target=d["target"], day=day,
-                amount=d["amount"], note=d["note"], client_token=d["client_token"])
+            gate = prewarn.Gate(request, prechecks.supplier(request.user, loc, source, day, d["amount"]),
+                                {"a": action, "d": day, "m": d["amount"], "p": d["counterparty"].pk, "s": source.pk})
+            if not gate.passed:                                          # T-104 part 3e: warn before saving
+                return _render_card(request, source, day, post=p, open_form="supplier", prewarn=gate)
+            with transaction.atomic():                                   # finance review: save + its mark together
+                kind, doc = parties_services.pay_supplier(
+                    request, location=loc, source=source, counterparty=d["counterparty"], target=d["target"], day=day,
+                    amount=d["amount"], note=d["note"], client_token=d["client_token"])
+                gate.record(request, doc, loc)
             where = "مرکزی — از بدهی شعبه به مرکزی کم شد" if kind == "central" \
                 else "شعبه — فقط از حساب شعبه با او کم شد، نه از بدهی به مرکزی"
             messages.success(request, f"پرداخت {format_amount(doc.amount)} ریال به «{d['counterparty'].name}» ثبت شد ({where}).")
-            _warn(request, services.source_balance_warning(source, day, "پرداخت"))
+            if not any(w.code == "balance" for w in gate.warns):
+                _warn(request, services.source_balance_warning(source, day, "پرداخت"))
             if kind == "central":        # T-092b: neutral, only for a ticked counterparty; never blocks
                 _warn(request, parties_services.central_debt_overpaid(request.user, loc, d["counterparty"]))
         elif action == "staff":       # T-039 (D-049): «مساعده» / «تسویه حقوق» = one expense linked to the person
@@ -597,10 +608,18 @@ def card_save(request, pk):
                 errors["title"] = "نوع خروج را انتخاب کنید."
             if errors:
                 raise BusinessError("موارد قرمز را اصلاح کنید؛ چیزی ذخیره نشد.")
-            services.save_exit(request, location=loc, source=source, day=day, title=title, amount=amount,
-                               note=p.get("note", ""))
+            services.check_exit_write(request.user, title)               # the existing block first (never a warning)
+            gate = prewarn.Gate(request, prechecks.partner_exit(request.user, loc, source, day, amount, title),
+                                {"a": action, "d": day, "m": amount, "t": title, "s": source.pk})
+            if not gate.passed:                                          # T-104 part 3e: warn before saving
+                return _render_card(request, source, day, post=p, open_form="exit", prewarn=gate)
+            with transaction.atomic():
+                ex = services.save_exit(request, location=loc, source=source, day=day, title=title, amount=amount,
+                                        note=p.get("note", ""))
+                gate.record(request, ex, loc, texts=False)     # exit figures never kept in the log
             messages.success(request, "خروج ثبت شد و فقط از موجودی همین کارت کم شد.")
-            _warn(request, services.source_balance_warning(source, day, "خروج"))
+            if not any(w.code == "balance" for w in gate.warns):
+                _warn(request, services.source_balance_warning(source, day, "خروج"))
         elif action == "real":
             amount = amount_of(allow_zero=True)
             if errors:

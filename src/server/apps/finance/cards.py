@@ -49,6 +49,7 @@ class Entry:
     by: str = ""          # T-036: who recorded it (shown on every row)
     review: str = ""      # T-036: exit review status label (pending until the owner decides)
     review_kind: str = "" # pending / good / bad (colour only)
+    warned: bool = False  # T-104 part 3e: saved in spite of a warning (core.prewarn)
 
 
 def _with_next(url, nxt):
@@ -108,6 +109,16 @@ def entries(location, source, day, back, user=None):
                          edit_url=_with_next(reverse("parties:supplier_entry_edit", args=[code, p.pk]), back),
                          void_url=_with_next(reverse("parties:supplier_entry_void", args=[code, p.pk]), back),
                          owner_key="counterparty_entry", obj=p))
+    # T-104 part 3e (D-123): the small mark of a record saved in spite of a warning (core.prewarn, read live)
+    from apps.core import prewarn
+    marked = {}
+    for e in out:
+        o = getattr(e, "obj", None)
+        if o is not None:
+            label = o.__class__.__name__
+            if label not in marked:
+                marked[label] = prewarn.warned_ids(label)
+            e.warned = str(o.pk) in marked[label]
     return out
 
 

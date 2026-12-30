@@ -280,6 +280,10 @@ PILOT_SOFT_RULES = os.environ.get("DORIN_PILOT_SOFT_RULES", "0" if _TESTING else
 # database (server, dev). The test database starts without them (older tests count the items of a group); the load
 # itself is tested by calling it directly (apps/warehouse/tests_t105.py).
 WAREHOUSE_LOAD_T105 = os.environ.get("DORIN_WAREHOUSE_LOAD_T105", "0" if _TESTING else "1") == "1"
+# T-104 (D-123): the warning-before-saving window (apps/core/prewarn.py) is ON in every real database. The test
+# database starts with it off (older tests post entries on old days without the second tap); the warning tests switch it
+# on with override_settings(PREWARN_ENABLED=True) (apps/core/tests_t104_prewarn.py and the updated T-036 test).
+PREWARN_ENABLED = os.environ.get("DORIN_PREWARN", "0" if _TESTING else "1") == "1"
 
 # T-083: tests do not depend on the hour (home 15:00 rule); only `manage.py test` uses this.
 TEST_RUNNER = "apps.core.test_runner.DorinTestRunner"

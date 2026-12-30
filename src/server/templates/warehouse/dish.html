@@ -4,7 +4,15 @@
 {% block content %}
 {# T-094 (owner only): what ONE sold dish takes. Each branch deducts from its own stock. A change is a new version. #}
 {# T-095: one row editor, dish inside dish, shown name, «دیگر فروخته نمی‌شود». #}
-{% include "warehouse/_head.html" with title=name sub="کد "|add:code %}
+{# T-104 part 3c (owner): the name with a visible ✎; saving it (dish.js, fetch) never reloads the page, so no unsaved row is lost #}
+{% if back %}{% include "branch/_back.html" with url=back %}{% endif %}
+<div class="page-head wh-head wh-dishhead"><h1><span data-dish-name>{{ name }}</span> <small class="wh-head__sub">{{ "کد "|add:code|fa }}</small></h1>
+  <button type="button" class="btn btn--ghost btn--sm wh-dishpen" data-dish-pen aria-expanded="false" aria-controls="dish-name-form">✎ <span>نام</span></button></div>
+<form method="post" class="card wh-dishname" id="dish-name-form" data-dish-name-form novalidate>{% csrf_token %}<input type="hidden" name="action" value="name">
+  <label for="dish-shown">نام نمایشی</label>
+  <div class="wh-inline"><input id="dish-shown" name="shown_name" value="{{ dish_obj.shown_name }}" placeholder="{{ name }}" maxlength="200" autocomplete="off" data-no-dirty><button type="submit" class="btn btn--primary">ذخیره نام</button></div>
+  <p class="hint" data-dish-name-msg aria-live="polite">ردیف‌های پایین دست نمی‌خورند. نام فقط برای نمایش است؛ تطبیق فروش با کد غذا می‌ماند.</p>
+</form>
 {% if dish_obj.hidden %}<p class="pill pill--muted">دیگر فروخته نمی‌شود</p>{% endif %}
 {% if secret %}<p class="msg msg--warning wh-secret">محرمانه — فقط شما این ردیف‌ها را می‌بینید. هر غذایی که این کوبیده را دارد، آن را با تعداد برمی‌دارد.</p>{% endif %}
 {% if error %}<div class="msg msg--error" role="alert">{{ error }}</div>{% endif %}
@@ -28,11 +36,7 @@
   </div></fieldset>{% endif %}
   <div class="form__actions form__actions--bar"><button type="submit" class="btn btn--primary">ذخیره</button></div>
 </form>
-<details class="card wh-dishmore"><summary><strong>نام و وضعیت</strong></summary>
-  <form method="post" class="wh-dishname">{% csrf_token %}<input type="hidden" name="action" value="name">
-    <label for="dish-shown">نام نمایشی</label>
-    <div class="wh-inline"><input id="dish-shown" name="shown_name" value="{{ dish_obj.shown_name }}" placeholder="{{ name }}" maxlength="200" autocomplete="off"><button type="submit" class="btn btn--ghost">ذخیره نام</button></div>
-  </form>
+<details class="card wh-dishmore"><summary><strong>وضعیت</strong></summary>
   <form method="post">{% csrf_token %}{% if dish_obj.hidden %}<input type="hidden" name="action" value="show"><button type="submit" class="btn btn--ghost">دوباره در فهرست</button>{% else %}<input type="hidden" name="action" value="hide"><button type="submit" class="btn btn--ghost">دیگر فروخته نمی‌شود</button>{% endif %}</form>
 </details>
 {% if log %}<section class="card" aria-labelledby="wh-dlog"><div class="card__head"><h2 id="wh-dlog">تغییرها</h2></div>

@@ -88,6 +88,20 @@ def sources(loc, period, first, last):
     return list(live_files(loc).filter(kind=Kind.DAY, period_start__range=(first, last))), False
 
 
+def shown_names() -> dict:
+    """T-104 part 3c (owner): {dish code: the name the owner gave it in «آنالیز غذاها»} — DISPLAY ONLY; rows are still
+    matched by code. A confidential dish (koobideh) keeps the name read from the file."""
+    from django.apps import apps as django_apps          # read only, names only (the sales files import no other app)
+    Dish = django_apps.get_model("warehouse", "Dish")
+    return {c: n for c, n in Dish.objects.exclude(shown_name="").filter(secret=False)
+            .values_list("code", "shown_name")}
+
+
+def _named(names: dict) -> dict:
+    shown = shown_names()
+    return {c: shown.get(c) or n for c, n in names.items()}
+
+
 def fmt_qty(q):
     q = Decimal(q)
     text = f"{q.quantize(Decimal(1)):,}" if q == q.to_integral_value() else f"{q.quantize(Decimal('0.01')).normalize():,f}"
@@ -133,6 +147,7 @@ def build(locs, period, day: date, today: date) -> dict:
             if f.layout == Layout.INVOICE:
                 baskets[(file_id, invoice_no)].add(code)
                 invoice_money[(file_id, invoice_no)] += total
+    names = _named(names)                                       # T-104 part 3c: the owner's shown name, by code
     for box in (items, free):
         for it in box.values():
             it.name = names[it.code] or it.code
@@ -200,7 +215,7 @@ def trend(locs, end: date) -> list:
         for r in rows:
             names[r["code"]] = r["name"] or names.get(r["code"], r["code"])
             (now if r["file__period_start"] >= split else old)[r["code"]] += r["q"]
-        for code, name in names.items():
+        for code, name in _named(names).items():                # T-104 part 3c: shown name, matched by code
             a, b = old[code] / old_n, now[code] / now_n
             if max(a, b) < TREND_MIN or a <= 0:                # an item without sales before is new, not «suddenly risen»
                 continue

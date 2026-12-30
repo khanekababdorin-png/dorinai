@@ -221,4 +221,35 @@
       setUnit(row, find(id, row.querySelector("[data-pick-value]").value), true);
     });
   });
+  // T-104 part 3c (owner): the dish name ✎ — saved with fetch, the page is NOT reloaded (unsaved rows stay). Without
+  // JavaScript the form is shown and posts normally.
+  var pen = document.querySelector("[data-dish-pen]"), nf = document.querySelector("[data-dish-name-form]");
+  if (pen && nf) {
+    nf.hidden = true;                          // shown on ✎ (without JavaScript it stays visible)
+    pen.addEventListener("click", function () {
+      nf.hidden = !nf.hidden;
+      pen.setAttribute("aria-expanded", nf.hidden ? "false" : "true");
+      if (!nf.hidden) nf.querySelector("input[name=shown_name]").focus();
+    });
+    nf.addEventListener("submit", function (e) {
+      if (!window.fetch || !window.FormData) return;
+      e.preventDefault();
+      var msg = nf.querySelector("[data-dish-name-msg]"), btn = nf.querySelector("button[type=submit]");
+      btn.disabled = true;
+      fetch(window.location.pathname, {method: "POST", body: new FormData(nf), credentials: "same-origin",
+                                       headers: {"X-Requested-With": "fetch"}})
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          btn.disabled = false;
+          if (j.ok) {
+            document.querySelectorAll("[data-dish-name]").forEach(function (el) { el.textContent = j.name; });
+            msg.textContent = "نام ذخیره شد: " + j.name;
+            nf.hidden = true;
+            pen.setAttribute("aria-expanded", "false");
+            pen.focus();
+          } else { msg.textContent = j.error || "ذخیره نشد؛ دوباره امتحان کنید."; }
+        })
+        .catch(function () { btn.disabled = false; msg.textContent = "ذخیره نشد؛ اتصال را بررسی کنید."; });
+    });
+  }
 })();

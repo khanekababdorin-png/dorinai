@@ -273,13 +273,21 @@ def dish(request, code, ctx):
     if action in ("name", "hide", "show"):
         try:
             if action == "name":
-                svc.set_dish_info(request, code, shown_name_text=request.POST.get("shown_name") or "")
+                d = svc.set_dish_info(request, code, shown_name_text=request.POST.get("shown_name") or "")
+                if request.headers.get("X-Requested-With") == "fetch":
+                    # T-104 part 3c: saved in place (dish.js) — the page is not reloaded, unsaved rows stay
+                    from django.http import JsonResponse
+                    best = None if d.shown_name else svc.best_names()
+                    return JsonResponse({"ok": True, "name": svc.shown_name(code, d, best)})
                 messages.success(request, "نام ذخیره شد.")
             else:
                 svc.set_dish_info(request, code, hidden=action == "hide")
                 messages.success(request, "این غذا از فهرست کنار رفت؛ سوابقش می‌ماند." if action == "hide"
                                  else "این غذا دوباره در فهرست است.")
         except BusinessError as e:
+            if action == "name" and request.headers.get("X-Requested-With") == "fetch":
+                from django.http import JsonResponse
+                return JsonResponse({"ok": False, "error": str(e)}, status=400)
             messages.error(request, str(e))
         return redirect("warehouse:dish", dish_code=code)
     if request.method == "POST":

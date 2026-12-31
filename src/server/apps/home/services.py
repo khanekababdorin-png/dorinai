@@ -88,7 +88,7 @@ def build(user, *, now: datetime | None = None) -> dict:
     windows = cash_windows(spans)
     sales = [SalesTile(loc, day_total(loc, day, windows[loc.pk]), past_days(loc, day, HISTORY_DAYS, windows[loc.pk]))
              for loc in locs]
-    slips_wrong = [] if user.is_partner else [                      # T-107d (D-129): the last days of the sales history
+    slips_wrong = [                                                  # T-107d (D-129): the last days of the sales history
         {"loc": s.location, "day": t.day, "diff": t.slips_diff} for s in sales for t in s.history if t.slips_diff]
     accounts = branches_debt(locs, debt_day).rows                  # [(Location, Balance)] as of debt_day (T-092)
 

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}جمع هر هزینه در ماه{% endblock %}
+{% block content %}
+{# T-107d (owner, D-129): owner and partners, read only — apps/branch/expense_month.py #}
+<div class="page-head"><h1>جمع هر هزینه در ماه</h1>{% url 'home:dashboard' as back %}{% include "branch/_back.html" with url=back %}</div>
+<form method="get" class="card form em-pick">
+  <div class="field"><label for="em-m">ماه</label><select id="em-m" name="m">{% for v, l in months %}<option value="{{ v }}"{% if v == month %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+  <div class="field"><label for="em-q">نام هزینه</label><input id="em-q" type="search" name="q" value="{{ q }}" maxlength="80" autocomplete="off" list="em-names" placeholder="مثلاً نان">
+    <datalist id="em-names">{% for n in names %}<option value="{{ n }}">{% endfor %}</datalist></div>
+  <button type="submit" class="btn btn--primary">نمایش</button>
+</form>
+{% if q and titles|length > 1 %}<p class="note">نام‌های شبیه هم جدا آمده‌اند و با هم جمع نشده‌اند.</p>{% endif %}
+{% for t in titles %}
+<details class="card em-title"{% if q and forloop.first %} open{% endif %}>
+  <summary class="sumline"><span class="sumline__label"><bdi>{{ t.text }}</bdi></span><strong class="sumline__amt num">{{ t.total|rial }}</strong></summary>
+  <ul class="em-branches">{% for loc, n in t.branches %}<li class="sumline"><span class="sumline__label">{{ loc.name }}</span><span class="sumline__amt num">{{ n|rial }}</span></li>{% endfor %}</ul>
+  <details class="fold"><summary>پرداخت‌ها ({{ t.rows|length|fa }})</summary>
+    <ol class="timeline">{% for e in t.rows %}<li class="tl"><span class="tl__date">{{ e.expense_date|jshort }}</span>
+      <span class="tl__what">{{ e.location.name }} — <bdi>{{ e.payment_source.card_label }}</bdi></span><strong class="tl__amt num">{{ e.amount|rial }}</strong></li>{% endfor %}</ol></details>
+</details>
+{% empty %}<p class="card">{% if q %}در {{ month_label }} پرداختی با این نام ثبت نشده است.{% else %}در {{ month_label }} هزینه‌ای ثبت نشده است.{% endif %}</p>{% endfor %}
+{% if titles %}<p class="muted">مبلغ‌ها به ریال؛ هزینه‌های باطل‌شده حساب نشده‌اند.</p>{% endif %}
+{% endblock %}

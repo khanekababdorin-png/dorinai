@@ -27,6 +27,8 @@
 {% endif %}{% elif plain_ok %}
 <section class="card">
   <h2>ثبت فاکتور برای شعبه {{ loc.name }}</h2>
+{% else %}
+<p class="card">{{ no_plain }}</p>
 {% endif %}
   {% if plain_ok %}<form data-pw method="post" class="form narrow" novalidate{% if form.errors %} data-dirty{% endif %}>
     {% csrf_token %}

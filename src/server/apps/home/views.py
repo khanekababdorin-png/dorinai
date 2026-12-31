@@ -50,3 +50,23 @@ def flag_seen(request, pk):
     e = get_object_or_404(Expense, pk=pk, location__in=services.home_locations(u))
     ExpenseFlagSeen.objects.get_or_create(user=u, expense=e)
     return redirect(safe_next(request) or ("owner:dashboard" if u.is_owner else "home:dashboard"))
+
+
+@login_required
+def expense_month(request):
+    """T-107d (owner, D-129): «جمع پرداختی هر هزینه در ماه» — owner and partners only, read only."""
+    from django.utils import timezone
+    from apps.branch.expense_month import month_titles
+    from apps.personnel import services as ps
+    if not (request.user.is_owner or request.user.is_partner):
+        raise Http404
+    now = ps.month_of(timezone.localdate())
+    months = [ps.shift_month(*now, -n) for n in range(24)]
+    asked = ps.parse_month(request.GET.get("m"))
+    month = asked if asked in months else now
+    q = " ".join(request.GET.get("q", "").split())[:80]
+    every = month_titles(*ps.month_bounds(*month))
+    return render(request, "home/expense_month.html", {
+        "months": [(f"{y}/{m:02d}", ps.month_label(y, m)) for y, m in months], "month": f"{month[0]}/{month[1]:02d}",
+        "month_label": ps.month_label(*month), "q": q, "names": [t.text for t in every],
+        "titles": month_titles(*ps.month_bounds(*month), q) if q else every})

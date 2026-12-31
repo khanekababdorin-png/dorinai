@@ -28,6 +28,10 @@ from .models import CentralInvoice, CentralInvoiceChange
 from .views import invoice_warns
 
 
+# T-107d (owner, D-129): a NEW «فاکتور بدون کالا» — the owner only, whether the item forms are on or off
+NO_PLAIN = "فاکتور بدون کالا را فقط مالک ثبت می‌کند؛ فاکتور را با کالاهایش در «فروش به شعبه» ثبت کنید و اگر آن بخش خاموش است از مالک بخواهید روشنش کند."
+
+
 def branches():
     return Location.objects.filter(kind=Location.Kind.BRANCH, is_active=True, branch_ops_enabled=True).order_by("sort_order", "id")
 
@@ -212,8 +216,11 @@ def branch(request, code):
             return redirect(_url(loc))
         return _branch_page(request, loc, CentralInvoiceForm(initial={"invoice_date": timezone.localdate()}),
                             _sale_ctx(request, post=request.POST, error=err))
-    if request.method == "POST" and not _plain_allowed(request.user):          # T-107b part 8 (D-127)
-        raise PermissionDenied
+    if request.method == "POST" and not services.can_record_plain(request.user):      # T-107d (D-129): also with the item
+        messages.error(request, NO_PLAIN)                                               # forms switched off
+        page = _branch_page(request, loc, CentralInvoiceForm(), _sale_ctx(request) if sale else None)
+        page.status_code = 403
+        return page
     form = CentralInvoiceForm(request.POST or None, initial={"invoice_date": timezone.localdate()})
     if request.method == "POST" and form.is_valid():
         try:
@@ -246,7 +253,7 @@ def _branch_page(request, loc, form, sale_ctx):
     others = [c for c in services.open_changes(loc) if c.pk not in {x.pk for x in mine}]
     services.with_proposed(mine + others, request.user)                    # T-092: proposed item lines
     return render(request, "central/office_branch.html", {
-        "loc": loc, "form": form, "plain_ok": _plain_allowed(request.user), "own": own, "awaiting": services.awaiting(request.user, loc),
+        "loc": loc, "form": form, "plain_ok": services.can_record_plain(request.user), "no_plain": NO_PLAIN, "own": own, "awaiting": services.awaiting(request.user, loc),
         "changes_mine": mine, "branch_made": branch_made,
         "changes_other": others,
         # T-055 (owner; D-042 «central manager MAY see branch debt to central», PILOT D2): read-only, the ONE balance
@@ -448,13 +455,6 @@ def _purchase_page(request, template, **ctx):
     from apps.parties import services as parties
     return render(request, template, {**ctx, "window_hint": edit_window_message(),
                                       "supplier_debts": parties.central_supplier_debts(timezone.localdate())})
-
-
-def _plain_allowed(user):
-    """T-107b part 8 (D-127): a NEW «فاکتور بدون کالا» — the owner only (services.can_record_plain). Only while the item
-    forms of the warehouse are switched OFF the central manager keeps the plain form (it is the only one then); a partner
-    never has it (T-107c, D-128). Invoices already recorded stay visible, counted and editable as before."""
-    return services.can_record_plain(user) or (user.is_central_manager and not sale_on())
 
 
 @central_office_required

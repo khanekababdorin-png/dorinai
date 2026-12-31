@@ -1994,3 +1994,10 @@ input.amount--big { font-size: var(--t-big); font-weight: 900; min-height: 58px;
   animation: go-line 8s cubic-bezier(.08, .7, .2, 1) forwards; }
 @keyframes go-line { from { transform: scaleX(.04); } to { transform: scaleX(.94); } }
 @media (prefers-reduced-motion: reduce) { .go-line { animation: none; } }
+
+/* ---- T-107d part 3 (owner): «جمع هر هزینه در ماه» */
+.em-pick { display: grid; gap: 12px; }
+@media (min-width: 700px) { .em-pick { grid-template-columns: 1fr 2fr auto; align-items: end; } }
+.em-title > summary.sumline { justify-content: space-between; border-bottom: 0; flex-wrap: wrap; }
+.em-title .sumline__label { min-width: 0; overflow-wrap: anywhere; }
+.em-branches { list-style: none; margin: 0; padding: 0; }

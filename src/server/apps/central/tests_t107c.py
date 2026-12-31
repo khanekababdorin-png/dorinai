@@ -52,6 +52,22 @@ class PlainInvoiceTests(Base):
                     self.assertNotContains(self.client.get(f"/central-office/{loc.code}/"), "plain-invoice")
         self.assertFalse(CentralInvoice.objects.exists())
 
+    def test_the_central_manager_with_item_forms_on_and_off(self):
+        """T-107d (owner, D-129): refused in both, with one sentence on what to do instead."""
+        for on in (True, False):
+            with mock.patch("apps.central.office_views.sale_on", return_value=on):
+                for loc in self.branches:
+                    self.login(self.cm)
+                    url = f"/central-office/{loc.code}/"
+                    page = self.client.get(url).content.decode()
+                    self.assertNotIn('name="amount"', page)
+                    self.assertEqual("فقط مالک ثبت می‌کند" in page, not on)
+                    r = self.client.post(url, {"invoice_date": self.d, "amount": "5,000"})
+                    self.assertContains(r, "فاکتور بدون کالا را فقط مالک ثبت می‌کند", status_code=403)
+                    self.login(self.owner)
+                    self.assertContains(self.client.get(url), 'name="amount"')
+        self.assertFalse(CentralInvoice.objects.exists())
+
     def test_owner_records_it_as_before(self):
         for loc in self.branches:
             self.login(self.owner)

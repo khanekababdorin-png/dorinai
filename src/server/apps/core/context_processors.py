@@ -264,6 +264,7 @@ def owner_groups(section=None, cache=None, here=None):
                      # T-089 (D-105): one button for every account; «شروع از صفر» stays reachable from each account
                      ("شروع از این موجودی", reverse("owner:start_list"), ("owner:start", "owner:restart")),
                      ("حذف‌شده‌ها", reverse("owner:deleted_list"), ("owner:deleted", "owner:record_delete"))]),  # T-090
+        ("هزینه‌ها", [("جمع هر هزینه در ماه", reverse("home:expense_month"), ("home:expense_month",))]),      # T-107d (D-129)
         ("پرسنل و فایل‌ها", [("پرسنل شعب", reverse("owner:personnel"), ("owner:personnel",)),
                              ("فایل‌ها", reverse("owner:files"), ("owner:files", "files:"))]),
         ("تحلیل فروش", [("تحلیل فروش", reverse("sales:analysis"), ("sales:analysis",)),      # T-093c (D-111)

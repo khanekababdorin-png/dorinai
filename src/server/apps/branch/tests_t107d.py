@@ -36,7 +36,8 @@ class SlipsAndFileTests(FileSlipsBase):
                     note = self.note(code, user)
                     self.assertIn(">۱</span> ریال اختلاف", note)
                     self.assertIn(WARN, note)
-                self.assertNotIn(WARN, self.note(code, self.partner))                                     # read only
+                self.assertIn(WARN, self.note(code, self.partner))              # a partner acts as every branch's manager
+                self.assertNotIn(WARN, self.page(code, self.acct).content.decode())                   # read only
 
     def test_the_button_on_the_whole_day(self):
         self.file("fatemi")
@@ -128,6 +129,6 @@ class SlipsAndFileTests(FileSlipsBase):
         from django.utils import timezone
         from apps.home.services import build
         now = timezone.make_aware(datetime.combine(J(DAY), time(16)))
-        for user, n in ((self.owner, 1), (self.mgr["fatemi"], 1), (self.mgr["shahin"], 0), (self.partner, 0)):
+        for user, n in ((self.owner, 1), (self.mgr["fatemi"], 1), (self.mgr["shahin"], 0), (self.partner, 1)):
             self.assertEqual(len(build(user, now=now)["slips_wrong"]), n, user)
         self.assertEqual(build(self.owner, now=now + timedelta(days=1))["slips_wrong"][0]["diff"], 1)

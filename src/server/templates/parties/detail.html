@@ -22,7 +22,7 @@
       <div><dt>افتتاحیه</dt><dd>{% if a.opening %}{{ a.opening.amount|rial }} — {{ a.opening.direction_label }} از {{ a.opening.start_date|jdate }}{% else %}<span class="missing">ثبت نشده</span>{% endif %}</dd></div>
       <div><dt>فاکتورها</dt><dd>{{ a.invoices|rial }}</dd></div>
       <div><dt>پرداخت‌ها</dt><dd>{{ a.payments_all|rial }}</dd></div>
-      {% if a.writeoffs %}<div><dt>حذف اختلاف (مالک)</dt><dd>{{ a.writeoffs_abs|rial }} — {{ a.writeoffs_label }}</dd></div>{% endif %}
+      {% if a.writeoffs %}<div><dt>حذف اختلاف / تسویه نرم</dt><dd>{{ a.writeoffs_abs|rial }} — {{ a.writeoffs_label }}</dd></div>{% endif %}
       {% if a.returns %}<div><dt>مرجوعی بار</dt><dd>{{ a.returns|rial }}</dd></div>{% endif %}
     </dl>
     <div class="btn-row">

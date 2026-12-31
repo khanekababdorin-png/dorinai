@@ -2,7 +2,7 @@
     <ul class="debt-list">
       {% for a in supplier_debts.rows %}
       <li><span class="debt-list__name">{{ a.counterparty.name }}{% if not a.acc.is_active %} <small class="muted">(غیرفعال)</small>{% endif %}</span>
-        <span>{% if a.balance is None %}<span class="missing">افتتاحیه ثبت نشده</span>{% else %}<span class="debt-list__value">{{ a.balance|rial }}</span> <small>ریال</small>{% if a.balance < 0 %} <span class="pill pill--muted">{{ a.balance_label }}</span>{% endif %}{% endif %}</span></li>
+        <span>{% if a.balance is None %}<span class="missing">افتتاحیه ثبت نشده</span>{% else %}<span class="debt-list__value">{{ a.balance|rial }}</span> <small>ریال</small>{% if a.balance < 0 %} <span class="pill pill--muted">{{ a.balance_label }}</span>{% endif %}{% endif %}{% if soft_settle and a.acc.is_active and a.counterparty.is_active and a.balance and a.balance > 0 %} <a class="btn btn--ghost btn--sm" href="{% url 'office:soft_settle' a.acc.pk %}">تسویه کامل نرم</a>{% endif %}</span></li>
       {% empty %}<li><span class="missing">تأمین‌کننده‌ی مرکزی ثبت نشده</span></li>
       {% endfor %}
       {% if supplier_debts.rows %}

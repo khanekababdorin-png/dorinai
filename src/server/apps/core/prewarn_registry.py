@@ -72,7 +72,8 @@ REGISTRY = {
                     owner:deleted_list owner:invoice_clear owner:message_read owner:party_delete owner:party_detail
                     owner:party_edit owner:party_toggle owner:record_delete owner:restart_detail owner:shortage_seen
                     owner:source_add owner:source_delete owner:source_exit_titles owner:source_rename
-                    owner:source_toggle owner:warnings personnel:deactivate personnel:document_void
+                    owner:source_toggle owner:warnings owner:party_soft owner:soft_list owner:soft_limit
+                    parties:supplier_soft office:soft_settle office:soft_void personnel:deactivate personnel:document_void
                     personnel:reactivate personnel:resign sales:day_decide sales:day_upload sales:drop sales:files
                     sales:owner_date sales:owner_restore sales:void warehouse:pending warehouse:switches
                     website:discard website:info website:menu website:packs website:publish

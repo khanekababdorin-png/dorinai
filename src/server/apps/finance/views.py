@@ -111,6 +111,7 @@ def supplier_payment(request, pk):
     branch's debt to central and central's debt to the supplier; «بابت حساب شعبه»: the source and the branch's own
     account with the supplier. Both count as a branch expense."""
     from apps.parties import services as parties_services
+    from apps.parties.views import offer_soft
     loc = request.location
     src = get_object_or_404(PaymentSource, pk=pk, location=loc, is_active=True)
     form = SupplierPaymentForm(request.POST, location=loc, user=request.user)
@@ -132,6 +133,7 @@ def supplier_payment(request, pk):
     _warn(request, services.source_balance_warning(src, d["day"], "پرداخت"))
     if kind == "central":            # T-092b: neutral, only for a ticked counterparty; saving was never blocked
         _warn(request, parties_services.central_debt_overpaid(request.user, loc, d["counterparty"]))
+    offer_soft(request, doc.account)            # T-107b part 5b
     return redirect(_sources_url(loc, d["day"]))
 
 
@@ -521,6 +523,7 @@ def card_save(request, pk):
     on an error nothing is saved and the same form opens again with the typed values."""
     from apps.core.money import parse_amount
     from apps.parties import services as parties_services
+    from apps.parties.views import offer_soft
     from . import cards
     loc = request.location
     source = get_object_or_404(PaymentSource, pk=pk, location=loc)
@@ -587,6 +590,7 @@ def card_save(request, pk):
                 _warn(request, services.source_balance_warning(source, day, "پرداخت"))
             if kind == "central":        # T-092b: neutral, only for a ticked counterparty; never blocks
                 _warn(request, parties_services.central_debt_overpaid(request.user, loc, d["counterparty"]))
+            offer_soft(request, doc.account)            # T-107b part 5b
         elif action == "staff":       # T-039 (D-049): «مساعده» / «تسویه حقوق» = one expense linked to the person
             from apps.personnel import services as personnel
             from apps.personnel.payment_views import read_full

@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}سقف تسویه نرم مدیران{% endblock %}
+{% block content %}
+<div class="page-head"><h1>سقف تسویه نرم مدیران</h1></div>
+<form method="post" class="card form narrow" novalidate>{% csrf_token %}
+  <p>مدیر هر شعبه تا این مبلغ می‌تواند مانده‌ی کوچک بدهی ما را بدون پرداخت ببندد. یک سقف برای هر سه شعبه.</p>
+  <div class="field{% if error %} has-error{% endif %}"><label for="soft-limit">سقف (تومان)</label>
+    <input id="soft-limit" type="text" class="amount" dir="ltr" inputmode="numeric" name="limit" value="{{ raw }}" autocomplete="off">
+    {% if error %}<div class="field__error">{{ error }}</div>{% endif %}
+    <p class="hint">صفر یعنی مدیران اجازه ندارند. تسویه‌های قبلی تغییر نمی‌کند.</p></div>
+  <div class="form__actions"><button type="submit" class="btn btn--primary">ذخیره</button></div>
+</form>
+{% endblock %}

@@ -271,6 +271,7 @@ def owner_groups(section=None, cache=None, here=None):
         ("مسابقه", [("مسابقه",reverse("home:contest"), ("home:contest",))]),          # T-085 (D-100)
         ("تنظیمات", [("کاربران و آنلاین‌ها", reverse("accounts:user_list"), ("accounts:user",)),
                      ("حد هشدار کسری", reverse("owner:allowances"), ("owner:allowances",)),     # T-060 (D-074)
+                     ("سقف تسویه نرم مدیران", reverse("owner:soft_limit"), ("owner:soft_limit",)),      # T-107b (D-127)
                      ("سایت", reverse("website:home"), ("website:",)),
                      ("سوابق عملیات", reverse("owner:audit_log"), ("owner:audit_log", "owner:record")),
                      ("تغییر رمز", reverse("accounts:password_change"), ("accounts:password",))]),

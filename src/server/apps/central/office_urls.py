@@ -12,6 +12,9 @@ urlpatterns = [
     path("purchases/return/", v.purchase_return, name="purchase_return"),            # T-099: «برگشت به تأمین‌کننده»                                              # T-099 (owner)
     path("purchases/<int:pk>/edit/", v.purchase_edit, name="purchase_edit"),
     path("purchases/<int:pk>/void/", v.purchase_void, name="purchase_void"),
+    # T-107b (D-127): «تسویه کامل نرم» of a central counterparty — owner and partners only (never the central manager)
+    path("purchases/party/<int:pk>/soft/", v.soft_settle, name="soft_settle"),
+    path("purchases/soft/<int:pk>/void/", v.soft_void, name="soft_void"),
     # T-093a (owner): «ثبت خرید» — goods purchases (the form itself is on «purchases/»)
     path("purchases/goods/calc/", v.goods_calc, name="goods_calc"),
     path("purchases/goods/<int:pk>/edit/", v.goods_edit, name="goods_edit"),

@@ -291,6 +291,10 @@ def save_edit(request, obj, form):
         check_exit_write(request.user, new.title)
     if model._meta.label_lower == "parties.counterpartyentry":
         from apps.parties.services import GOODS_MSG, is_goods_entry
+        if old.soft:                      # T-107b (D-127): one amount = the whole debt of that moment
+            raise BusinessError("تسویه نرم اصلاح نمی‌شود؛ در صورت نیاز آن را باطل کنید.")
+        if not request.user.is_owner and (old.is_writeoff or new.is_writeoff):      # never a way around its limit
+            raise BusinessError(named("حذف اختلاف فقط با داشبورد مالک عوض می‌شود."))
         if is_goods_entry(old):           # T-093a: goods and debt change only together, on the purchase page
             raise BusinessError(GOODS_MSG)
         # T-088 (finance-reviewer WARN): «مرجوعی بار» is never made from / turned into another kind here (a payment

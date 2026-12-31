@@ -327,6 +327,8 @@ def _owner_extras(day, locs) -> dict:
         "warned": prewarn.unseen_count(),             # T-104 3e (D-123): records saved in spite of a warning
         "salary_fix": salary_fix.waiting_count(),     # T-106 (D-124): earlier months to correct, per person
     }
+    from apps.parties import soft
+    waiting["soft"] = soft.unseen().count()           # T-107b (D-127): soft settlements made by others
     waiting["any"] = any(waiting.values())
     waiting["invoice_count"] = len(waiting["invoices"]) + len(waiting["changes"])     # a count of items, not money
     return {

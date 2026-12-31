@@ -7,6 +7,7 @@ the branch's correction reason, and the invoices the branch recorded that wait f
 is shown read-only (amount + status, `services.balance`); its details and actions stay with the branch and the owner.
 Layout is ready for a future warehouse tab (itemised invoices); no warehouse code exists."""
 from django.contrib import messages
+from django.core.exceptions import PermissionDenied
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -514,6 +515,11 @@ def purchases(request):
     for r in rows:
         r.can_edit = not r.is_void and parties.can_write_central_purchase(request.user, r)
         r.goods_id = goods.get(r.pk)
+    from apps.parties import soft
+    sees_soft = request.user.is_owner or request.user.is_partner        # T-107b (D-127): never the central manager
+    soft_rows = soft.recent_central() if sees_soft else []
+    for r in soft_rows:
+        r.can_void = soft.can_void(request.user, r)
     today = timezone.localdate()
     return render(request, "central/purchases.html", {
         "g": goods_ctx or _goods_ctx(request),
@@ -521,7 +527,44 @@ def purchases(request):
         "form": form, "ret_form": ret_form, "ret_open": is_return_post,
         "rows": rows, "similar_msg": similar_msg, "window_hint": edit_window_message(),
         "supplier_debts": parties.central_supplier_debts(today), "day": today,
+        "soft_settle": sees_soft, "soft_rows": soft_rows,
         "office_tabs": [{"label": l, "url": u, "active": u == reverse("office:purchases")} for l, u, _ in office_tab_items()]})
+
+
+def _soft_only(request):
+    if not (request.user.is_owner or request.user.is_partner):
+        raise PermissionDenied
+
+
+@central_office_required
+def soft_settle(request, pk):
+    """T-107b part 5 (D-127): a CENTRAL counterparty — owner and partners only."""
+    from apps.parties.models import PartyAccount
+    from apps.parties.views import soft_page
+    _soft_only(request)
+    acc = get_object_or_404(PartyAccount.objects.select_related("counterparty", "location"), pk=pk, location__isnull=True)
+    return soft_page(request, acc, reverse("office:purchases") + "#supplier-debts")
+
+
+@central_office_required
+def soft_void(request, pk):
+    from apps.branch.forms import VoidForm
+    from apps.parties import services as parties
+    from apps.parties.models import CounterpartyEntry
+    _soft_only(request)
+    e = get_object_or_404(CounterpartyEntry, pk=pk, soft=True, account__location__isnull=True)
+    form, back = VoidForm(request.POST or None), reverse("office:purchases") + "#supplier-debts"
+    if request.method == "POST" and form.is_valid():
+        try:
+            parties.void_entry(request, e, form.cleaned_data["reason"])
+        except BusinessError as err:
+            messages.error(request, str(err))
+        else:
+            messages.success(request, "تسویه نرم باطل شد؛ مانده به حالت قبل برگشت.")
+        return redirect(back)
+    return render(request, "branch/void_confirm.html", {
+        "form": form, "title": "ابطال تسویه نرم", "back_url": back,
+        "what": f"{e.account} — {format_amount(e.amount)} ریال — {jalali.format_date(e.entry_date)}"})
 
 
 def _return_form(request, parties, data, entry=None):

@@ -232,6 +232,7 @@ class Row:
     obj: object = None
     barats: list = field(default_factory=list)     # barat documents linked to this «پوز X» row
     is_void: bool = False                          # listed for traceability, never counted
+    is_soft: bool = False                          # T-107b: «تسویه نرم» (a write-off of our debt, never a payment)
 
     @property
     def is_writeoff(self):
@@ -342,9 +343,9 @@ def _all_rows(acc, op):
                                      e.payment_source and f"از منبع {e.payment_source.name}",
                                      return_details(e)) if x)
         rows.append(Row(day=e.entry_date, recorded_at=e.created_at, location=e.location, kind=e.kind,
-                        kind_label=e.get_kind_display() + (" (باطل)" if e.is_void else ""),
+                        kind_label=e.kind_name + (" (باطل)" if e.is_void else ""),
                         description=desc + (f" — دلیل ابطال: {e.void_reason}" if e.is_void else ""),
-                        amount=e.amount, signed=e.signed_amount, by=e.created_by.label, obj=e, is_void=e.is_void))
+                        amount=e.amount, signed=e.signed_amount, by=e.created_by.label, obj=e, is_void=e.is_void, is_soft=e.soft))
     for b in _expense_barats(acc):
         rows.append(Row(day=b.barat_date, recorded_at=b.created_at, location=b.location, kind="barat",
                         kind_label=f"پرداخت شعبه {b.location.name} (تسویه مرکزی)",
@@ -513,10 +514,19 @@ def _check_can_deactivate(accs):
         raise BusinessError("مانده‌ی باز دارد و غیرفعال نمی‌شود: " + "؛ ".join(problems) + ". " + DEACTIVATE_HINT)
 
 
+def writeoff_entry(request, a, reason, *, day, soft=False, client_token=None):
+    """THE ONE entry that closes the whole balance of Account `a` without money (write_off and parties.soft.settle)."""
+    kind = CounterpartyEntry.Kind.WRITEOFF_DOWN if a.balance > 0 else CounterpartyEntry.Kind.WRITEOFF_UP
+    return CounterpartyEntry.objects.create(counterparty=a.acc.counterparty, account=a.acc, location=a.acc.location,
+                                            kind=kind, entry_date=day, amount=abs(a.balance), description=reason[:300],
+                                            created_by=request.user, soft=soft, client_token=client_token)
+
+
 @transaction.atomic
 def write_off(request, *, acc, reason, confirm):
-    """T-075 (owner): OWNER ONLY. Writes off the WHOLE remaining balance of `acc` (either direction) as ONE new entry
-    of its own (kind writeoff_down / writeoff_up, no source, no money moves, never an expense), so the balance becomes
+    """T-075 (owner): OWNER ONLY, together with deactivating. (T-107b, D-127: closing only OUR small debt while the
+    account stays active is parties.soft.settle — same entry, its own rule of who and how much.)
+    Writes off the WHOLE remaining balance of `acc` (either direction) as ONE new entry of its own (kind writeoff_down / writeoff_up, no source, no money moves, never an expense), so the balance becomes
     0 and the account can be deactivated. Old records never change; the entry is in the history and the audit log."""
     _require_owner(request.user)
     reason = (reason or "").strip()
@@ -530,11 +540,8 @@ def write_off(request, *, acc, reason, confirm):
     if not a.balance:
         return None
     day = max(timezone.localdate(), a.opening.start_date)
-    kind = CounterpartyEntry.Kind.WRITEOFF_DOWN if a.balance > 0 else CounterpartyEntry.Kind.WRITEOFF_UP
     label_before = a.balance_label
-    e = CounterpartyEntry.objects.create(counterparty=acc.counterparty, account=acc, location=acc.location, kind=kind,
-                                         entry_date=day, amount=abs(a.balance), description=reason[:300],
-                                         created_by=request.user)
+    e = writeoff_entry(request, a, reason, day=day)
     audit.log(request, "counterparty_entry.writeoff", obj=e, location=acc.location, after=e.snapshot(),
               summary=f"حذف اختلاف جزئی {acc}: {format_amount(e.amount)} ریال ({label_before}) توسط مالک. دلیل: {reason}")
     return e
@@ -1008,9 +1015,14 @@ def void_entry(request, entry, reason, goods=False):
     if not goods and is_goods_entry(entry):
         raise BusinessError(GOODS_MSG)
     acc = entry.account
-    if entry.is_writeoff:
+    if entry.soft:
+        from .soft import check_void
+        check_void(request.user, entry)         # T-107b (D-127): the owner; a partner / manager only their own
+    elif entry.is_writeoff:
         _require_owner(request.user)            # T-075: write-offs are owner only, also their void
-    if acc.is_central:
+    if entry.soft:
+        pass
+    elif acc.is_central:
         _check_central_write(request.user, entry.kind, entry, entry.entry_date)
     else:
         _check_account_write(request.user, acc, entry.entry_date)
@@ -1022,7 +1034,7 @@ def void_entry(request, entry, reason, goods=False):
     entry.is_void, entry.voided_by, entry.voided_at, entry.void_reason = True, request.user, timezone.now(), reason.strip()[:300]
     entry.save()
     audit.log(request, "counterparty_entry.void", obj=entry, location=acc.location, before=before, after=entry.snapshot(),
-              summary=f"ابطال {entry.get_kind_display()} {acc}. دلیل: {reason}")
+              summary=f"ابطال {entry.kind_name} {acc}. دلیل: {reason}")
 
 
 # ------------------------------------------------------------------ barats

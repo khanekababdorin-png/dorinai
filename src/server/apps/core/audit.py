@@ -4,6 +4,9 @@ from .models import AuditLog
 ACTION_LABELS = {
     "owner.record_edit": "ویرایش مالک (✎)",
     "warning.accepted": "ثبت با وجود هشدار",                 # T-104 part 3e (D-123)
+    "soft_settle.create": "تسویه نرم طرف‌حساب (بدون پرداخت)",      # T-107b (D-127)
+    "soft_settle.limit": "تغییر سقف تسویه نرم مدیران (مالک)",
+    "soft_settle.seen": "دیدن تسویه‌های نرم (مالک)",
     "warning.seen": "دیدن هشدارهای ثبت‌شده (مالک)",
     "owner.record_delete": "حذف نرم توسط مالک",
     "owner.record_restore": "بازگردانی توسط مالک",

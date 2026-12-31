@@ -15,6 +15,11 @@
 
 <section class="card debt-card" id="supplier-debts"><details><summary class="card__head"><h2>بدهی مرکزی به تأمین‌کنندگان مرکزی</h2><span class="muted">تا {{ day|jdate }} — فقط برای دیدن</span></summary>
   {% include "parties/_supplier_debts.html" %}
+  {# T-107b (D-127): owner and partners only — the last soft settlements, own ones can be voided #}
+  {% if soft_rows %}<h3>تسویه‌های نرم</h3><ul class="file-list">{% for r in soft_rows %}<li class="file-item{% if r.is_void %} is-void{% endif %}">
+    <span class="file-item__name"><strong><bdi>{{ r.account.counterparty.name }}</bdi></strong> — <strong>{{ r.amount|rial }}</strong> ریال — {{ r.entry_date|jdate }}{% if r.is_void %} <span class="pill pill--bad">باطل‌شده</span>{% endif %}</span>
+    <span class="file-item__meta muted"><bdi>{{ r.created_by.label }}</bdi> — <bdi>{{ r.description }}</bdi></span>
+    {% if r.can_void %}<span class="btn-row"><a class="btn btn--ghost btn--sm link--danger" href="{% url 'office:soft_void' r.pk %}">ابطال</a></span>{% endif %}</li>{% endfor %}</ul>{% endif %}
 </details></section>
 
 <section class="card">

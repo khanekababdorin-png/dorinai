@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}تسویه کامل نرم{% endblock %}
+{% block content %}
+{# T-107b part 5 (D-127): closes only OUR remaining debt, without a payment; the account stays active #}
+<div class="page-head"><h1>تسویه کامل نرم</h1>{% include "branch/_back.html" with url=back_url %}</div>
+<section class="card box">
+  {% if error %}<div class="msg msg--error" role="alert">{{ error }}</div>{% endif %}
+  <div class="writeoff-item">
+    <div class="writeoff-item__who"><strong><bdi>{{ acc.counterparty.name }}</bdi></strong> — {{ acc.scope_label }}</div>
+    {% if a.balance is not None %}
+    <div class="writeoff-item__amt">{{ a.balance_toman.0|rial }}{% if a.balance_toman.1 %}٫{{ a.balance_toman.1|fa }}{% endif %} <small>تومان</small></div>
+    <div class="muted">= {{ a.balance_abs|rial }} ریال</div>
+    <div class="writeoff-item__dir">{{ a.balance_label }}</div>{% endif %}
+  </div>
+  {% if problem %}{% if problem != error %}<div class="msg msg--warning">{{ problem }}</div>{% endif %}
+  <div class="form__actions"><a class="btn btn--ghost" href="{{ back_url }}">بازگشت</a></div>
+  {% else %}
+  <form method="post" class="form">{% csrf_token %}
+    <input type="hidden" name="client_token" value="{{ token }}"><input type="hidden" name="shown" value="{{ a.balance }}">
+    <p>این مانده‌ی بدهی ما بدون پرداخت بسته می‌شود؛ حساب صفر می‌شود و فعال می‌ماند.</p>
+    <div class="field"><label for="id_reason">دلیل</label><input id="id_reason" name="reason" maxlength="300" required autocomplete="off" value="{{ reason }}"></div>
+    <div class="form__actions"><button type="submit" class="btn btn--primary">تأیید تسویه نرم</button>
+      <a class="btn btn--ghost" href="{{ back_url }}">انصراف</a></div>
+  </form>{% endif %}
+</section>
+{% endblock %}

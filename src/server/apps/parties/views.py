@@ -13,16 +13,17 @@ from django.core.exceptions import PermissionDenied
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.html import format_html
 
 from apps.accounts.permissions import branch_access, owner_required
 from apps.branch.forms import VoidForm
 from apps.branch.models import PaymentSource, PersonAccount
 from apps.branch.services import BusinessError, can_edit_day
 from apps.core.nexturl import follow_next
-from apps.core import jalali
+from apps.core import jalali, once
 from apps.core.models import AuditLog, Location
 from apps.core.money import format_amount
-from . import services
+from . import services, soft
 from .forms import (BranchAccountForm, CounterpartyEditForm, CounterpartyForm, EntryForm,
                     LedgerFilterForm, OpeningForm, ReasonForm)
 from .models import Counterparty, CounterpartyEntry, CounterpartyOpening, PartyAccount
@@ -79,6 +80,9 @@ class Urls:
     def entry_void(self, e):
         return self._r("party_entry_void", "supplier_entry_void", e.pk)
 
+    def soft(self, acc):
+        return self._r("party_soft", "supplier_soft", acc.pk)
+
     def toggle(self, acc):
         return self._r("party_account_toggle", "supplier_toggle", acc.pk)
 
@@ -100,6 +104,8 @@ def _ledger_page(request, acc, urls):
         r.edit_url = urls.entry_edit(r.obj) if r.editable and not r.is_writeoff else ""
         # T-075: a write-off is never edited; only the owner may void it
         r.void_url = urls.entry_void(r.obj) if r.editable and (request.user.is_owner or not r.is_writeoff) else ""
+        if r.is_soft:                       # T-107b: the owner always; a partner / manager only their own
+            r.void_url = urls.entry_void(r.obj) if soft.can_void(request.user, r.obj) else ""
         if r.editable and r.is_return:      # T-088: «مرجوعی بار» has its own form (weight, delivery) on «خرید مرکزی»
             r.edit_url = reverse("office:purchase_edit", args=[r.obj.pk])
             r.void_url = reverse("office:purchase_void", args=[r.obj.pk])
@@ -108,6 +114,7 @@ def _ledger_page(request, acc, urls):
         # T-089 (owner): the balance shown with its sign only — «−» = DORIN owes (display only, same figure)
         "balance_signed": -led.account.balance if led.account.balance is not None else None,
         "timeline": list(reversed(led.rows)),
+        "soft_url": "" if soft.refusal(request.user, acc, led.account.balance) else urls.soft(acc),      # T-107b (D-127)
         "can_manage": request.user.is_owner,          # opening / activate / deactivate: owner only (T-005)
         "filtered": bool(loc or date_from or date_to), "openings": acc.openings.select_related("created_by"),
         "before_label": services.balance_label(led.balance_before, acc),
@@ -170,6 +177,8 @@ def _entry_page(request, acc, urls, entry=None):
                     msg = source_balance_warning(e.payment_source, e.entry_date, "پرداخت")
                     if msg:
                         messages.warning(request, msg)
+                if e.kind == CounterpartyEntry.Kind.PAYMENT:
+                    offer_soft(request, acc, urls)                       # T-107b part 5b
                 if not entry and request.POST.get("next") == "suppliers" and urls.loc is not None:   # T-008 inline
                     return redirect(reverse("parties:suppliers", args=[urls.loc.code]))
                 return redirect(back)
@@ -196,8 +205,46 @@ def _entry_void_page(request, entry, urls):
             messages.success(request, "رویداد باطل شد؛ سابقه‌ی آن باقی است.")
         return redirect(back)
     return render(request, "branch/void_confirm.html", {
-        "form": form, "title": f"ابطال {entry.get_kind_display()}", "back_url": back,
+        "form": form, "title": f"ابطال {entry.kind_name}", "back_url": back,
         "what": f"{entry.account} — {format_amount(entry.amount)} ریال — {jalali.format_date(entry.entry_date)}"})
+
+
+def offer_soft(request, acc, urls=None):
+    """T-107b part 5b: right after a payment, when only a small debt of ours is left and this user may close it: one
+    line with a button. Never done by itself."""
+    a = soft.offer_after_payment(request.user, acc)
+    if a is None:
+        return
+    url = (urls or Urls(acc.location)).soft(acc) if not acc.is_central else central_soft_url(request.user, acc)
+    messages.info(request, format_html('از بدهی ما به «{}» فقط {} تومان مانده است. <a class="btn btn--ghost btn--sm" href="{}">'
+                                       'تسویه کامل نرم</a>', acc.counterparty.name, format_amount(a.balance // 10), url))
+
+
+def central_soft_url(user, acc):
+    return reverse("owner:party_soft" if user.is_owner else "office:soft_settle", args=[acc.pk])
+
+
+def soft_page(request, acc, back):
+    """T-107b part 5a: the exact amount, one sentence, one short reason, one confirm. The figure is read again when
+    confirming; if it changed nothing is saved and the new one is shown."""
+    if not soft.may_use(request.user, acc):
+        raise PermissionDenied
+    error, reason = "", ""
+    if request.method == "POST":
+        reason = request.POST.get("reason", "")
+        raw = request.POST.get("shown", "")
+        try:
+            e = soft.settle(request, acc=acc, shown=int(raw) if raw.isascii() and raw.isdigit() else None, reason=reason,
+                            client_token=request.POST.get("client_token"))
+        except BusinessError as err:
+            error = str(err)
+        else:
+            messages.success(request, f"تسویه نرم {format_amount(e.amount // 10)} تومان ثبت شد؛ بدهی ما به "
+                                      f"«{acc.counterparty.name}» بسته شد. پولی جابه‌جا نشد.")
+            return redirect(back)
+    a = services.account(acc)
+    return render(request, "parties/soft.html", {"acc": acc, "a": a, "problem": soft.refusal(request.user, acc, a.balance),
+                                                 "error": error, "reason": reason, "token": once.new(), "back_url": back})
 
 
 def _writeoff_page(request, *, cp=None, acc=None, back):
@@ -439,6 +486,46 @@ def party_account_toggle(request, pk):
 
 
 @owner_required
+def party_soft(request, pk):
+    return soft_page(request, _owner_acc(pk), Urls().ledger(_owner_acc(pk)))
+
+
+@owner_required
+def soft_list(request):
+    """T-107b part 5e: every soft settlement made by others (partners too); «دیدم» clears the home line."""
+    if request.method == "POST":
+        raw = request.POST.get("upto", "")
+        if raw.isascii() and raw.isdigit():
+            soft.mark_seen(request, raw)
+        return redirect("owner:soft_list")
+    new = set(soft.unseen().values_list("pk", flat=True))
+    rows = list(soft.by_others()[:100])
+    for r in rows:
+        r.is_new = r.pk in new
+        r.url = Urls().ledger(r.account)
+    return render(request, "parties/soft_list.html", {"rows": rows, "unseen": len(new), "upto": rows[0].pk if rows else 0})
+
+
+@owner_required
+def soft_limit(request):
+    """T-107b part 5d (owner only): the managers' one limit, in toman; 0 = managers may not."""
+    from apps.core.money import parse_amount
+    raw, error = str(soft.manager_limit() // 10), ""
+    if request.method == "POST":
+        raw = request.POST.get("limit", "")
+        try:
+            toman = parse_amount(raw)
+            parse_amount(toman * 10)
+            changed = soft.set_manager_limit(request, toman * 10)
+        except (ValueError, BusinessError) as e:
+            error = str(e)
+        else:
+            messages.success(request, "سقف ذخیره شد و از همین حالا اعمال می‌شود." if changed else "سقف همان قبلی است.")
+            return redirect("owner:soft_limit")
+    return render(request, "parties/soft_limit.html", {"raw": raw, "error": error, "limit": soft.manager_limit()})
+
+
+@owner_required
 def owner_balances(request):
     """T-006: the balance of EVERY account (central + every branch) on one page, with a filter: all / central / one
     branch. Read-only; balances come from services.account (no new formula). Correction = a new opening version."""
@@ -506,6 +593,12 @@ def supplier_new(request):
 @branch_access()
 def supplier(request, pk):
     return _ledger_page(request, _branch_acc(request, pk), Urls(request.location))
+
+
+@branch_access(write=True)
+def supplier_soft(request, pk):
+    acc = _branch_acc(request, pk)
+    return soft_page(request, acc, Urls(request.location).ledger(acc))
 
 
 @branch_access(write=True)

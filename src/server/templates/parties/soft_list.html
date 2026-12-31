@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}تسویه‌های نرم{% endblock %}
+{% block content %}
+<div class="page-head"><h1>تسویه‌های نرم</h1>{% url 'owner:dashboard' as back %}{% include "branch/_back.html" with url=back %}</div>
+{% if unseen %}<form method="post" class="card form narrow">{% csrf_token %}<input type="hidden" name="upto" value="{{ upto }}">
+  <p>{{ unseen|fa }} مورد تازه از مدیران و شرکا.</p>
+  <div class="form__actions"><button type="submit" class="btn btn--primary">دیدم</button></div></form>{% endif %}
+<section class="card"><ol class="timeline" aria-label="جدیدترین بالا">
+  {% for r in rows %}<li class="tl{% if r.is_new %} tl--wait{% else %} tl--off{% endif %}{% if r.is_void %} is-void{% endif %}"><details>
+    <summary><span class="tl__date">{{ r.entry_date|jdate }}</span><span class="tl__what"><bdi>{{ r.account.counterparty.name }}</bdi> — {{ r.account.scope_label }}{% if r.is_void %} <span class="pill pill--bad">باطل</span>{% endif %}</span>
+      <strong class="tl__amt num">{{ r.amount|rial }}</strong></summary>
+    <div class="tl__body"><p>{{ r.created_by.label }} — {{ r.created_at|jdatetime }}</p><p><bdi>{{ r.description }}</bdi></p>
+      <div class="btn-row"><a class="btn btn--ghost btn--sm" href="{{ r.url }}">گردش حساب</a>{% if not r.is_void %}<a class="btn btn--ghost btn--sm link--danger" href="{% url 'owner:party_entry_void' r.pk %}">ابطال</a>{% endif %}</div></div>
+  </details></li>{% empty %}<li class="tl tl--empty">موردی نیست.</li>{% endfor %}
+</ol></section>
+{% endblock %}

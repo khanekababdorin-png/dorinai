@@ -9,6 +9,7 @@ urlpatterns = [
     path(p + "suppliers/new/", views.supplier_new, name="supplier_new"),
     path(p + "suppliers/<int:pk>/", views.supplier, name="supplier"),
     path(p + "suppliers/<int:pk>/opening/", views.supplier_opening, name="supplier_opening"),
+    path(p + "suppliers/<int:pk>/soft/", views.supplier_soft, name="supplier_soft"),            # T-107b (D-127)
     path(p + "suppliers/<int:pk>/entry/", views.supplier_entry_new, name="supplier_entry_new"),
     path(p + "suppliers/<int:pk>/toggle/", views.supplier_toggle, name="supplier_toggle"),
     path(p + "suppliers/entries/<int:pk>/edit/", views.supplier_entry_edit, name="supplier_entry_edit"),

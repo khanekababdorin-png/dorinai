@@ -162,6 +162,11 @@ class CounterpartyEntry(VoidableModel):
         return self.kind in self.WRITEOFFS
 
     @property
+    def kind_name(self):
+        """The name shown to people: a soft settlement is «تسویه نرم», never «حذف اختلاف» (T-107b)."""
+        return "تسویه نرم" if self.soft else self.get_kind_display()
+
+    @property
     def is_return(self):
         return self.kind == self.Kind.SUPPLIER_RETURN
 
@@ -179,6 +184,8 @@ class CounterpartyEntry(VoidableModel):
                                        related_name="supplier_payments", verbose_name="منبع پرداخت")
     # T-016: one submitted form = at most one payment (double click / resubmit of «پرداخت به تأمین‌کننده»)
     client_token = models.CharField(max_length=64, null=True, blank=True, unique=True, editable=False)
+    # T-107b (D-127): a WRITEOFF_DOWN made by «تسویه کامل نرم» (parties.soft): our debt closed, the account stays active
+    soft = models.BooleanField("تسویه نرم", default=False, editable=False)
     updated_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     updated_at = models.DateTimeField(null=True, blank=True)
     # T-088 «مرجوعی بار» only (both optional, information only — never in a calculation): the weight handed back and
@@ -195,7 +202,9 @@ class CounterpartyEntry(VoidableModel):
 
     class Meta:
         ordering = ["-entry_date", "-id"]
-        constraints = [models.CheckConstraint(name="counterparty_entry_amount_positive", condition=Q(amount__gt=0))]
+        constraints = [models.CheckConstraint(name="counterparty_entry_amount_positive", condition=Q(amount__gt=0)),
+                       models.CheckConstraint(name="counterparty_entry_soft_only_our_debt",
+                                              condition=Q(soft=False) | Q(kind="writeoff_down"))]
 
     @property
     def signed_amount(self):
@@ -206,7 +215,8 @@ class CounterpartyEntry(VoidableModel):
                 "date": self.entry_date.isoformat(), "amount": self.amount, "description": self.description,
                 "external_ref": self.external_ref, "payment_source": self.payment_source_id, "is_void": self.is_void, "void_reason": self.void_reason,
                 "weight_kg": str(self.weight_kg) if self.weight_kg is not None else None, "return_of": self.return_of_id,
-                "stock_item": self.stock_item_id, "stock_qty": str(self.stock_qty) if self.stock_qty is not None else None}
+                "stock_item": self.stock_item_id, "stock_qty": str(self.stock_qty) if self.stock_qty is not None else None,
+                **({"soft": True} if self.soft else {})}
 
 
 class Barat(VoidableModel):

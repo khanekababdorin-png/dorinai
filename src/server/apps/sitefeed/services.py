@@ -34,7 +34,8 @@ PAGE_LIMIT = 200                 # the contract's maximum
 STATS_DAYS = 366                 # the contract's maximum
 BRANCHES = (("shahin", "شاهین"), ("shahrara", "شهرآرا"), ("fatemi", "فاطمی"))
 CLICK_KINDS = ("tel", "gmaps", "neshan")
-SLOT_W, BAR_W, TOP_H, BAR_H, DATE_H = 18, 9, 18, 100, 64      # T-095: the visits chart (px; narrower bars, turned dates)
+# T-095 / T-107c: the visits chart in px, drawn at real size for 16px numbers and (turned) dates; it scrolls sideways
+SLOT_W, DIGIT_W, BAR_W, TOP_H, BAR_H, DATE_H = 28, 11, 14, 26, 110, 112
 TEHRAN = ZoneInfo("Asia/Tehran")
 PERIODS = {"1m": (30, "۱ ماه"), "3m": (90, "۳ ماه"), "6m": (180, "۶ ماه"), "1y": (365, "۱ سال")}
 CUT = {"kind": 20, "branch": 100, "name": 100, "phone": 30, "message": 4000}
@@ -237,10 +238,11 @@ def chart(stats: dict, period: str):
     buckets = _buckets(daily, period)
     peak = max((b["visits"] for b in buckets), default=0)
     n = max(len(buckets), 1)
+    slot_w = max(SLOT_W, DIGIT_W * len(str(peak)) + 8)    # T-107c: the 16px counts of neighbours never touch
     for i, b in enumerate(buckets):                       # SVG geometry (no inline style: the CSP forbids it)
         b["pct"] = round(BAR_H * b["visits"] / peak) if peak else 0
-        slot = (n - 1 - i) * SLOT_W                      # RTL: oldest on the right
-        b["x"], b["cx"] = slot + (SLOT_W - BAR_W) / 2, slot + SLOT_W / 2
+        slot = (n - 1 - i) * slot_w                      # RTL: oldest on the right
+        b["x"], b["cx"] = slot + (slot_w - BAR_W) / 2, slot + slot_w / 2
         b["y"] = TOP_H + BAR_H - b["pct"]
         b["ty"] = b["y"] - 4                              # the count above the bar
         b["ly"] = TOP_H + BAR_H + 8                       # the date under the bar (turned)
@@ -257,7 +259,7 @@ def chart(stats: dict, period: str):
         c["pct"] = round(100 * c["total"] / top) if top else 0
     all_clicks = sum(c["total"] for c in clicks)
     return {"period": period, "label": label, "empty": False, "to": to, "start": start, "data_from": data_from,
-            "partial": first > start, "buckets": buckets, "peak": peak, "width": n * SLOT_W,
+            "partial": first > start, "buckets": buckets, "peak": peak, "width": n * slot_w, "bar_w": BAR_W,
             "height": TOP_H + BAR_H + DATE_H, "base_y": TOP_H + BAR_H, "daily": period == "1m",
             "visits_total": visits_total, "clicks": clicks, "clicks_total": all_clicks,
             # T-095 (owner): clicks per 100 visits of the period, and this week against the week before

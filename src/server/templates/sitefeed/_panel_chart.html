@@ -11,7 +11,7 @@
     {# Thursday and Friday in another colour; days before the first data are not drawn. Scrolls sideways on a phone. #}
     <div class="site-scroll table-wrap"><svg class="site-bars" width="{{ chart.width }}" height="{{ chart.height }}" viewBox="0 0 {{ chart.width }} {{ chart.height }}" role="img" aria-label="نمودار بازدید {{ chart.label }}">
       <line class="site-bars__base" x1="0" y1="{{ chart.base_y }}" x2="{{ chart.width }}" y2="{{ chart.base_y }}"></line>
-      {% for b in chart.buckets %}<rect class="site-bars__bar{% if b.we %} site-bars__bar--we{% endif %}" x="{{ b.x }}" y="{{ b.y }}" width="9" height="{{ b.pct }}"><title>{{ b.title }}: {{ b.visits|fa }} بازدید</title></rect>
+      {% for b in chart.buckets %}<rect class="site-bars__bar{% if b.we %} site-bars__bar--we{% endif %}" x="{{ b.x }}" y="{{ b.y }}" width="{{ chart.bar_w }}" height="{{ b.pct }}"><title>{{ b.title }}: {{ b.visits|fa }} بازدید</title></rect>
       <text class="site-bars__n" x="{{ b.cx }}" y="{{ b.ty }}" text-anchor="middle">{{ b.visits|fa }}</text>
       <text class="site-bars__d" x="{{ b.cx }}" y="{{ b.ly }}" transform="rotate(-90 {{ b.cx }} {{ b.ly }})" text-anchor="end" direction="ltr" dominant-baseline="middle">{{ b.label }}</text>{% endfor %}
     </svg></div>

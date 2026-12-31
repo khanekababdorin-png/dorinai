@@ -1841,8 +1841,8 @@ fieldset.wh-off:disabled input, fieldset.wh-off:disabled select, fieldset.wh-off
 /* T-095 (owner): the site visits chart — count above, turned date below, Thursday / Friday in another colour */
 .site-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 4px; }
 .site-bars__bar--we { fill: #b8892b; }
-.site-bars__n { fill: var(--ink); font-family: inherit; font-size: 11px; font-weight: 700; }
-.site-bars__d { fill: var(--ink-2); font-family: inherit; font-size: 11px; font-weight: 600; }
+.site-bars__n { fill: var(--ink); font-family: inherit; font-size: var(--t-min); font-weight: 700; }
+.site-bars__d { fill: var(--ink-2); font-family: inherit; font-size: var(--t-min); font-weight: 600; }
 .site-key { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; color: var(--ink-2); }
 .key--we { display: inline-block; width: 14px; height: 14px; border-radius: 3px; background: #b8892b; }
 .site-kinds { grid-column: 1 / -1; color: var(--ink-2); font-weight: 600; }

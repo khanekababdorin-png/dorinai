@@ -246,6 +246,25 @@ class CommentDisplayTests(Base):
 
 @CONF
 class ChartTests(Base):
+    def test_numbers_and_dates_are_readable(self):
+        """T-107c part 4 (owner): 16px text; the columns are wide enough for it, so the chart scrolls and never shrinks."""
+        from pathlib import Path
+        from django.conf import settings
+        css = (Path(settings.BASE_DIR) / "static/css/app.css").read_text(encoding="utf-8")
+        for name in ("n", "d"):
+            rule = css.split(f".site-bars__{name} {{", 1)[1].split("}", 1)[0]
+            self.assertIn("font-size: var(--t-min)", rule)
+        for visits in (7, 1234):
+            days = [{"date": f"2026-12-{d:02d}", "visits": visits, "clicks": {}} for d in range(1, 24)]
+            for p in ("1m", "3m", "6m", "1y"):
+                ch = services.chart({"to": "2026-12-23", "first_event": "2026-12-01", "days": days}, p)
+                xs = sorted(b["cx"] for b in ch["buckets"])
+                step = min((b - a for a, b in zip(xs, xs[1:])), default=ch["width"])
+                self.assertGreaterEqual(step, max(24, 10 * len(str(ch["peak"]))), (visits, p))
+                self.assertEqual(ch["width"], step * len(xs))
+                self.assertGreaterEqual(min(b["ty"] for b in ch["buckets"]), 16)          # the highest count is not cut
+                self.assertGreaterEqual(ch["height"] - ch["base_y"], 100)                 # room for a turned «۱۴۰۵/۱۰/۰۵»
+
     def test_charts_periods_partial_note_and_branch_clicks(self):
         self.login(self.owner)
         page = self.panel(FakeOpener(feed()), period="3m")

@@ -100,6 +100,7 @@ MIDDLEWARE = [
     "apps.core.dayselect.SelectedDayMiddleware",        # T-100: the chosen day stays on every page (display only)
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "apps.core.middleware.SecurityHeadersMiddleware",
+    "apps.core.prewarn.PrewarnMiddleware",              # T-107d: the one window before saving (last = next to the view)
 ]
 
 ROOT_URLCONF = "dorin.urls"

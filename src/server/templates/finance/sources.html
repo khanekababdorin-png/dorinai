@@ -26,7 +26,7 @@
     <div><span class="src-big__lbl">موجودی واقعی</span>{% if r.real is not None %}<strong>{{ r.real|rial }}</strong>{% else %}<span class="missing">ثبت نشده</span>{% endif %}</div>
   </div>
   {% if request.can_write and can_edit_day and r.source.is_active %}
-  <form method="post" action="{% url 'finance:real_balance' request.location.code r.source.pk %}" class="real-form">
+  <form data-pw method="post" action="{% url 'finance:real_balance' request.location.code r.source.pk %}" class="real-form">
     {% csrf_token %}<input type="hidden" name="date" value="{{ data.day|jinput }}">
     <input type="text" name="amount" class="amount" dir="ltr" inputmode="numeric" autocomplete="off" placeholder="موجودی واقعی" aria-label="موجودی واقعی {{ r.source.name }}" value="">
     <input type="hidden" name="note" value="">
@@ -67,7 +67,7 @@
   {% if p.form %}
   <details class="inline-form">
     <summary>+ ثبت هزینه از {{ r.source.name }}</summary>
-    <form method="post" action="{% url 'branch:expense_create' request.location.code %}" class="form" novalidate>
+    <form data-pw method="post" action="{% url 'branch:expense_create' request.location.code %}" class="form" novalidate>
       {% csrf_token %}<input type="hidden" name="next" value="sources">
       {% include "branch/_expense_source_fields.html" with form=p.form src=r.source %}
       <button type="submit" class="btn btn--primary btn--block">ثبت هزینه از {{ r.source.name }}</button>
@@ -76,7 +76,7 @@
   {% if p.pay_form %}
   <details class="inline-form">
     <summary>+ پرداخت به تأمین‌کننده از {{ r.source.name }}</summary>
-    <form method="post" action="{% url 'finance:supplier_payment' request.location.code r.source.pk %}?date={{ data.day|jinput }}" class="form" novalidate>
+    <form data-pw method="post" action="{% url 'finance:supplier_payment' request.location.code r.source.pk %}?date={{ data.day|jinput }}" class="form" novalidate>
       {% csrf_token %}
       <p class="hint">یک ثبت از موجودی «{{ r.source.name }}». «شعبه»: فقط از حساب این شعبه با تأمین‌کننده کم می‌شود. «مرکزی»: از بدهی شعبه به مرکزی و از بدهی مرکزی به تأمین‌کننده هم کم می‌شود (برچسب «تسویه مرکزی»). در هر دو حالت جزو هزینه‌های شعبه است.</p>
       {% for field in p.pay_form %}{% if field.is_hidden %}{{ field }}{% elif field.name == "amount" %}<div class="field{% if field.errors %} has-error{% endif %}"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}

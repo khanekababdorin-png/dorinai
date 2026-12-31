@@ -2,7 +2,7 @@
 {% block title %}{{ title }}{% endblock %}
 {% block content %}
 <div class="page-head"><h1>{{ title }}</h1>{% include "branch/_back.html" with url=back_url %}</div>
-<form method="post" class="card form narrow" novalidate{% if form.errors %} data-dirty{% endif %}>
+<form data-pw method="post" class="card form narrow" novalidate{% if form.errors %} data-dirty{% endif %}>
   {% csrf_token %}<input type="hidden" name="next" value="{{ back_url }}">{% if token %}<input type="hidden" name="client_token" value="{{ token }}">{% endif %}
   {% for e in form.non_field_errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
   {% if hint %}<p class="hint">{{ hint }}</p>{% endif %}

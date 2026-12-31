@@ -10,7 +10,7 @@
 {% if form_error %}<div class="msg msg--error" role="alert">{{ form_error }}</div>{% endif %}
 {% if errors and not form_error %}<div class="msg msg--error" role="alert">برخی موارد نیاز به اصلاح دارند. موارد قرمز را بررسی کنید.</div>{% endif %}
 
-<form method="post" class="form closing-form" novalidate{% if errors %} data-dirty{% endif %}{% if file_slips is not None %} data-file-slips="{{ file_slips|stringformat:"d" }}" data-file-day="{{ business_date|jinput }}"{% endif %}>
+<form data-pw method="post" class="form closing-form" novalidate{% if errors %} data-dirty{% endif %}{% if file_slips is not None %} data-file-slips="{{ file_slips|stringformat:"d" }}" data-file-day="{{ business_date|jinput }}"{% endif %}>
   {% csrf_token %}
   <input type="hidden" name="shift" value="{{ shift }}">
   <section class="card">

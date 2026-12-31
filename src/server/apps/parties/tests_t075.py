@@ -3,6 +3,7 @@
 double click once). All three branches. Invented amounts only."""
 from datetime import timedelta
 
+from django.test import override_settings
 from django.utils import timezone
 
 from apps.core import jalali
@@ -211,6 +212,7 @@ class CentralPurchaseTests(Base):
             self.login(self.mgr[code])
             self.assertEqual(self.client.get(self.URL).status_code, 404)
 
+    @override_settings(PREWARN_ENABLED=True)
     def test_similar_warning_never_blocks(self):
         self.login(self.owner)          # T-107b (D-127): a plain invoice is the owner's now
         self.post(self.gc, 10 * M, "tok-a")
@@ -218,15 +220,16 @@ class CentralPurchaseTests(Base):
         self.assertEqual(r.status_code, 200)
         page = r.content.decode()
         self.assertIn("برای این تأمین‌کننده امروز قبلاً فاکتور", page)
-        self.assertIn("باز هم ثبت شود", page)
-        self.assertIn("انصراف", page)
+        self.assertIn("ثبت با همین مقدار", page)
+        self.assertIn("اصلاح", page)
         self.assertFalse(CounterpartyEntry.objects.filter(client_token="tok-c").exists())
-        self.assertEqual(self.post(self.gc, 10_500_000, "tok-c", confirm_similar="1").status_code, 302)
+        self.assertEqual(self.post(self.gc, 10_500_000, "tok-c", warn_ok=r.prewarn_gate.token).status_code, 302)
         self.assertTrue(CounterpartyEntry.objects.filter(client_token="tok-c").exists())
         self.assertEqual(self.post(self.gc, 20 * M, "tok-d").status_code, 302)  # not close -> no warning
         # another invoice date -> no warning (the invoice date counts, not the day of entry)
         self.assertEqual(self.post(self.gc, 10 * M, "tok-e", day=self.today - timedelta(days=1)).status_code, 302)
 
+    @override_settings(PREWARN_ENABLED=True)
     def test_owner_central_invoice_gets_same_warning(self):
         o = req(self.owner)
         parties.save_entry(o, acc=self.gc, kind="invoice", entry_date=D, amount=4 * M)
@@ -237,8 +240,8 @@ class CentralPurchaseTests(Base):
         r = self.client.post(url, data)
         self.assertEqual(r.status_code, 200)
         self.assertIn("قبلاً فاکتور", r.content.decode())
-        self.assertEqual(self.client.post(url, {**data, "confirm_similar": "1"}).status_code, 302)
-        self.assertEqual(self.client.post(url, {**data, "confirm_similar": "1"}).status_code, 302)
+        for _ in range(2):                                      # confirmed, then a double tap: recorded once
+            self.assertEqual(self.client.post(url, {**data, "warn_ok": r.prewarn_gate.token}).status_code, 302)
         self.assertEqual(CounterpartyEntry.objects.filter(client_token="own-1").count(), 1)
 
     def test_edit_and_void_correct_the_debt_with_log(self):
@@ -246,8 +249,7 @@ class CentralPurchaseTests(Base):
         before = parties.account(self.gc).balance
         parties.save_entry(req(self.cm), acc=self.gc, kind="invoice", entry_date=self.today, amount=6 * M, client_token="tok-e1")
         e = CounterpartyEntry.objects.get(client_token="tok-e1")
-        r = self.client.post(f"{self.URL}{e.pk}/edit/", {"entry_date": jalali.format_input(self.today), "amount": "8,000,000",
-                                                          "confirm_similar": "1"})
+        r = self.client.post(f"{self.URL}{e.pk}/edit/", {"entry_date": jalali.format_input(self.today), "amount": "8,000,000"})
         self.assertEqual(r.status_code, 302)
         self.assertEqual(parties.account(self.gc).balance, before + 8 * M)
         self.assertTrue(AuditLog.objects.filter(action="counterparty_entry.update", object_id=str(e.pk)).exists())

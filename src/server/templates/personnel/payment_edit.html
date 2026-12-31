@@ -5,7 +5,7 @@
 {# T-107a (owner, D-126): THE one edit page of a staff payment — amount, source, date, note; void below. #}
 <div class="page-head"><h1>ویرایش پرداخت پرسنل</h1>{% include "branch/_back.html" with url=back_url %}</div>
 {% if error %}<div class="msg msg--error" role="alert">{{ error }}</div>{% endif %}
-<form method="post" class="card form narrow" novalidate{% if error %} data-dirty{% endif %}>
+<form data-pw method="post" class="card form narrow" novalidate{% if error %} data-dirty{% endif %}>
   {% csrf_token %}<input type="hidden" name="next" value="{{ back_url }}">
   <p><strong><bdi>{{ title }}</bdi></strong></p>
   {% if others %}<div class="msg msg--info">این پرداخت دو ردیف دارد (جمع {{ total|rial }} ریال). مبلغ فقط برای همین ردیف عوض می‌شود؛ منبع، تاریخ و توضیح برای هر دو.

@@ -3,11 +3,13 @@ above the source balance = warning only). Invented amounts only, temporary test 
 import datetime
 
 from django.contrib.messages import get_messages
+from django.test import override_settings
 
 from apps.branch import services as branch_services
 from apps.branch.models import Expense, PaymentSource
 from apps.central import services as central
 from apps.core import jalali
+from apps.core.testing import ask_then_confirm
 from apps.finance import services as finance
 from apps.parties import services as parties
 from apps.parties.models import CounterpartyEntry
@@ -81,6 +83,7 @@ class EveryPaymentCountedOnceTests(T014aBase):
             self.assertContains(self.client.get(f"/owner/?date={jalali.format_input(D)}"), format_amount(31 * M))
 
 
+@override_settings(PREWARN_ENABLED=True)            # T-107d: said BEFORE saving, in the one window
 class ExpenseWarningTests(T014aBase):
     def test_expense_above_balance_is_saved_with_a_warning_every_branch(self):
         for code in BRANCHES:
@@ -88,13 +91,14 @@ class ExpenseWarningTests(T014aBase):
             src, _ = self.bank_source(loc)
             finance.set_opening(req(self.owner), source=src, amount=1 * M, start_date=D, note="شمارش")
             self.login(self.mgr[code])
-            r = self.client.post(f"/branch/{code}/expenses/new/", {
+            msgs, r = ask_then_confirm(self.client, f"/branch/{code}/expenses/new/", {
                 "expense_date": jalali.format_input(D), "expense_time": "10:00", "amount": "3,000,000",
                 "description": "خرید بزرگ", "payment_source": src.pk})
             self.assertEqual(r.status_code, 302)                                         # never blocked
             self.assertTrue(Expense.objects.filter(location=loc, amount=3 * M, is_void=False).exists())
-            msgs = [str(x) for x in get_messages(r.wsgi_request)]
-            self.assertTrue(any("هشدار" in x and src.name in x for x in msgs), msgs)
+            self.assertTrue(any("موجودی منفی می‌شود" in x and src.name in x for x in msgs), msgs)
+            after = [str(x) for x in get_messages(r.wsgi_request)]
+            self.assertFalse(any("هشدار" in x for x in after), after)                    # never two warnings for one thing
             self.assertEqual(finance.computed_balance(src, D), -2 * M)
             self.client.get(f"/branch/{code}/")                                          # shows (clears) messages
             r = self.client.post(f"/branch/{code}/expenses/new/", {                    # within balance: no warning

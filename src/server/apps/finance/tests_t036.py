@@ -136,7 +136,7 @@ class DuplicateTests(Base):
             self.assertContains(r, "احتمالاً این هزینه قبلاً ثبت شده است")
             self.assertContains(r, self.owner.label)
             # T-104 part 3e (D-123): the duplicate is one warning of THE shared window (core.prewarn)
-            self.assertContains(r, "درست است، ثبت شود")
+            self.assertContains(r, "ثبت با همین مقدار")
             self.assertEqual(Expense.objects.filter(location=loc).count(), 1)  # not saved yet, never blocked
             r = self.client.post(save, dict(data, description="گوشت", warn_ok=r.context["prewarn"].token))
             self.assertEqual(r.status_code, 302)
@@ -162,7 +162,7 @@ class DuplicateTests(Base):
         self.assertContains(r, "احتمالاً این هزینه قبلاً ثبت شده است")
         self.assertContains(r, self.mgr["shahrara"].label)
         self.assertEqual(Expense.objects.filter(location=loc).count(), 1)
-        r = self.client.post(url, dict(data, confirm_duplicate="1"))
+        r = self.client.post(url, dict(data, warn_ok=r.context["prewarn"].token))      # T-107d: the shared window
         self.assertEqual(r.status_code, 302)
         self.assertEqual(Expense.objects.filter(location=loc).count(), 2)
 

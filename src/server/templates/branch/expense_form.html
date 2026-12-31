@@ -18,10 +18,9 @@
   {% endif %}
 </div>
 {% endif %}
-<form method="post" class="card form narrow" novalidate{% if form.errors %} data-dirty{% endif %}>
+<form data-pw method="post" class="card form narrow" novalidate{% if form.errors %} data-dirty{% endif %}>
   {% csrf_token %}{% if form_token %}<input type="hidden" name="client_token" value="{{ form_token }}">{% endif %}
   {% if request.POST.next %}<input type="hidden" name="next" value="{{ request.POST.next }}">{% endif %}
-  {% include "branch/_duplicate_warning.html" %}
   {% include "branch/_expense_form_fields.html" %}
   <div class="form__actions">
     <button type="submit" class="btn btn--primary">ذخیره</button>

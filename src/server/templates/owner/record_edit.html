@@ -4,7 +4,7 @@
 <div class="page-head"><h1>✎ ویرایش{% if user.is_owner %} مالک{% endif %} — {{ label }} #{{ obj.pk }}</h1>
   {% include "branch/_back.html" with url=back %}
 </div>
-<form method="post" class="card form narrow" novalidate data-dirty-watch>
+<form data-pw method="post" class="card form narrow" novalidate data-dirty-watch>
   {% csrf_token %}
   <input type="hidden" name="next" value="{{ back }}">
   {% for e in form.non_field_errors %}<div class="msg msg--error">{{ e }}</div>{% endfor %}

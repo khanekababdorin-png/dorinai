@@ -10,7 +10,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from apps.accounts.permissions import branch_access
-from apps.core import audit, jalali, once
+from apps.core import audit, jalali, once, prewarn
 from apps.core.db import lock_location
 from apps.core.deleted import hide_deleted
 from apps.core.models import AuditLog
@@ -276,10 +276,14 @@ def cash_save(request):
     except services.BusinessError as e:
         messages.error(request, f"{e} چیزی ذخیره نشد.")
         return _render_cash(request, day, post=request.POST, errors={"cc": str(e)})
+    from apps.finance import prechecks
+    before = prechecks.cash_state(loc, day)
     try:
         with transaction.atomic():
             result = cash.save_cash_grid(request, loc, day, request.POST)
             if "__saved__" in result:
+                if result["__saved__"]:                                  # T-107d: asked before the commit, one window
+                    prewarn.saved(request, cash.main_closing(loc, day), prechecks.cash_report(loc, day, before), loc)
                 result["__saved__"] = services.save_charcoal(request, loc, day, charcoal,
                                                              services.charcoal_unit(request.POST)) or result["__saved__"]
     except services.BusinessError as e:
@@ -375,7 +379,7 @@ def expense_list(request):
 def expense_create(request):
     loc = request.location
     form = ExpenseForm(request.POST or None, location=loc, initial=_expense_initial())
-    duplicates, token = [], request.POST.get("client_token")
+    token = request.POST.get("client_token")
     done = once.find(Expense, token, request.user)              # T-107a part 3: a second tap = the first record
     if done is not None and form.is_valid():
         d = form.cleaned_data
@@ -386,7 +390,8 @@ def expense_create(request):
         else:
             messages.success(request, f"هزینه‌ی {format_amount(done.amount)} ریال ثبت شد.")
             return redirect(f"{_url('branch:expense_list', loc)}?date={jalali.format_input(done.expense_date)}")
-    if request.method == "POST" and form.is_valid() and _date_ok(request, form, "expense_date")             and _salary_ok(request, form) and not (duplicates := _duplicates(request, form.cleaned_data)):
+    if request.method == "POST" and form.is_valid() and _date_ok(request, form, "expense_date") \
+            and _salary_ok(request, form):
         d = form.cleaned_data
         with transaction.atomic():
             lock_location(loc)
@@ -402,36 +407,22 @@ def expense_create(request):
             audit.log(request, "expense.create", obj=e, location=loc, after=e.snapshot(),
                       summary=f"هزینه {format_amount(e.amount)} ریال — {e.description}")
             review.on_expense_saved(request, e)    # owner oversight: marks only, never waits or blocks
+            from apps.finance import prechecks                   # T-107d (D-129): one window, also the T-036 duplicate
+            prewarn.saved(request, e, prechecks.expense(loc, e.payment_source, e.expense_date, e.amount, e.category,
+                                                        e.description, exclude=e.pk), loc)
         messages.success(request, f"هزینه‌ی {format_amount(e.amount)} ریال ثبت شد.")
-        _warn_source_balance(request, e)
         if request.POST.get("next") == "dashboard":
             return redirect("branch:dashboard", location_code=loc.code)
         if request.POST.get("next") == "sources":       # tab 2 «خرج‌کردها و موجودی کارت‌ها» (T-007)
             return redirect(f"{_url('finance:sources', loc)}?date={jalali.format_input(e.expense_date)}")
         return redirect(f"{_url('branch:expense_list', loc)}?date={jalali.format_input(e.expense_date)}")
-    return render(request, "branch/expense_form.html", {"form": form, "title": "ثبت هزینه", "duplicates": duplicates,
+    return render(request, "branch/expense_form.html", {"form": form, "title": "ثبت هزینه",
                                                         "form_token": token or once.new()})
 
 
 def _form_hash(loc, d):
     return once.digest("branch", loc.pk, *(d.get(k) for k in ("expense_date", "expense_time", "amount", "description",
                                                               "payment_source", "source_note", "salary_month")))
-
-
-def _duplicates(request, d):
-    """T-036 (owner): likely duplicates of a new expense (same branch + date + source + amount, any user). Empty when
-    the user already pressed «باز هم ثبت شود». A warning only: never blocks."""
-    if request.POST.get("confirm_duplicate"):
-        return []
-    return services.likely_duplicate_expenses(request.location, d["expense_date"], d["payment_source"], d["amount"])
-
-
-def _warn_source_balance(request, expense):
-    """T-016 / D-034: warning only, never blocks (the expense is already saved)."""
-    from apps.finance.services import expense_balance_warning      # local import: finance imports branch
-    msg = expense_balance_warning(expense)
-    if msg:
-        messages.warning(request, msg)
 
 
 def _own_expense(request, pk):
@@ -478,11 +469,17 @@ def expense_edit(request, pk):
                 review.on_expense_saved(request, e)
                 # T-029 / T-101 (D-119): the payments that follow it (supplier payment: barat + central payment)
                 central_services.sync_auto_payment(request, e, old_amount=before["amount"])
+                from apps.finance import prechecks               # T-107d: only about what was changed
+                warns = prechecks.expense(loc, e.payment_source, e.expense_date, e.amount, e.category, e.description,
+                                          exclude=e.pk)
+                moved = stored.payment_source_id != e.payment_source_id
+                prewarn.saved(request, e, prewarn.changed(
+                    {"amount": stored.amount, "date": stored.expense_date},
+                    {"amount": -1 if moved else e.amount, "date": e.expense_date}, warns), loc)
         except services.BusinessError as err:          # T-049: e.g. the central-staff double-use guard; nothing saved
             form.add_error(None, f"{err} چیزی ذخیره نشد.")
         else:
             messages.success(request, "تغییرات هزینه ذخیره شد.")
-            _warn_source_balance(request, e)
             return redirect(f"{_url('branch:expense_list', loc)}?date={jalali.format_input(e.expense_date)}")
     mismatch = central_services.doc_mismatch(e)       # T-101: an old mismatched document — the owner picks
     return render(request, "branch/expense_form.html", {"form": form, "title": "ویرایش هزینه", "expense": e,
@@ -748,10 +745,14 @@ def closing_form(request, pk=None):
         errors.update(perr)
         raw = praw
         if not errors:
+            from apps.finance import prechecks                            # T-107d: the same check as «گزارش صندوق»
+            before = prechecks.cash_state(loc, business_date)
             try:
-                closing = services.save_closing(request, location=loc, closing=closing, business_date=business_date,
-                                                shift=shift, manual_values=manual, new_receivables=new_rc,
-                                                payments=payments, note=raw["note"], person_lines=person_lines)
+                with transaction.atomic():
+                    closing = services.save_closing(request, location=loc, closing=closing, business_date=business_date,
+                                                    shift=shift, manual_values=manual, new_receivables=new_rc,
+                                                    payments=payments, note=raw["note"], person_lines=person_lines)
+                    prewarn.saved(request, closing, prechecks.cash_report(loc, business_date, before), loc)
             except services.BusinessError as e:
                 errors["__all__"] = str(e)
             else:
@@ -856,6 +857,8 @@ def receivable_create(request):
                                           note=d["note"].strip(), created_by=request.user)
             audit.log(request, "receivable.create", obj=r, location=loc, after=r.snapshot(),
                       summary=f"ثبت طلب قبلی {format_amount(r.amount)} ریال ({r.customer_label}).")
+            from apps.finance import prechecks
+            prewarn.saved(request, r, prechecks.receivable(r), loc)                             # T-107d
         messages.success(request, "طلب ثبت شد. اکنون می‌توانید وصول آن را در گزارش صندوق ثبت کنید.")
         return redirect("branch:receivable_list", location_code=loc.code)
     return render(request, "branch/receivable_form.html", {"form": form})

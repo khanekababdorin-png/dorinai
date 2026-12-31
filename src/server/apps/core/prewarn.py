@@ -5,10 +5,16 @@ PILOT: it only WARNS, it never blocks and never changes a figure. Blocks that ex
 How a form uses it (server side, every check on the server):
     warns = [...]                                   # Warn(...) from the check functions below / the app's own checks
     gate = prewarn.Gate(request, warns, figures)    # figures = the exact values the warnings are about
-    if not gate.passed:                             # warnings not confirmed yet -> NOTHING is saved
-        return render(... "prewarn": gate ...)      # the page shows ONE window with every warning (core/_prewarn.html)
     obj = save(...)                                 # the normal service (its own rules unchanged)
     gate.record(request, obj, location)             # saved in spite of a warning -> edit log + row mark + owner line
+
+T-107d (owner, stage 2): `gate = prewarn.ask(request, warns)` is the usual call. Warnings not confirmed yet = it raises
+`Held`: NOTHING is saved (inside transaction.atomic everything done so far is undone, so a form may save first, work out
+its warnings from the real new figures and ask before the commit — the blocks of the service then always come first).
+`PrewarnMiddleware` turns Held into the ONE window (core/_prewarn.html):
+* with JavaScript (app.js, forms marked `data-pw`) the form asks first with the header X-Prewarn-Check; that request never
+  saves (always rolled back) and the window opens over the page, which keeps everything typed, also chosen files;
+* without it the window is a small page that carries every typed value (core/prewarn_page.html).
 
 * the confirmation (`warn_ok`) is a signature of exactly the warnings and figures shown: change a figure and the check
   runs again; a double tap is stopped by the form's own duplicate guard (client token / duplicate warning).
@@ -40,6 +46,17 @@ LIMITS = {
     "old_days": 30,        # a business day older than this = «unusually old»
     "qty_times": 8,        # warehouse: quantity ≥ 8 × the usual quantity of the same item and place
     "price_times": 3,      # warehouse: price per unit ≥ 3 × (or ≤ ÷ 3) the last purchase price
+    # T-107d (stage 2)
+    "cash_part": 4,        # cash report: «کل صندوق» and «کل فیش» differ by ≥ 1/4 of «کل فیش»
+    "salary_times": 3,     # monthly salary ≥ 3 × (or ≤ ÷ 3) the person's own salary before
+    "size_times": 3,       # package content / yield / skewers per kilo ≥ 3 × (or ≤ ÷ 3) the value before
+    "name_alike": 0.88,    # two names this alike (0 … 1) = «similar name»
+    "dish_gram_low": 5,    # a dish row under this many grams (1 gram, or kilo typed as gram) …
+    "dish_gram_high": 5000,    # … or over this many
+    "dish_count_high": 30,     # … or more than this many of a counted thing
+    "count_part": 2,       # a count differs from the computed stock by ≥ 1/2 of it …
+    "count_min": 5,        # … and by at least 5 (kilo or pieces)
+    "count_empty_max": 5,  # an item written as 0 although the computed stock is above this
 }
 
 ACCEPTED, SEEN = "warning.accepted", "warning.seen"
@@ -49,7 +66,7 @@ ACCEPTED, SEEN = "warning.accepted", "warning.seen"
 class Warn:
     code: str              # stable id, e.g. "amount_far"
     text: str              # ONE short simple sentence (Persian), with the typed and the usual figure when allowed
-    field: str = ""        # the form field to go back to on «اصلاح می‌کنم»
+    field: str = ""        # the form field to go back to on «اصلاح»
 
 
 # ------------------------------------------------------------------ the checks shared by every form
@@ -91,6 +108,21 @@ def far_from_usual(amount, history, *, what="این مبلغ", field="amount", h
         return Warn(code, f"{what} ({format_amount(amount)} {unit}) خیلی کمتر از همیشه "
                           f"({format_amount(u)} {unit}) است{tail}.", field)
     return None
+
+
+def far_from_one(amount, before, *, what="این مبلغ", field="amount", hidden=False, code="amount_far", times=None,
+                 unit="ریال", than="مقدار قبلی", show=None):
+    """The same check against ONE known figure (the value before, a balance, the last price) instead of a «usual»."""
+    if amount is None or not before or amount <= 0 or before <= 0:
+        return None
+    t, show = times or LIMITS["times"], show or format_amount
+    more = amount >= before * t
+    if not more and amount * t > before:
+        return None
+    word = "خیلی بیشتر از" if more else "خیلی کمتر از"
+    if hidden:
+        return Warn(code, f"{what} {word} {than} است.", field)
+    return Warn(code, f"{what} ({show(amount)} {unit}) {word} {than} ({show(before)} {unit}) است.", field)
 
 
 def old_day(day, *, field="date", today=None):
@@ -138,9 +170,111 @@ class Gate:
                   summary=("ثبت با وجود هشدار: " + " / ".join(said))[:290])
 
 
+class Held(Exception):
+    """Warnings not confirmed yet: nothing is saved. PrewarnMiddleware shows the window."""
+    def __init__(self, gate):
+        super().__init__("prewarn")
+        self.gate = gate
+
+
+_NOT_FIGURES = {"csrfmiddlewaretoken", "warn_ok", "client_token", "next", "show_col"}
+
+
+def posted(request) -> dict:
+    """Everything typed in the form = what a confirmation is tied to."""
+    return {k: tuple(v) for k, v in request.POST.lists() if k not in _NOT_FIGURES}
+
+
+def ask(request, warns, figures=None, done=None) -> Gate:
+    """THE call of a form: returns the gate when there is nothing to ask or exactly these warnings and figures were
+    confirmed; otherwise raises Held. done = the record this form already saved (double tap): never asked again."""
+    gate = Gate(request, warns, posted(request) if figures is None else figures)
+    if getattr(request, "prewarn_check", False) or (not gate.passed and done is None):
+        raise Held(gate)
+    return gate
+
+
+def saved(request, obj, warns, location=None, *, texts=True, repeat=False) -> Gate:
+    """`ask` + `record` for a form that was just saved inside transaction.atomic(): the warnings are worked out from the
+    real new figures, and an unconfirmed one undoes the save. repeat = a double tap gave back the first record."""
+    gate = ask(request, [] if repeat else warns, done=obj if repeat else None)
+    if not repeat:
+        gate.record(request, obj, location, texts=texts)
+    return gate
+
+
+class PrewarnMiddleware:
+    """T-107d: shows the window of `Held`, and answers the check request of app.js (never saves, see the top)."""
+    HEADER = "X-Prewarn-Check"
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        if request.method != "POST" or request.headers.get(self.HEADER) != "1":
+            return self.get_response(request)
+        from django.db import transaction
+        from django.http import JsonResponse
+        request.prewarn_check = True
+        with transaction.atomic():
+            response = self.get_response(request)
+            transaction.set_rollback(True)
+        self._quiet(request)
+        gate = getattr(response, "prewarn_gate", None)
+        if gate is None or not gate.show:
+            return JsonResponse({})
+        from django.template.loader import render_to_string
+        return JsonResponse({"html": render_to_string("core/_prewarn.html", {"prewarn": gate}), "token": gate.token,
+                             "field": next((w.field for w in gate.warns if w.field), "")})
+
+    def process_view(self, request, view, args, kwargs):
+        if getattr(request, "prewarn_check", False):
+            from django.http import JsonResponse
+            from .prewarn_registry import REGISTRY, USES
+            m = request.resolver_match
+            if REGISTRY.get(m.view_name) != USES:            # a form without warnings: nothing to run
+                return JsonResponse({})
+        return None
+
+    def process_exception(self, request, exc):
+        if not isinstance(exc, Held):
+            return None
+        self._quiet(request)
+        from django.http import HttpResponse
+        if getattr(request, "prewarn_check", False):
+            response = HttpResponse()
+        else:
+            from django.shortcuts import render
+            keep = [(k, v) for k, vals in request.POST.lists() if k not in ("csrfmiddlewaretoken", "warn_ok") for v in vals]
+            response = render(request, "core/prewarn_page.html", {
+                "prewarn": exc.gate, "keep": keep, "files": bool(request.FILES), "action": request.get_full_path(),
+                "back": self._back(request)})
+        response.prewarn_gate = exc.gate
+        return response
+
+    @staticmethod
+    def _back(request):
+        from django.utils.http import url_has_allowed_host_and_scheme
+        ref = request.META.get("HTTP_REFERER", "")
+        return ref if url_has_allowed_host_and_scheme(ref, {request.get_host()}) else request.get_full_path()
+
+    @staticmethod
+    def _quiet(request):
+        """Nothing was saved: no message of the undone work is shown, and messages of earlier pages are not used up."""
+        store = getattr(request, "_messages", None)
+        if store is not None:
+            store._queued_messages, store.used, store.added_new = [], False, False
+        request._dorin_warned = set()
+
+
 PLAIN = {"amount_far": "مبلغ خیلی دور از همیشه بود.", "balance": "بیشتر از موجودی منبع بود.",
          "old_day": "تاریخ خیلی قدیمی بود.", "duplicate": "احتمال تکراری بودن.",
-         "stock_negative": "موجودی منفی می‌شد.", "qty_far": "مقدار خیلی بیشتر از همیشه بود."}
+         "stock_negative": "موجودی منفی می‌شد.", "qty_far": "مقدار خیلی بیشتر از همیشه بود.",
+         "price_far": "قیمت خیلی دور از قیمت قبلی بود.", "over_debt": "بیشتر از بدهی بود.",
+         "staff": "بیشتر از حقوق قابل پرداخت بود یا مانده‌ی حقوق کم می‌شد.", "side": "طرف بدهکار عوض شد.",
+         "size_far": "اندازه خیلی دور از قبل بود یا عوض شد.", "below_cost": "قیمت فروش کمتر از قیمت خرید بود.",
+         "count_far": "شمارش با موجودی خیلی فرق داشت.", "dish_row": "مقدار یک ردیف غذا عجیب بود.",
+         "similar": "نام مشابه از قبل بود.", "cash_far": "کل صندوق و کل فیش خیلی فرق داشت."}
 
 
 # ------------------------------------------------------------------ the owner's line and the row mark

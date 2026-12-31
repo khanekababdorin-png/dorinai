@@ -16,7 +16,7 @@
   <p>ماه‌های پایه از <b>{{ period_first }}</b>؛ اولین ماه مسابقه: <b>{{ period_start }}</b>؛ جایزه‌ی ماه: {{ period.prize|toman_words }}. شروع در {{ period.created_at|jdate }}.</p>
 </section>
 
-<form method="post" action="{% url 'home:contest_sales' %}" class="form card" novalidate>
+<form data-pw method="post" action="{% url 'home:contest_sales' %}" class="form card" novalidate>
   {% csrf_token %}
   <h2>فروش کل ماه‌های قبل (ریال)</h2>
   <p class="muted">عدد شما به‌جای داده‌ی برنامه حساب می‌شود؛ خانه‌ی خالی = داده‌ی برنامه.</p>

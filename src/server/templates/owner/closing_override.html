@@ -6,7 +6,7 @@
   {% include "branch/_back.html" with url=back %}
 </div>
 <p class="muted">گزارش {{ c.get_shift_display }} — {{ c.business_date|jdate }} — شعبه {{ c.location.name }}. مقدار محاسبه‌ای نگه داشته می‌شود و کنار مقدار مالک نمایش داده می‌شود؛ هر تغییر با مقدار قبلی در «سوابق عملیات» ثبت می‌شود.</p>
-<form method="post" class="card form narrow" novalidate data-dirty-watch>
+<form data-pw method="post" class="card form narrow" novalidate data-dirty-watch>
   {% csrf_token %}
   {% if error %}<div class="msg msg--error">{{ error }}</div>{% endif %}
   <dl class="kv">

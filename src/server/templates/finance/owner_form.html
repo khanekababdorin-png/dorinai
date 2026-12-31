@@ -3,11 +3,10 @@
 {% block title %}{{ title }}{% endblock %}
 {% block content %}
 <div class="page-head"><h1>{{ title }}</h1>{% include "branch/_back.html" with url=back_url %}</div>
-<form method="post" class="card form narrow"{% if return_url %} data-return-form data-url="{{ return_url }}"{% endif %} novalidate{% if form.errors %} data-dirty{% endif %}>
+<form data-pw method="post" class="card form narrow"{% if return_url %} data-return-form data-url="{{ return_url }}"{% endif %} novalidate{% if form.errors %} data-dirty{% endif %}>
   {% csrf_token %}
   {% for e in form.non_field_errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
   {% if what %}<p class="hint">{{ what }}</p>{% endif %}
-  {% include "parties/_similar_warning.html" with cancel_url=back_url %}
   {% for field in form.hidden_fields %}{{ field }}{% endfor %}
   {% for field in form.visible_fields %}{% include "accounts/_field.html" %}{% if return_url and field.name == "amount" %}<p class="hint" data-ret-from hidden></p><p class="ret-total" data-ret-total hidden aria-live="polite">جمع برگشت: <strong class="num" data-ret-sum></strong> ریال</p>{% endif %}{% endfor %}
   <div class="form__actions"><button type="submit" class="btn btn--primary">ذخیره</button>

@@ -9,7 +9,7 @@ from django.utils import timezone
 
 from apps.accounts.permissions import owner_required
 from apps.branch import services
-from apps.core import jalali
+from apps.core import jalali, prewarn
 from apps.core.audit import ACTION_LABELS
 from apps.core.models import AuditLog, Location
 
@@ -179,7 +179,13 @@ def record_edit(request, key, pk):
                 messages.success(request, "رکورد حذف (نرم) شد؛ در سوابق باقی می‌ماند و مقدار قبلی در سوابق عملیات ثبت شد.")
                 return redirect(back)
             if form.is_valid():
-                res = re_.save_edit(request, obj, form)
+                from django.db import transaction
+                from apps.finance import prechecks
+                old = model.objects.get(pk=obj.pk)
+                with transaction.atomic():                                   # T-107d (D-129): asked before the commit
+                    res = re_.save_edit(request, obj, form)
+                    prewarn.saved(request, res, prechecks.record_edit(old, form.instance, form.fields, form.cleaned_data),
+                                  re_.location_of(res), texts=key != "exit")
                 if getattr(res, "t101_proposal", None) is not None:          # T-101 B4: a confirmed invoice
                     messages.success(request, "پیشنهاد اصلاح ثبت شد؛ تا تأیید طرف مقابل، همان مبلغ قبلی حساب می‌شود.")
                     dropped = getattr(res, "t104_dropped", None)             # T-104 part 3: never silently
@@ -251,8 +257,12 @@ def closing_override(request, pk, field_id):
             if "clear" in request.POST:
                 services.set_override(request, c, f, None, request.POST.get("reason", ""))
             else:
-                services.set_override(request, c, f, parse_amount(request.POST.get("amount", ""), allow_negative=True),
-                                      request.POST.get("reason", ""))
+                from django.db import transaction
+                amount = parse_amount(request.POST.get("amount", ""), allow_negative=True)
+                with transaction.atomic():
+                    services.set_override(request, c, f, amount, request.POST.get("reason", ""))
+                    prewarn.saved(request, c, [prewarn.far_from_one(amount, calc, what=f"«{f.label}»",
+                                                                    than="عدد محاسبه‌شده")], c.location)      # T-107d
             messages.success(request, "ذخیره شد؛ مقدار قبلی و محاسبه‌ای در سوابق عملیات ثبت شد.")
             return redirect(back)
         except (services.BusinessError, ValueError) as e:

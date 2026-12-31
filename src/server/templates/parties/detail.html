@@ -56,7 +56,7 @@
   <details class="fold">
   <summary><strong>ویرایش نام و توضیحات، غیرفعال‌کردن یا حذف طرف‌حساب</strong></summary>
   <div class="act__body">
-  <form method="post" class="form">{% csrf_token %}<input type="hidden" name="action" value="edit">
+  <form data-pw method="post" class="form">{% csrf_token %}<input type="hidden" name="action" value="edit">
     <div class="field"><label for="id_name">نام</label><input id="id_name" name="name" value="{{ cp.name }}" maxlength="100" autocomplete="off"></div>
     <div class="field"><label for="id_cp_note">توضیحات (فقط مالک می‌بیند)</label><input id="id_cp_note" name="cp_note" value="{{ cp.note }}" maxlength="300" autocomplete="off" data-suggest="party.note" data-suggest-scope="owner"></div>
     <div class="field"><label for="id_reason_e">دلیل تغییر (اختیاری)</label><input id="id_reason_e" name="reason" maxlength="300" autocomplete="off" data-suggest="party.reason" data-suggest-scope="owner"></div>

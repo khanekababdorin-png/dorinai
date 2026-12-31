@@ -19,7 +19,7 @@
       <div><dt>وضعیت</dt><dd>{% include "finance/_status.html" %}</dd></div>
     </dl>
     {% if show_actions and can_edit_day and r.source.is_active %}
-    <form method="post" action="{% url 'finance:real_balance' request.location.code r.source.pk %}" class="real-form">
+    <form data-pw method="post" action="{% url 'finance:real_balance' request.location.code r.source.pk %}" class="real-form">
       {% csrf_token %}<input type="hidden" name="date" value="{{ data.day|jinput }}">
       <input type="text" name="amount" class="amount" dir="ltr" inputmode="numeric" autocomplete="off" placeholder="مبلغ واقعی" aria-label="موجودی واقعی {{ r.source.name }}" value="">
       <input type="hidden" name="note" value="">

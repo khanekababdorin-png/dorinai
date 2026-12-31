@@ -37,6 +37,12 @@ def _day_closings(loc, day):
     return {c.shift: c for c in CashClosing.objects.filter(location=loc, business_date=day, is_void=False)}
 
 
+def main_closing(loc, day):
+    """The report that stands for the day («کل شیفت», else dinner, else lunch)."""
+    closings = _day_closings(loc, day)
+    return next((closings[s] for s in (FULL, *reversed(SPLIT)) if s in closings), None)
+
+
 def _persons(loc, closings):
     """Active «پوز X» of the branch plus any already used on the day's reports (kept so an edit never loses them)."""
     from apps.parties.services import suppliers_with_both      # local import: parties imports branch

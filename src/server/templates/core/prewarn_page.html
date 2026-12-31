@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}پیش از ثبت{% endblock %}
+{% block content %}
+{# T-107d: the window without JavaScript — every typed value travels with it; nothing has been saved yet #}
+<form method="post" action="{{ action }}" class="card form narrow" novalidate>{% csrf_token %}
+  {% for k, v in keep %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+  {% include "core/_prewarn.html" %}
+  {% if files %}<p>فایل انتخاب‌شده همراه این صفحه نمی‌آید؛ بعد از ثبت، آن را دوباره بفرستید.</p>{% endif %}
+</form>
+{% endblock %}

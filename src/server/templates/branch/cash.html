@@ -20,7 +20,7 @@
   {# T-093c (owner, D-111): no guess box any more — a shortage is only shown as it is, in red #}
   {# T-052 (owner): no extra notes — the column head already says «(خودکار)» #}
   {# T-077 (D-097): the accountant (view only) gets the same table without a save form #}
-  {% if user.is_accountant %}<div class="form">{% else %}<form method="post" action="{% url 'branch:cash_save' request.location.code %}" class="form" novalidate data-no-date-banner>
+  {% if user.is_accountant %}<div class="form">{% else %}<form data-pw method="post" action="{% url 'branch:cash_save' request.location.code %}" class="form" novalidate data-no-date-banner>
     {% csrf_token %}{% endif %}
     <input type="hidden" name="date" value="{{ day|jinput }}">
     <input type="hidden" name="show_col" value="{{ show_col }}" data-dg-showcol>

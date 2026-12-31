@@ -642,10 +642,14 @@
     dirtyForm = null;
     if (f.method.toLowerCase() !== "post") return;
     if (f.dataset.submitted) { e.preventDefault(); return; }
+    if (f.hasAttribute("data-pw") && !f.dataset.pwPass && window.fetch && window.FormData) {
+      e.preventDefault(); askFirst(f, e.submitter); return;
+    }
+    delete f.dataset.pwPass;
     f.dataset.submitted = "1";
     rememberSubmit(f);
     // T-036: a disabled button is not sent with the form, so the clicked button's name/value (e.g. decision=approved,
-    // final=1, confirm_duplicate=1) is copied into a hidden field first — this was the cause of «تصمیم نامعتبر».
+    // final=1) is copied into a hidden field first — this was the cause of «تصمیم نامعتبر».
     var s = e.submitter;
     f.querySelectorAll("input[data-submitter-copy]").forEach(function (h) { h.remove(); });
     if (s && s.name) {
@@ -655,20 +659,81 @@
     }
     f.querySelectorAll('button[type="submit"]').forEach(function (b) { b.disabled = true; });
   });
-  // T-104 part 3e (owner, D-123): the warning window before saving — «اصلاح می‌کنم» closes it and goes to the field
-  // (the typed values are still in the form; the next «ثبت» checks again on the server)
+  // T-107d (owner, D-129): the ONE warning window before saving (apps/core/prewarn.py). A form marked data-pw first asks
+  // the server (header X-Prewarn-Check: nothing is saved); an answer with a window opens it over the page, so everything
+  // typed and every chosen file stays. No answer in time = the form is sent as usual and the server asks on its own page.
+  function hiddenIn(f, name, value, mark) {
+    var h = document.createElement("input");
+    h.type = "hidden"; h.name = name; h.value = value; h.setAttribute(mark, "");
+    f.appendChild(h);
+  }
+  function lockForm(f, on) {
+    if (on) f.dataset.submitted = "1"; else delete f.dataset.submitted;
+    f.querySelectorAll('button[type="submit"]').forEach(function (b) { b.disabled = on; });
+  }
+  function clearAsk(f) {
+    f.querySelectorAll("input[data-pw-by]").forEach(function (h) { h.remove(); });
+    delete f.dataset.pwPass;
+  }
+  function sendForm(f) {
+    lockForm(f, false);
+    f.dataset.pwPass = "1";
+    if (f.requestSubmit) f.requestSubmit(); else f.submit();
+  }
+  function askFirst(f, by) {
+    clearAsk(f);
+    if (by && by.name) hiddenIn(f, by.name, by.value, "data-pw-by");      // the button that was tapped goes along
+    var data = new FormData(), all = new FormData(f), done = false;
+    all.forEach(function (v, k) { if (typeof v === "string") data.append(k, v); });
+    lockForm(f, true);
+    function go(d) {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      if (d && d.html) openAsk(f, d); else sendForm(f);
+    }
+    var timer = setTimeout(function () { go(null); }, 12000);
+    fetch(f.getAttribute("action") || window.location.href, {method: "POST", body: data, credentials: "same-origin",
+      headers: {"X-Prewarn-Check": "1"}})
+      .then(function (r) { return r.ok ? r.json() : null; }).then(go, function () { go(null); });
+  }
+  function openAsk(f, d) {
+    var over = document.createElement("div"), before = document.activeElement;
+    over.className = "prewarn-over";
+    over.innerHTML = d.html;                                              // our own escaped template
+    document.body.appendChild(over);
+    var fix = over.querySelector("[data-prewarn-fix]"), ok = over.querySelector("[data-prewarn-ok]");
+    function close() { over.remove(); lockForm(f, false); }
+    function back(e) {
+      if (e) { e.preventDefault(); e.stopPropagation(); }
+      close(); clearAsk(f);
+      dirtyForm = f;                                                      // typed but not saved
+      var el = d.field && (f.querySelector('[name="' + d.field + '"]:not([type="hidden"])') || document.getElementById("id_" + d.field));
+      el = el || before;
+      if (el && el.focus) { el.focus(); if (el.select) el.select(); }
+    }
+    fix.addEventListener("click", back);
+    ok.addEventListener("click", function (e) {
+      e.preventDefault();
+      close();
+      dirtyForm = null;
+      hiddenIn(f, "warn_ok", d.token, "data-pw-by");
+      sendForm(f);
+    });
+    over.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") back(e);
+      if (e.key === "Tab") { e.preventDefault(); (document.activeElement === fix ? ok : fix).focus(); }
+    });
+    fix.focus();
+  }
+  // the window as its own page (no answer in time): «اصلاح» goes back to the form with the typed values
   document.addEventListener("click", function (e) {
     var fix = e.target.closest && e.target.closest("[data-prewarn-fix]");
-    if (!fix) return;
-    e.preventDefault();
-    var box = fix.closest("[data-prewarn]"), id = fix.getAttribute("data-prewarn-fix");
-    if (box) box.hidden = true;
-    var el = id && document.getElementById(id);
-    if (el) { el.focus(); if (el.select) el.select(); }
+    if (fix && !fix.closest(".prewarn-over") && window.history.length > 1) { e.preventDefault(); window.history.back(); }
   });
-  var pw = document.querySelector("[data-prewarn]");
-  if (pw) { pw.scrollIntoView({block: "center"}); }
   window.addEventListener("pageshow", function () {
+    document.querySelectorAll(".prewarn-over").forEach(function (o) { o.remove(); });
+    document.querySelectorAll("form[data-pw]").forEach(clearAsk);
     document.querySelectorAll("form[data-submitted]").forEach(function (f) {
       delete f.dataset.submitted;
       f.querySelectorAll('button[type="submit"]').forEach(function (b) { b.disabled = false; });

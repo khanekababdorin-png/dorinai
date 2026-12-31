@@ -1,7 +1,7 @@
 {% load fa %}{# T-092 (owner, D-108): «فروش به شعبه» — item, full packs, one optional partial pack; kg and amount are #}
 {# filled at once (static/js/warehouse.js, display only — the server computes again on save). Needs `sale`, `sale_action`. #}
 {{ sale.catalog|json_script:"wh-catalog" }}
-<form method="post" action="{{ sale_action }}" class="form wh-sale" novalidate data-wh-sale{% if sale.error %} data-dirty{% endif %}>
+<form data-pw method="post" action="{{ sale_action }}" class="form wh-sale" novalidate data-wh-sale{% if sale.error %} data-dirty{% endif %}>
   {% csrf_token %}<input type="hidden" name="form" value="items">
   {% if sale.error %}<div class="msg msg--error" role="alert">{{ sale.error }}</div>{% endif %}
   <div class="field"><label for="sale-date">تاریخ فاکتور</label>

@@ -5,6 +5,7 @@ import uuid
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
+from django.db import transaction
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -12,7 +13,9 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
 from apps.branch.services import BusinessError
+from apps.core import once, prewarn
 from apps.core.models import AuditLog
+from apps.warehouse import prechecks
 from . import services
 from .forms import UNITS, LoanForm, ReasonForm, ReturnForm
 from .models import GoodsLoan, GoodsLoanChange, GoodsLoanReturn, Status
@@ -95,8 +98,12 @@ def new(request, code):
     if request.method == "POST" and form.is_valid():
         d = form.cleaned_data
         try:
-            services.record_loan(request, place=p, borrower=services.place_by_code(d["borrower"]), data=d,
-                                 token=request.POST.get("client_token") or None)
+            token = request.POST.get("client_token") or None
+            repeat = once.find(GoodsLoan, token, request.user) is not None
+            with transaction.atomic():
+                loan = services.record_loan(request, place=p, borrower=services.place_by_code(d["borrower"]), data=d,
+                                            token=token)
+                prewarn.saved(request, loan, prechecks.loan(request.user, loan), p, repeat=repeat)                 # T-107d (D-129)
         except BusinessError as e:
             form.add_error(None, str(e))
         else:
@@ -137,10 +144,15 @@ def edit(request, code, kind, pk):
     form = Form(request.POST or None, initial=initial, **({} if kind == "return" else {"fixed_borrower": True}))
     if request.method == "POST" and form.is_valid():
         try:
-            if after_approval:
-                services.request_change(request, obj, p, GoodsLoanChange.Kind.EDIT, form.cleaned_data)
-            else:
-                services.edit_pending(request, obj, p, form.cleaned_data)
+            old = {"qty": services.parse_qty(obj.quantity), "date": getattr(obj, fields[0])}
+            new = {"qty": services.parse_qty(form.cleaned_data["quantity"]), "date": form.cleaned_data[fields[0]]}
+            with transaction.atomic():
+                if after_approval:
+                    services.request_change(request, obj, p, GoodsLoanChange.Kind.EDIT, form.cleaned_data)
+                else:
+                    services.edit_pending(request, obj, p, form.cleaned_data)
+                warns = [] if kind == "return" else prechecks.loan(request.user, obj, new["qty"], new["date"])
+                prewarn.saved(request, obj, prewarn.changed(old, new, warns), p)                      # T-107d (D-129)
         except BusinessError as e:
             form.add_error(None, str(e))
         else:
@@ -223,7 +235,13 @@ def return_new(request, code, pk):
     form = ReturnForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         try:
-            services.record_return(request, loan, p, form.cleaned_data, token=request.POST.get("client_token") or None)
+            token = request.POST.get("client_token") or None
+            repeat = once.find(GoodsLoanReturn, token, request.user) is not None
+            with transaction.atomic():
+                ret = services.record_return(request, loan, p, form.cleaned_data, token=token)
+                prewarn.saved(request, ret, prechecks.leaves_stock(request.user, p, loan.stock_item, ret.return_date, ret.quantity, "برگشت",
+                                                                   counted=False) + [prewarn.old_day(ret.return_date)],
+                              p, repeat=repeat)                                                      # T-107d (D-129)
         except BusinessError as e:
             form.add_error(None, str(e))
         else:

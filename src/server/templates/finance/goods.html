@@ -5,10 +5,9 @@
 {# T-100 (owner): a partner takes goods instead of money. Rules: apps/finance/goods.py (checked on the server). #}
 <div class="page-head"><h1>خروج کالا</h1></div>
 {% if form %}
-<form method="post" class="card form narrow" novalidate{% if form.errors %} data-dirty{% endif %}>
+<form data-pw method="post" class="card form narrow" novalidate{% if form.errors %} data-dirty{% endif %}>
   {% csrf_token %}
   {% for e in form.non_field_errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
-  {% include "core/_prewarn.html" with fix_id="id_qty" %}{# T-104 part 3e #}
   <p class="hint">{% if show_value %}کالا از موجودی همان محل کم می‌شود و به قیمت فروش مرکزی به شعبه در همان تاریخ در خروج‌های آن شخص می‌آید. {% else %}کالا از موجودی مرکزی کم می‌شود. {% endif %}پول کارت، صندوق و بدهی‌ها تغییری نمی‌کند.</p>
   {% for field in form %}{% if field.is_hidden %}{{ field }}{% else %}{% include "accounts/_field.html" %}{% endif %}{% endfor %}
   <div class="form__actions"><button type="submit" class="btn btn--primary">ثبت خروج کالا</button></div>

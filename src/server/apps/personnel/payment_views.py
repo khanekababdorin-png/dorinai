@@ -12,7 +12,7 @@ from apps.branch import services as branch_services
 from apps.branch.forms import VoidForm
 from apps.branch.models import Expense, PaymentSource
 from apps.branch.services import BusinessError
-from apps.core import jalali
+from apps.core import jalali, prewarn
 from apps.core.models import AuditLog
 from apps.core.money import format_amount, parse_amount
 from apps.core.nexturl import follow_next, safe_next
@@ -79,6 +79,15 @@ def _same(a, b):
         return False
 
 
+def tell(request, notes, gate):
+    """The after-save lines of a staff payment; a «هشدار» already confirmed in the window is not said twice."""
+    for m in notes:
+        if not m.startswith("هشدار"):
+            messages.info(request, m)
+        elif not any(w.code == "staff" for w in gate.warns):
+            messages.warning(request, m)
+
+
 def _sources(location, current):
     from apps.finance import cards
     out = [s for s in cards.card_sources(location) if s.is_active]
@@ -117,18 +126,20 @@ def payment_edit(request, pk):
             if src is None:
                 raise BusinessError("منبع پرداخت را انتخاب کنید.")
             with transaction.atomic():
+                old = {"amount": e.amount, "date": e.expense_date}
+                moved = src.pk != e.payment_source_id
                 x, msgs = payments.edit_payment(request, e, amount=amount, source=src, day=day, note=post.get("note", ""))
+                from apps.finance import prechecks                                               # T-107d (D-129)
+                gate = prewarn.saved(request, x, prewarn.changed(
+                    old, {"amount": -1 if moved else x.amount, "date": x.expense_date},
+                    prechecks.staff(request.user, x.employee, [x] + [r for r in payments.payment_rows(x) if r.pk != x.pk],
+                                    msgs)), loc, texts=request.user.can_view_location(x.employee.location))
         except BusinessError as err:
             error = f"{err} چیزی ذخیره نشد."
             e.refresh_from_db()
         else:
-            from apps.finance.services import expense_balance_warning
             messages.success(request, f"{x.description}: {format_amount(x.amount)} ریال از «{src.card_label}» ذخیره شد.")
-            for m in msgs:
-                (messages.warning if m.startswith("هشدار") else messages.info)(request, m)
-            w = expense_balance_warning(x)
-            if w:
-                messages.warning(request, w)
+            tell(request, msgs, gate)
             return redirect(back)
     from apps.files.services import attachments_for
     return render(request, "personnel/payment_edit.html", {

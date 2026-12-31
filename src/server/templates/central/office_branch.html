@@ -28,7 +28,7 @@
 <section class="card">
   <h2>ثبت فاکتور برای شعبه {{ loc.name }}</h2>
 {% endif %}
-  {% if plain_ok %}<form method="post" class="form narrow" novalidate{% if form.errors %} data-dirty{% endif %}>
+  {% if plain_ok %}<form data-pw method="post" class="form narrow" novalidate{% if form.errors %} data-dirty{% endif %}>
     {% csrf_token %}
     {% for e in form.non_field_errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
     {% for field in form %}

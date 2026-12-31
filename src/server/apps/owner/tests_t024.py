@@ -243,7 +243,7 @@ class T024DecisionTests(TestCase):
         self.assertTrue(AuditLog.objects.filter(action="closing.void").exists())
         self.assertTrue(AuditLog.objects.filter(action="closing.restore").exists())
 
-    @override_settings(PILOT_SOFT_RULES=True)
+    @override_settings(PILOT_SOFT_RULES=True, BRANCH_BACKFILL_UNTIL="")
     def test_manager_outside_window_is_saved_with_a_warning(self):
         self.client.force_login(self.mgr)
         old = jalali.format_input(self.today - datetime.timedelta(days=40))

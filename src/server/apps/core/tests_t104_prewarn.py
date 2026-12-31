@@ -74,11 +74,22 @@ class RegistryTests(SimpleTestCase):
             if state == USES:
                 self.assertIn("prewarn", views[name], name)
 
-    def test_pending_is_in_the_backlog(self):
-        from pathlib import Path
-        text = (Path(__file__).resolve().parents[4] / "docs" / "BACKLOG.md").read_text(encoding="utf-8")
-        self.assertIn("هشدار پیش از ثبت — مرحله ۲", text)
-        self.assertTrue(any(s == PENDING for s in REGISTRY.values()))
+    def test_nothing_is_pending(self):
+        """T-107d (owner): every money and warehouse form is connected; a new one may not be parked as PENDING."""
+        self.assertEqual([n for n, s in REGISTRY.items() if s == PENDING], [])
+
+    def test_no_listed_name_is_gone(self):
+        self.assertEqual(sorted(set(REGISTRY) - set(writing_views())), [])
+
+    def test_a_new_unconnected_form_is_found(self):
+        from apps.core.prewarn_registry import _source
+
+        def new_form(request):
+            if request.method == "POST":
+                return request.POST["amount"]
+        src = _source(new_form)
+        self.assertIsNotNone(src)
+        self.assertNotIn("prewarn", src)
 
 
 from apps.parties.tests_t013_flow import Base as FlowBase, D  # noqa: E402
@@ -123,7 +134,7 @@ class CardPageTests(FlowBase):
         r = self.client.post(self.url, self.data("10,000,000"))
         self.assertEqual(r.status_code, 200)
         self.assertContains(r, "برابر همیشه")
-        self.assertContains(r, "اصلاح می‌کنم")
+        self.assertContains(r, "ثبت با همین مقدار")
         self.assertContains(r, 'value="10,000,000"')                      # nothing typed is lost
         self.assertEqual(self.count(), 0)                                  # nothing saved before the confirmation
         tok = r.context["prewarn"].token

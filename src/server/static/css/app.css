@@ -1841,7 +1841,11 @@ fieldset.wh-off:disabled input, fieldset.wh-off:disabled select, fieldset.wh-off
 .share-side--high small, .share-side--high .share-side__state { color: #fbf6ea; }
 /* T-104 part 3e: the one warning window before saving (core/_prewarn.html) */
 .prewarn { margin: 0 0 10px; }
-.prewarn[hidden] { display: none !important; }
+.prewarn-over { position: fixed; inset: 0; z-index: 1200; display: flex; align-items: center; justify-content: center;
+  padding: 16px; background: rgba(42, 10, 16, .55); }
+.prewarn-over .prewarn { width: min(520px, 100%); max-height: 86vh; overflow: auto; margin: 0; padding: 18px; font-size: 1rem;
+  border-top: 3px solid var(--gold); box-shadow: 0 12px 40px rgba(0, 0, 0, .3); }
+.prewarn-over .btn-row .btn { flex: 1 1 180px; justify-content: center; }
 .prewarn__list { margin: 6px 0 10px; padding-inline-start: 1.2rem; }
 .prewarn__list li { margin: 4px 0; overflow-wrap: anywhere; }
 .prewarn .btn-row { display: flex; flex-wrap: wrap; gap: 8px; }

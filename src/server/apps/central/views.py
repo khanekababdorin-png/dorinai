@@ -15,7 +15,7 @@ from django.views.decorators.http import require_POST
 from apps.accounts.permissions import branch_access, owner_required
 from apps.branch.forms import VoidForm
 from apps.branch.services import BusinessError, can_edit_day, edit_window_message
-from apps.core import jalali
+from apps.core import jalali, once, prewarn
 from apps.core.models import AuditLog, Location
 from apps.core.money import format_amount, parse_amount
 from apps.core.names import named
@@ -88,6 +88,16 @@ def _goods_url(user, loc):
 
 # ------------------------------------------------------------------ invoices
 
+def invoice_warns(loc, inv, d, before, editing):
+    """T-107d: the warnings of an invoice whose amount is typed (branch, central and owner forms)."""
+    from apps.finance import prechecks
+    warns = prechecks.central_invoice(loc, inv, d["invoice_date"], d["amount"], d.get("external_ref"))
+    if not editing:
+        return warns
+    return prewarn.changed({"amount": before["amount"], "date": before["invoice_date"], "external_ref": before.get("external_ref")},
+                           {"amount": d["amount"], "date": d["invoice_date"], "external_ref": d.get("external_ref")}, warns)
+
+
 @branch_access(write=True)
 def invoice_form(request, pk=None):
     loc = request.location
@@ -108,7 +118,7 @@ def invoice_form(request, pk=None):
         messages.error(request, "این فاکتور باطل شده است." if inv.is_void else
                        named("این فاکتور را فقط طرفی که آن را ثبت کرده (یا مالک) در بازه‌ی مجاز اصلاح می‌کند."))
         return redirect("central:invoice_detail", location_code=loc.code, pk=inv.pk)
-    initial = {"invoice_date": timezone.localdate()}
+    initial, editing = {"invoice_date": timezone.localdate()}, inv is not None
     if inv:
         initial = {k: getattr(inv, k) for k in services.INVOICE_FIELDS}
     form = InvoiceForm(request.POST or None, request.FILES or None, initial=initial)
@@ -120,6 +130,8 @@ def invoice_form(request, pk=None):
                     services.propose_change(request, inv, d)
                 else:
                     inv = services.save_invoice(request, location=loc, invoice=inv, data=d)
+                # T-107d (D-129): before the commit and before the file is stored; an edit only about what changed
+                prewarn.saved(request, inv, invoice_warns(loc, inv, d, initial, editing), loc)
                 if d.get("file") and not propose:            # T-066 review: no file on a confirmed invoice before approval
                     file_services.save_upload(request, location=loc, f=d["file"], title="تصویر فاکتور", linked=inv)
         except BusinessError as e:
@@ -268,8 +280,18 @@ def return_form(request, pk=None):
                       sees_price=returns.sees_unit_price(request.user))
     back = reverse("central:return_detail", kwargs={"location_code": loc.code, "pk": ret.pk}) if ret else _home(loc)
     if request.method == "POST" and form.is_valid():
+        from apps.finance import prechecks
+        from apps.warehouse import prechecks as goods_checks
+        old = {"amount": ret.amount, "date": ret.return_date, "qty": (ret.stock_item_id, ret.stock_qty)} if ret else None
         try:
-            ret = services.save_return(request, location=loc, ret=ret, data=form.cleaned_data)
+            with transaction.atomic():
+                ret = services.save_return(request, location=loc, ret=ret, data=form.cleaned_data)
+                warns = prechecks.central_return(loc, ret) + goods_checks.leaves_stock(
+                    request.user, loc, ret.stock_item, ret.return_date, ret.stock_qty, "برگشت")
+                if old:
+                    warns = prewarn.changed(old, {"amount": ret.amount, "date": ret.return_date,
+                                                  "qty": (ret.stock_item_id, ret.stock_qty)}, warns)
+                prewarn.saved(request, ret, warns, loc)                                          # T-107d (D-129)
         except BusinessError as e:
             form.add_error(None, str(e))
         else:
@@ -353,9 +375,11 @@ def owner_transfer(request, location_code):
     if request.method == "POST" and form.is_valid():
         d = form.cleaned_data
         try:
-            inv, created = services.record_transfer_invoice(
-                request, location=loc, invoice_date=d["invoice_date"], amount=d["amount"], description=d["description"],
-                external_ref=d["external_ref"], category=d["category"], note=d["note"])
+            with transaction.atomic():
+                inv, created = services.record_transfer_invoice(
+                    request, location=loc, invoice_date=d["invoice_date"], amount=d["amount"], description=d["description"],
+                    external_ref=d["external_ref"], category=d["category"], note=d["note"])
+                prewarn.saved(request, inv, invoice_warns(loc, inv, d, {}, False), loc, repeat=not created)
         except BusinessError as e:
             form.add_error(None, str(e))
         else:
@@ -405,7 +429,11 @@ def payment_form(request):
         lines, errors, raw = _parse_payment_rows(request)
         if not errors:
             try:
-                services.save_payments(request, location=loc, day=day, lines=lines)
+                from apps.finance import prechecks
+                with transaction.atomic():
+                    made = services.save_payments(request, location=loc, day=day, lines=lines)
+                    if made:                                                                     # T-107d (D-129)
+                        prewarn.saved(request, made[0], prechecks.central_payment(loc, day, sum(p.amount for p in made)), loc)
             except BusinessError as e:
                 errors.append(str(e))
             else:
@@ -478,9 +506,13 @@ def pay_direct(request):
     if method == services.DIRECT_POS and (p.get("person") or "").isdigit():
         person = PersonAccount.objects.filter(pk=int(p["person"]), location=loc).first()
     try:
-        pay = services.pay_direct(request, location=loc, day=day, method=method, amount=amount,
-                                  note=p.get("note", ""), source=source, person=person, shift=p.get("shift", ""),
-                                  client_token=p.get("client_token", ""))
+        from apps.finance import prechecks
+        repeat = once.find(CentralPayment, p.get("client_token"), request.user) is not None
+        with transaction.atomic():
+            pay = services.pay_direct(request, location=loc, day=day, method=method, amount=amount,
+                                      note=p.get("note", ""), source=source, person=person, shift=p.get("shift", ""),
+                                      client_token=p.get("client_token", ""))
+            prewarn.saved(request, pay, prechecks.central_payment(loc, day, amount, pay.expense), loc, repeat=repeat)
     except BusinessError as e:
         messages.error(request, str(e))
         return redirect(_home(loc) + "#payments")
@@ -505,8 +537,15 @@ def payment_edit(request, pk):
         try:
             amount = parse_amount(request.POST.get("amount", ""), allow_zero=False)
             day = jalali.parse(request.POST["date"]) if kind == services.DIRECT_CARD and request.POST.get("date") else None
-            new = services.edit_direct(request, p, amount=amount, day=day,
-                                       note=request.POST.get("note") if kind == services.DIRECT_CARD else None)
+            from apps.finance import prechecks
+            old = {"amount": p.amount, "date": p.paid_on}
+            with transaction.atomic():
+                new = services.edit_direct(request, p, amount=amount, day=day,
+                                           note=request.POST.get("note") if kind == services.DIRECT_CARD else None)
+                if new:                                                                          # T-107d (D-129)
+                    prewarn.saved(request, new, prewarn.changed(
+                        old, {"amount": new.amount, "date": new.paid_on},
+                        prechecks.central_payment(loc, new.paid_on, new.amount, new.expense)), loc)
         except (ValueError, BusinessError) as e:
             error = str(e)
         else:

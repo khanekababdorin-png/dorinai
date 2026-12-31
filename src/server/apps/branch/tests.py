@@ -16,6 +16,7 @@ from apps.accounts.models import Role, User
 from apps.core import jalali
 from apps.core.models import AuditLog, Location
 from apps.core.money import format_amount, parse_amount
+from apps.core.testing import REAL_HASH
 from .models import (CashClosing, CashClosingPersonLine, CashFieldDef, Expense, PaymentSource, PersonAccount,
                      Receivable, ReceivablePayment)
 from . import services
@@ -115,6 +116,7 @@ class UnitTests(TestCase):
         self.assertFalse(CashFieldDef.objects.filter(code="acct_ghasemi").exclude(location=shahin).exists())
 
 
+@override_settings(PASSWORD_HASHERS=REAL_HASH)
 class FlowTests(TestCase):
     def setUp(self):
         self.owner, self.mgr, self.other, self.shahin, self.fatemi = make_users()

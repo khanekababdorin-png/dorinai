@@ -2,7 +2,7 @@
 {# owner's fixed price and the ready packs are shown live from office:goods_calc (the SAME calculation as the save). #}
 {# NO payment field: a purchase is only the supplier invoice (central's debt), never a payment. Needs `g`, `action`. #}
 {{ g.catalog|json_script:"gp-catalog" }}
-<form method="post" action="{{ action }}" class="form gp" novalidate data-gp data-calc="{{ g.calc_url }}"{% if g.purchase %} data-purchase="{{ g.purchase.pk }}"{% endif %}{% if g.error or g.locks or g.similar %} data-dirty{% endif %}>
+<form data-pw method="post" action="{{ action }}" class="form gp" novalidate data-gp data-calc="{{ g.calc_url }}"{% if g.purchase %} data-purchase="{{ g.purchase.pk }}"{% endif %}{% if g.error or g.locks %} data-dirty{% endif %}>
   {% csrf_token %}<input type="hidden" name="form" value="goods">
   {% if g.token %}<input type="hidden" name="client_token" value="{{ g.token }}">{% endif %}
   {% if g.error %}<div class="msg msg--error" role="alert">{{ g.error }}</div>{% endif %}
@@ -13,9 +13,6 @@
     <div class="field"><label for="gp-msg">پیام برای مالک (اختیاری)</label><input id="gp-msg" name="message" type="text" maxlength="300" autocomplete="off" value="{{ g.message }}"></div>
     <button type="submit" name="action" value="send" class="btn btn--ghost">فرستادن برای مالک</button>
   </div>{% endif %}
-  {% if g.similar %}<div class="msg msg--warning" role="alert">{{ g.similar }} آیا این خرید تکراری نیست؟
-    <div class="btn-row"><button type="submit" name="confirm_similar" value="1" class="btn btn--primary btn--sm">باز هم ثبت شود</button>
-    <a class="btn btn--ghost btn--sm" href="{% url 'office:purchases' %}">انصراف</a></div></div>{% endif %}
 
   <div class="wh-fields">
     {% if g.purchase %}<div class="field"><label>تأمین‌کننده</label><p class="gp-fixed"><bdi>{{ g.purchase.entry.account.counterparty.name }}</bdi></p></div>
@@ -86,5 +83,5 @@
     <div class="field"><label for="gp-ref">شماره‌ی فاکتور</label><input id="gp-ref" name="external_ref" type="text" dir="ltr" autocomplete="off" maxlength="60" value="{{ g.ref }}"></div>
   </details>
   <p class="hint">فقط فاکتور خرید است: بدهی مرکزی به همین تأمین‌کننده یک بار به اندازه‌ی جمع زیاد می‌شود. پرداخت از این فرم ثبت نمی‌شود.</p>
-  {% if not g.similar %}<div class="form__actions form__actions--bar"><button type="submit" name="action" value="save" class="btn btn--primary">{% if g.purchase %}ذخیره‌ی اصلاح{% else %}ثبت خرید{% endif %}</button></div>{% endif %}
+  <div class="form__actions form__actions--bar"><button type="submit" name="action" value="save" class="btn btn--primary">{% if g.purchase %}ذخیره‌ی اصلاح{% else %}ثبت خرید{% endif %}</button></div>
 </form>

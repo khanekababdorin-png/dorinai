@@ -5,22 +5,19 @@ from datetime import timedelta
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.db import transaction
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from apps.branch.services import BusinessError
-from apps.core import jalali, once
+from apps.core import jalali, once, prewarn
 from . import exitshare, goods, shares
 from .forms import GoodsExitForm, ShareOpeningForm
 from .models import GoodsExit, ShareGroup
 
 RECENT = 60
-
-
-class _Held(Exception):
-    """T-104 part 3e: warnings not confirmed yet — nothing is saved, the form opens again with the window."""
 
 
 def _day(request):
@@ -50,29 +47,19 @@ def goods_page(request):
         raise Http404
     day = _day(request)
     form = None
-    prewarn_gate = None
     if people:
         form = GoodsExitForm(request.POST or None, people=people, items=goods.items(),
                              initial={"exit_date": day, "client_token": uuid.uuid4().hex,
                                       "title": people[0][0] if len(people) == 1 else None})
         if request.method == "POST" and form.is_valid():
             d = form.cleaned_data
-            from apps.core import prewarn as pw
-            # T-104 part 3e (D-123): warnings before saving, one window; the permission checks stay blocking first
-            gate = pw.Gate(request, goods.prechecks(u, d["title"], d["item"], d["exit_date"], d["qty"])
-                           if goods.can_record(u, d["title"], goods.place_for(d["title"])) else [],
-                           {"t": d["title"], "i": getattr(d["item"], "pk", None), "d": d["exit_date"], "q": d["qty"]})
             try:
-                if not gate.passed and once.find(GoodsExit, d["client_token"], u) is None:     # T-107a part 3
-                    raise _Held
-                from django.db import transaction
                 with transaction.atomic():                               # finance review: save + its mark together
                     g = goods.save(request, letter=d["title"], item=d["item"], day=d["exit_date"], qty=d["qty"],
                                    note=d["note"], client_token=d["client_token"] or None)
-                    if not once.is_repeat(g):
-                        gate.record(request, g, g.location, texts=exitshare.real(u))
-            except _Held:
-                prewarn_gate = gate
+                    # T-104 part 3e (D-123): warnings before the commit, one window; the blocks of the save come first
+                    prewarn.saved(request, g, goods.prechecks(u, g), g.location, texts=exitshare.real(u),
+                                  repeat=once.is_repeat(g))
             except BusinessError as e:
                 if isinstance(e, once.FormUsed):
                     form.data = form.data.copy()
@@ -106,7 +93,7 @@ def goods_page(request):
             g.value = g.unit_price = None
         else:                                 # T-104 part 3b: the central manager — who, goods, quantity, date only
             g.shown = g.value = g.unit_price = None
-    return render(request, "finance/goods.html", {"form": form, "rows": rows, "day": day, "prewarn": prewarn_gate,
+    return render(request, "finance/goods.html", {"form": form, "rows": rows, "day": day,
                                                   "per_share": show_value and not real, "show_value": show_value,
                                                   "show_price_missing": u.is_owner})
 
@@ -186,8 +173,12 @@ def share_settings(request, code):
                 messages.success(request, "شروع قبلی برگشت.")
                 return redirect("exits:share_settings", code=code)
             if what == "opening" and form.is_valid():
-                shares.set_opening(request, group, start_date=form.cleaned_data["start_date"], amounts=form.amounts(),
-                                   note=form.cleaned_data["note"])
+                with transaction.atomic():
+                    row = shares.set_opening(request, group, start_date=form.cleaned_data["start_date"],
+                                             amounts=form.amounts(), note=form.cleaned_data["note"])
+                    warns = [prewarn.far_from_one(row.amount_of(s), op.amount_of(s), what=f"برداشت {label}",
+                                                  field=f"side_{s.pk}", than="مقدار قبلی") for s, label in sides] if op else []
+                    prewarn.saved(request, row, warns, group.location, texts=False)               # T-107d (D-129)
                 messages.success(request, "شروع حساب سهم ذخیره شد.")
                 return redirect("exits:share_settings", code=code)
         except BusinessError as e:

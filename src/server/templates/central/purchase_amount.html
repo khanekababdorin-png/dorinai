@@ -6,10 +6,10 @@
 <a class="btn btn--ghost btn--sm btn-back" href="{% url 'office:purchases' %}">→ بازگشت</a>
 <div class="page-head"><h1>فاکتور بدون کالا</h1></div>
 <section class="card box entry-form" id="amount-only">
-  <form method="post" class="form narrow" novalidate{% if form.errors or similar_msg %} data-dirty{% endif %}>
+  <form data-pw method="post" class="form narrow" novalidate{% if form.errors %} data-dirty{% endif %}>
     {% csrf_token %}
     {% for e in form.non_field_errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
-    {% url 'office:purchases' as cancel_url %}{% include "parties/_similar_warning.html" with cancel_url=cancel_url %}
+    
     {% for field in form.hidden_fields %}{{ field }}{% endfor %}
     {% for field in form.visible_fields %}
       {% if field.name == "amount" %}<div class="field{% if field.errors %} has-error{% endif %}"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}
@@ -17,7 +17,7 @@
       {% else %}{% include "accounts/_field.html" %}{% endif %}
     {% endfor %}
     <p class="hint">فقط تأمین‌کنندگان مرکزی در فهرست‌اند. با ذخیره، بدهی مرکزی به همان تأمین‌کننده یک بار به اندازه‌ی مبلغ زیاد می‌شود. {{ window_hint }}</p>
-    {% if not similar_msg %}<div class="form__actions form__actions--bar"><button type="submit" class="btn btn--primary">ثبت فاکتور خرید</button></div>{% endif %}
+    <div class="form__actions form__actions--bar"><button type="submit" class="btn btn--primary">ثبت فاکتور خرید</button></div>
   </form>
 </section>
 

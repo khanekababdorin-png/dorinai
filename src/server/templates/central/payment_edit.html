@@ -3,7 +3,7 @@
 {% block title %}اصلاح پرداخت به مرکزی{% endblock %}
 {% block content %}
 <div class="page-head"><h1>اصلاح پرداخت به مرکزی</h1>{% include "branch/_back.html" with url=back_url label="پرداخت" %}</div>
-<form method="post" class="card form narrow box" novalidate>
+<form data-pw method="post" class="card form narrow box" novalidate>
   {% csrf_token %}
   {% if error %}<div class="msg msg--error" role="alert">{{ error }}</div>{% endif %}
   <p class="muted">{% if kind == "card" %}این پرداخت با هزینه‌ی «<bdi>{{ p.expense.payment_source.card_label }}</bdi>» یک سند است: مبلغ و تاریخ هر دو با هم عوض می‌شود.{% else %}این پرداخت از ردیف «<bdi>{{ p.person.pos_label }}</bdi>» در گزارش صندوق {{ p.paid_on|jdate }} است: مبلغ همان ردیف هم عوض می‌شود.{% endif %}</p>

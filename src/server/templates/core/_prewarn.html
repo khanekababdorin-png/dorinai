@@ -1,13 +1,11 @@
-{# T-104 part 3e (owner, D-123): THE one warning window before saving (apps/core/prewarn.py). Placed INSIDE the form: #}
-{# «درست است، ثبت شود» sends the same typed values with the confirmation of exactly these figures; «اصلاح می‌کنم» closes #}
-{# it and goes to the field (nothing typed is lost). Warn only — never blocks. #}
-{% if prewarn and prewarn.show %}
-<div class="msg msg--warning prewarn" role="alertdialog" aria-labelledby="prewarn-t" data-prewarn>
+{# T-104 part 3e, T-107d (owner, D-123, D-129): THE one warning window before saving (apps/core/prewarn.py). «ثبت با همین #}
+{# مقدار» sends the same typed values with the confirmation of exactly these figures; «اصلاح» goes back to the form #}
+{# (nothing typed is lost). Warn only — never blocks. #}
+<div class="msg msg--warning prewarn" role="alertdialog" aria-modal="true" aria-labelledby="prewarn-t" data-prewarn>
   <strong id="prewarn-t">پیش از ثبت، این را ببینید:</strong>
   <ul class="prewarn__list">{% for w in prewarn.warns %}<li>{{ w.text }}</li>{% endfor %}</ul>
   <div class="btn-row">
-    <a class="btn btn--ghost btn--sm" href="#{{ fix_id|default:'' }}" data-prewarn-fix="{{ fix_id|default:'' }}">اصلاح می‌کنم</a>
-    <button type="submit" name="warn_ok" value="{{ prewarn.token }}" class="btn btn--primary btn--sm">درست است، ثبت شود</button>
+    <a class="btn btn--ghost" href="{{ back|default:'#' }}" data-prewarn-fix>اصلاح</a>
+    <button type="submit" name="warn_ok" value="{{ prewarn.token }}" class="btn btn--primary" data-prewarn-ok>ثبت با همین مقدار</button>
   </div>
 </div>
-{% endif %}

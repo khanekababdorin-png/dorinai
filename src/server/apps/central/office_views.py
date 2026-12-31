@@ -8,6 +8,7 @@ is shown read-only (amount + status, `services.balance`); its details and action
 Layout is ready for a future warehouse tab (itemised invoices); no warehouse code exists."""
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
+from django.db import transaction
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -17,13 +18,14 @@ from django.views.decorators.http import require_POST
 from apps.accounts.permissions import central_office_required
 from apps.branch.forms import VoidForm
 from apps.branch.services import BusinessError, edit_window_message
-from apps.core import jalali
+from apps.core import jalali, prewarn
 from apps.core.models import AuditLog, Location
 from apps.core.money import format_amount
 from apps.core.names import OWNER, named
 from . import services
 from .forms import CentralInvoiceForm, RejectForm
 from .models import CentralInvoice, CentralInvoiceChange
+from .views import invoice_warns
 
 
 def branches():
@@ -164,14 +166,30 @@ def _sale_save(request, loc, inv=None, propose=False):
     """POST of the item form → (invoice / proposal, None) or (None, error message). One transaction in the service."""
     from apps.warehouse import pricing
     from apps.warehouse.forms import parse_sale_post
+    from apps.warehouse import prechecks
+    old = None
+    if inv is not None:
+        old = {"final_amount": inv.amount, "invoice_date": inv.invoice_date}
+        before = {l.item_id: prechecks._line_qty(l) for l in inv.current_lines()}
     try:
         day, lines, typed, ref, note = parse_sale_post(request.POST)
-        if propose:
-            return services.propose_item_change(request, inv, invoice_date=day, lines=lines, typed_amount=typed,
-                                                external_ref=ref, note=note), None
-        free = (request.POST.get("no_charge") == "1") if request.user.is_owner else None    # T-095: owner only
-        return services.save_item_invoice(request, location=loc, invoice=inv, invoice_date=day, lines=lines,
-                                          typed_amount=typed, external_ref=ref, note=note, no_charge=free), None
+        with transaction.atomic():                                       # T-107d (D-129): asked before the commit
+            if propose:
+                doc = services.propose_item_change(request, inv, invoice_date=day, lines=lines, typed_amount=typed,
+                                                   external_ref=ref, note=note)
+                rows, target = services.price_lines(day, lines, inv), prechecks.as_invoice(doc)
+            else:
+                free = (request.POST.get("no_charge") == "1") if request.user.is_owner else None    # T-095: owner only
+                doc = target = services.save_item_invoice(request, location=loc, invoice=inv, invoice_date=day, lines=lines,
+                                                          typed_amount=typed, external_ref=ref, note=note, no_charge=free)
+                rows = list(doc.current_lines())
+            moved = None if old is None else {l.item.pk for l in rows if before.get(l.item.pk) != prechecks._line_qty(l)}
+            warns = prechecks.sale(request.user, target, rows, day, counted=not propose, items=moved)
+            if old is not None:
+                warns = prewarn.changed({**old, "qty": None}, {"final_amount": target.amount, "invoice_date": day,
+                                                               "qty": True if moved else None}, warns)
+            prewarn.saved(request, target if not propose else inv, warns, loc)
+        return doc, None
     except (BusinessError, pricing.LineError) as e:
         return None, str(e)
 
@@ -199,7 +217,9 @@ def branch(request, code):
     form = CentralInvoiceForm(request.POST or None, initial={"invoice_date": timezone.localdate()})
     if request.method == "POST" and form.is_valid():
         try:
-            inv = services.save_central_invoice(request, location=loc, data=form.cleaned_data)
+            with transaction.atomic():
+                inv = services.save_central_invoice(request, location=loc, data=form.cleaned_data)
+                prewarn.saved(request, inv, invoice_warns(loc, inv, form.cleaned_data, {}, False), loc)       # T-107d
         except BusinessError as e:
             form.add_error("invoice_date" if "روز" in str(e) or "تاریخ" in str(e) else None, str(e))
         else:
@@ -273,13 +293,15 @@ def invoice_edit(request, code, pk):
     form = CentralInvoiceForm(request.POST or None, initial={k: getattr(inv, k) for k in services.CENTRAL_INVOICE_FIELDS})
     if request.method == "POST" and form.is_valid():
         try:
-            if propose:
-                data = {k: form.cleaned_data[k] for k in services.CENTRAL_INVOICE_FIELDS}
-                if inv.created_side == CentralInvoice.Side.CENTRAL:      # its description follows the number
-                    data["description"] = services.central_description(data)
-                services.propose_change(request, inv, data)
-            else:
-                services.save_central_invoice(request, location=loc, invoice=inv, data=form.cleaned_data)
+            with transaction.atomic():
+                if propose:
+                    data = {k: form.cleaned_data[k] for k in services.CENTRAL_INVOICE_FIELDS}
+                    if inv.created_side == CentralInvoice.Side.CENTRAL:      # its description follows the number
+                        data["description"] = services.central_description(data)
+                    services.propose_change(request, inv, data)
+                else:
+                    services.save_central_invoice(request, location=loc, invoice=inv, data=form.cleaned_data)
+                prewarn.saved(request, inv, invoice_warns(loc, inv, form.cleaned_data, form.initial, True), loc)
         except BusinessError as e:
             form.add_error(None, str(e))
         else:
@@ -405,28 +427,21 @@ def invoice_reject(request, code, pk):
 # ------------------------------------------------------------------ T-075: central purchase invoices
 
 def _purchase_save(request, form, entry=None):
-    """Shared POST handling of the purchase form: similar-invoice warning (never blocks), then ONE save through the
-    single record the owner also uses (parties.services.save_entry, CounterpartyEntry INVOICE on the central
-    account). Returns (entry or None, warning message)."""
-    from apps.parties import services as parties
+    """Shared POST handling of the purchase form: ONE save through the single record the owner also uses
+    (parties.services.save_entry, CounterpartyEntry INVOICE on the central account), its warnings asked before the commit
+    (T-107d). Returns the entry or None."""
     from apps.parties.models import CounterpartyEntry
+    from apps.parties.views import save_entry_asked
     d = form.cleaned_data
     acc = entry.account if entry is not None else d["account"]
-    if not request.POST.get("confirm_similar") and not (entry is None and parties.already_saved(d.get("client_token"))):
-        msg = parties.similar_purchase_message(
-            parties.similar_purchases(acc, d["entry_date"], d["amount"], exclude_pk=entry.pk if entry else None),
-            d["entry_date"])
-        if msg:
-            return None, msg
     try:
-        e = parties.save_entry(request, acc=acc, entry=entry, kind=CounterpartyEntry.Kind.INVOICE,
-                               entry_date=d["entry_date"], amount=d["amount"],
-                               description=entry.description if entry else "فاکتور خرید مرکزی",
-                               client_token=(d.get("client_token") or None) if entry is None else None)
+        return save_entry_asked(request, acc, entry, kind=CounterpartyEntry.Kind.INVOICE,
+                                entry_date=d["entry_date"], amount=d["amount"],
+                                description=entry.description if entry else "فاکتور خرید مرکزی",
+                                client_token=(d.get("client_token") or None) if entry is None else None)
     except BusinessError as err:
         form.add_error(None, str(err))
-        return None, ""
-    return e, ""
+        return None
 
 
 def _purchase_page(request, template, **ctx):
@@ -452,14 +467,13 @@ def purchase_amount(request):
     from apps.parties.forms import CentralPurchaseForm
     form = CentralPurchaseForm(request.POST or None, accounts=parties.central_purchase_accounts(),
                                initial={"entry_date": timezone.localdate(), "client_token": uuid.uuid4().hex})
-    similar_msg = ""
     if request.method == "POST" and form.is_valid():
-        e, similar_msg = _purchase_save(request, form)
+        e = _purchase_save(request, form)
         if e is not None:
             messages.success(request, f"فاکتور خرید {format_amount(e.amount)} ریال از «{e.account.counterparty.name}» "
                                       f"({jalali.format_date(e.entry_date)}) ثبت شد؛ بدهی مرکزی به او همین مقدار زیاد شد.")
             return redirect("office:purchases")
-    return _purchase_page(request, "central/purchase_amount.html", form=form, similar_msg=similar_msg)
+    return _purchase_page(request, "central/purchase_amount.html", form=form)
 
 
 @central_office_required
@@ -487,9 +501,7 @@ def purchases(request):
     calculation). Same record as the owner's central «+ فاکتور». Owner answer T-075 (D-094): the page also shows
     central's debt to each central supplier, VIEW ONLY — the same function and list as the owner dashboard
     (parties.services.central_supplier_debts). Branch managers never reach this page (central_office_required → 404)."""
-    import uuid
     from apps.parties import services as parties
-    from apps.parties.forms import CentralPurchaseForm
     is_return_post = request.method == "POST" and request.POST.get("form") == "return"
     is_goods_post = request.method == "POST" and request.POST.get("form") == "goods"     # T-093a «ثبت خرید»
     if request.method == "POST" and not is_goods_post:      # T-099: the two other forms have their own pages (one save)
@@ -499,27 +511,6 @@ def purchases(request):
         saved, goods_ctx = _goods_post(request)
         if saved is not None:
             _goods_saved_message(request, saved)
-            return redirect("office:purchases")
-    form = CentralPurchaseForm(None if (is_return_post or is_goods_post) else (request.POST or None),
-                               accounts=parties.central_purchase_accounts(),
-                               initial={"entry_date": timezone.localdate(), "client_token": uuid.uuid4().hex})
-    ret_form = _return_form(request, parties, None if not is_return_post else request.POST)
-    if is_return_post and ret_form.is_valid():
-        e = _return_save(request, ret_form)
-        if e is not None:
-            messages.success(request, f"مرجوعی بار {format_amount(e.amount)} ریال به «{e.account.counterparty.name}» "
-                                      f"({jalali.format_date(e.entry_date)}) ثبت شد؛ بدهی مرکزی به او همین مقدار کم شد "
-                                      f"(پرداخت نیست؛ کارت و صندوق تغییری نکرد)."
-                                      + (f" «{e.stock_item.name}» از موجودی سردخانه هم کم شد." if e.stock_qty else
-                                         f" تعداد «{e.stock_item.name}» معلوم نشد؛ موجودی آن تا شمارش بعدی «ناقص» است."
-                                         if e.stock_item_id else ""))
-            return redirect("office:purchases")
-    similar_msg = ""
-    if request.method == "POST" and not is_return_post and not is_goods_post and form.is_valid():
-        e, similar_msg = _purchase_save(request, form)
-        if e is not None:
-            messages.success(request, f"فاکتور خرید {format_amount(e.amount)} ریال از «{e.account.counterparty.name}» "
-                                      f"({jalali.format_date(e.entry_date)}) ثبت شد؛ بدهی مرکزی به او همین مقدار زیاد شد.")
             return redirect("office:purchases")
     rows = list(parties.central_purchases())
     from apps.warehouse.models import Purchase
@@ -535,9 +526,7 @@ def purchases(request):
     today = timezone.localdate()
     return render(request, "central/purchases.html", {
         "g": goods_ctx or _goods_ctx(request),
-        "amount_open": request.method == "POST" and not is_return_post and not is_goods_post,
-        "form": form, "ret_form": ret_form, "ret_open": is_return_post,
-        "rows": rows, "similar_msg": similar_msg, "window_hint": edit_window_message(),
+        "rows": rows, "window_hint": edit_window_message(),
         "supplier_debts": parties.central_supplier_debts(today), "day": today,
         "soft_settle": sees_soft, "soft_rows": soft_rows,
         "office_tabs": [{"label": l, "url": u, "active": u == reverse("office:purchases")} for l, u, _ in office_tab_items()]})
@@ -662,11 +651,11 @@ def prices(request):
 
 def _return_save(request, form, entry=None):
     """T-088: ONE save through parties.services.save_entry (kind SUPPLIER_RETURN on the central account)."""
-    from apps.parties import services as parties
     from apps.parties.models import CounterpartyEntry
+    from apps.parties.views import save_entry_asked
     d = form.cleaned_data
     try:
-        return parties.save_entry(request, acc=entry.account if entry is not None else d["account"], entry=entry,
+        return save_entry_asked(request, entry.account if entry is not None else d["account"], entry,
                                   kind=CounterpartyEntry.Kind.SUPPLIER_RETURN, entry_date=d["entry_date"],
                                   amount=d["amount"], description=d.get("description") or "",
                                   weight_kg=d.get("weight_kg"), return_of=d.get("return_of"),
@@ -706,20 +695,19 @@ def purchase_edit(request, pk):
         history = AuditLog.objects.filter(object_type="CounterpartyEntry", object_id=str(e.pk)).select_related("actor")
         return render(request, "central/purchase_form.html", {
             "form": form, "title": f"اصلاح مرجوعی بار — {e.account.counterparty.name}",
-            "back_url": reverse("office:purchases"), "history": history, "similar_msg": "", "is_return": True})
+            "back_url": reverse("office:purchases"), "history": history, "is_return": True})
     form = CentralPurchaseForm(request.POST or None, accounts=e.account.__class__.objects.filter(pk=e.account_id),
                                initial={"account": e.account_id, "entry_date": e.entry_date, "amount": e.amount})
     form.fields["account"].disabled = True          # the supplier is fixed; another supplier = void and record again
-    similar_msg = ""
     if request.method == "POST" and form.is_valid():
-        saved, similar_msg = _purchase_save(request, form, entry=e)
+        saved = _purchase_save(request, form, entry=e)
         if saved is not None:
             messages.success(request, "فاکتور خرید اصلاح شد؛ بدهی مرکزی به همان اندازه اصلاح شد (مقدار قبلی در سوابق ماند).")
             return redirect("office:purchases")
     history = AuditLog.objects.filter(object_type="CounterpartyEntry", object_id=str(e.pk)).select_related("actor")
     return render(request, "central/purchase_form.html", {
         "form": form, "title": f"اصلاح فاکتور خرید — {e.account.counterparty.name}", "back_url": reverse("office:purchases"),
-        "history": history, "similar_msg": similar_msg})
+        "history": history})
 
 
 @central_office_required
@@ -785,7 +773,7 @@ def _goods_rows_from_purchase(p):
     return rows
 
 
-def _goods_ctx(request, *, purchase=None, post=None, error="", locks=None, similar=""):
+def _goods_ctx(request, *, purchase=None, post=None, error="", locks=None):
     import uuid
     from apps.parties import services as parties
     from apps.warehouse import purchases as wp
@@ -816,7 +804,7 @@ def _goods_ctx(request, *, purchase=None, post=None, error="", locks=None, simil
     accounts = sorted(parties.central_purchase_accounts(), key=lambda a: -used.get(a.pk, 0))
     return {"date": date, "account": acc, "ref": ref, "token": token, "message": message, "rows": rows,
             "catalog": catalog, "gbar": _form_groups(request, catalog), "accounts": accounts,
-            "error": error, "locks": locks or [], "similar": similar, "purchase": purchase,
+            "error": error, "locks": locks or [], "purchase": purchase,
             "calc_url": reverse("office:goods_calc"), "is_owner": request.user.is_owner,
             "day_chips": [] if purchase is not None else [      # T-099: «امروز / دیروز» with one tap
                 (l, jalali.format_input(timezone.localdate() - timezone.timedelta(days=n))) for n, l in ((0, "امروز"), (1, "دیروز"))]}
@@ -842,15 +830,20 @@ def _goods_post(request, purchase=None):
         if post.get("action") == "send":
             return wp.send_to_owner(request, account=acc, day=day, rows=rows, external_ref=ref, message=message,
                                     edit_of=purchase, client_token=token), None
-        if purchase is None and not post.get("confirm_similar") and not parties.already_saved(token):
-            planned, errors, locks = wp.plan(day, rows, user=request.user)
-            total = wp.total_of(planned) if not errors and not locks else None
-            if total:
-                msg = parties.similar_purchase_message(parties.similar_purchases(acc, day, total), day)
-                if msg:
-                    return None, _goods_ctx(request, post=post, similar=msg)
-        return wp.save_purchase(request, account=acc, purchase=purchase, day=day, rows=rows, external_ref=ref,
-                                client_token=token), None
+        from apps.warehouse import prechecks
+        repeat = purchase is None and parties.already_saved(token)
+        key = lambda p: {"purchase_date": p.entry.entry_date, "account": p.entry.amount,             # noqa: E731
+                         "qty": [(l.item_id, l.qty) for l in p.current_lines()],
+                         "price": [(l.item_id, l.price) for l in p.current_lines()]}
+        old = key(purchase) if purchase is not None else None
+        with transaction.atomic():
+            p = wp.save_purchase(request, account=acc, purchase=purchase, day=day, rows=rows, external_ref=ref,
+                                 client_token=token)
+            p.entry.refresh_from_db()
+            warns = [] if repeat else prechecks.purchase(p, request.user)
+            gate = prewarn.saved(request, p, prewarn.changed(old, key(p), warns) if old else warns, repeat=repeat)
+            p.price_asked = any(w.code == "price_far" for w in gate.warns)          # not said a second time
+        return p, None
     except wp.PriceLocked as e:
         return None, _goods_ctx(request, purchase=purchase, post=post, locks=e.lock_messages)
     except BusinessError as e:
@@ -867,7 +860,7 @@ def _goods_saved_message(request, obj, edited=False):
                                f"همراه با کالاها اصلاح شد (مقدار قبلی در سوابق ماند).") if edited else
                      (f"خرید {format_amount(e.amount)} ریال از «{e.account.counterparty.name}» ({jalali.format_date(e.entry_date)}) "
                       f"ثبت شد؛ بدهی مرکزی به او همین مقدار زیاد شد. هیچ پرداختی ثبت نشد."))
-    if any(l.lock_warned for l in obj.current_lines()):          # T-094 pilot: saved, never waits
+    if not getattr(obj, "price_asked", False) and any(l.lock_warned for l in obj.current_lines()):          # T-094 pilot: saved, never waits
         messages.warning(request, f"قیمت یکی از کالاها بیش از ۲۵٪ با قیمت قبلی فرق دارد؛ خرید ثبت شد و {OWNER} آن را می‌بیند.")
     if any(l.owner_price_missing for l in obj.current_lines()):
         messages.warning(request, f"قیمت ثابت یکی از کالاها را {OWNER} هنوز تعیین نکرده؛ قیمت تایپ‌شده ثبت شد و {OWNER} آن را می‌بیند.")

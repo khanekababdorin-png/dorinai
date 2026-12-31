@@ -6,7 +6,7 @@
 <a class="btn btn--ghost btn--sm btn-back" href="{% url 'office:purchases' %}">→ بازگشت</a>
 <div class="page-head"><h1>برگشت به تأمین‌کننده</h1></div>
 <section class="card box entry-form" id="supplier-return">
-  <form method="post" class="form narrow" data-return-form data-url="{% url 'office:return_price' %}" novalidate{% if ret_form.errors %} data-dirty{% endif %}>
+  <form data-pw method="post" class="form narrow" data-return-form data-url="{% url 'office:return_price' %}" novalidate{% if ret_form.errors %} data-dirty{% endif %}>
     {% csrf_token %}<input type="hidden" name="form" value="return">
     {% for e in ret_form.non_field_errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
     {% for field in ret_form.hidden_fields %}{{ field }}{% endfor %}

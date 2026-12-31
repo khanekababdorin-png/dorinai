@@ -184,41 +184,15 @@ def save(request, *, letter, item, day: date, qty, note="", client_token=None) -
     return g
 
 
-def prechecks(user, letter, item, day, qty) -> list:
-    """T-104 part 3e (owner, D-123): the warnings before saving a goods exit (core.prewarn: warn only, never block).
-    * the stock of that place would become negative (the warehouse engine's own figure; unknown stock = no warning);
-    * the quantity is far above the usual of the same item and place (≥ LIMITS["qty_times"] × the median of at least
-      LIMITS["min_history"] recent goods exits);
-    * an unusually old day."""
+def prechecks(user, g) -> list:
+    """T-104 part 3e (owner, D-123): the warnings of a goods exit just saved (core.prewarn: warn only, never block): the
+    stock of that place goes negative; far from the usual quantity of the same item and place; an unusually old day."""
     from apps.core import prewarn
-    from apps.core.prewarn import Warn
-    from apps.warehouse import stock
-    out = []
-    place = place_for(letter)
-    try:
-        qty = Decimal(qty)
-    except Exception:
-        return out
-    if place is None or item is None or qty <= 0:
-        return out
-    try:
-        s = stock.load(place, [item]).get(item.pk)
-        total = s.state(day).total if s is not None else None
-    except Exception:                                # a place without stock: nothing to compare with
-        total = None
-    if total is not None and total - qty < 0:
-        out.append(Warn("stock_negative", f"با این خروج موجودی «{item.name}» منفی می‌شود "
-                                          f"(موجودی {stock.amount_text(total, piece=item.unit == 'piece')}).", "qty"))
-    hist = [g for g in GoodsExit.objects.filter(location=place, item=item, is_void=False)
-            .order_by("-exit_date", "-id").values_list("qty", flat=True)[:prewarn.LIMITS["history_max"]]]
-    if len(hist) >= prewarn.LIMITS["min_history"]:
-        from statistics import median
-        u = median(hist)
-        if u > 0 and qty >= u * prewarn.LIMITS["qty_times"]:
-            out.append(Warn("qty_far", f"این مقدار ({stock.amount_text(qty, piece=item.unit == 'piece')}) خیلی بیشتر از "
-                                       f"همیشه ({stock.amount_text(u, piece=item.unit == 'piece')}) است؛ شاید بسته "
-                                       "به‌جای واحد نوشته شده.", "qty"))
-    out.append(prewarn.old_day(day, field="exit_date"))
+    from apps.warehouse import prechecks as checks
+    hist = (GoodsExit.objects.filter(location=g.location, item=g.item, is_void=False).exclude(pk=g.pk)
+            .order_by("-exit_date", "-id").values_list("qty", flat=True))
+    out = checks.leaves_stock(user, g.location, g.item, g.exit_date, g.qty, "خروج")
+    out += [checks.qty_far(g.item, g.qty, hist), prewarn.old_day(g.exit_date, field="exit_date")]
     return [w for w in out if w]
 
 

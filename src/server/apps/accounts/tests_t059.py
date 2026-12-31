@@ -96,7 +96,7 @@ class WritesAndAuditTests(T059Base):
             src = cards.card_sources(loc)[0]
             r = self.client.post(f"/branch/{code}/cards/{src.pk}/save/", {
                 "action": "expense", "date": jalali.format_input(self.today), "category": "", "description": "نان",
-                "amount": "120,000", "confirm_duplicate": "1"})
+                "amount": "120,000"})
             self.assertEqual(r.status_code, 302, code)
             e = Expense.objects.get(location=loc, created_by=self.partner)
             log = AuditLog.objects.filter(action="expense.create", object_id=str(e.pk)).get()
@@ -107,7 +107,7 @@ class WritesAndAuditTests(T059Base):
         src = cards.card_sources(self.locs["shahin"])[0]
         self.client.post(f"/branch/shahin/cards/{src.pk}/save/", {
             "action": "expense", "date": jalali.format_input(self.today), "category": "", "description": "سبزی",
-            "amount": "90,000", "confirm_duplicate": "1"})
+            "amount": "90,000"})
         mgr_log = AuditLog.objects.filter(action="expense.create", actor_username="t_shahin").get()
         self.assertEqual(mgr_log.actor_role_label, "مدیر شعبه")
         self.login(self.owner)

@@ -10,6 +10,7 @@ import uuid
 
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
+from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -20,7 +21,7 @@ from apps.branch.forms import VoidForm
 from apps.branch.models import PaymentSource, PersonAccount
 from apps.branch.services import BusinessError, can_edit_day
 from apps.core.nexturl import follow_next
-from apps.core import jalali, once
+from apps.core import jalali, once, prewarn
 from apps.core.models import AuditLog, Location
 from apps.core.money import format_amount
 from . import services, soft
@@ -130,18 +131,50 @@ def _ledger_page(request, acc, urls):
         "back_url": urls.list() if not request.user.is_owner or urls.loc else reverse("owner:party_detail", args=[acc.counterparty_id])})
 
 
+def _save_opening(request, acc, direction, amount, start_date, note):
+    """T-107d (D-129): the one save of an opening with its warnings (far from the one before, the other side)."""
+    from apps.finance import prechecks
+    op = services.current_opening(acc)
+    with transaction.atomic():
+        row = services.set_opening(request, acc=acc, direction=direction, amount=amount, start_date=start_date, note=note)
+        prewarn.saved(request, row, prechecks.opening(row.amount, op.amount if op else None,
+                                                      bool(op and prechecks.turned(op.direction, row.direction))), acc.location)
+
+
 def _opening_page(request, acc, urls):
     op = services.current_opening(acc)
     initial = ({"direction": op.direction, "amount": op.amount, "start_date": op.start_date} if op
                else {"direction": "settled", "start_date": timezone.localdate()})
 
     def act(d):
-        services.set_opening(request, acc=acc, direction=d["direction"], amount=d["amount"], start_date=d["start_date"],
-                             note=d["note"])
+        _save_opening(request, acc, d["direction"], d["amount"], d["start_date"], d["note"])
         messages.success(request, f"مبلغ افتتاحیه‌ی {acc} ثبت شد.")
     return _form(request, OpeningForm(request.POST or None, initial=initial, acc=acc), f"مبلغ افتتاحیه — {acc}",
                  "سوابق قبلی تغییر نمی‌کنند؛ نسخه‌ی قبلی افتتاحیه نگه داشته می‌شود و فقط مانده دوباره محاسبه می‌شود. "
                  "ثبت‌های پیش از تاریخ شروع داخل همین مبلغ افتتاحیه حساب می‌شوند.", act, urls.ledger(acc))
+
+
+def save_entry_asked(request, acc, entry=None, **data):
+    """T-107d (D-129): services.save_entry of an invoice, a payment or a return of a supplier with its warnings asked before
+    the commit; a correction is asked only about what it changes. The central pages use the same function."""
+    from apps.finance import prechecks
+    from apps.warehouse import prechecks as goods_checks
+    K = CounterpartyEntry.Kind
+    key = lambda e: {"amount": (e.amount, e.kind, e.payment_source_id), "date": e.entry_date,      # noqa: E731
+                     "qty": (e.stock_item_id, e.stock_qty)}
+    old = key(entry) if entry is not None else None
+    repeat = entry is None and once.find(CounterpartyEntry, data.get("client_token"), request.user) is not None
+    with transaction.atomic():
+        e = services.save_entry(request, acc=acc, entry=entry, **data)
+        if e.kind == K.INVOICE:
+            warns = prechecks.supplier_invoice(acc, e.entry_date, e.amount, exclude=e.pk)
+        elif e.kind == K.PAYMENT:
+            warns = prechecks.supplier(request.user, acc.location, e.payment_source, e.entry_date, e.amount, acc, exclude=e.pk)
+        else:
+            warns = [w for w in (prechecks.supplier_side(acc, e.amount, "برگشت"), prewarn.old_day(e.entry_date)) if w]
+            warns += goods_checks.supplier_return(request.user, e)
+        prewarn.saved(request, e, prewarn.changed(old, key(e), warns) if old else warns, acc.location, repeat=repeat)
+    return e
 
 
 def _entry_page(request, acc, urls, entry=None):
@@ -157,42 +190,29 @@ def _entry_page(request, acc, urls, entry=None):
                      "entry_date": timezone.localdate(), "client_token": uuid.uuid4().hex})
     sources = None if acc.is_central else PaymentSource.objects.filter(location=acc.location, is_active=True)
     form = EntryForm(request.POST or None, initial=initial, owner_scope=request.user.is_owner, sources=sources)
-    back, similar_msg = urls.ledger(acc), ""
+    back = urls.ledger(acc)
     if request.method == "POST" and form.is_valid():
         d = form.cleaned_data
-        # T-075 (owner): a similar central purchase on the same invoice date -> warning with «باز هم ثبت شود»
-        if (acc.is_central and d["kind"] == "invoice" and not request.POST.get("confirm_similar")
-                and not (entry is None and services.already_saved(d.get("client_token")))):
-            similar_msg = services.similar_purchase_message(
-                services.similar_purchases(acc, d["entry_date"], d["amount"], exclude_pk=entry.pk if entry else None),
-                d["entry_date"])
-        if not similar_msg:
-            try:
-                e = services.save_entry(request, acc=acc, entry=entry, kind=d["kind"], entry_date=d["entry_date"],
-                                        amount=d["amount"], description=d["description"],
-                                        external_ref=d["external_ref"], payment_source=d.get("payment_source"),
-                                        client_token=(d.get("client_token") or None) if entry is None else None)
-            except BusinessError as err:
-                form.add_error(None, str(err))
-            else:
-                messages.success(request, f"{e.get_kind_display()} {format_amount(e.amount)} ریال در {acc} ثبت شد.")
-                if e.payment_source_id:            # D-034 (T-016a): never blocked; warning only
-                    from apps.finance.services import source_balance_warning
-                    msg = source_balance_warning(e.payment_source, e.entry_date, "پرداخت")
-                    if msg:
-                        messages.warning(request, msg)
-                if e.kind == CounterpartyEntry.Kind.PAYMENT:
-                    offer_soft(request, acc, urls)                       # T-107b part 5b
-                if not entry and request.POST.get("next") == "suppliers" and urls.loc is not None:   # T-008 inline
-                    return redirect(reverse("parties:suppliers", args=[urls.loc.code]))
-                return redirect(back)
+        try:
+            e = save_entry_asked(request, acc, entry, kind=d["kind"], entry_date=d["entry_date"],
+                                 amount=d["amount"], description=d["description"],
+                                 external_ref=d["external_ref"], payment_source=d.get("payment_source"),
+                                 client_token=(d.get("client_token") or None) if entry is None else None)
+        except BusinessError as err:
+            form.add_error(None, str(err))
+        else:
+            messages.success(request, f"{e.get_kind_display()} {format_amount(e.amount)} ریال در {acc} ثبت شد.")
+            if e.kind == CounterpartyEntry.Kind.PAYMENT:
+                offer_soft(request, acc, urls)                       # T-107b part 5b
+            if not entry and request.POST.get("next") == "suppliers" and urls.loc is not None:   # T-008 inline
+                return redirect(reverse("parties:suppliers", args=[urls.loc.code]))
+            return redirect(back)
     title = f"اصلاح {entry.get_kind_display()} — {acc}" if entry else f"ثبت فاکتور یا پرداخت — {acc}"
     what = ("فاکتور بدهی دُرین را زیاد و پرداخت آن را کم می‌کند. هر پرداخت باید منبع داشته "
             "باشد و از موجودی همان منبع شعبه کم می‌شود. اصلاح‌ها با مقدار قبلی و جدید در سوابق عملیات ثبت می‌شوند. "
             "پرداخت از پوز X لازم نیست اینجا ثبت شود؛ از گزارش صندوق خودکار می‌آید." if not acc.is_central else
             "در حساب مرکزی فقط فاکتور ثبت می‌شود؛ پرداخت به تأمین‌کننده‌ی مرکزی از پوز X او (گزارش صندوق) یا «بابت حساب مرکزی» در کارت شعبه ثبت می‌شود.")
-    return render(request, "finance/owner_form.html", {"form": form, "title": title, "what": what, "back_url": back,
-                                                       "similar_msg": similar_msg})
+    return render(request, "finance/owner_form.html", {"form": form, "title": title, "what": what, "back_url": back})
 
 
 def _entry_void_page(request, entry, urls):
@@ -360,10 +380,8 @@ def party_detail(request, pk):
                     services.set_account_active(request, acc=acc, active=not acc.is_active, reason=reason)
                 else:
                     raw = (P.get("amount") or "").strip()
-                    services.set_opening(request, acc=acc, direction=P.get("direction") or "settled",
-                                         amount=parse_amount(raw) if raw else 0,
-                                         start_date=_j.parse(P.get("start_date")) if P.get("start_date")
-                                         else timezone.localdate(), note=reason)
+                    _save_opening(request, acc, P.get("direction") or "settled", parse_amount(raw) if raw else 0,
+                                  _j.parse(P.get("start_date")) if P.get("start_date") else timezone.localdate(), reason)
             else:
                 raise BusinessError("درخواست نامعتبر است.")
         except (BusinessError, ValueError) as e:

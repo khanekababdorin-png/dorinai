@@ -36,7 +36,7 @@
 {% if request.can_write %}
 <section class="card" id="adj-form">
   <h2>{% if edit %}ویرایش {{ edit.get_kind_display }} {{ edit.day|jdate }}{% else %}ثبت تازه{% endif %}</h2>
-  <form method="post" action="{{ url }}" class="form narrow" novalidate data-adj-form>
+  <form data-pw method="post" action="{{ url }}" class="form narrow" novalidate data-adj-form>
     {% csrf_token %}
     {% if edit %}<input type="hidden" name="row" value="{{ edit.pk }}">{% endif %}
     <div class="field"><label for="aj-kind">نوع</label>

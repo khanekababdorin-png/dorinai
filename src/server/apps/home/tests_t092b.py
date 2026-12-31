@@ -13,6 +13,7 @@ from django.utils import timezone
 from apps.accounts.models import ExitAccess
 from apps.core import jalali
 from apps.core.money import format_amount
+from apps.core.testing import window
 from apps.finance import services as finance
 from apps.home import charts as CH
 from apps.home import services
@@ -370,22 +371,25 @@ class CentralDebtForManagersTests(HomeBase):
             return self.client.post(f"/branch/shahin/cards/{src.pk}/save/", {
                 "action": "supplier", "date": jalali.format_input(D), "day": jalali.format_input(D), "note": "",
                 "target": "central", "counterparty": str(self.crockery.counterparty_id), "amount": too_much,
-                "client_token": token}, follow=True)
+                "client_token": token})
 
-        self.login(self.mgr["shahin"])
-        r = pay("not-ticked")
-        msgs = [str(x) for x in r.context["messages"]]
-        self.assertTrue(any("ثبت شد" in x for x in msgs))
-        self.assertFalse(any("از بدهی مرکزی بیشتر است" in x for x in msgs))                    # would reveal the debt
-        self.tick("shahin", self.crockery)
-        self.login(self.mgr["shahin"])
-        r = pay("ticked")
-        msgs = [str(x) for x in r.context["messages"]]
-        self.assertTrue(any("ثبت شد" in x for x in msgs))
-        warn = [x for x in msgs if "از بدهی مرکزی بیشتر است" in x]
-        self.assertEqual(len(warn), 1)
-        self.assertIn(format_amount(CROCKERY_INVOICE + 10 * M), warn[0])        # paid twice: 105 M over the 100 M
-        self.assertEqual(parties.account(self.crockery).balance, -(CROCKERY_INVOICE + 10 * M))
+        name = self.crockery.counterparty.name
+        with override_settings(PREWARN_ENABLED=True):            # T-107d: before saving, never blocking
+            self.login(self.mgr["shahin"])
+            r = pay("not-ticked")
+            self.assertFalse(any(name in x for x in window(r)), window(r))                      # would reveal the debt
+            self.assertNotIn(format_amount(CROCKERY_INVOICE), r.content.decode())
+            self.tick("shahin", self.crockery)
+            self.login(self.mgr["shahin"])
+            r = pay("ticked")
+            said = [x for x in window(r) if name in x]
+            self.assertEqual(len(said), 1)
+            self.assertIn(format_amount(CROCKERY_INVOICE), said[0])
+            self.assertEqual(parties.account(self.crockery).balance, CROCKERY_INVOICE)           # nothing saved yet
+            r = self.client.post(f"/branch/shahin/cards/{src.pk}/save/", {
+                **{k: v[0] for k, v in r.wsgi_request.POST.lists()}, "warn_ok": r.prewarn_gate.token})
+            self.assertEqual(r.status_code, 302)
+        self.assertEqual(parties.account(self.crockery).balance, -5 * M)
 
     def test_inactive_tick_kept_on_unrelated_save(self):
         self.tick("shahrara", self.crockery)

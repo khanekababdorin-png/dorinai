@@ -17,6 +17,7 @@ from apps.branch.models import CashClosing, Expense, PaymentSource
 from apps.branch.tests import PW, closing_post, legacy_closings, make_users, shahin_person
 from apps.core import jalali
 from apps.core.models import AuditLog
+from apps.core.testing import REAL_HASH
 from apps.files.models import Attachment
 from . import services
 from .models import CentralInvoice, CentralPayment
@@ -381,6 +382,7 @@ class FileTests(Base):
         self.assertEqual(self.client.get(f"/branch/shahin/files/{a.pk}/").status_code, 200)  # owner keeps access
 
 
+@override_settings(PASSWORD_HASHERS=REAL_HASH)
 class PasswordChangeTests(TestCase):
     def setUp(self):
         self.owner, self.mgr, self.other, self.shahin, self.fatemi = make_users()

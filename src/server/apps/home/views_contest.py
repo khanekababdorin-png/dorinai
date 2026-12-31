@@ -1,12 +1,14 @@
 """T-085 (owner, D-100): the owner's «مسابقه» page — earlier months' sales, a new period, «اعلام نتیجه». Owner only
 (server-side). Display data; nothing here touches a balance, card, cash or debt."""
 from django.contrib import messages
+from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from apps.accounts.permissions import owner_required
 from apps.branch.services import BusinessError
+from apps.core import prewarn
 from apps.core.models import AuditLog
 from apps.core.money import parse_amount
 
@@ -62,11 +64,13 @@ def contest_page(request):
 
 @owner_required
 @require_POST
+@transaction.atomic
 def contest_sales(request):
     period = C.open_period()
     if period is None:
         return redirect("home:contest")
-    changed, errors = 0, []
+    changed, errors, warns = 0, [], []
+    entered = C.entered_sales(period)
     for loc in C.contest_locations():
         for key, raw in request.POST.items():
             prefix = f"s-{loc.pk}-"
@@ -75,12 +79,16 @@ def contest_sales(request):
             try:
                 jy, jm = _parse_month(key[len(prefix):])
                 amount = parse_amount(raw)
-                old = C.entered_sales(period).get((loc.pk, jy, jm))
+                old = entered.get((loc.pk, jy, jm))
                 if old != amount:
                     C.set_month_sales(request, period, loc, jy, jm, amount)
                     changed += 1
+                    known = [v for (pk, *_), v in sorted(entered.items()) if pk == loc.pk]
+                    warns.append(prewarn.far_from_one(amount, old or (known[-1] if known else None), field=key,
+                                                      what=f"فروش {C.month_label(jy, jm)} شعبه {loc.name}"))
             except (ValueError, BusinessError) as e:
                 errors.append(f"شعبه {loc.name}: {e}")
+    prewarn.saved(request, period, warns)                            # T-107d (D-129): inside the transaction of this view
     for e in errors:
         messages.error(request, e)
     if changed:

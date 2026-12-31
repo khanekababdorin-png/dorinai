@@ -4,7 +4,7 @@
 <div class="page-head"><h1>ثبت طلب قبلی</h1>
   {% url 'branch:receivable_list' request.location.code as back_url %}{% include "branch/_back.html" with url=back_url %}
 </div>
-<form method="post" class="card form narrow" novalidate{% if form.errors %} data-dirty{% endif %}>
+<form data-pw method="post" class="card form narrow" novalidate{% if form.errors %} data-dirty{% endif %}>
   {% csrf_token %}
   <p class="hint">برای بدهی‌هایی که پیش از راه‌اندازی سیستم ایجاد شده‌اند. طلب‌های جدید را در گزارش صندوق ثبت کنید.</p>
   {% for field in form %}

@@ -14,7 +14,7 @@
   <div class="form__actions"><button type="submit" class="btn btn--primary">ذخیره‌ی سهم‌ها</button></div>
 </form>
 
-<form method="post" class="card form narrow" novalidate data-share-form="{% url 'exits:share_preview' group.code %}">
+<form data-pw method="post" class="card form narrow" novalidate data-share-form="{% url 'exits:share_preview' group.code %}">
   {% csrf_token %}<input type="hidden" name="form" value="opening">
   <h2>شروع حساب سهم</h2>
   {% if opening %}<p class="note">شروع فعلی: {{ opening.start_date|jdate }} — ثبت {{ opening.created_by.label }} · {{ opening.created_at|jdatetime }}{% if opening.is_undo %} (برگشت داده‌شده){% endif %}</p>

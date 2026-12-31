@@ -12,12 +12,13 @@ from django.utils import timezone
 
 from apps.accounts.permissions import branch_access, owner_required
 from apps.branch.services import BusinessError, future_allowed as branch_future_allowed
-from apps.core import jalali, once
+from apps.core import jalali, once, prewarn
 from apps.core.models import AuditLog
 from apps.core.names import OWNER, named
 from . import documents, services
 from .forms import DeactivateForm, EmployeeForm, ReactivateForm, ResignForm
-from .payment_views import read_full, refill
+from apps.finance import prechecks
+from .payment_views import read_full, refill, tell
 from .models import AttendanceDay, Employee, EmployeeDocument, EmploymentPeriod, SalaryAdjustment
 
 
@@ -101,6 +102,7 @@ def employee_new(request):
         try:
             with transaction.atomic():
                 e = services.create_employee(request, location=request.location, data=form.cleaned_data)
+                prewarn.saved(request, e, prechecks.new_person(request.user, e), request.location)          # T-107d
                 n = documents.save_uploads(request, e, request.FILES)        # T-067 (D-087)
         except BusinessError as err:
             documents.discard_written(request)                              # rolled back: no orphan files
@@ -152,8 +154,11 @@ def employee_edit(request, pk):
         request._docs_written = []
         try:
             with transaction.atomic():
+                before = initial["monthly_salary"]
                 services.update_employee(request, employee=e, data=form.cleaned_data,
                                          role_from=form.cleaned_data.get("role_from"))
+                e.refresh_from_db(fields=["monthly_salary"])
+                prewarn.saved(request, e, prechecks.salary(request.user, e, before), request.location)      # T-107d
                 n = documents.save_uploads(request, e, request.FILES)        # T-067 (D-087)
         except BusinessError as err:
             documents.discard_written(request)                              # rolled back: no orphan files
@@ -467,10 +472,13 @@ def employee_pay(request, pk):
             if (p.get("source") or "").isdigit() else None
         if src is None:
             raise BusinessError("منبع پرداخت (کارت / نقد) را انتخاب کنید.")
-        parts, msgs = services.record_staff_payment(
-            request, location=request.location, employee=e, kind=p.get("kind", ""), source=src, day=day,
-            amount=amount, salary_month=services.parse_month(p.get("salary_month")), note=p.get("note", ""), shown=shown,
-            client_token=p.get("client_token"))
+        with transaction.atomic():
+            parts, msgs = services.record_staff_payment(
+                request, location=request.location, employee=e, kind=p.get("kind", ""), source=src, day=day,
+                amount=amount, salary_month=services.parse_month(p.get("salary_month")), note=p.get("note", ""),
+                shown=shown, client_token=p.get("client_token"))
+            gate = prewarn.saved(request, parts[0], prechecks.staff(request.user, e, parts, msgs), request.location,
+                                 repeat=once.is_repeat(parts[0]))                                     # T-107d (D-129)
     except services.StaleFigure as err:            # T-107a: nothing saved; the form opens again with the new figure
         return _detail(request, pk, refill(p, err.quote), f"{err} چیزی ذخیره نشد.")
     except once.FormUsed as err:                   # T-107a part 3: used before with other figures → a fresh token
@@ -481,13 +489,8 @@ def employee_pay(request, pk):
         return _detail(request, pk, p, f"{err} چیزی ذخیره نشد.")
     messages.success(request, "؛ ".join(f"{x.description}: {format_amount(x.amount)} ریال" for x in parts) +
                      f" ثبت شد — از «{src.card_label}» کم شد و در حساب حقوق آمد.")
-    for m in msgs:
-        (messages.warning if m.startswith("هشدار") else messages.info)(request, m)
+    tell(request, msgs, gate)
     x = parts[0]
-    from apps.finance import services as finance_services
-    bw = finance_services.expense_balance_warning(parts[-1])
-    if bw:
-        messages.warning(request, bw)
     month = (x.salary_jyear, x.salary_jmonth) if x.salary_jyear else services.month_of(x.expense_date)
     return redirect(f"{back}?month={month[0]}/{month[1]:02d}")
 
@@ -609,8 +612,10 @@ def adjustments(request, pk, jy, jm):
         post = request.POST
         try:
             kind, day, sm, amount, desc = _adj_values(post)
-            row = services.save_adjustment(request, employee=e, kind=kind, day=day, salary_month=sm, amount=amount,
-                                           description=desc, row=edit)
+            with transaction.atomic():
+                row = services.save_adjustment(request, employee=e, kind=kind, day=day, salary_month=sm, amount=amount,
+                                               description=desc, row=edit)
+                prewarn.saved(request, row, prechecks.adjustment(row), request.location)                    # T-107d
         except BusinessError as err:
             messages.error(request, f"{err} چیزی ذخیره نشد.")
         else:

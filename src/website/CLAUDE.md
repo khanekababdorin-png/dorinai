@@ -19,6 +19,15 @@ These rules apply to any Claude Code session working in `src/website`. They add 
   pattern above (owner, 1405/09/27 (2026-12-18)); every other boteh/eslimi design stays banned.
 * Persian RTL, responsive (phone ≈390px first, tablet, desktop); never break the desktop design.
 
+## Every text and photo stays editable (owner, 1405/10/10 (2026-12-31), T-108)
+* The owner edits every text and photo in the app. A new one needs a key in the source: `data-edit="page.place.name"`,
+  `<!--e:key-->…<!--/e-->`, `data-edit-placeholder`, `data-edit-alt`, `data-photo` — how: `docs/DEVELOPER_GUIDE.md` §15 (read only).
+  Never remove, rename or reuse a key, and do not insert a plain `h1/h2/h3/p` between existing ones (their keys are positions).
+* Words written by `assets/js/app.js` stand only in its `W` block. The app writes the same blocks as `app.js`
+  (`apps/website/blocks.py`): a changed markup of a `data-render` block must be told to the app session.
+* Cache: a file whose address does not change is seen old for days (data 14 days, assets one year). After a change of a js / css file
+  raise its `?v=` in every page; a replaced photo gets a NEW file name.
+
 ## Host files — never delete
 * Never delete `.php` files, `google*.html` verification files, or uploaded files on the host.
 

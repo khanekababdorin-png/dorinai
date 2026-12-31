@@ -582,3 +582,34 @@ and for later months; earlier months never change. Three branches + central, one
 Tests that create an `Employee` directly (not through `create_employee`) need a `SalaryRate` row, or the months are «ناقص».
 Migrations: `personnel/0017_t106_salary_rate` (schema), `personnel/0018_t106_salary_rate_data` (one «از ابتدا» row = the
 stored amount; safe twice).
+
+## 15. Public website: how a text or photo becomes editable (T-108, D-125)
+
+**One builder.** `website.build.Site(saved)` = current source (`src/website`) + the owner's values → `fields` (registry of every
+editable value), `page()`, `build(path)`, `left_out`, `notes`. Edit view, preview, lists, change list, zip: all use it.
+
+| Rule | Function |
+|---|---|
+| Every change of the draft | `website.services.save_values` (checks with `fields.clean`; owner only; audited) |
+| Owner values on the current source, by id / price label | `website.merge` |
+| Branch name, address, phone, hours in every sentence | `website.facts.Facts` |
+| Static blocks (`data-render`), same markup as `app.js` | `website.blocks.Blocks` |
+| Search data (JSON-LD) | `website.jsonld.rebuild` |
+| New address when a file changes | `website.versions` (`?v=<hash>`, `DATA_V`) |
+| Zip rebuilt when the source is newer | `website.services.release_zip`, `source.fingerprint` |
+
+**متن یا عکس تازه‌ی سایت — a new text or photo:**
+1. `h1 h2 h3 p` with plain text inside `<main>` / footer: editable by itself (position key). **Adding or removing one shifts the
+   position keys after it** on that page, and the owner's old values there become «جایی روی سایت ندارد». So give new texts a key instead,
+   in an element that is not one of these four, or put them after the last one.
+2. Any other text: `data-edit="page.place.name"` on the element, or `<!--e:page.place.name-->text<!--/e-->` for a part of one.
+   `<br>`, links and marked words inside are kept. The same key on several pages = one value (label in `fields.SHARED`).
+3. Placeholder: `data-edit-placeholder="key"`. Photo: position key by itself + `data-edit-alt="key"` for its description. Picture that is
+   the same everywhere: `data-photo="logo.main"` on `<picture>`; video: `data-photo="video.name"` (+ a name in `build.VIDEO_LABELS`).
+4. A word written by `app.js`: only in its `W` block (`word.<name>`). A new block: the same markup in `app.js` AND `blocks.py`.
+5. Never rename or reuse a key. `tests_t108_all.CompletenessTests` fails for a text or photo without a key; a real exception goes in its
+   list with a reason.
+
+**Host cache rule:** the host lets browsers keep `data/` 14 days and `assets/` one year. **A file whose address does not change is seen
+old for days**, even after F5. The export gives every js / css its hash; a photo gets a new file name (uploads: `assets/img/u/<id>`).
+A file replaced under the same name by hand is NOT seen.

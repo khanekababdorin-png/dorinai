@@ -260,7 +260,7 @@ class GoodsExitTests(T100Base):
         self.assertEqual(self.money(), self.before_money)
         from apps.warehouse import stock
         s = stock.load(self.fatemi, [self.plain])[self.plain.pk]       # Fatemi's stock is on (warehouse/0007)
-        self.assertTrue(any(m.kind == "goods" and m.obj == g for m in s.moves))
+        self.assertTrue(any(m.kind == "goods" and m.pk == g.pk for m in s.moves))
         self.assertEqual(self.total(), self.s().state(self.today).total)      # central unchanged by a branch exit
         seen_o = goods.visible(self.o_mgr, GoodsExit.objects.all())
         self.assertFalse(seen_o.exists())                                      # another branch's person

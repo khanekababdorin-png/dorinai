@@ -51,6 +51,7 @@ from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.utils import timezone
+from django.utils.functional import cached_property
 
 from apps.branch.services import BusinessError
 from apps.core import audit, jalali
@@ -184,12 +185,13 @@ class Move:
     sign: int
     packs: dict
     loose: Decimal
-    obj: object                  # the record (purchase, invoice, return entry, waste); T-094 sales use: None
+    pk: object                   # id of the record (purchase, invoice, return entry, waste); T-094 sales use: None
     known: bool = True
     transit: bool = False
-    place: object = None         # sale: the branch
     counted: bool = True         # T-094: False = shown only (an invoice a branch has not confirmed: «در راه»)
     soft: bool = False           # T-094: sales use of a day whose analysis is not complete for this item
+    obj: object = None           # the record itself and its other place: only on the history page (`_attach`)
+    place: object = None
 
     def qty(self, piece):
         return Qty(dict(self.packs), self.loose, piece)
@@ -338,16 +340,15 @@ def _days(first, last):
         d += timedelta(days=1)
 
 
+# T-109: the moves are read as plain values (no joined records): the amounts are all a page of the CURRENT stock needs.
+# The records themselves are read only by `history` (`_attach`), by their id — the figures are the same rows there.
+
 def _purchase_moves(ids):
-    for l in (PurchaseLine.live().filter(item_id__in=ids)
-              .select_related("purchase__entry__account__counterparty", "purchase__created_by", "item")):
-        known = l.real_full_packs is not None or l.real_partial is not None
-        full = l.real_full_packs or 0
-        if full and not l.pack_size:
-            known = False
-        yield l.item_id, Move("purchase", l.purchase.entry.entry_date, +1,
-                              {_size(l.pack_size): full} if known and full else {}, _d(l.real_partial) if known else ZERO,
-                              l.purchase, known)
+    for item_id, day, pk, full, partial, size in PurchaseLine.live().filter(item_id__in=ids).values_list(
+            "item_id", "purchase__entry__entry_date", "purchase_id", "real_full_packs", "real_partial", "pack_size"):
+        known = (full is not None or partial is not None) and not (full and not size)
+        yield item_id, Move("purchase", day, +1, {_size(size): full} if known and full else {},
+                            _d(partial) if known else ZERO, pk, known)
 
 
 CHARCOAL_NAMES = ("زغال", "ذغال")
@@ -380,11 +381,11 @@ def _charcoal_moves(place, ids):
     days = CashClosing.objects.filter(location=place).values_list("business_date", "is_void")
     gone = {d for d, _v in days} - {d for d, v in days if not v}
     for item_id in item_ids:
-        for c in CharcoalUsage.objects.filter(location=place).exclude(business_date__in=gone).select_related("created_by"):
+        for c in CharcoalUsage.objects.filter(location=place).exclude(business_date__in=gone):
             total = c.total_kg if c.total_kg is not None else (
                 (c.lunch_kg or 0) + (c.dinner_kg or 0) if (c.lunch_kg is not None or c.dinner_kg is not None) else None)
             if total:
-                yield item_id, Move("charcoal", c.business_date, -1, {}, _d(total), c, True)
+                yield item_id, Move("charcoal", c.business_date, -1, {}, _d(total), c.pk, True)
 
 
 def _sale_moves(ids, branch=None):
@@ -394,13 +395,14 @@ def _sale_moves(ids, branch=None):
     qs = CentralInvoiceLine.objects.filter(superseded_at__isnull=True, invoice__is_void=False, item_id__in=ids)
     if branch is not None:
         qs = qs.filter(invoice__location=branch)
-    for l in qs.select_related("invoice__location", "invoice__created_by", "item"):
-        known = l.unit == l.item.unit and not (l.full_packs and not l.pack_size)
-        pending = l.invoice.status != CentralInvoice.Status.CONFIRMED
-        yield l.item_id, Move("sale" if branch is None else "in", l.invoice.invoice_date, -1 if branch is None else +1,
-                              {_size(l.pack_size): l.full_packs} if known and l.full_packs else {},
-                              _d(l.partial) if known else ZERO, l.invoice, known,
-                              transit=pending, place=l.invoice.location, counted=branch is None or not pending)
+    for item_id, day, pk, status, unit, item_unit, full, size, partial in qs.values_list(
+            "item_id", "invoice__invoice_date", "invoice_id", "invoice__status", "unit", "item__unit", "full_packs",
+            "pack_size", "partial"):
+        known = unit == item_unit and not (full and not size)
+        pending = status != CentralInvoice.Status.CONFIRMED
+        yield item_id, Move("sale" if branch is None else "in", day, -1 if branch is None else +1,
+                            {_size(size): full} if known and full else {}, _d(partial) if known else ZERO, pk, known,
+                            transit=pending, counted=branch is None or not pending)
 
 
 def _back_moves(ids, branch=None):
@@ -409,32 +411,33 @@ def _back_moves(ids, branch=None):
     qs = CentralReturn.objects.filter(is_void=False, stock_item_id__in=ids)
     if branch is not None:
         qs = qs.filter(location=branch)
-    for r in qs.select_related("location", "created_by"):
-        yield r.stock_item_id, Move("back", r.return_date, -1 if branch is not None else +1, {}, _d(r.stock_qty), r,
-                                    r.stock_qty is not None, place=r.location)
+    for item_id, day, pk, qty in qs.values_list("stock_item_id", "return_date", "pk", "stock_qty"):
+        yield item_id, Move("back", day, -1 if branch is not None else +1, {}, _d(qty), pk, qty is not None)
 
 
 def _return_moves(ids):
     from apps.parties.models import CounterpartyEntry
-    for e in (CounterpartyEntry.objects.filter(kind=CounterpartyEntry.Kind.SUPPLIER_RETURN, is_void=False,
-                                               account__location__isnull=True, stock_item_id__in=ids)
-              .select_related("account__counterparty", "created_by")):
-        yield e.stock_item_id, Move("return", e.entry_date, -1, {}, _d(e.stock_qty), e, e.stock_qty is not None)
+    for item_id, day, pk, qty in (CounterpartyEntry.objects.filter(
+            kind=CounterpartyEntry.Kind.SUPPLIER_RETURN, is_void=False, account__location__isnull=True,
+            stock_item_id__in=ids).values_list("stock_item_id", "entry_date", "pk", "stock_qty")):
+        yield item_id, Move("return", day, -1, {}, _d(qty), pk, qty is not None)
 
 
 def _waste_moves(place, ids):
-    for w in (StockWaste.objects.filter(location=place, is_void=False, item_id__in=ids)
-              .select_related("item", "created_by")):
-        yield w.item_id, Move("waste", w.day, -1, {}, w.qty, w, w.unit == w.item.unit)
+    for item_id, day, pk, qty, unit, item_unit in (
+            StockWaste.objects.filter(location=place, is_void=False, item_id__in=ids)
+            .values_list("item_id", "day", "pk", "qty", "unit", "item__unit")):
+        yield item_id, Move("waste", day, -1, {}, qty, pk, unit == item_unit)
 
 
 def _goods_moves(place, ids):
     """T-100 (owner): goods a partner took from this place (finance.GoodsExit, live only) — out of its stock. Central:
     A, F, M; a branch: its own person (O / H), only while that branch's stock is on (load refuses otherwise)."""
     from apps.finance.models import GoodsExit
-    for g in (GoodsExit.objects.filter(location=place, is_void=False, item_id__in=ids)
-              .select_related("item", "created_by", "location")):
-        yield g.item_id, Move("goods", g.exit_date, -1, {}, g.qty, g, g.unit == g.item.unit, place=place)
+    for item_id, day, pk, qty, unit, item_unit in (
+            GoodsExit.objects.filter(location=place, is_void=False, item_id__in=ids)
+            .values_list("item_id", "exit_date", "pk", "qty", "unit", "item__unit")):
+        yield item_id, Move("goods", day, -1, {}, qty, pk, unit == item_unit)
 
 
 def _loan_moves(place, ids):
@@ -444,34 +447,111 @@ def _loan_moves(place, ids):
     Quantity only — no money, no debt."""
     from django.db.models import Q as Q_
     from apps.loans.models import GoodsLoan, GoodsLoanReturn, Status as LS
-    for loan in (GoodsLoan.objects.filter(status=LS.APPROVED, stock_item_id__in=ids)
-                 .filter(Q_(lender=place) | Q_(borrower=place)).select_related("lender", "borrower", "created_by")):
-        out = loan.lender_id == place.pk
-        yield loan.stock_item_id, Move("loan_out" if out else "loan_in", loan.loan_date, -1 if out else +1, {},
-                                       _d(loan.quantity), loan, True, place=loan.borrower if out else loan.lender)
-    for r in (GoodsLoanReturn.objects.filter(status=LS.APPROVED, loan__stock_item_id__in=ids)
-              .filter(Q_(loan__lender=place) | Q_(loan__borrower=place))
-              .select_related("loan__lender", "loan__borrower", "created_by")):
-        back_in = r.loan.lender_id == place.pk
-        yield r.loan.stock_item_id, Move("loan_back_in" if back_in else "loan_back_out", r.return_date,
-                                         +1 if back_in else -1, {}, _d(r.quantity), r, True,
-                                         place=r.loan.borrower if back_in else r.loan.lender)
+    for item_id, day, pk, qty, lender in (
+            GoodsLoan.objects.filter(status=LS.APPROVED, stock_item_id__in=ids).filter(Q_(lender=place) | Q_(borrower=place))
+            .values_list("stock_item_id", "loan_date", "pk", "quantity", "lender_id")):
+        out = lender == place.pk
+        yield item_id, Move("loan_out" if out else "loan_in", day, -1 if out else +1, {}, _d(qty), pk, True)
+    for item_id, day, pk, qty, lender in (
+            GoodsLoanReturn.objects.filter(status=LS.APPROVED, loan__stock_item_id__in=ids)
+            .filter(Q_(loan__lender=place) | Q_(loan__borrower=place))
+            .values_list("loan__stock_item_id", "return_date", "pk", "quantity", "loan__lender_id")):
+        back_in = lender == place.pk
+        yield item_id, Move("loan_back_in" if back_in else "loan_back_out", day, +1 if back_in else -1, {}, _d(qty), pk,
+                            True)
+
+
+def _attach(moves):
+    """T-109: the records behind the moves of ONE item (history page): `obj` and `place` (the other place of the move),
+    one query per kind of record."""
+    from apps.branch.models import CharcoalUsage
+    from apps.central.models import CentralInvoice, CentralReturn
+    from apps.finance.models import GoodsExit
+    from apps.loans.models import GoodsLoan, GoodsLoanReturn
+    from apps.parties.models import CounterpartyEntry
+    from .models import Purchase
+    own = lambda o: o.location                              # noqa: E731
+    lender, borrower = (lambda o: getattr(o, "loan", o).lender), (lambda o: getattr(o, "loan", o).borrower)
+    invoice, loan = (CentralInvoice, ("location", "created_by")), (GoodsLoan, ("lender", "borrower", "created_by"))
+    loan_back = (GoodsLoanReturn, ("loan__lender", "loan__borrower", "created_by"))
+    sources = {
+        "purchase": (Purchase, ("entry__account__counterparty", "created_by"), None), "sale": (*invoice, own),
+        "in": (*invoice, own), "back": (CentralReturn, ("location", "created_by"), own),
+        "return": (CounterpartyEntry, ("account__counterparty", "created_by"), None),
+        "waste": (StockWaste, ("location", "item", "created_by"), None),
+        "goods": (GoodsExit, ("location", "item", "created_by"), own),
+        "charcoal": (CharcoalUsage, ("location", "created_by"), None),
+        "loan_out": (*loan, borrower), "loan_in": (*loan, lender),
+        "loan_back_in": (*loan_back, borrower), "loan_back_out": (*loan_back, lender)}
+    for kind in {m.kind for m in moves if m.pk is not None}:
+        model, joins, place_of = sources[kind]
+        mine = [m for m in moves if m.kind == kind]
+        records = model.objects.select_related(*joins).in_bulk({m.pk for m in mine})
+        for m in mine:
+            m.obj = records[m.pk]
+            m.place = place_of(m.obj) if place_of else None
+
+
+def current_sizes(items, day) -> dict:
+    """{item id: the pack size in use on `day`, or None} for a list of items (T-109: the versions in one query)."""
+    items = list(items)
+    versions = pricing.versions_for([i for i in items if not (i.packaged and i.pack_content)], day)
+    out = {}
+    for i in items:
+        if i.pk not in versions:                     # T-105: the usual buying package (other sizes come from stock)
+            out[i.pk] = _size(i.pack_content)
+            continue
+        v = versions[i.pk]
+        raw = None if v is None else (v.pack_pieces if i.is_piece else v.pack_kg)
+        out[i.pk] = _size(raw) if raw else None
+    return out
 
 
 def current_size(item, day):
-    if item.packaged and item.pack_content:          # T-105: the usual buying package (other sizes come from stock)
-        return _size(item.pack_content)
-    v = pricing.version_for(item, day)
-    raw = None if v is None else (v.pack_pieces if item.is_piece else v.pack_kg)
-    return _size(raw) if raw else None
+    """One item: `current_sizes` for a single item."""
+    return current_sizes([item], day)[item.pk]
+
+
+class Reader:
+    """T-109: the stock of the same items at several places, for ONE page: every place is loaded once, and what does not
+    depend on the place (pack sizes, dish analyses, shares of the interchangeable groups) is read once for all of them.
+    Built fresh by the page and thrown away with it — nothing is kept between requests."""
+
+    def __init__(self, items, day=None):
+        self.items, self.day = list(items), day or timezone.localdate()
+        self._places = {}
+
+    @cached_property
+    def sizes(self):
+        return current_sizes(self.items, self.day)
+
+    @cached_property
+    def shares(self):
+        from .swap import shares
+        return shares()
+
+    @cached_property
+    def book(self):
+        from .dishes import Book
+        return Book()
+
+    def load(self, place) -> dict:
+        """{item pk: ItemStock} of `place` (read once)."""
+        if place.pk not in self._places:
+            self._places[place.pk] = _load(place, self)
+        return self._places[place.pk]
 
 
 def load(place, items, day=None) -> dict:
-    """{item pk: ItemStock} of one place, everything read from the live records (one query per table). Central: since
-    T-093b; a branch: T-094 (only while the owner's switch of that branch is on)."""
-    items = list(items)
+    """{item pk: ItemStock} of one place (a page with several places builds ONE Reader)."""
+    return Reader(items, day).load(place)
+
+
+def _load(place, reader) -> dict:
+    """Everything read from the live records (one query per table). Central: since T-093b; a branch: T-094 (only while the
+    owner's switch of that branch is on)."""
+    items, day = reader.items, reader.day
     ids = [i.pk for i in items]
-    day = day or timezone.localdate()
     central = access.is_central(place)
     if not central and not parts.place_on(place):
         raise BusinessError("انبار این شعبه هنوز روشن نشده است.")
@@ -486,7 +566,7 @@ def load(place, items, day=None) -> dict:
         for item_id, m in source:
             moves[item_id].append(m)
     for c in (StockCount.objects.filter(location=place, item_id__in=ids, is_void=False)
-              .select_related("item", "created_by", "updated_by")):
+              .select_related("item", "created_by", "updated_by")):      # the pages show who counted
         counts[c.item_id][c.day] = c
     starts = {s.item_id: s for s in StockStart.objects.filter(location=place, item_id__in=ids,
                                                               superseded_at__isnull=True).select_related("created_by")}
@@ -496,14 +576,12 @@ def load(place, items, day=None) -> dict:
         firsts = [d for i in ids for d in [*counts[i], *([starts[i].day] if i in starts else [])]]
         nights = use.night_days(place)
         if firsts:
-            for item_id, m in use.moves(place, min(firsts) + timedelta(days=1), max(day, timezone.localdate()), ids):
+            for item_id, m in use.moves(place, min(firsts) + timedelta(days=1), max(day, timezone.localdate()), ids,
+                                         book=reader.book, shares=reader.shares):
                 moves[item_id].append(m)
-    from .models_swap import SwapMember
-    from .swap import shares
     # judged on the group total only when the group's shares are complete (finance review); else per item as before
-    swapped = set(shares()) & set(ids) if SwapMember.objects.filter(active=True, item_id__in=ids).exists() else set()
-    return {i.pk: ItemStock(i, starts.get(i.pk), counts[i.pk], moves[i.pk], current_size(i, day), nights,
-                            i.pk in swapped) for i in items}
+    return {i.pk: ItemStock(i, starts.get(i.pk), counts[i.pk], moves[i.pk], reader.sizes[i.pk], nights,
+                            i.pk in reader.shares) for i in items}
 
 
 def stock_items(group=None, include_inactive=False):
@@ -578,6 +656,14 @@ def history(s: ItemStock, user):
     """One timeline of one item, newest first: counts, the owner's start, and every record that moved it. A record that
     is inside the owner's start stays visible, marked «پیش از شروع»."""
     rows = []
+    _attach(s.moves)
+    # T-100 (finance review): the person and the writer of a goods exit only for those who may see that person's exits
+    # (finance.goods.visible); everyone else (accountant, central manager, a manager without that letter) gets a neutral
+    # «برداشت کالا» with the amount only
+    from apps.finance import goods as goods_rules
+    from apps.finance.models import GoodsExit
+    taken = [m.pk for m in s.moves if m.kind == "goods"]
+    seen = set(goods_rules.visible(user, GoodsExit.objects.filter(pk__in=taken)).values_list("pk", flat=True)) if taken else ()
     for c in s.counts.values():
         rows.append({"day": c.day, "order": 2, "kind": "count", "css": "tl--off", "what": "شمارش", "obj": c,
                      "qty": qty_of(c), "open": open_fields(c), "diff": diff_view(s, c), "by": c.created_by})
@@ -593,11 +679,7 @@ def history(s: ItemStock, user):
         note = getattr(m.obj, "reason", "") if m.kind == "waste" else ""
         by = getattr(m.obj, "created_by", None)
         if m.kind == "goods":
-            # T-100 (finance review): the person and the writer only for those who may see that person's exits
-            # (finance.goods.visible); everyone else (accountant, central manager, a manager without that letter) gets
-            # a neutral «برداشت کالا» with the amount only
-            from apps.finance import goods as goods_rules
-            if goods_rules.visible(user, type(m.obj).objects.filter(pk=m.obj.pk)).exists():
+            if m.pk in seen:
                 from apps.core.names import letter_name
                 note = letter_name(m.obj.title)
             else:
@@ -753,12 +835,15 @@ def method_of(item):
     return item.group.count_method
 
 
-def sizes_for(s: ItemStock, day):
+_READ = object()
+
+
+def sizes_for(s: ItemStock, day, size=_READ):
     """The pack sizes a count of `day` asks for: the one in use, then every other size that is still in stock or was
-    already typed that day."""
+    already typed that day. `size` = the one in use on `day`, when the page has read it (current_sizes)."""
     if s.item.group.single_total:              # T-093g: «فقط تعداد» / «فقط وزن» — one number, no packs
         return []
-    now = current_size(s.item, day)
+    now = size if size is not _READ else current_size(s.item, day)
     known = set()
     st = s.expected(day)
     if st.qty is not None:

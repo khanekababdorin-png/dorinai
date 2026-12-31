@@ -119,7 +119,8 @@ def all_stock(request, ctx):
     places = access.all_places()
     on = [p for p in places if parts.place_on(p)]
     items = list(svc.stock_items())
-    data = {p.pk: svc.load(p, items, day) for p in on}
+    reader = svc.Reader(items, day)
+    data = {p.pk: reader.load(p) for p in on}
     out, last_group = [], None
     for it in items:
         if it.group_id != last_group:
@@ -173,6 +174,7 @@ def diffs(request, ctx):
         from .models import Item
         items = list(Item.objects.filter(pk__in=ids).select_related("group").order_by("group__sort_order", "sort_order", "id"))
         data = svc.load(p, items)
+        prices = {d: goods.unit_prices(items, d) for d in days} if money else {}       # T-109: one read per count day
         rows, total_value, unpriced = [], 0, 0
         for it in items:
             s = data[it.pk]
@@ -188,7 +190,7 @@ def diffs(request, ctx):
                 x = s.diff(c) or 0
                 net = (net or 0) + x
                 if money and x:
-                    price = goods.unit_price(it, d)
+                    price = prices[d][it.pk]
                     if price is None:
                         priced = False
                     else:

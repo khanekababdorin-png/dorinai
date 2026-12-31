@@ -10,8 +10,6 @@ Shown to the central manager and the owner only (the central page); never to the
 from datetime import timedelta
 from decimal import Decimal
 
-from django.utils import timezone
-
 from . import access, parts, stock
 
 COUNT_DAYS = 7
@@ -22,12 +20,13 @@ def _near(s):
     return s.current_size or Decimal(1)
 
 
-def missing_loads(branch, day=None):
+def missing_loads(branch, day=None, reader=None):
+    """`reader` (T-109): the stock.Reader of the page, so that no place is read twice; its day is used."""
     if access.is_central(branch) or not parts.place_on(branch):
         return []
-    day = day or timezone.localdate()
-    out = []
-    for s in stock.load(branch, stock.stock_items(), day).values():
+    reader = reader or stock.Reader(stock.stock_items(), day)
+    day, out = reader.day, []
+    for s in reader.load(branch).values():
         st = s.state(day)
         if st.base_day is None or st.qty is None:
             continue
@@ -42,17 +41,17 @@ def missing_loads(branch, day=None):
     return out
 
 
-def count_matches(branch, day=None):
+def count_matches(branch, day=None, reader=None):
     if access.is_central(branch) or not parts.place_on(branch):
         return []
     central = next((p for p in access.all_places() if access.is_central(p)), None)
     if central is None:
         return []
-    day = day or timezone.localdate()
-    items = list(stock.stock_items())
-    cdata, bdata = stock.load(central, items, day), stock.load(branch, items, day)
+    reader = reader or stock.Reader(stock.stock_items(), day)
+    day = reader.day
+    cdata, bdata = reader.load(central), reader.load(branch)
     out = []
-    for it in items:
+    for it in reader.items:
         cs, bs = cdata[it.pk], bdata[it.pk]
         cc, bc = cs.latest_count(day), bs.latest_count(day)
         if cc is None or bc is None or abs((cc.day - bc.day).days) > COUNT_DAYS:
@@ -67,9 +66,10 @@ def count_matches(branch, day=None):
     return out
 
 
-def for_branch(branch):
+def for_branch(branch, reader=None):
     """Both kinds for the central page of one branch (one list, one line each)."""
-    rows = [{**r, "why": "low"} for r in missing_loads(branch)]
+    reader = reader or stock.Reader(stock.stock_items())
+    rows = [{**r, "why": "low"} for r in missing_loads(branch, reader=reader)]
     seen = {r["item"].pk for r in rows}
-    rows += [{**r, "why": "count"} for r in count_matches(branch) if r["item"].pk not in seen]
+    rows += [{**r, "why": "count"} for r in count_matches(branch, reader=reader) if r["item"].pk not in seen]
     return rows

@@ -758,11 +758,12 @@ def form_catalog(day):
     items = list(Item.objects.filter(is_active=True, group__is_active=True).select_related("second_output", "group"))
     items.sort(key=lambda i: (-freq.get(i.pk, 0), 0 if i.is_cold else 1, i.sort_order, i.pk))
     out = []
+    versions, latest = pricing.versions_for(items, day), pricing.latest_purchases(items, day)
     for it in items:
-        v = pricing.version_for(it, day)
+        v = versions[it.pk]
         fixed = pricing.uses_owner_price(it, v)
         own = pricing.owner_buy_price(it, v) if fixed else None
-        last, last_day = pricing.latest_purchase(it, day)     # T-099: prefilled on the form (the central side's own prices)
+        last, last_day = latest[it.pk]     # T-099: prefilled on the form (the central side's own prices)
         out.append({"id": it.pk, "name": it.name, "group": it.group_id, "unit": it.get_buy_unit_display(),
                     # T-105: a packaged item — package name + usual content (prefilled, changeable for one line)
                     "pack": it.pack_name if it.packaged else "",

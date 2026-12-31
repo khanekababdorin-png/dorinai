@@ -448,14 +448,15 @@ def item_rows(day=None, group=Item.Group.COLD):
     unit."""
     day = day or timezone.localdate()
     out = []
-    for it in Item.objects.filter(group=group).select_related("group").order_by("-is_active", "sort_order", "id"):
-        v = pricing.version_for(it, day)
+    items = list(Item.objects.filter(group=group).select_related("group").order_by("-is_active", "sort_order", "id"))
+    figures, latest = pricing.priced_many(items, day), pricing.latest_purchases([i for i in items if i.is_additive], day)
+    for it in items:
+        v, price, inp = figures[it.pk]
         if it.is_additive:
-            p, pday = pricing.latest_purchase(it, day)
+            p, _pday = latest[it.pk]
             out.append({"item": it, "version": v, "buy_price": p if p is not None else (v.purchase_price if v else None),
                         "from_purchase": p is not None})
             continue
-        price, inp = pricing.priced(it, v, day)
         out.append({"item": it, "version": v, "price": price, "inputs": inp})
     return out
 

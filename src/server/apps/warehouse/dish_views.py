@@ -72,7 +72,8 @@ def _options(*, exclude_code=None, keep=(), with_dishes=True, **_old):
                     "g": i.group.name if i.group_id else "", "u": u, "w": svc.UNIT_WORD[u]})
     if with_dishes:
         skip = {exclude_code} | (_ancestors(exclude_code) if exclude_code else set())
-        for r in svc.dish_list() + [x for x in svc.dish_list(hidden=True) if f"c{x['code']}" in keep]:
+        book = svc.Book()
+        for r in svc.dish_list(book) + [x for x in svc.dish_list(book, hidden=True) if f"c{x['code']}" in keep]:
             if r["code"] in skip:
                 continue
             out.append({"v": f"c{r['code']}", "l": f"{r['name']} (کد {to_fa_digits(r['code'])})",

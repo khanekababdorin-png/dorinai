@@ -40,18 +40,19 @@ def sold(place, first, last):
     return [(r["file__period_start"], r["code"], r["q"]) for r in rows]
 
 
-def moves(place, first, last, ids):
-    """[(item id, stock.Move)] — one «مصرف فروش» per item and night (first..last)."""
+def moves(place, first, last, ids, *, book=None, shares=None):
+    """[(item id, stock.Move)] — one «مصرف فروش» per item and night (first..last). `book` / `shares`: already read by the
+    page (stock.Reader)."""
     from . import dishes
     from .stock import Move
     if first > last:
         return []
     from . import swap
     ids = set(ids)
-    book = dishes.Book()
+    book = book or dishes.Book()
     per = defaultdict(lambda: [Decimal(0), False])
     open_days = set()
-    shares = swap.shares()                      # T-095: members of complete interchangeable groups
+    shares = swap.shares() if shares is None else shares       # T-095: members of complete interchangeable groups
     wanted = ids | (set(shares) if shares and ids & set(shares) else set())
     for day, code, qty in sold(place, first, last):
         u = book.on(code, day)

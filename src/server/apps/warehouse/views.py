@@ -136,9 +136,10 @@ def cm_items(request):
             else:
                 messages.error(request, text)
     from . import pricing, stock
-    rows = []
-    for it in stock.stock_items():
-        v = pricing.version_for(it, today)
+    rows, items = [], list(stock.stock_items())
+    versions = pricing.versions_for(items, today)
+    for it in items:
+        v = versions[it.pk]
         rows.append({"item": it, "fixed": bool(v and v.price_type == ItemVersion.PriceType.FIXED),
                      "price": v.purchase_price if v else None,
                      "pack": (v.pack_pieces if it.is_piece else v.pack_kg) if v else None})
@@ -182,12 +183,13 @@ def _place_page(request, place):
 
 def _late_load_note():
     """T-099: the first «احتمالاً باری ثبت نشده» line of any branch (warehouse.hints), with its prefilled form."""
-    from . import hints
+    from . import hints, stock
+    reader = stock.Reader(stock.stock_items())            # T-109: each place is read once for all the hints
     for loc in access.all_places():
         if access.is_central(loc):
             continue
         try:
-            rows = hints.for_branch(loc)
+            rows = hints.for_branch(loc, reader)
         except BusinessError:
             continue
         if rows:

@@ -167,13 +167,15 @@ def back_kg(place, first, last):
     return v or Decimal(0)
 
 
-def group_report(place, group, day=None) -> GroupReport | None:
-    """The latest day ≤ `day` on which EVERY member was counted at this place; None = no such count yet."""
+def group_report(place, group, day=None, reader=None) -> GroupReport | None:
+    """The latest day ≤ `day` on which EVERY member was counted at this place; None = no such count yet. `reader` (T-109):
+    a stock.Reader of the members of every group of the page (`reports`), its day is used."""
     from . import stock
-    day = day or timezone.localdate()
     members = [m for m in group.members.all() if m.active]
     items = [m.item for m in members]
-    data = stock.load(place, items, day)
+    reader = reader or stock.Reader(items, day)
+    day, loaded = reader.day, reader.load(place)
+    data = {i.pk: loaded[i.pk] for i in items}
     common = None
     for s in data.values():
         days = {d for d in s.counts if d <= day}
@@ -213,6 +215,13 @@ def group_report(place, group, day=None) -> GroupReport | None:
     return rep
 
 
+def reports(gs, places) -> dict:
+    """T-109: {(group id, place id): GroupReport or None} — every place read once for all the groups."""
+    from . import stock
+    reader = stock.Reader({m.item_id: m.item for g in gs for m in g.members.all() if m.active}.values())
+    return {(g.pk, p.pk): group_report(p, g, reader=reader) for g in gs for p in places}
+
+
 def far_count():
     """How many (group, place) reports have an item far from its usual share — the owner's hub mark."""
     from . import access, parts
@@ -220,12 +229,7 @@ def far_count():
     if not gs:
         return 0
     places = [p for p in access.all_places() if access.is_central(p) or parts.place_on(p)]
-    n = 0
-    for g in gs:
-        for p in places:
-            r = group_report(p, g)
-            n += bool(r is not None and r.any_far)
-    return n
+    return sum(1 for r in reports(gs, places).values() if r is not None and r.any_far)
 
 
 # ------------------------------------------------------------------ «پشت‌چرخی» (branch manager)

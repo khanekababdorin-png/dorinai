@@ -77,7 +77,7 @@ def sheet(place, day, *, post=None, with_count=True, group=None):
     out = []
     for s in svc.load(place, items, day).values():
         cur = s.counts.get(day) if with_count else None
-        sizes = svc.sizes_for(s, day)
+        sizes = svc.sizes_for(s, day, s.current_size)          # loaded for the same day
         st = s.expected(day) if with_count else s.state(day)
         packs = {svc._size(x): n for x, n in cur.packs} if cur else {}
         fields = []

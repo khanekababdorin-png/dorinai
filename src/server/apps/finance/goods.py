@@ -110,14 +110,13 @@ def visible(user, qs):
 
 def unit_price(item, day):
     """The central-to-branch sale price of ONE unit of `item` (kg or piece) on `day`, or None (= «بدون قیمت»)."""
+    return unit_prices([item], day)[item.pk]
+
+
+def unit_prices(items, day) -> dict:
+    """T-109: {item id: unit price or None} of a list of items on one day, read together."""
     from apps.warehouse import pricing
-    v = pricing.version_for(item, day)
-    if v is None:
-        return None
-    inp = pricing.inputs_for(item, v, day)
-    pr = pricing.price_of(v, item.unit, purchase=inp.purchase, additives=inp.additives,
-                          additives_label=pricing.ADDITIVES_MISSING)
-    return pr.unit_price
+    return {pk: (None if v is None else pr.unit_price) for pk, (v, pr, _inp) in pricing.priced_many(items, day).items()}
 
 
 def value_of(qty, price):

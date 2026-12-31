@@ -21,6 +21,7 @@ T-099 (owner): a row is ONE choice + an amount; the unit follows the choice: kg 
 110 / 150 / 180 are the dishes 5 / 30 / 4 (`Dish.secret`): the same page and rows, the rows seen by the owner only, the
 log writes only «تغییر کرد». Old «سیخ کوبیده» rows the migration left (a dish the owner saved himself) keep reading the
 old koobideh rows until the owner saves that dish again (then they are the koobideh dish)."""
+from bisect import bisect_right
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date
@@ -102,8 +103,19 @@ class Book:
         self.koob = defaultdict(list)
         for v in KoobidehVersion.objects.filter(superseded_at__isnull=True).prefetch_related("rows"):
             self.koob[v.size_id].append(v)
+        # T-109: the answer for a code changes only on a day some version starts; the days between two starts share it
+        self._starts = sorted({v.effective_from for vs in (*self.dishes.values(), *self.koob.values()) for v in vs
+                               if v.effective_from is not None})
+        self._known = {}
 
-    def on(self, code, day, _path=()) -> Use | None:
+    def on(self, code, day) -> Use | None:
+        """`_on`, worked out once per dish and period (between two starting days of the versions)."""
+        key = (code, bisect_right(self._starts, day))
+        if key not in self._known:
+            self._known[key] = self._on(code, day)
+        return self._known[key]
+
+    def _on(self, code, day, _path=()) -> Use | None:
         """None = the code has no analysis at all on that day («بدون آنالیز»). T-095: an inner dish is read on the same
         day (several levels); a loop (refused when saving) is read as «not known», never followed."""
         if code in _path:
@@ -120,7 +132,7 @@ class Book:
         unknown = set()
         for r in rows:
             if r.sub_id:
-                su = self.on(self.codes.get(r.sub_id), day, _path + (code,))
+                su = self._on(self.codes.get(r.sub_id), day, _path + (code,))
                 if su is None or r.qty is None:
                     if r.sub_id in self.secret:         # T-099: an empty koobideh dish = «کوبیده هنوز پر نشده»
                         missing_koob = True

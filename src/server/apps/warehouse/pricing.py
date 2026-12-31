@@ -28,13 +28,14 @@ on every page and the price stored on a branch invoice line both come from it):
                     owner's page names the additive; everyone else sees only «قیمت افزودنی‌ها»), never blocks.
 """
 from dataclasses import dataclass, field
+from datetime import date
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
-from django.db.models import F, Q
+from django.db.models import F, Max, Q
 
 from apps.core import jalali
 from apps.core.names import OWNER
-from .models import Item, ItemVersion
+from .models import Item, ItemVersion, VersionAdditive
 
 HUNDRED = Decimal(100)
 LABELS = {
@@ -57,13 +58,29 @@ def rial(x) -> int:
     return int(Decimal(x).quantize(Decimal(1), rounding=ROUND_HALF_UP))
 
 
-def version_for(item, day):
-    """The version in force on `day`: the latest effective date ≤ day («از ابتدا» = before every date); on the same
-    date the one recorded last. None when the item has no version yet."""
-    qs = ItemVersion.objects.filter(item=item)
+def versions_for(items, day) -> dict:
+    """THE ONE rule of the version in force on `day`, for a list of items in one query (T-109): {item id: version or
+    None}. The latest effective date ≤ day («از ابتدا» = before every date); on the same date the one recorded last."""
+    items = [i for i in items if i is not None]
+    qs = ItemVersion.objects.filter(item__in=[i.pk for i in items]).order_by()
     if day is not None:
         qs = qs.filter(Q(effective_date__isnull=True) | Q(effective_date__lte=day))
-    return qs.order_by(F("effective_date").desc(nulls_last=True), "-id").first()
+    best = {}
+    for v in qs:
+        rank = (v.effective_date is not None, v.effective_date or date.min, v.pk)
+        if v.item_id not in best or rank > best[v.item_id][0]:
+            best[v.item_id] = (rank, v)
+    out = {}
+    for i in items:
+        out[i.pk] = v = best[i.pk][1] if i.pk in best else None
+        if v is not None:
+            v.item = i
+    return out
+
+
+def version_for(item, day):
+    """One item: `versions_for` for a single item. None when the item has no version yet."""
+    return None if item is None else versions_for([item], day)[item.pk]
 
 
 @dataclass
@@ -240,11 +257,10 @@ def catalog(day, *, show_purchase=False):
     group, each row carries its group code for the group buttons), priced on `day`
     with inputs_for (the same calculation the saved line uses). NEVER the screw, the yield, the additives or the
     overhead (only the owner sees those, on «کالاها و قیمت‌ها»). `show_purchase`: central manager / owner only."""
-    out = []
-    for it in sale_items():
-        v = version_for(it, day)
-        inp = inputs_for(it, v, day)
-        pr = price_of(v, it.unit, purchase=inp.purchase, additives=inp.additives, additives_label=ADDITIVES_MISSING)
+    out, items = [], list(sale_items())
+    figures = priced_many(items, day)
+    for it in items:
+        v, pr, inp = figures[it.pk]
         row = {"id": it.pk, "name": it.name, "unit": it.unit, "piece": it.is_piece, "group": it.group_id,
                "pack": str(v.pack_pieces if it.is_piece else v.pack_kg) if v and (v.pack_pieces if it.is_piece else v.pack_kg) else "",
                "unit_price": (pr.per_piece if it.is_piece else pr.per_kg) or "", "pack_amount": pr.pack or "",
@@ -278,26 +294,36 @@ def owner_buy_price(item, version):
     return version.purchase_price
 
 
-def latest_purchase(item, day, exclude_purchase=None):
-    """(price, date) of the latest purchase day on or before `day`: the quantity-weighted average of that day's live
-    purchase rows of `item` (rounded once, half up); (None, None) without any purchase. `exclude_purchase`: a purchase
-    being edited is left out (the 25 % lock compares with the OTHER purchases)."""
+def latest_purchases(items, day, exclude_purchase=None) -> dict:
+    """{item id: (price, date)} of the latest purchase day on or before `day`, for a list of items in two queries
+    (T-109): the quantity-weighted average of that day's live purchase rows (rounded once, half up); (None, None)
+    without any purchase. `exclude_purchase`: a purchase being edited is left out (the 25 % lock compares with the
+    OTHER purchases)."""
     from .models import PurchaseLine
-    if item is None or day is None:
-        return None, None
-    qs = PurchaseLine.live().filter(item=item, purchase__entry__entry_date__lte=day)
+    ids = [i.pk for i in items if i is not None]
+    out = {pk: (None, None) for pk in ids}
+    if not ids or day is None:
+        return out
+    qs = PurchaseLine.live().filter(item_id__in=ids, purchase__entry__entry_date__lte=day).order_by()
     if exclude_purchase is not None:
         qs = qs.exclude(purchase=exclude_purchase)
-    last = qs.order_by("-purchase__entry__entry_date").values_list("purchase__entry__entry_date", flat=True).first()
-    if last is None:
-        return None, None
-    total_qty, total_money = Decimal(0), Decimal(0)
-    for line in qs.filter(purchase__entry__entry_date=last).only("qty", "price", "amount", "pack_content"):
-        total_qty += Decimal(line.qty)
-        total_money += line.base_money()      # T-105: a package line = its exact amount (price is per package)
-    if total_qty <= 0:
-        return None, None
-    return rial(total_money / total_qty), last
+    last = dict(qs.values("item_id").annotate(d=Max("purchase__entry__entry_date")).values_list("item_id", "d"))
+    sums = {pk: [Decimal(0), Decimal(0)] for pk in last}
+    if last:
+        for line in (qs.filter(purchase__entry__entry_date__in=set(last.values()))
+                     .annotate(day=F("purchase__entry__entry_date")).only("item_id", "qty", "price", "amount", "pack_content")):
+            if line.day == last[line.item_id]:
+                sums[line.item_id][0] += Decimal(line.qty)
+                sums[line.item_id][1] += line.base_money()   # T-105: a package line = its exact amount (price is per package)
+    for pk, (qty, money) in sums.items():
+        if qty > 0:
+            out[pk] = (rial(money / qty), last[pk])
+    return out
+
+
+def latest_purchase(item, day, exclude_purchase=None):
+    """One item: `latest_purchases` for a single item."""
+    return (None, None) if item is None else latest_purchases([item], day, exclude_purchase)[item.pk]
 
 
 def latest_purchase_price(item, day, exclude_purchase=None):
@@ -310,36 +336,58 @@ def starting_price(item, day):
     return v.purchase_price if v is not None else None
 
 
+def reference_prices(items, day, exclude_purchase=None) -> dict:
+    """What a typed purchase price is compared with (25 % lock) and what a «روز» item / additive is priced with, for a
+    list of items (T-109): {item id: the latest purchase day's price, else the owner's starting price}. None = no
+    earlier price."""
+    items = [i for i in items if i is not None]
+    latest = latest_purchases(items, day, exclude_purchase)
+    versions = versions_for([i for i in items if latest[i.pk][0] is None], day)
+    out = {}
+    for i in items:
+        p, v = latest[i.pk][0], versions.get(i.pk)
+        if p is None and v is not None and v.purchase_price is not None:
+            p = v.purchase_price
+            if per_pack(i, v):
+                size = pack_size_of(i, v)        # T-093g: the owner's price is per unit
+                p = rial(Decimal(p) * size) if size else None
+        out[i.pk] = p
+    return out
+
+
 def reference_price(item, day, exclude_purchase=None):
-    """What a typed purchase price is compared with (25 % lock) and what a «روز» item / additive is priced with:
-    the latest purchase day's price, else the owner's starting price. None = no earlier price."""
-    p = latest_purchase_price(item, day, exclude_purchase)
-    if p is not None:
-        return p
-    p = starting_price(item, day)
-    v = version_for(item, day)
-    if p is not None and per_pack(item, v):
-        size = pack_size_of(item, v)        # T-093g: the owner's price is per unit
-        p = rial(Decimal(p) * size) if size else None
-    return p
+    """One item: `reference_prices` for a single item."""
+    return None if item is None else reference_prices([item], day, exclude_purchase)[item.pk]
+
+
+def additives_costs(versions, day) -> list:
+    """For a list of versions (T-109), in the same order: (additives cost for 100 kg bought or None, [names of the
+    additives without any price]). OWNER-ONLY data: the names are shown on the owner's item page only."""
+    rows = {}
+    ids = [v.pk for v in versions if v is not None and v.pk]
+    for r in VersionAdditive.objects.filter(version_id__in=ids).select_related("additive") if ids else ():
+        rows.setdefault(r.version_id, []).append(r)
+    prices = reference_prices({r.additive_id: r.additive for rs in rows.values() for r in rs}.values(), day) if rows else {}
+    out = []
+    for v in versions:
+        mine = rows.get(v.pk, []) if v is not None and v.pk else []
+        if not mine:
+            out.append((v.additives_cost if v is not None else None, []))
+            continue
+        total, missing = Decimal(0), []
+        for r in mine:
+            price = prices[r.additive_id]
+            if price is None:
+                missing.append(r.additive.name)
+            else:
+                total += Decimal(r.amount) * price
+        out.append((None if missing else rial(total), missing))
+    return out
 
 
 def additives_cost_for(version, day):
-    """(additives cost for 100 kg bought or None, [names of the additives without any price]). OWNER-ONLY data: the
-    names are shown on the owner's item page only."""
-    if version is None:
-        return None, []
-    rows = list(version.additive_rows.select_related("additive")) if version.pk else []
-    if not rows:
-        return version.additives_cost, []
-    total, missing = Decimal(0), []
-    for r in rows:
-        price = reference_price(r.additive, day)
-        if price is None:
-            missing.append(r.additive.name)
-        else:
-            total += Decimal(r.amount) * price
-    return (None if missing else rial(total)), missing
+    """One version: `additives_costs` for a single version."""
+    return additives_costs([version], day)[0]
 
 
 def pack_size_of(item, version):
@@ -366,30 +414,52 @@ class Inputs:
     purchase_day: object = None
 
 
-def inputs_for(item, version, day) -> Inputs:
-    """THE ONE place of the purchase price and the additives cost a cold item is priced with on `day`."""
-    if uses_owner_price(item, version):
-        purchase, src, pday = version.purchase_price, "owner", None
-    else:
-        purchase, pday = latest_purchase(item, day)
-        src = "purchase"
-        if purchase is not None and per_pack(item, version):
-            purchase = per_unit_of_pack(item, version, purchase)     # T-093g: bought per pack, priced per unit
+def inputs_many(pairs, day) -> list:
+    """THE ONE place of the purchase price and the additives cost an item is priced with on `day`: one Inputs per
+    (item, version) of `pairs`, in the same order, everything read together (T-109)."""
+    pairs = list(pairs)
+    latest = latest_purchases([i for i, v in pairs if not uses_owner_price(i, v)], day)
+    out = []
+    for (item, version), (additives, missing) in zip(pairs, additives_costs([v for _, v in pairs], day)):
+        if uses_owner_price(item, version):
+            purchase, src, pday = version.purchase_price, "owner", None
+        else:
+            purchase, pday = latest.get(item.pk, (None, None)) if item is not None else (None, None)
+            src = "purchase"
+            if purchase is not None and per_pack(item, version):
+                purchase = per_unit_of_pack(item, version, purchase)     # T-093g: bought per pack, priced per unit
+            if purchase is None:
+                purchase, src, pday = (version.purchase_price if version is not None else None), "owner", None
         if purchase is None:
-            purchase, src, pday = (version.purchase_price if version is not None else None), "owner", None
-    if purchase is None:
-        src = ""
-    additives, missing = additives_cost_for(version, day)
-    return Inputs(purchase=purchase, additives=additives, additives_missing=missing, purchase_from=src,
-                  purchase_day=pday)
+            src = ""
+        out.append(Inputs(purchase=purchase, additives=additives, additives_missing=missing, purchase_from=src,
+                          purchase_day=pday))
+    return out
+
+
+def inputs_for(item, version, day) -> Inputs:
+    """One item: `inputs_many` for a single item."""
+    return inputs_many([(item, version)], day)[0]
+
+
+def priced_many(items, day) -> dict:
+    """T-109: {item id: (version in force, Price, Inputs)} of a list of items on `day` — the calculation of `priced`,
+    read together. For every page that shows the prices of a list."""
+    items = list(items)
+    versions = versions_for(items, day)
+    return {i.pk: (versions[i.pk], *_priced(i, versions[i.pk], inp))
+            for i, inp in zip(items, inputs_many([(i, versions[i.pk]) for i in items], day))}
+
+
+def _priced(item, version, inp):
+    return price_of(version, item.unit if item else None, purchase=inp.purchase, additives=inp.additives,
+                    additives_label=ADDITIVES_MISSING), inp
 
 
 def priced(item, version, day) -> tuple:
     """(Price, Inputs) of a cold item on `day` with inputs_for — for the owner's pages (the names of additives without
     a price are in Inputs.additives_missing; Price.missing names only «قیمت افزودنی‌ها»)."""
-    inp = inputs_for(item, version, day)
-    return price_of(version, item.unit if item else None, purchase=inp.purchase, additives=inp.additives,
-                    additives_label=ADDITIVES_MISSING), inp
+    return _priced(item, version, inputs_for(item, version, day))
 
 
 LOCK_PERCENT = 25          # T-093a (owner): fixed rule in the code, not a setting

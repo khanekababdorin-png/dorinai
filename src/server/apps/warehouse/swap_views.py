@@ -50,14 +50,14 @@ def page(request, ctx):
     places = _places()
     from .models_swap import SwapMember
     taken = set(SwapMember.objects.filter(active=True).values_list("item_id", flat=True))
-    out = []
-    for g in swap.groups():
+    out, gs = [], swap.groups()
+    reports = swap.reports([g for g in gs if g.is_active], places)          # T-109: each place read once
+    for g in gs:
         mine = {m.item_id: m for m in g.members.all()}
         reps = []
         if g.is_active:
             for p in places:
-                r = swap.group_report(p, g)
-                reps.append({"place": access.place_label(p), "r": r})
+                reps.append({"place": access.place_label(p), "r": reports[(g.pk, p.pk)]})
         out.append({"g": g, "reps": reps, "prefix": f"g{g.pk}-",
                     "rows": [{"item": i, "on": i.pk in mine, "share": mine[i.pk].share if i.pk in mine else None,
                               "taken": i.pk in taken and i.pk not in mine} for i in items]})

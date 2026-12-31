@@ -379,8 +379,7 @@ def expense_create(request):
     done = once.find(Expense, token, request.user)              # T-107a part 3: a second tap = the first record
     if done is not None and form.is_valid():
         d = form.cleaned_data
-        if (done.is_void or done.location_id != loc.pk or done.amount != d["amount"]
-                or done.expense_date != d["expense_date"] or done.payment_source != d["payment_source"]):
+        if done.is_void or done.form_hash != _form_hash(loc, d):
             form.add_error(None, "این فرم قبلاً یک بار ثبت شده است و چیز تازه‌ای ذخیره نشد. اگر ثبت دیگری می‌خواهید، "
                                  "دوباره «ذخیره» را بزنید.")
             token = None
@@ -393,7 +392,7 @@ def expense_create(request):
             lock_location(loc)
             if once.find(Expense, token, request.user) is not None:      # saved while this request waited for the lock
                 return expense_create(request, location_code=loc.code)
-            e = Expense(client_token=once.clean(token), location=loc, expense_date=d["expense_date"], expense_time=d["expense_time"],
+            e = Expense(client_token=once.clean(token), form_hash=_form_hash(loc, d), location=loc, expense_date=d["expense_date"], expense_time=d["expense_time"],
                         amount=d["amount"], description=d["description"].strip(),
                         payment_source=d["payment_source"], source_note=d["source_note"].strip(),
                         created_by=request.user)
@@ -412,6 +411,11 @@ def expense_create(request):
         return redirect(f"{_url('branch:expense_list', loc)}?date={jalali.format_input(e.expense_date)}")
     return render(request, "branch/expense_form.html", {"form": form, "title": "ثبت هزینه", "duplicates": duplicates,
                                                         "form_token": token or once.new()})
+
+
+def _form_hash(loc, d):
+    return once.digest("branch", loc.pk, *(d.get(k) for k in ("expense_date", "expense_time", "amount", "description",
+                                                              "payment_source", "source_note", "salary_month")))
 
 
 def _duplicates(request, d):
@@ -446,6 +450,9 @@ def expense_edit(request, pk):
     if request.method == "GET" and is_staff_payment(e):              # T-107a (D-126): its own small page
         q = request.GET.urlencode()
         return redirect(reverse("branch:staff_payment", args=[loc.code, e.pk]) + (f"?{q}" if q else ""))
+    if request.method == "POST" and e.staff_split:       # T-107a: two rows = one payment, never one half alone
+        messages.error(request, "این پرداخت دو بخش دارد؛ در همین صفحه با هم اصلاح کنید. چیزی ذخیره نشد.")
+        return redirect("branch:staff_payment", loc.code, e.pk)
     form = ExpenseForm(request.POST or None, location=loc, current_source=e.payment_source, initial={
         "expense_date": e.expense_date, "expense_time": e.expense_time.strftime("%H:%M"), "amount": e.amount,
         "description": e.description, "payment_source": e.payment_source, "source_note": e.source_note,

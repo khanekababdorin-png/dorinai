@@ -821,7 +821,7 @@
           li.textContent = p.label + ": ";
           li.appendChild(b); ul.appendChild(li);
         });
-        how.hidden = false;
+        how.hidden = !d.parts.length;                 // central staff: the amount only, not the pay sheet
       })
       .catch(function () {
         if (f._fullKey === key) { f._fullKey = ""; why.textContent = "مبلغ خوانده نشد؛ اینترنت را بررسی و دوباره انتخاب کنید."; }

@@ -635,7 +635,7 @@ def link_expense(expense, salary_month=None, divert=False, stored=None):
         expense.salary_jyear, expense.salary_jmonth = jy, jm
     else:
         expense.salary_jyear = expense.salary_jmonth = None
-    _full_after_edit(expense, stored)                       # T-107a: a LOWERED full settlement is not full any more
+    _full_after_edit(expense, stored, say=divert)           # T-107a: a LOWERED full settlement is not full any more
     return expense
 
 
@@ -653,23 +653,32 @@ def remaining_before(expense, stored=None):
     return rem
 
 
-def _full_after_edit(expense, stored):
+def _full_after_edit(expense, stored, say=False):
     """T-107a (owner, D-126) — THE ONE rule for the amount of a «تسویه حقوق کامل» changed after saving, on every edit
     path (link_expense): equal to the month's remaining before this payment = stays full; lower = an ordinary «تسویه
     حقوق», the month is open again with the rest; higher = one record, stays full (overpay warning as before). The
-    amount not changed (only source / date / note) = nothing changes here: a month that became «not full» because the
-    salary, a bonus or leave changed later keeps its rule (D-051 / D-092). A NEW payment typed as «تسویه حقوق کامل {نام}»
-    on the expense form (stored=None) follows the same rule."""
+    amount, person and salary month not changed (only source / date / note) = nothing changes here: a month that became
+    «not full» because the salary, a bonus or leave changed later keeps its rule (D-051 / D-092). A payment typed as
+    «تسویه حقوق کامل {نام}» on the expense form — new, or an ordinary expense edited INTO one — follows the same rule; when
+    its remaining is not known («ناقص») it is an ordinary «تسویه حقوق». say=True (typed new): tell the user."""
     if not expense.salary_full:
         return
-    if stored is not None and (not stored.salary_full or expense.amount == stored.amount):
+    was_full = stored is not None and stored.salary_full
+    if was_full and (stored.amount, stored.employee_id, stored.salary_jyear, stored.salary_jmonth) == (
+            expense.amount, expense.employee_id, expense.salary_jyear, expense.salary_jmonth):
         return
     before = remaining_before(expense, stored)
-    if before is None:
-        before = stored.amount if stored is not None else 0
-    if expense.amount < before:
+    if before is None and was_full:
+        before = stored.amount
+    if before is None or expense.amount < before:
         expense.salary_full = False
         expense.description = f"{SETTLEMENT_PREFIX} {expense.employee.payee_label}"
+        if say:
+            _info("مانده‌ی این ماه حساب نشد (مشخصات کارمند ناقص است)؛ «تسویه حقوق» معمولی ثبت شد." if before is None else
+                  f"کمتر از کل مانده بود: «تسویه حقوق» معمولی ثبت شد و {format_amount(before - expense.amount)} ریال باقی است.")
+    elif say and expense.amount > before:
+        from apps.core import pilot
+        pilot.warn(f"مبلغ {format_amount(expense.amount - before)} ریال بیشتر از مانده‌ی حقوق «{expense.employee.full_name}» است.")
 
 
 def check_salary_month(location, description, day, salary_month, current=None):
@@ -1257,9 +1266,8 @@ def record_staff_payment(request, *, location, employee, kind, source, day, amou
     lock_location(location)          # T-107a: two payments at once never both see the same remaining
     employee = Employee.objects.select_for_update().get(pk=employee.pk)
     # T-107a part 3 (D-126): one form = one PAYMENT; the first row of a split one holds the token
-    old = once.first_record(Expense, client_token, request.user, lambda x: (
-        x.employee_id == employee.pk and x.payment_source_id == source.pk and x.expense_date == day
-        and (amount is None or sum(p.amount for p in _payment_of(x)) == amount)))
+    form = once.digest("staff", location.pk, employee.pk, kind, source.pk, day, amount, salary_month, note)
+    old = once.first_record(Expense, client_token, request.user, lambda x: x.form_hash == form)
     if old is not None:
         return _payment_of(old, repeat=True), []
     parts, notes = plan_staff_payment(employee, kind, day, amount, salary_month, shown)
@@ -1270,7 +1278,8 @@ def record_staff_payment(request, *, location, employee, kind, source, day, amou
         e = cards.create_expense(request, location, source=source, day=day, amount=amt, category=STAFF_CATEGORY,
                                  description=f"{prefix} {employee.payee_label}", note=note, employee=employee,
                                  salary_month=sm if emp_kind == Expense.EmployeeKind.SETTLEMENT else None,
-                                 staff_split=token, client_token=client_token if not out else None)
+                                 staff_split=token, client_token=client_token if not out else None,
+                                 form_hash=form)
         if e.employee_id != employee.pk or e.employee_kind != emp_kind:     # never a payment that is not on the person
             raise BusinessError("پرداخت به حساب این کارمند وصل نشد؛ نام کارمند را بررسی کنید.")
         out.append(e)
@@ -1405,6 +1414,8 @@ class MonthSalary:
     adjustments: list = field(default_factory=list)   # T-057: bonus / penalty / overtime rows (voided ones too)
     bonus: int = 0                    # T-073: approved bonuses only (counted)
     bonus_pending: int = 0            # T-073 (D-092): «در انتظار تأیید مالک» — shown, NOT counted
+    late_bonus: int = 0               # T-107a: Σ bonuses approved after the full settlement, and what was paid after it
+    late_paid: int = 0
     bonus_unpaid: int = 0             # T-073: approved after the month's «تسویه حقوق کامل», not yet paid
     penalty: int = 0
     overtime_halves: int = 0
@@ -1567,6 +1578,10 @@ def month_salary(employee, jy, jm, today=None, rates=None) -> MonthSalary:
         if not r.rounding_kept:
             r.rounding = up
             r.payable += up
+    if r.late_bonus and not r.rounding_kept and (up or not settled_before_rounding(r, adv, sett, rates)):
+        # T-107a: the late bonus also changes the rounding; the month closes only when both are paid
+        gross = r.payable + r.advances - r.rounding
+        r.bonus_unpaid = max(r.late_bonus - r.late_paid + r.rounding - salary_rounding(gross - r.late_bonus, jy, jm), 0)
     if r.off_used > r.off_allowed:
         r.warnings.append(f"روز آف استفاده‌شده {days_label(r.off_used)} روز است؛ سهم این ماه "
                           f"{jalali.to_fa_digits(r.off_allowed)} روز است (در حقوق اثری ندارد).")
@@ -1709,6 +1724,7 @@ def late_bonus_after_full(r, sett):
                and x.decided_at is not None and x.decided_at > full.created_at)
     if late:
         paid = sett.filter(is_void=False, created_at__gt=full.created_at).aggregate(s=Sum("amount"))["s"] or 0
+        r.late_bonus, r.late_paid = late, paid
         r.bonus_unpaid = max(late - paid, 0)
     return r
 

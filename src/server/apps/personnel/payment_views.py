@@ -37,8 +37,11 @@ def full_quote(request):
         q = services.full_settlement(emp, day, services.parse_month(g.get("salary_month")))
     except BusinessError as err:
         return JsonResponse({"ok": False, "reason": str(err)})
+    # the parts are the person's pay sheet: only for someone who may open that person's page (central staff paid from a
+    # branch: its manager sees the amount, as before, not how it is made up)
+    parts = q.parts if request.user.can_view_location(emp.location) else []
     r = JsonResponse({"ok": True, "amount": q.amount, "month": services.month_label(*q.month),
-                      "parts": [{"label": label, "amount": format_amount(abs(v)), "minus": v < 0} for label, v in q.parts]})
+                      "parts": [{"label": label, "amount": format_amount(abs(v)), "minus": v < 0} for label, v in parts]})
     r["Cache-Control"] = "no-store"
     return r
 

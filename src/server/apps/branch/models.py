@@ -110,6 +110,7 @@ class Expense(VoidableModel):
     staff_split = models.CharField("پرداخت دوبخشی", max_length=32, blank=True, default="")
     # T-107a part 3 (D-126): one form = one record (apps/core/once.py); of a split staff payment the first row holds it
     client_token = models.CharField(max_length=64, null=True, blank=True, unique=True, editable=False)
+    form_hash = models.CharField(max_length=40, blank=True, default="", editable=False)      # once.digest of that form
 
     class Meta:
         ordering = ["-expense_date", "-expense_time", "-id"]

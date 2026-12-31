@@ -275,6 +275,8 @@ def save_edit(request, obj, form):
         # ANY save — also only the note — of an old mismatched document is refused until the owner picked the right
         # figure on the expense page (resolve_doc). Read from the STORED rows, before form.save.
         _check_stored_doc(request, old)
+    if model._meta.label_lower == "branch.expense" and old.staff_split:      # T-107a: two rows = one payment
+        raise BusinessError("این پرداخت دو بخش دارد؛ آن را در صفحه‌ی خودش (پرداخت کارمند) اصلاح کنید.")
     new = form.save(commit=False)
     salary_wanted = None
     if model._meta.label_lower == "personnel.employee":       # T-074 (D-093): salary change = owner only

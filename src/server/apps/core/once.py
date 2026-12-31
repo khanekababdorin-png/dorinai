@@ -6,6 +6,7 @@ lock, finds the first record and returns it (`is_repeat`), so the view shows its
 second record. A form that was already used and comes back with OTHER figures (browser «back»), or whose record was
 voided, is refused with a fresh token (`FormUsed`), so nothing typed is lost and nothing is silently dropped.
 The same amount typed again in a fresh form is a new record as before (with the duplicate warning)."""
+import hashlib
 import uuid
 
 from apps.branch.services import BusinessError
@@ -23,6 +24,12 @@ def new() -> str:
 
 def clean(token):
     return (token or "").strip()[:64] or None
+
+
+def digest(*figures) -> str:
+    """What the user submitted, as one short mark kept beside the token (Expense.form_hash): saving may rewrite the
+    description or the kind, so the record alone cannot tell a repeated tap from a changed form."""
+    return hashlib.sha256("\x1f".join("" if f is None else str(f).strip() for f in figures).encode()).hexdigest()[:40]
 
 
 def find(model, token, user):

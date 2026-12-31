@@ -168,12 +168,12 @@ def delete_record(request, obj) -> str:
     """Owner only. Voids `obj` and everything linked to it, hides them from every list. Returns the batch id."""
     from .record_edit import location_of, snapshot
     _require_owner(request.user)
+    loc = location_of(obj)
+    if loc is not None:            # the branch FIRST, then the row: the order every other writer uses (no deadlock)
+        lock_location(loc)
     obj = type(obj).objects.select_for_update().get(pk=obj.pk)
     if not deletable(obj):
         raise BusinessError("این رکورد قبلاً حذف یا باطل شده است.")
-    loc = location_of(obj)
-    if loc is not None:
-        lock_location(loc)
     items = [obj] + linked(obj)
     batch, now = uuid.uuid4().hex, timezone.now()
     for it in items:

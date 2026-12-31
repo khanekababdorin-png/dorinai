@@ -90,7 +90,7 @@ class QuoteTests(T107Base):
             self.login(self.mgr[code])
             q = self.quote(code, e)
             self.assertEqual((q["ok"], q["amount"]), (True, FULL), code)
-            self.assertTrue(q["parts"])
+            self.assertEqual(bool(q["parts"]), e.location_id != self.kitchen.pk)
             r = self.save_card(code, e, q["amount"], q["amount"])
             self.assertEqual(r.status_code, 302)
             x = Expense.objects.get(employee=e)
@@ -325,6 +325,87 @@ class EditTests(T107Base):
         self.assertEqual(finance.current_real(self.cash(code), self.today).amount, 5)      # never touched
 
 
+class ReviewTests(T107Base):
+    """Findings of the finance review of parts 1 to 4."""
+
+    def ordinary(self, code, amount):
+        return cards.create_expense(req(self.owner), self.locs[code], source=self.card(code), day=self.today,
+                                    amount=amount, category="متفرقه", description="متفرقه")
+
+    def test_ordinary_expense_edited_into_a_full_settlement(self):
+        self.login(self.owner)
+        for code, e in self.places():
+            for amount, full in ((1_000_000, False), (FULL, True)):
+                x = self.ordinary(code, amount)
+                r = self.client.post(reverse("branch:expense_edit", args=[code, x.pk]), {
+                    "expense_date": jalali.format_input(self.today), "expense_time": "12:00", "amount": str(amount),
+                    "description": f"تسویه حقوق کامل {e.payee_label}", "payment_source": x.payment_source_id,
+                    "salary_month": self.month()})
+                self.assertEqual(r.status_code, 302)
+                x.refresh_from_db()
+                m = ps.month_salary(e, *self.prev)
+                self.assertEqual((x.employee_id, x.salary_full, m.settled), (e.pk, full, full), (code, amount))
+                ps_void = Expense.objects.filter(pk=x.pk)
+                ps_void.update(is_void=True)
+
+    def test_unknown_pay_is_never_full(self):
+        e = self.person(self.locs["shahin"])
+        type(e).objects.filter(pk=e.pk).update(hire_date=None)
+        e.refresh_from_db()
+        x = self.ordinary("shahin", 500_000)
+        stored = Expense.objects.get(pk=x.pk)
+        x.description = f"تسویه حقوق کامل {e.payee_label}"
+        ps.link_expense(x, self.prev, stored=stored)
+        self.assertEqual((x.employee_id, x.salary_full), (e.pk, False))
+
+    def test_used_form_with_another_text_person_or_month_is_not_lost(self):
+        self.login(self.owner)
+        url, a, b = reverse("finance:card_save", args=["fatemi", self.card("fatemi").pk]), *(
+            self.person(self.locs["fatemi"]) for _ in range(2))
+        base = {"date": jalali.format_input(self.today), "amount": "700000"}
+        forms = [(url, {**base, "action": "expense", "category": "x", "description": "نان"}, {"description": "سبزی"}),
+                 (url, {**base, "action": "expense", "category": "x", "description": f"مساعده {a.payee_label}"},
+                  {"description": f"مساعده {b.payee_label}"}),
+                 (url, {**base, "action": "staff", "employee": a.pk, "kind": "settlement", "salary_month": self.month()},
+                  {"salary_month": self.month(ps.shift_month(*self.prev, -1))}),
+                 (reverse("branch:expense_create", args=["fatemi"]),
+                  {"expense_date": base["date"], "expense_time": "12:00", "amount": "710000", "description": "نان",
+                   "payment_source": self.card("fatemi").pk}, {"description": "سبزی"})]
+        for i, (u, post, change) in enumerate(forms):
+            post["client_token"] = f"rev{i}"
+            self.assertEqual(self.client.post(u, post).status_code, 302)
+            n = Expense.objects.count()
+            self.assertEqual(self.client.post(u, post).status_code, 302)              # the same tap again
+            self.assertEqual(Expense.objects.count(), n)
+            r = self.client.post(u, {**post, **change})
+            self.assertEqual(r.status_code, 200, i)                                   # said, with a fresh form
+            self.assertContains(r, "قبلاً یک بار ثبت شده است")
+            self.assertEqual(Expense.objects.count(), n)
+
+    def test_half_of_a_split_payment_is_never_edited_alone(self):
+        e = self.person(self.locs["shahin"])
+        out, _ = ps.record_staff_payment(req(self.owner), location=self.locs["shahin"], employee=e, kind="advance",
+                                         source=self.card("shahin"), day=self.today, amount=FULL + 1_000_000)
+        self.assertEqual(len(out), 2)
+        self.login(self.owner)
+        before = [x.snapshot() for x in out]
+        for u in (reverse("branch:expense_edit", args=["shahin", out[0].pk]), f"/owner/record/expense/{out[0].pk}/"):
+            self.client.post(u, {"expense_date": jalali.format_input(self.today), "expense_time": "12:00", "amount": "5",
+                                 "description": out[0].description, "payment_source": out[0].payment_source_id,
+                                 "salary_month": self.month(), "action": "save", "reason": "x"})
+        self.assertEqual([Expense.objects.get(pk=x.pk).snapshot() for x in out], before)
+
+    def test_pay_sheet_of_central_staff_is_not_given_to_a_branch_manager(self):
+        e, own = self.person(self.kitchen), self.person(self.locs["fatemi"])
+        self.login(self.mgr["fatemi"])
+        q = self.quote("fatemi", e)
+        self.assertEqual((q["amount"], q["parts"]), (FULL, []))
+        self.assertTrue(self.quote("fatemi", own)["parts"])
+        for user in (self.owner, self.partner):
+            self.login(user)
+            self.assertTrue(self.quote("fatemi", e)["parts"])
+
+
 class RoundingTests(T107Base):
     """Part 2: the month's final payable is rounded UP to 50,000 toman, once, from the salary month Dey 1405."""
     DEY = (1405, 10)
@@ -385,6 +466,29 @@ class RoundingTests(T107Base):
         self.assertEqual(fs.remaining, r.payable)
         self.assertEqual((r.payable % 500_000, 0 < r.rounding < 500_000), (0, True))
         self.assertEqual(ps.full_settlement(e, self.today).amount, fs.remaining)
+
+    def test_late_bonus_after_a_rounded_full_settlement_includes_the_rounding(self):
+        from django.utils import timezone
+        for code, e in self.places():
+            self.adj(e, "bonus", 300_000)
+            pay = ps.month_salary(e, *self.DEY).payable
+            self.assertEqual(pay, FULL + 500_000)
+            def paid(amount, full):
+                return Expense.objects.create(location=self.locs[code], expense_date=self.today, expense_time="12:00",
+                                              amount=amount, description="آزمون", payment_source=self.card(code),
+                                              employee=e, employee_kind="settlement", salary_full=full,
+                                              salary_jyear=self.DEY[0], salary_jmonth=self.DEY[1], created_by=self.owner)
+            paid(pay, True)
+            self.assertTrue(ps.month_salary(e, *self.DEY).settled)
+            late = self.adj(e, "bonus", 300_000)
+            type(late).objects.filter(pk=late.pk).update(decided_at=timezone.now())
+            r = ps.month_salary(e, *self.DEY)
+            self.assertEqual((r.remaining, r.bonus_unpaid, r.settled), (500_000, 500_000, False))
+            paid(300_000, False)
+            r = ps.month_salary(e, *self.DEY)
+            self.assertEqual((r.remaining, r.bonus_unpaid, r.settled), (200_000, 200_000, False))
+            paid(200_000, False)
+            self.assertTrue(ps.month_salary(e, *self.DEY).settled)
 
     def test_settled_before_the_update_stays_closed(self):
         from io import StringIO

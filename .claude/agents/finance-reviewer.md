@@ -425,6 +425,20 @@ Check the diff for:
      earlier month (settled or not), a writer other than set_salary, or a repair of earlier months without the owner's
      confirmation per person = BLOCKER. (The owner's confirmed per-person correction = `personnel.salary_fix.confirm` →
      `services.correct_salary_history`, after a preview whose token must still match.)
+   T-107a (D-126, owner 1405/10/10):
+     (a) «تسویه حقوق کامل»: the amount SHOWN before saving is the amount SAVED — one function
+     (`personnel.services.full_settlement`), no formula in JavaScript; a figure that changed meanwhile saves nothing.
+     (b) A lowered full settlement is not full: on every path (`_full_after_edit`, called by `link_expense`) an amount
+     below the month's remaining before that payment = an ordinary «تسویه حقوق», the month open again with the rest. A path
+     that leaves `salary_full` on a lower amount, or closes a month whose pay is «ناقص» = BLOCKER.
+     (c) Rounding: only from salary month 1405/10, UPWARDS to 500,000 rial, ONCE, on the final payable before advances
+     (`salary_rounding` in `month_salary`; the final settlement reads that month), its own line «گرد کردن». Rounding
+     twice, an item / the salary / the daily pay rounded, an earlier month changed, or a month settled before the update
+     (`settled_before_rounding`) opened again by it = BLOCKER.
+     (d) One form = one record (`core.once`): the token is unique in the database and checked AFTER the branch lock; a
+     repeated tap returns the first record, a changed form is refused aloud (`Expense.form_hash`), never dropped silently.
+     (e) A split staff payment is one payment: void / delete / source / date always for both rows.
+     (f) Real balances typed by people never change through any of this.
 7. Also: money as float (must be integer rial), calculations in views/templates, missing data shown as 0 instead of
    «داده ثبت نشده» / «ناقص», business rules changed without a D-entry, new tests missing for changed behaviour.
 

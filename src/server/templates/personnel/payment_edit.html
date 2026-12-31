@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}ویرایش پرداخت پرسنل{% endblock %}
+{% block content %}
+{# T-107a (owner, D-126): THE one edit page of a staff payment — amount, source, date, note; void below. #}
+<div class="page-head"><h1>ویرایش پرداخت پرسنل</h1>{% include "branch/_back.html" with url=back_url %}</div>
+{% if error %}<div class="msg msg--error" role="alert">{{ error }}</div>{% endif %}
+<form method="post" class="card form narrow" novalidate{% if error %} data-dirty{% endif %}>
+  {% csrf_token %}<input type="hidden" name="next" value="{{ back_url }}">
+  <p><strong><bdi>{{ title }}</bdi></strong></p>
+  {% if others %}<div class="msg msg--info">این پرداخت دو ردیف دارد (جمع {{ total|rial }} ریال). مبلغ فقط برای همین ردیف عوض می‌شود؛ منبع، تاریخ و توضیح برای هر دو.
+    {% for y in others %}<div>ردیف دیگر: {{ y.staff_kind_label }} — {{ y.amount|rial }} ریال</div>{% endfor %}</div>{% endif %}
+  <div class="field"><label for="sp-amt">مبلغ (ریال)</label>
+    <input id="sp-amt" type="text" name="amount" class="amount amount--big" dir="ltr" inputmode="numeric" autocomplete="off" value="{{ amount }}">
+    <div class="amount-preview" data-for="sp-amt" aria-live="polite"></div></div>
+  <div class="field"><label for="sp-src">از کدام منبع (کارت / نقد)</label>
+    <select id="sp-src" name="source">{% for s in sources %}<option value="{{ s.pk }}"{% if source_value == s.pk|stringformat:"d" %} selected{% endif %}>{{ s.card_label }}{% if not s.is_active %} (غیرفعال){% endif %}</option>{% endfor %}</select></div>
+  <div class="field"><label for="sp-date">تاریخ پرداخت</label>
+    <input id="sp-date" type="text" name="date" value="{{ date }}" class="jdate" dir="ltr" readonly autocomplete="off"></div>
+  <div class="field"><label for="sp-note">توضیح <small class="muted">(اختیاری)</small></label>
+    <input id="sp-note" type="text" name="note" maxlength="150" autocomplete="off" value="{{ note }}"></div>
+  <div class="form__actions">
+    <button type="submit" class="btn btn--primary">ذخیره</button>
+    <a class="btn btn--ghost" href="{{ back_url }}" data-back>انصراف</a>
+  </div>
+</form>
+
+<details class="card fold narrow" id="void"><summary><h2>ابطال این پرداخت</h2></summary>
+  <form method="post" action="{% url 'branch:expense_void' request.location.code x.pk %}" class="form" novalidate>
+    {% csrf_token %}<input type="hidden" name="next" value="{{ back_url }}">
+    <p>{% if others %}هر دو ردیف با هم باطل می‌شوند: {{ x.staff_kind_label }} {{ x.amount|rial }}{% for y in others %} + {{ y.staff_kind_label }} {{ y.amount|rial }}{% endfor %} = {% endif %}<strong>{{ total|rial }} ریال</strong></p>
+    <p class="hint">ابطال حذف نیست؛ با دلیل در سوابق می‌ماند. شخص یا ماه حقوق اشتباه است؟ ابطال کنید و دوباره ثبت کنید.</p>
+    {% for field in void_form %}{% include "accounts/_field.html" %}{% endfor %}
+    <div class="form__actions"><button type="submit" class="btn btn--danger">ابطال</button></div>
+  </form>
+</details>
+{% include "files/_attachments.html" %}
+{% include "branch/_history.html" %}
+{% endblock %}

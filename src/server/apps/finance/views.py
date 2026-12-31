@@ -583,7 +583,12 @@ def card_save(request, pk):
                 _warn(request, parties_services.central_debt_overpaid(request.user, loc, d["counterparty"]))
         elif action == "staff":       # T-039 (D-049): «مساعده» / «تسویه حقوق» = one expense linked to the person
             from apps.personnel import services as personnel
-            amount = amount_of() if p.get("kind") != "settlement_full" else None   # T-042: full = computed
+            from apps.personnel.payment_views import read_full
+            shown = None
+            if p.get("kind") == "settlement_full":        # T-107a (D-126): only the figure the user SAW is saved
+                amount, shown = read_full(p)
+            else:
+                amount = amount_of()
             # T-049 (D-058): own staff, or central staff when this branch is configured to pay them
             emp = personnel.payee_employees(loc).filter(pk=p.get("employee")).first() \
                 if (p.get("employee") or "").isdigit() else None
@@ -593,9 +598,14 @@ def card_save(request, pk):
                 errors["kind"] = "نوع پرداخت را انتخاب کنید."
             if errors:
                 raise BusinessError("موارد قرمز را اصلاح کنید؛ چیزی ذخیره نشد.")
+            month = personnel.parse_month(p.get("salary_month"))
+            if p["kind"] == "settlement_full" and shown is None:
+                q = personnel.full_settlement(emp, day, month)
+                raise personnel.StaleFigure(f"مبلغ «تسویه حقوق کامل» {format_amount(q.amount)} ریال است. آن را ببینید و "
+                                            "دوباره «ثبت پرداخت پرسنل» را بزنید. چیزی ذخیره نشد.", q)
             parts, msgs = personnel.record_staff_payment(
                 request, location=loc, employee=emp, kind=p["kind"], source=source, day=day, amount=amount,
-                salary_month=personnel.parse_month(p.get("salary_month")), note=p.get("note", ""))
+                salary_month=month, note=p.get("note", ""), shown=shown)
             messages.success(request, "؛ ".join(f"{e.description}: {format_amount(e.amount)} ریال" for e in parts) +
                              f" ثبت شد — از «{source.card_label}» کم شد و در حساب حقوق او آمد.")
             for m in msgs:
@@ -634,6 +644,9 @@ def card_save(request, pk):
             messages.error(request, "فرم نامعتبر است.")
     except BusinessError as e:
         messages.error(request, str(e))
+        if getattr(e, "quote", None) is not None:              # T-107a: the form opens again with the new figure
+            from apps.personnel.payment_views import refill
+            p = refill(p, e.quote)
         return _render_card(request, source, day, post=p, errors=errors, open_form=action)
     # T-060 (owner, D-073): month-to-date card shortage above its allowance = a warning (never blocks); the owner sees
     # it live on the owner dashboard (replaces the daily card warning of D-066)

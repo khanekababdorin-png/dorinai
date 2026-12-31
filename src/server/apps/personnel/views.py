@@ -17,6 +17,7 @@ from apps.core.models import AuditLog
 from apps.core.names import OWNER, named
 from . import documents, services
 from .forms import DeactivateForm, EmployeeForm, ReactivateForm, ResignForm
+from .payment_views import read_full, refill
 from .models import AttendanceDay, Employee, EmployeeDocument, EmploymentPeriod, SalaryAdjustment
 
 
@@ -286,6 +287,11 @@ def _month_from_query(request):
 
 @branch_access(allow_kitchen=True)
 def employee_detail(request, pk):
+    return _detail(request, pk)
+
+
+def _detail(request, pk, pay_post=None, pay_error=""):
+    """The person's page. `pay_post` / `pay_error` (T-107a): the payment form open again with the typed values."""
     e = _emp(request, pk)
     from django.db.models import prefetch_related_objects
     prefetch_related_objects([e], "salary_rates", "periods")     # T-106: the salary history read ONCE for every month
@@ -299,7 +305,7 @@ def employee_detail(request, pk):
     cur = services.month_of(timezone.localdate())
     departed = services.departed_period(e)        # T-039: the same rule as the service (last period = «ترک کار»)
     # T-049: the central kitchen has no cards — its staff are paid from a configured branch's cards («پرسنل»)
-    pay = _pay_context(request, e, departed) if (request.can_write and (e.is_active or departed)
+    pay = _pay_context(request, e, departed, pay_post, pay_error) if (request.can_write and (e.is_active or departed)
                                                  and not e.is_central) else None
     # T-042 (D-051): last month's computed remaining (settled in the next month, by the 10th) — shown at the top
     lm = services.shift_month(*cur, -1)
@@ -381,14 +387,14 @@ def _split_partners(rows):
     return out
 
 
-def _pay_context(request, e, departed, post=None):
+def _pay_context(request, e, departed, post=None, error=""):
     """T-039 (D-049): the «ثبت مساعده / تسویه حقوق» form of the person's page (the paying card is chosen here)."""
     from apps.finance import cards
     today = timezone.localdate()
     return {"sources": [s for s in cards.card_sources(request.location) if s.is_active],
             "months": services.salary_month_choices(today, closed_only=True),
-            "kinds": services.STAFF_KIND_CHOICES,
-            "month_default": "%d/%02d" % services.default_salary_month(today),
+            "kinds": services.STAFF_KIND_CHOICES, "error": error,
+            "month_default": (post or {}).get("salary_month") or "%d/%02d" % services.default_salary_month(today),
             "left": departed is not None,
             "final_label": services.month_label(*services.month_of(departed.end_date)) if departed else "",
             "post": post or {}, "today": today}
@@ -415,8 +421,14 @@ def employee_pay(request, pk):
             raise BusinessError("تاریخ پرداخت را انتخاب کنید.")
         if not branch_future_allowed(request.user, day):         # T-040 (D-050): future = owner only
             raise BusinessError(named("ثبت با تاریخ آینده فقط برای مالک مجاز است."))
-        amount = None
-        if p.get("kind") != "settlement_full":          # T-042: «تسویه حقوق کامل» = the month's remaining (computed)
+        amount = shown = None
+        if p.get("kind") == "settlement_full":          # T-107a (D-126): only the figure the user SAW is saved
+            amount, shown = read_full(p)
+            if shown is None:
+                q = services.full_settlement(e, day, services.parse_month(p.get("salary_month")))
+                raise services.StaleFigure(f"مبلغ «تسویه حقوق کامل» {format_amount(q.amount)} ریال است. آن را ببینید و "
+                                           "دوباره «ثبت پرداخت» را بزنید.", q)
+        else:
             try:
                 amount = parse_amount(p.get("amount", ""))
             except ValueError as err:
@@ -427,10 +439,11 @@ def employee_pay(request, pk):
             raise BusinessError("منبع پرداخت (کارت / نقد) را انتخاب کنید.")
         parts, msgs = services.record_staff_payment(
             request, location=request.location, employee=e, kind=p.get("kind", ""), source=src, day=day,
-            amount=amount, salary_month=services.parse_month(p.get("salary_month")), note=p.get("note", ""))
-    except BusinessError as err:
-        messages.error(request, f"{err} چیزی ذخیره نشد.")
-        return redirect(back)
+            amount=amount, salary_month=services.parse_month(p.get("salary_month")), note=p.get("note", ""), shown=shown)
+    except services.StaleFigure as err:            # T-107a: nothing saved; the form opens again with the new figure
+        return _detail(request, pk, refill(p, err.quote), f"{err} چیزی ذخیره نشد.")
+    except BusinessError as err:                   # T-107a: nothing typed is lost
+        return _detail(request, pk, p, f"{err} چیزی ذخیره نشد.")
     messages.success(request, "؛ ".join(f"{x.description}: {format_amount(x.amount)} ریال" for x in parts) +
                      f" ثبت شد — از «{src.card_label}» کم شد و در حساب حقوق آمد.")
     for m in msgs:

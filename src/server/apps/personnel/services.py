@@ -50,6 +50,7 @@ from apps.branch.models import Expense
 from apps.branch.services import (BusinessError, soft, can_edit_day, check_future_day, edit_window_message,
                                   future_allowed)
 from apps.core import audit, jalali
+from apps.core.db import lock_location
 from apps.core.deleted import hide_deleted
 from apps.core.models import Location
 from apps.core.money import format_amount
@@ -634,7 +635,41 @@ def link_expense(expense, salary_month=None, divert=False, stored=None):
         expense.salary_jyear, expense.salary_jmonth = jy, jm
     else:
         expense.salary_jyear = expense.salary_jmonth = None
+    _full_after_edit(expense, stored)                       # T-107a: a LOWERED full settlement is not full any more
     return expense
+
+
+def remaining_before(expense, stored=None):
+    """T-107a (D-126): what was left of the salary month (or of the final settlement) of `expense` BEFORE this payment:
+    today's remaining + this payment itself when it is a live saved settlement of that same month. None = «ناقص»."""
+    e, month = expense.employee, (expense.salary_jyear, expense.salary_jmonth)
+    left = departed_period(e)
+    rem = (final_settlement(e, left).remaining if left is not None and month == month_of(left.end_date)
+           else month_salary(e, *month).remaining)
+    old = stored if stored is not None else expense
+    if rem is not None and old.pk and not old.is_void and old.employee_id == e.pk \
+            and old.employee_kind == Expense.EmployeeKind.SETTLEMENT and (old.salary_jyear, old.salary_jmonth) == month:
+        rem += old.amount
+    return rem
+
+
+def _full_after_edit(expense, stored):
+    """T-107a (owner, D-126) — THE ONE rule for the amount of a «تسویه حقوق کامل» changed after saving, on every edit
+    path (link_expense): equal to the month's remaining before this payment = stays full; lower = an ordinary «تسویه
+    حقوق», the month is open again with the rest; higher = one record, stays full (overpay warning as before). The
+    amount not changed (only source / date / note) = nothing changes here: a month that became «not full» because the
+    salary, a bonus or leave changed later keeps its rule (D-051 / D-092). A NEW payment typed as «تسویه حقوق کامل {نام}»
+    on the expense form (stored=None) follows the same rule."""
+    if not expense.salary_full:
+        return
+    if stored is not None and (not stored.salary_full or expense.amount == stored.amount):
+        return
+    before = remaining_before(expense, stored)
+    if before is None:
+        before = stored.amount if stored is not None else 0
+    if expense.amount < before:
+        expense.salary_full = False
+        expense.description = f"{SETTLEMENT_PREFIX} {expense.employee.payee_label}"
 
 
 def check_salary_month(location, description, day, salary_month, current=None):
@@ -1054,13 +1089,80 @@ def open_previous_month(employee, day):
     return pm, r.remaining
 
 
-def plan_staff_payment(employee, kind, day, amount, salary_month=None):
+@dataclass
+class FullQuote:
+    """T-107a (D-126): the amount of a «تسویه حقوق کامل» and how it is made up (`parts`: [(label, signed rial)], their
+    sum = amount). The SAME object is shown in the form and used when saving."""
+    amount: int
+    month: tuple
+    parts: list
+
+    @property
+    def text(self):
+        return "، ".join(f"{label} {'−' if v < 0 else ('+' if i else '')}{format_amount(abs(v))}"
+                         for i, (label, v) in enumerate(self.parts))
+
+
+class StaleFigure(BusinessError):
+    """T-107a: the remaining is not the one the user saw. Nothing is saved; `quote` = the new figure to show."""
+
+    def __init__(self, message, quote):
+        super().__init__(message)
+        self.quote = quote
+
+
+def _month_parts(r):
+    rows = [("پایه‌ی ماه", r.base), ("مرخصی استفاده‌نشده", r.leave_bonus), ("مرخصی بیشتر از سهم", -r.leave_deduction),
+            ("غیبت", -r.absence_deduction), ("پاداش", r.bonus), ("اضافه‌کاری", r.overtime_pay), ("جریمه", -r.penalty),
+            ("مساعده", -r.advances), ("پرداخت‌شده", -r.settlements)]
+    return [rows[0]] + [x for x in rows[1:] if x[1]]
+
+
+def full_settlement(employee, day, salary_month=None) -> FullQuote:
+    """T-107a (owner, D-126) — THE ONE amount of «تسویه حقوق کامل» of a person and salary month (a person who left: the
+    final settlement). Shown in both forms BEFORE saving and used by plan_staff_payment when saving — there is no second
+    formula, also not in JavaScript. BusinessError with one sentence when it cannot be calculated or nothing is left."""
+    if not employee.is_active:
+        final = departed_period(employee)
+        if final is None:
+            raise BusinessError("این کارمند فعال نیست.")
+        fs = final_settlement(employee, final)
+        if fs.remaining is None:
+            raise BusinessError("تسویه‌ی نهایی محاسبه نمی‌شود: "
+                                + (f"{' و '.join(fs.final.pay_missing)} ثبت نشده است." if fs.final.pay_missing
+                                   else "اطلاعات یک ماه ناقص است."))
+        if fs.remaining <= 0:
+            raise BusinessError("از تسویه‌ی نهایی چیزی برای پرداخت نمانده است.")
+        parts = _month_parts(fs.final)
+        parts += [x for x in (("اضافه‌پرداخت ماه‌های قبل", -fs.earlier_negative),
+                              ("مساعده‌ی بعد از ماه آخر", -fs.late_advances)) if x[1]]
+        return FullQuote(fs.remaining, month_of(final.end_date), parts)
+    sm = salary_month or default_salary_month(day)
+    r = month_salary(employee, *sm)
+    if r.pay_missing:           # T-049: no hire date / salary = nothing computed to pay in full
+        raise BusinessError(f"«تسویه حقوق کامل» محاسبه نمی‌شود: {' و '.join(r.pay_missing)} «{employee.full_name}» ثبت "
+                            "نشده است. مبلغ را با «تسویه حقوق» وارد کنید یا مشخصات را کامل کنید.")
+    if r.out_of_period:
+        raise BusinessError(f"کارمند در {r.label} در دوره‌ی کار نبوده است.")
+    if r.full_paid:
+        raise BusinessError(f"حقوق {r.label} قبلاً «تسویه حقوق کامل» شده است."
+                            + (f" مانده‌ی تازه ({format_amount(r.remaining)} ریال) را با «تسویه حقوق» پرداخت کنید."
+                               if r.remaining is not None and r.remaining > 0 else ""))
+    if r.remaining is None or r.remaining <= 0:
+        raise BusinessError(f"از حقوق {r.label} چیزی برای پرداخت نمانده است.")
+    return FullQuote(r.remaining, sm, _month_parts(r))
+
+
+def plan_staff_payment(employee, kind, day, amount, salary_month=None, shown=None):
     """T-042 (owner, D-051) — THE ONE rule that turns one staff payment into its record(s). Returns
     ([(kind, amount, salary_month)], [info lines]). Never saves.
     - «مساعده» while last month is not settled -> «تسویه حقوق» of last month; above its remaining -> split into
       «تسویه حقوق» of exactly the remaining + «مساعده» of this month for the rest.
     - «تسویه حقوق» (partial, a closed month): above that month's remaining -> split the same way.
-    - «تسویه حقوق کامل»: the amount IS that month's remaining (typed amount ignored); it marks the month settled.
+    - «تسویه حقوق کامل»: the month's remaining (full_settlement). T-107a (D-126, replaces «typed amount ignored»): the
+      amount may be changed before saving — unchanged (or None) = full, the month is settled; lower = an ordinary
+      «تسویه حقوق», the rest stays open; higher = the rule above (split). `shown` = the figure the user saw: when the
+      real remaining is another one now -> StaleFigure, nothing saved.
     - A person who left («ترک کار»): only «تسویه حقوق» / «تسویه حقوق کامل», always for the final month."""
     if not employee.is_active:
         final = departed_period(employee)
@@ -1070,10 +1172,10 @@ def plan_staff_payment(employee, kind, day, amount, salary_month=None):
             raise BusinessError("برای کسی که ترک کار کرده فقط «تسویه حقوق» (تسویه‌ی نهایی) ثبت می‌شود.")
         fm = month_of(final.end_date)
         if kind == "settlement_full":
-            fs = final_settlement(employee, final)
-            if fs.remaining is None or fs.remaining <= 0:
-                raise BusinessError("از تسویه‌ی نهایی چیزی برای پرداخت نمانده است.")
-            return [(kind, fs.remaining, fm)], []
+            q = _checked_quote(employee, day, None, shown)
+            if amount is None or amount == q.amount:
+                return [(kind, q.amount, fm)], []
+            return [("settlement", amount, fm)], _lower_note(q, amount)
         return [(kind, amount, fm)], []
     name, info = employee.full_name, []
     if kind == "advance":
@@ -1092,21 +1194,15 @@ def plan_staff_payment(employee, kind, day, amount, salary_month=None):
     sm = salary_month or default_salary_month(day)
     if sm >= month_of(day):
         soft("«تسویه حقوق» برای ماهِ بسته‌شده است؛ ماه حقوق باید قبل از ماه پرداخت باشد.")
-    r = month_salary(employee, *sm)
     if kind == "settlement_full":
-        if r.pay_missing:           # T-049: no hire date / salary = nothing computed to pay in full
-            raise BusinessError(f"«تسویه حقوق کامل» محاسبه نمی‌شود: {' و '.join(r.pay_missing)} «{name}» ثبت نشده است. "
-                                "مبلغ را با «تسویه حقوق» وارد کنید یا مشخصات را کامل کنید.")
-        if r.out_of_period:
-            raise BusinessError(f"کارمند در {r.label} در دوره‌ی کار نبوده است.")
-        if r.full_paid:
-            raise BusinessError(f"حقوق {r.label} قبلاً «تسویه حقوق کامل» شده است.")
-        if r.remaining is None or r.remaining <= 0:
-            raise BusinessError(f"از حقوق {r.label} چیزی برای پرداخت نمانده است.")
-        return [("settlement_full", r.remaining, sm)], []
+        q = _checked_quote(employee, day, sm, shown)
+        if amount is None or amount == q.amount:
+            return [("settlement_full", q.amount, sm)], []
+        info = _lower_note(q, amount)                        # higher: the same split as a «تسویه حقوق» below
+    r = month_salary(employee, *sm)
     rem = r.remaining
     if r.out_of_period or rem is None or amount <= rem:
-        return [("settlement", amount, sm)], []
+        return [("settlement", amount, sm)], info
     if rem <= 0:
         return [("advance", amount, None)], [
             f"از حقوق {r.label} چیزی نمانده بود؛ این پرداخت «مساعده»ی این ماه ثبت شد."]
@@ -1115,8 +1211,24 @@ def plan_staff_payment(employee, kind, day, amount, salary_month=None):
         f"{format_amount(amount - rem)} ریال «مساعده»ی این ماه ثبت شد (دو ردیف، یک پرداخت)."]
 
 
+def _checked_quote(employee, day, salary_month, shown):
+    q = full_settlement(employee, day, salary_month)
+    if shown is not None and shown != q.amount:
+        raise StaleFigure(f"کل مانده‌ی حقوق {month_label(*q.month)} «{employee.full_name}» اکنون {format_amount(q.amount)} "
+                          "ریال است. این رقم را ببینید و دوباره ثبت کنید.", q)
+    return q
+
+
+def _lower_note(q, amount):
+    if amount >= q.amount:
+        return []
+    return [f"کمتر از کل مانده بود: «تسویه حقوق» معمولی ثبت شد و {format_amount(q.amount - amount)} ریال از حقوق "
+            f"{month_label(*q.month)} باقی است."]
+
+
 @transaction.atomic
-def record_staff_payment(request, *, location, employee, kind, source, day, amount, salary_month=None, note=""):
+def record_staff_payment(request, *, location, employee, kind, source, day, amount, salary_month=None, note="",
+                         shown=None):
     """T-039 (owner, D-049) + T-042 (D-051) — THE ONE way to record «مساعده» / «تسویه حقوق» / «تسویه حقوق کامل» from
     the cards page («پرسنل») or from the person's page. Each record is an ordinary expense of `source` named
     «مساعده {نام}» / «تسویه حقوق {نام}» / «تسویه حقوق کامل {نام}», linked to the employee: it lowers the source's
@@ -1131,9 +1243,11 @@ def record_staff_payment(request, *, location, employee, kind, source, day, amou
         raise BusinessError("کارمند یا منبع پرداخت متعلق به این شعبه نیست.")
     if kind not in STAFF_KINDS:
         raise BusinessError("نوع پرداخت را انتخاب کنید (مساعده، تسویه حقوق یا تسویه حقوق کامل).")
-    if kind != "settlement_full" and (not amount or amount <= 0):
+    if (kind != "settlement_full" or amount is not None) and (not amount or amount <= 0):
         raise BusinessError("مبلغ باید بیشتر از صفر باشد.")
-    parts, notes = plan_staff_payment(employee, kind, day, amount, salary_month)
+    lock_location(location)          # T-107a: two payments at once never both see the same remaining
+    employee = Employee.objects.select_for_update().get(pk=employee.pk)
+    parts, notes = plan_staff_payment(employee, kind, day, amount, salary_month, shown)
     token = uuid.uuid4().hex if len(parts) > 1 else ""
     out = []
     for k, amt, sm in parts:

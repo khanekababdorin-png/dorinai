@@ -86,7 +86,8 @@ def entries(location, source, day, back, user=None):
         out.append(Entry("expense", e.category, staff_title or e.description, e.amount, e.source_note,
                          badge="پرداخت به مرکزی" if e.pk in auto else ("پرسنل مرکزی — از بدهی به مرکزی کم شد"
                                                                      if central_staff else ""),
-                         edit_url=_with_next(reverse("branch:expense_edit", args=[code, e.pk]), back),
+                         edit_url=_with_next(reverse("branch:staff_payment" if staff_title else "branch:expense_edit",
+                                                     args=[code, e.pk]), back),      # T-107a: the staff payment's page
                          void_url=_with_next(reverse("branch:expense_void", args=[code, e.pk]), back),
                          owner_key="expense", obj=e, by=e.created_by.label))
     day_exits = SourceExit.objects.filter(source=source, exit_date=day, is_void=False)

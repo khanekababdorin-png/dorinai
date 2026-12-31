@@ -7,6 +7,7 @@
 <form method="post" class="card form narrow" novalidate{% if form.errors %} data-dirty{% endif %}>
   {% csrf_token %}
   <p><strong>{{ what }}</strong></p>
+  {% if note %}<div class="msg msg--info">{{ note }}</div>{% endif %}
   <p class="hint">ابطال حذف نیست؛ با دلیل در سوابق می‌ماند و در جمع‌ها حساب نمی‌شود.</p>
   {% for field in form %}{% include "accounts/_field.html" %}{% endfor %}
   <div class="form__actions">

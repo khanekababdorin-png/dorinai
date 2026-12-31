@@ -118,6 +118,7 @@ def days(value):
 def owner_pencil(context, obj, title="ویرایش / حذف"):
     """T-024: a small «✎» link to the generic editor for registered models. T-042 (owner, D-051, pilot): shown to the
     owner (every record) AND to a branch manager for records of their OWN branch (record_edit.can_edit_record)."""
+    from urllib.parse import quote
     from django.urls import reverse
     from django.utils.html import format_html
     request = context.get("request")
@@ -128,9 +129,35 @@ def owner_pencil(context, obj, title="ویرایش / حذف"):
     key = key_for(obj)
     if not key or not can_edit_record(user, obj):
         return ""
+    if key == "expense" and not obj.is_void:
+        from apps.personnel.payments import is_staff_payment
+        if is_staff_payment(obj):              # T-107a (D-126): the one edit page of a staff payment
+            return format_html('<a class="pencil" href="{}?next={}" title="{}" aria-label="{}">✎</a>',
+                               reverse("branch:staff_payment", args=[obj.location.code, obj.pk]),
+                               quote(request.get_full_path()), "ویرایش / ابطال پرداخت", "ویرایش / ابطال پرداخت")
     url = reverse("owner:record_edit" if user.is_owner else "record_edit", args=[key, obj.pk])
     return format_html('<a class="pencil" href="{}?next={}" title="{}" aria-label="{}">✎</a>',
                        url, request.get_full_path(), title, title)
+
+
+@register.simple_tag(takes_context=True)
+def staff_void(context, obj):
+    """T-107a (D-126): «ابطال» of a staff payment beside its ✎, for the same people. The owner has 🗑 there and the void
+    on the edit page, so nothing twice in one row."""
+    from urllib.parse import quote
+    from django.urls import reverse
+    from django.utils.html import format_html
+    request = context.get("request")
+    user = getattr(request, "user", None)
+    from apps.personnel.payments import is_staff_payment
+    if (user is None or not user.is_authenticated or user.is_owner or obj is None
+            or obj._meta.label_lower != "branch.expense" or obj.is_void or not is_staff_payment(obj)):
+        return ""
+    from apps.owner.record_edit import can_edit_record
+    if not can_edit_record(user, obj):
+        return ""
+    return format_html('<a class="row-void" href="{}?next={}">ابطال</a>',
+                       reverse("branch:expense_void", args=[obj.location.code, obj.pk]), quote(request.get_full_path()))
 
 
 @register.simple_tag(takes_context=True)

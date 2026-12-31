@@ -1987,3 +1987,13 @@ button.chip { font: inherit; font-weight: 700; }
 .wh-fill__grid input, .wh-fill__grid select { width: 100%; min-height: var(--tap); font-size: 1rem; }
 @media (min-width: 820px) { .wh-fill__grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
 .wh-need { display: inline-flex; gap: 6px; align-items: center; }
+
+/* ---- T-107a (D-126): «تسویه حقوق کامل» — the server's amount, big; how it is made up on tap; void beside the ✎ */
+input.amount--big { font-size: var(--t-big); font-weight: 900; min-height: 58px; color: var(--burgundy-800); }
+.full-why { margin-top: 6px; font-size: 1rem; color: var(--ink-2, var(--ink)); }
+.full-how { margin-top: 6px; font-size: 1rem; }
+.full-how > summary { cursor: pointer; color: var(--burgundy-800); min-height: var(--tap); display: flex; align-items: center; }
+.full-how ul { margin: 0; padding-inline-start: 18px; line-height: 1.9; }
+.full-how b { font-variant-numeric: tabular-nums; unicode-bidi: isolate; }
+.pline__sub { display: block; font-size: var(--t-min); font-weight: 500; color: var(--ink-3); }
+.row-void { display: inline-flex; align-items: center; min-height: var(--tap); padding: 0 8px; font-size: 1rem; color: var(--bad); }

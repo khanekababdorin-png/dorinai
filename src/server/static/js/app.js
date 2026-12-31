@@ -767,17 +767,65 @@
     var emp = f.querySelector('select[name="employee"]'), opt = emp && emp.selectedOptions && emp.selectedOptions[0];
     var left = !!(opt && opt.getAttribute("data-left"));
     if (kind) {
-      if (left) kind.value = "settlement";
+      if (left && kind.value !== "settlement_full") kind.value = "settlement";     // T-107a: «کامل» = the final settlement
       var adv = kind.querySelector('option[value="advance"]');
       if (adv) adv.disabled = left;
     }
     var settle = !!kind && (kind.value === "settlement" || kind.value === "settlement_full");
     if (month) month.hidden = left || !settle;
-    // T-042: «تسویه حقوق کامل» = the whole remaining of that month, computed by the server (no amount typed)
-    var full = !!kind && kind.value === "settlement_full";
-    var amt = f.querySelector("[data-staff-amount] input"), hint = f.querySelector("[data-staff-full-hint]");
-    if (amt) { amt.disabled = full; if (full) amt.value = ""; }
-    if (hint) hint.hidden = !full;
+    staffFull(f, !!kind && kind.value === "settlement_full");
+  }
+  // T-107a (owner, D-126): «تسویه حقوق کامل» — the SERVER's figure (the function that also saves it) is shown in the amount
+  // box as soon as person, month and date are known; it may be changed before saving. No formula here.
+  function staffFull(f, full) {
+    var amt = f.querySelector('[data-staff-amount] input[name="amount"]'), shown = f.querySelector('input[name="shown"]');
+    var why = f.querySelector("[data-full-why]"), how = f.querySelector("[data-full-how]");
+    if (!amt || !shown) return;
+    function put(v) { amt.value = v; amt.dispatchEvent(new Event("input", { bubbles: true })); }
+    function same(a, b) { var x = parseAmount(a), y = parseAmount(b); return x !== null && x === y; }
+    amt.classList.toggle("amount--big", full);
+    if (!full) {
+      if (f._fullKey) { f._fullKey = ""; if (same(amt.value, shown.value)) put(""); }
+      shown.value = ""; why.hidden = how.hidden = true;
+      return;
+    }
+    var emp = f.querySelector('select[name="employee"]'), month = f.querySelector('select[name="salary_month"]');
+    var id = emp ? emp.value : f.getAttribute("data-employee");
+    if (!id) {
+      f._fullKey = ""; shown.value = ""; how.hidden = true;
+      why.textContent = "کارمند را انتخاب کنید تا مبلغ نشان داده شود."; why.hidden = false;
+      return;
+    }
+    var key = "employee=" + encodeURIComponent(id) + "&salary_month=" + encodeURIComponent(month ? month.value : "") +
+      "&date=" + encodeURIComponent((f.querySelector('input[name="date"]') || {}).value || "");
+    if (f._fullKey === key) return;
+    // a form that came back from the server keeps a lower amount the person typed; every other time the figure is new
+    var keep = f._fullKey === undefined && amt.value !== "" && !same(amt.value, shown.value);
+    f._fullKey = key;
+    shown.value = ""; how.hidden = true;
+    if (!keep) put("");
+    why.textContent = "در حال حساب…"; why.hidden = false;
+    fetch(f.getAttribute("data-quote-url") + "?" + key, { credentials: "same-origin", cache: "no-store" })
+      .then(function (r) { if (!r.ok) throw new Error(); return r.json(); })
+      .then(function (d) {
+        if (f._fullKey !== key) return;                     // person / month / date changed meanwhile
+        if (!d.ok) { why.textContent = d.reason; return; }
+        why.hidden = true;
+        shown.value = String(d.amount);
+        if (!keep) put(String(d.amount));
+        var ul = how.querySelector("ul");
+        ul.textContent = "";
+        d.parts.forEach(function (p) {
+          var li = document.createElement("li"), b = document.createElement("b");
+          b.textContent = (p.minus ? "− " : "") + p.amount;
+          li.textContent = p.label + ": ";
+          li.appendChild(b); ul.appendChild(li);
+        });
+        how.hidden = false;
+      })
+      .catch(function () {
+        if (f._fullKey === key) { f._fullKey = ""; why.textContent = "مبلغ خوانده نشد؛ اینترنت را بررسی و دوباره انتخاب کنید."; }
+      });
   }
   document.querySelectorAll("form[data-staff-form]").forEach(staffForm);
   document.addEventListener("change", function (e) {

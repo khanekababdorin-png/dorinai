@@ -463,6 +463,7 @@ def soft_delete(request, obj, reason):
     from apps.files import services as files_services
     from apps.finance import services as finance_services
     from apps.parties import services as parties_services
+    from apps.personnel.payments import is_staff_payment, void_payment
     services_void = {
         "branch.receivable": branch_services.void_receivable,
         "branch.receivablepayment": branch_services.void_payment,
@@ -483,6 +484,8 @@ def soft_delete(request, obj, reason):
         branch_services.void_closing(request, obj, reason)
     elif label in services_void:
         services_void[label](request, obj, reason)        # the service writes its own audit entry too
+    elif label == "branch.expense" and is_staff_payment(obj):       # T-107a: ONE payment (both rows of a split one)
+        void_payment(request, obj, reason)
     elif label == "branch.expense":
         central_services.check_expense_change(obj, voiding=True, user=request.user)
         _generic_void(request, obj, reason)

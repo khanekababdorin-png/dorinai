@@ -15,30 +15,29 @@
   <div class="act"><a class="act__btn" href="{{ days_url }}">ثبت آف / مرخصی / غیبت (با تاریخ) <small>{{ sal.label }}</small></a></div>
   {# T-057 (owner, D-068 / D-069): bonus / penalty, and for «صندوقدار» overtime #}
   <div class="act"><a class="act__btn" href="{{ adj_url }}">پاداش / جریمه{% if cashier_ever %} / اضافه‌کاری{% endif %} <small>{{ sal.label }}</small></a></div>
-  {% if pay %}<details class="act" id="act-pay">
+  {% if pay %}<details class="act" id="act-pay"{% if pay.post %} open{% endif %}>
     <summary class="act__btn">مساعده / تسویه حقوق</summary>
     <div class="act__body">
-  <form method="post" action="{% url 'personnel:pay' request.location.code e.pk %}" class="form form--row" novalidate data-staff-form>
+  <form method="post" action="{% url 'personnel:pay' request.location.code e.pk %}" class="form form--row" novalidate data-staff-form data-quote-url="{% url 'branch:staff_full_quote' request.location.code %}" data-employee="{{ e.pk }}">
     {% csrf_token %}
+    {% if pay.error %}<div class="msg msg--error" role="alert">{{ pay.error }}</div>{% endif %}
     {% if pay.left %}
     <div class="field"><label for="pp-kind">نوع</label>
-      <select id="pp-kind" name="kind" data-staff-kind><option value="settlement">تسویه حقوق</option><option value="settlement_full">تسویه حقوق کامل</option></select></div>
+      <select id="pp-kind" name="kind" data-staff-kind><option value="settlement">تسویه حقوق</option><option value="settlement_full"{% if pay.post.kind == "settlement_full" %} selected{% endif %}>تسویه حقوق کامل</option></select></div>
     <p class="muted">ترک کار کرده است: فقط تسویه‌ی نهایی، با ماه حقوق {{ pay.final_label }}.</p>
     {% else %}
     <div class="field"><label for="pp-kind">نوع</label>
-      <select id="pp-kind" name="kind" data-staff-kind>{% for v, l in pay.kinds %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div>
+      <select id="pp-kind" name="kind" data-staff-kind>{% for v, l in pay.kinds %}<option value="{{ v }}"{% if pay.post.kind == v %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
     <div class="field" data-staff-month><label for="pp-sm">ماه حقوق <small class="muted">(فقط تسویه حقوق)</small></label>
       <select id="pp-sm" name="salary_month">{% for v, l in pay.months %}<option value="{{ v }}"{% if v == pay.month_default %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
     {% endif %}
     <div class="field"><label for="pp-src">از کدام منبع (کارت / نقد)</label>
-      <select id="pp-src" name="source"><option value="">— انتخاب —</option>{% for s in pay.sources %}<option value="{{ s.pk }}">{{ s.card_label }}</option>{% endfor %}</select></div>
+      <select id="pp-src" name="source"><option value="">— انتخاب —</option>{% for s in pay.sources %}<option value="{{ s.pk }}"{% if pay.post.source == s.pk|stringformat:"d" %} selected{% endif %}>{{ s.card_label }}</option>{% endfor %}</select></div>
     <div class="field"><label for="pp-date">تاریخ پرداخت</label>
-      <input id="pp-date" type="text" name="date" value="{{ pay.today|jinput }}" class="jdate" dir="ltr" readonly autocomplete="off"></div>
-    <div class="field" data-staff-amount><label for="pp-amt">مبلغ (ریال) <small class="muted" data-staff-full-hint hidden>— «کامل»: خودکار = کل مانده‌ی آن ماه</small></label>
-      <input id="pp-amt" type="text" name="amount" class="amount" dir="ltr" inputmode="numeric" autocomplete="off">
-      <div class="amount-preview" data-for="pp-amt" aria-live="polite"></div></div>
+      <input id="pp-date" type="text" name="date" value="{% if pay.post.date %}{{ pay.post.date }}{% else %}{{ pay.today|jinput }}{% endif %}" class="jdate" dir="ltr" readonly autocomplete="off"></div>
+    {% include "personnel/_staff_amount.html" with id="pp-amt" amount=pay.post.amount shown=pay.post.shown %}
     <div class="field"><label for="pp-note">توضیح <small class="muted">(برای کارت‌هایی که توضیح می‌خواهند)</small></label>
-      <input id="pp-note" type="text" name="note" maxlength="150" autocomplete="off"></div>
+      <input id="pp-note" type="text" name="note" maxlength="150" autocomplete="off" value="{{ pay.post.note }}"></div>
     <button type="submit" class="btn btn--primary">ثبت پرداخت</button>
   </form>
     </div>
@@ -133,12 +132,12 @@
     {% endif %}
     {# each payment of the month = one line (kind + amount); date, source and note open on tap #}
     {% for x in sal.expenses %}
-    <li><details class="pline{% if x.is_void %} is-void{% endif %}"><summary><span class="pline__t">{{ x.staff_kind_label }}{% if x.is_void %} <span class="pill pill--bad">باطل‌شده</span>{% endif %}</span><b class="pline__v">− {{ x.amount|rial }}</b></summary>
+    <li><details class="pline{% if x.is_void %} is-void{% endif %}"><summary><span class="pline__t">{{ x.staff_kind_label }}{% if x.is_void %} <span class="pill pill--bad">باطل‌شده</span>{% endif %}<small class="pline__sub">{{ x.expense_date|jdate }} — از «{{ x.payment_source.name }}»{% if x.location_id != e.location_id %} (شعبه {{ x.location.name }}){% endif %}</small></span><b class="pline__v">− {{ x.amount|rial }}</b></summary>
       <div class="pline__body"><dl class="kv kv--tight">
-        <div><dt>تاریخ</dt><dd>{{ x.expense_date|jdate }}</dd></div>
-        <div><dt>منبع</dt><dd>{{ x.payment_source.name }}{% if x.location_id != e.location_id %} (شعبه {{ x.location.name }}){% endif %}</dd></div>
+        {% if x.source_note %}<div><dt>توضیح</dt><dd><bdi>{{ x.source_note }}</bdi></dd></div>{% endif %}
+        {% if x.is_void %}<div><dt>دلیل ابطال</dt><dd><bdi>{{ x.void_reason }}</bdi></dd></div>{% endif %}
         {% if x.salary_jyear %}<div><dt>ماه حقوق</dt><dd>{{ x.salary_jyear|fa }}/{{ x.salary_jmonth|fa }}</dd></div>{% endif %}
-        <div><dt>شرح</dt><dd><bdi>{{ x.description }}</bdi>{% owner_pencil x %}{% owner_delete x %}</dd></div></dl>
+        <div><dt>شرح</dt><dd><bdi>{{ x.description }}</bdi>{% owner_pencil x %}{% staff_void x %}{% owner_delete x %}</dd></div></dl>
         {% for y in x.split_partners %}<p class="muted">بخش دیگرِ همین پرداخت: {{ y.staff_kind_label }} {{ y.amount|rial }}{% if y.salary_jyear %} (ماه حقوق {{ y.salary_jyear|fa }}/{{ y.salary_jmonth|fa }}){% endif %}</p>{% endfor %}</div></details></li>
     {% empty %}<li class="pline pline--empty"><span class="pline__t">پرداخت این ماه</span><b class="pline__v muted">ثبت نشده</b></li>{% endfor %}
     {# the salary remaining — the one figure the manager needs most #}
@@ -171,7 +170,7 @@
       <td data-label="نوع">{{ x.staff_kind_label }}{% if x.salary_jyear %} (ماه حقوق {{ x.salary_jyear|fa }}/{{ x.salary_jmonth|fa }}){% endif %}{% if x.is_void %} <span class="pill pill--bad">باطل‌شده</span>{% endif %}</td>
       <td data-label="شرح"><bdi>{{ x.description }}</bdi>{% for y in x.split_partners %}<div>بخشی از یک پرداخت؛ بخش دیگر: {{ y.staff_kind_label }} {{ y.amount|rial }}</div>{% endfor %}</td>
       <td data-label="منبع">{{ x.payment_source.name }}{% if x.location_id != e.location_id %} (شعبه {{ x.location.name }}){% endif %}</td>
-      <td data-label="مبلغ" class="num-col">{{ x.amount|rial }}{% owner_pencil x %}{% owner_delete x %}</td>
+      <td data-label="مبلغ" class="num-col">{{ x.amount|rial }}{% owner_pencil x %}{% staff_void x %}{% owner_delete x %}</td>
     </tr>{% empty %}<tr><td colspan="5" class="empty-row">هنوز پرداختی ثبت نشده است.</td></tr>{% endfor %}
     </tbody>
   </table></div>

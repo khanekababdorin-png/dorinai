@@ -15,11 +15,12 @@ from apps.core.db import lock_location
 from apps.core.deleted import hide_deleted
 from apps.core.models import AuditLog
 from apps.core.names import OWNER
-from apps.core.nexturl import follow_next
+from apps.core.nexturl import follow_next, safe_next
 from apps.core.money import format_amount, parse_amount
 from apps.central import services as central_services
 from apps.files.services import attachments_for
 from apps.personnel import services as personnel_services
+from apps.personnel.payments import is_staff_payment, payment_rows, void_payment
 from . import review, services
 from .forms import ExpenseForm, LegacyReceivableForm, VoidForm
 from .models import CashClosing, CashFieldDef, Expense, Receivable, ReceivablePayment
@@ -427,6 +428,9 @@ def expense_edit(request, pk):
         raise Http404
     if not services.can_edit_day(request.user, loc, e.expense_date):
         return _window_denied(request, f"{_url('branch:expense_list', loc)}?date={jalali.format_input(e.expense_date)}")
+    if request.method == "GET" and is_staff_payment(e):              # T-107a (D-126): its own small page
+        q = request.GET.urlencode()
+        return redirect(reverse("branch:staff_payment", args=[loc.code, e.pk]) + (f"?{q}" if q else ""))
     form = ExpenseForm(request.POST or None, location=loc, current_source=e.payment_source, initial={
         "expense_date": e.expense_date, "expense_time": e.expense_time.strftime("%H:%M"), "amount": e.amount,
         "description": e.description, "payment_source": e.payment_source, "source_note": e.source_note,
@@ -495,6 +499,16 @@ def expense_void(request, pk):
     if not services.can_edit_day(request.user, loc, e.expense_date):
         return _window_denied(request, f"{_url('branch:expense_list', loc)}?date={jalali.format_input(e.expense_date)}")
     form = VoidForm(request.POST or None)
+    rows = payment_rows(e) if is_staff_payment(e) else [e]
+    if request.method == "POST" and form.is_valid() and is_staff_payment(e):
+        try:                          # T-107a (D-126): ONE payment — both rows of a split one together
+            done = void_payment(request, e, form.cleaned_data["reason"])
+        except services.BusinessError as err:
+            messages.error(request, str(err))
+        else:
+            messages.success(request, f"پرداخت {format_amount(sum(x.amount for x in done))} ریال باطل شد (حذف نشده و "
+                                      "در سوابق باقی می‌ماند).")
+        return redirect(f"{_url('branch:expense_list', loc)}?date={jalali.format_input(e.expense_date)}")
     if request.method == "POST" and form.is_valid():
         before = e.snapshot()
         try:
@@ -515,8 +529,9 @@ def expense_void(request, pk):
         return redirect(f"{_url('branch:expense_list', loc)}?date={jalali.format_input(e.expense_date)}")
     return render(request, "branch/void_confirm.html", {
         "form": form, "title": "ابطال هزینه",
-        "what": f"{e.description} — {format_amount(e.amount)} ریال",
-        "back_url": f"{_url('branch:expense_list', loc)}?date={jalali.format_input(e.expense_date)}"})
+        "what": " + ".join(f"{x.description} — {format_amount(x.amount)} ریال" for x in rows),
+        "note": ("این یک پرداخت در دو ردیف است؛ هر دو ردیف با هم باطل می‌شوند." if len(rows) > 1 else ""),
+        "back_url": safe_next(request) or f"{_url('branch:expense_list', loc)}?date={jalali.format_input(e.expense_date)}"})
 
 
 @follow_next

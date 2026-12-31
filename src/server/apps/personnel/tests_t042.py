@@ -98,7 +98,9 @@ class SalaryCycleTests(T042Base):
         e = self.emp(code)
         self.pay(code, e, "settlement", 10_000_000, month=self.prev)
         self.assertFalse(ps.month_salary(e, *self.prev).settled)
-        parts, _ = self.pay(code, e, "settlement_full", amount=1, month=self.prev)     # typed amount ignored
+        # (Superseded 1405/10/10 (2026-12-31), T-107a / D-126: «typed amount ignored» — a typed lower amount is now an
+        #  ordinary «تسویه حقوق», see tests_t107a; no amount = the full remaining, as here)
+        parts, _ = self.pay(code, e, "settlement_full", month=self.prev)
         self.assertEqual(parts[0].amount, 22_000_000)
         self.assertEqual(self.prev_remaining(e), 0)
 
@@ -124,7 +126,7 @@ class SalaryCycleTests(T042Base):
             self.assertIn(f">{label}</option>", page)
         r = self.client.post(f"/branch/{code}/cards/{src.pk}/save/", {
             "action": "staff", "date": self.day, "employee": str(e.pk), "kind": "settlement_full",
-            "salary_month": "%d/%02d" % self.prev})
+            "salary_month": "%d/%02d" % self.prev, "amount": "32,000,000", "shown": "32000000"})   # T-107a: the figure seen
         self.assertEqual(r.status_code, 302)
         x = Expense.objects.get(employee=e)
         self.assertEqual((x.amount, x.salary_full), (32_000_000, True))

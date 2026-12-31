@@ -157,6 +157,12 @@ def record_edit(request, key, pk):
     from django.utils.http import url_has_allowed_host_and_scheme
     if not url_has_allowed_host_and_scheme(back, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
         back = "/owner/" if request.user.is_owner else "/"
+    if request.method == "GET" and key == "expense" and not obj.is_void:
+        from apps.personnel.payments import is_staff_payment
+        if is_staff_payment(obj):              # T-107a (D-126): a staff payment has its own small page, no raw fields
+            from urllib.parse import quote
+            from django.urls import reverse
+            return redirect(reverse("branch:staff_payment", args=[obj.location.code, obj.pk]) + "?next=" + quote(back))
     form_cls = re_.form_class(model)
     form = form_cls(request.POST if request.method == "POST" and "save" in request.POST else None, instance=obj)
     re_.lock_fields(request.user, obj, form)          # T-074 (D-093): e.g. the monthly salary = owner only

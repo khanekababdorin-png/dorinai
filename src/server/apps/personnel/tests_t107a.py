@@ -1,0 +1,324 @@
+"""T-107a (owner, D-126). Part 1: «تسویه حقوق کامل» — the amount is shown before saving, may be changed, and the payment
+is edited / voided on one small page. Invented test data only (salary 30,000,000 → a closed month pays 32,000,000)."""
+from datetime import timedelta
+
+from django.urls import reverse
+
+from apps.accounts.models import Role, User
+from apps.branch import services as bs
+from apps.branch.models import Expense, PaymentSource
+from apps.branch.tests import PW
+from apps.central import services as central
+from apps.core import jalali
+from apps.core.models import AuditLog, Location
+from apps.finance import cards
+from apps.finance import services as finance
+from apps.personnel import payments
+from apps.personnel import services as ps
+
+from .tests import nid, req
+from .tests_t042 import BRANCHES, T042Base
+
+FULL = 32_000_000
+
+
+class T107Base(T042Base):
+    def setUp(self):
+        super().setUp()
+        self.partner = User.objects.create_user("t_partner107", password=PW, role=Role.PARTNER)
+        self.accountant = User.objects.create_user("t_acc107", password=PW, role=Role.ACCOUNTANT)
+        self.kitchen = Location.objects.get(kind=Location.Kind.KITCHEN)
+        self.n = 0
+
+    def person(self, loc, **over):
+        from .tests import data
+        self.n += 1
+        over.setdefault("national_id", nid(f"6{self.n:02d}456789"[:9]))
+        over.setdefault("first", f"کس{self.n}")
+        return ps.create_employee(req(self.owner), location=loc, data=data(**over))
+
+    def places(self):
+        """(paying branch code, person): each branch's own staff, and central staff paid from Fatemi."""
+        return [(c, self.person(self.locs[c])) for c in BRANCHES] + [("fatemi", self.person(self.kitchen))]
+
+    def card(self, code):
+        return next(s for s in cards.card_sources(self.locs[code]) if s.is_active and s.code != "cash"
+                    and not s.requires_note)
+
+    def month(self, m=None):
+        return "%d/%02d" % (m or self.prev)
+
+    def quote(self, code, e, month=None, day=None):
+        r = self.client.get(reverse("branch:staff_full_quote", args=[code]), {
+            "employee": e.pk, "salary_month": self.month(month), "date": jalali.format_input(day or self.today)})
+        self.assertEqual(r.status_code, 200)
+        return r.json()
+
+    def save_card(self, code, e, amount, shown, src=None, **over):
+        d = {"action": "staff", "date": self.day, "employee": str(e.pk), "kind": "settlement_full",
+             "salary_month": self.month(), "amount": str(amount), "shown": str(shown)}
+        d.update(over)
+        return self.client.post(reverse("finance:card_save", args=[code, (src or self.cash(code)).pk]), d)
+
+    def save_person(self, code, e, amount, shown, **over):
+        d = {"date": self.day, "kind": "settlement_full", "source": str(self.cash(code).pk),
+             "salary_month": self.month(), "amount": str(amount), "shown": str(shown)}
+        d.update(over)
+        return self.client.post(reverse("personnel:pay", args=[code, e.pk]), d)
+
+    def edit(self, x, amount=None, source=None, day=None, note="", next_="/x/"):
+        x.refresh_from_db()
+        return self.client.post(reverse("branch:staff_payment", args=[x.location.code, x.pk]), {
+            "amount": str(amount if amount is not None else x.amount), "source": str((source or x.payment_source).pk),
+            "date": jalali.format_input(day or x.expense_date), "note": note, "next": next_})
+
+    def picture(self, code, e):
+        """Every figure a staff payment reaches."""
+        loc = self.locs[code]
+        r = ps.month_salary(e, *self.prev)
+        t = self.today
+        return {"cash": [finance.computed_balance(self.cash(code), t + timedelta(days=d)) for d in (-2, -1, 0, 1)],
+                "card": [finance.computed_balance(self.card(code), t + timedelta(days=d)) for d in (-2, -1, 0, 1)],
+                "month": (r.remaining, r.settled, r.settlements), "person": ps.employee_balance(e).amount,
+                "debt": central.balance(loc).balance, "day": vars(bs.day_summary(loc, t)).get("expenses")}
+
+
+class QuoteTests(T107Base):
+    def test_shown_is_saved_every_place_and_both_forms(self):
+        for code, e in self.places():
+            self.login(self.mgr[code])
+            q = self.quote(code, e)
+            self.assertEqual((q["ok"], q["amount"]), (True, FULL), code)
+            self.assertTrue(q["parts"])
+            r = self.save_card(code, e, q["amount"], q["amount"])
+            self.assertEqual(r.status_code, 302)
+            x = Expense.objects.get(employee=e)
+            self.assertEqual((x.amount, x.salary_full, x.location.code), (q["amount"], True, code))
+            again = self.quote(code, e)
+            self.assertFalse(again["ok"])
+            self.assertIn("کامل", again["reason"])
+        e = self.person(self.locs["shahin"])
+        self.login(self.mgr["shahin"])
+        self.assertEqual(self.save_person("shahin", e, FULL, FULL).status_code, 302)
+        self.assertTrue(Expense.objects.get(employee=e).salary_full)
+
+    def test_parts_sum_and_change_with_month(self):
+        e = self.person(self.locs["fatemi"])
+        ps.record_staff_payment(req(self.owner), location=self.locs["fatemi"], employee=e, kind="settlement",
+                                source=self.cash("fatemi"), day=self.today, amount=2_000_000, salary_month=self.prev)
+        q = ps.full_settlement(e, self.today, self.prev)
+        self.assertEqual((q.amount, sum(v for _, v in q.parts)), (FULL - 2_000_000, FULL - 2_000_000))
+        older = ps.shift_month(*self.prev, -1)
+        self.login(self.mgr["fatemi"])
+        self.assertEqual(self.quote("fatemi", e, older)["amount"], ps.month_salary(e, *older).remaining)
+
+    def test_lower_equal_higher(self):
+        loc = self.locs["shahrara"]
+        self.login(self.mgr["shahrara"])
+        low, high = self.person(loc), self.person(loc)
+        self.save_card("shahrara", low, 20_000_000, FULL)
+        x = Expense.objects.get(employee=low)
+        self.assertEqual((x.amount, x.salary_full, x.staff_kind_label), (20_000_000, False, "تسویه حقوق"))
+        r = ps.month_salary(low, *self.prev)
+        self.assertEqual((r.remaining, r.settled), (FULL - 20_000_000, False))
+        self.save_card("shahrara", high, FULL + 3_000_000, FULL)
+        got = list(Expense.objects.filter(employee=high).order_by("pk").values_list("employee_kind", "amount"))
+        self.assertEqual(got, [("settlement", FULL), ("advance", 3_000_000)])
+        self.assertTrue(ps.month_salary(high, *self.prev).settled)
+
+    def test_stale_figure_saves_nothing_and_shows_the_new_one(self):
+        code = "fatemi"
+        e = self.person(self.locs[code])
+        self.login(self.mgr[code])
+        self.pay(code, e, "settlement", 4_000_000, month=self.prev)      # changed after the form was opened
+        for r in (self.save_card(code, e, FULL, FULL), self.save_person(code, e, FULL, FULL)):
+            self.assertEqual(r.status_code, 200)
+            self.assertContains(r, 'name="shown" value="28000000"')
+            self.assertContains(r, 'value="28000000"')
+        r = self.save_card(code, e, 5_000_000, FULL)                    # a lower amount the person typed is kept
+        self.assertContains(r, 'autocomplete="off" value="5000000"')
+        self.assertEqual(Expense.objects.filter(employee=e).count(), 1)
+        for r in (self.save_card(code, e, "", ""), self.save_person(code, e, 7, "")):     # figure never seen
+            self.assertEqual(r.status_code, 200)
+        self.assertEqual(Expense.objects.filter(employee=e).count(), 1)
+
+    def test_person_who_left_and_reasons(self):
+        code = "shahin"
+        e = self.person(self.locs[code])
+        ps.resign_employee(req(self.owner), employee=e, last_day=self.today - timedelta(days=1))
+        self.login(self.mgr[code])
+        e.refresh_from_db()
+        fs = ps.final_settlement(e, ps.departed_period(e))
+        q = self.quote(code, e)
+        self.assertEqual(q["amount"], fs.remaining)
+        self.save_person(code, e, q["amount"], q["amount"])
+        x = Expense.objects.get(employee=e)
+        self.assertEqual((x.amount, x.salary_full), (fs.remaining, True))
+        self.assertIn("نمانده", self.quote(code, e)["reason"])
+        payments.void_payment(req(self.mgr[code]), x, "آزمون")
+        self.save_card(code, e, 1_000_000, q["amount"])                      # lower: the rest stays open
+        x = Expense.objects.get(employee=e, is_void=False)
+        self.assertFalse(x.salary_full)
+        self.assertEqual(ps.employment_status(e)[0], ps.Status.LEFT_UNSETTLED)
+        none = self.person(self.locs[code], monthly_salary=None)
+        self.assertIn("محاسبه نمی‌شود", self.quote(code, none)["reason"])
+
+    def test_roles(self):
+        e = self.person(self.locs["fatemi"])
+        url = reverse("branch:staff_full_quote", args=["fatemi"])
+        for user, ok in ((self.owner, True), (self.partner, True), (self.mgr["fatemi"], True), (self.mgr["shahin"], False),
+                         (self.central, False), (self.accountant, False)):
+            self.login(user)
+            r = self.client.get(url, {"employee": e.pk, "salary_month": self.month(), "date": self.day})
+            self.assertEqual(r.status_code == 200 and r.json()["ok"], ok, user.username)
+            self.assertEqual("32" in r.content.decode() and r.status_code == 200 and ok, ok)
+        self.login(self.mgr["shahin"])                 # another branch's person through my own address
+        r = self.client.get(reverse("branch:staff_full_quote", args=["shahin"]), {"employee": e.pk})
+        self.assertFalse(r.json()["ok"])
+
+
+class EditTests(T107Base):
+    def test_lower_equal_higher_after_saving_every_place(self):
+        for code, e in self.places():
+            self.login(self.mgr[code])
+            start = self.picture(code, e)
+            x = self.pay(code, e, "settlement_full", month=self.prev)[0][0]
+            paid = self.picture(code, e)
+            self.assertEqual(self.edit(x, 20_000_000).status_code, 302)
+            x.refresh_from_db()
+            r = ps.month_salary(e, *self.prev)
+            self.assertEqual((x.salary_full, r.settled, r.remaining), (False, False, FULL - 20_000_000), code)
+            self.assertEqual(x.description, f"تسویه حقوق {e.payee_label}")
+            self.edit(x, FULL)                                             # back to all of it: settled again
+            self.assertEqual(self.picture(code, e), paid)
+            Expense.objects.filter(pk=x.pk).update(is_void=True)
+            y = self.pay(code, e, "settlement_full", month=self.prev)[0][0]
+            self.edit(y, FULL + 1_000_000)                                 # higher: ONE record, warning
+            y.refresh_from_db()
+            self.assertTrue(y.salary_full)
+            self.assertEqual(Expense.objects.filter(employee=e, is_void=False).count(), 1)
+            self.client.post(reverse("branch:expense_void", args=[code, y.pk]), {"reason": "اشتباه", "next": "/"})
+            self.assertEqual(self.picture(code, e), start, code)
+
+    def test_source_and_day_there_and_back(self):
+        for code, e in self.places():
+            self.login(self.mgr[code])
+            x = self.pay(code, e, "settlement_full", month=self.prev)[0][0]
+            a = self.picture(code, e)
+            self.edit(x, source=self.card(code))
+            b = self.picture(code, e)
+            self.assertEqual([v - w for v, w in zip(b["cash"], a["cash"])], [0, 0, FULL, FULL])
+            self.assertEqual([v - w for v, w in zip(b["card"], a["card"])], [0, 0, -FULL, -FULL])
+            self.assertEqual({k: b[k] for k in ("month", "person", "debt", "day")},
+                             {k: a[k] for k in ("month", "person", "debt", "day")})
+            self.edit(x, source=self.cash(code), day=self.today - timedelta(days=1))
+            c = self.picture(code, e)
+            self.assertEqual([v - w for v, w in zip(c["cash"], a["cash"])], [0, -FULL, 0, 0])
+            self.edit(x, day=self.today)
+            self.assertEqual(self.picture(code, e), a)
+            x.refresh_from_db()
+            self.assertTrue(x.salary_full)
+
+    def test_later_bonus_keeps_todays_rule(self):
+        code = "fatemi"
+        e = self.person(self.locs[code])
+        x = self.pay(code, e, "settlement_full", month=self.prev)[0][0]
+        from .models import SalaryAdjustment
+        day = ps.month_bounds(*self.prev)[0] + timedelta(days=3)
+        SalaryAdjustment.objects.create(employee=e, kind="bonus", salary_jyear=self.prev[0], salary_jmonth=self.prev[1], day=day, amount=1_000_000, description="آزمون",
+                                        approval="approved", created_by=self.owner, decided_by=self.owner,
+                                        decided_at=x.created_at + timedelta(minutes=1))
+        self.login(self.mgr[code])
+        self.edit(x, note="یادداشت")                                       # the amount is not touched
+        x.refresh_from_db()
+        self.assertEqual((x.salary_full, x.source_note), (True, "یادداشت"))
+        r = ps.month_salary(e, *self.prev)
+        self.assertEqual((r.settled, r.remaining), (False, 1_000_000))     # as before T-107a (T-073)
+
+    def test_split_pair_is_one_payment(self):
+        code = "shahin"
+        e = self.person(self.locs[code])
+        self.login(self.mgr[code])
+        start = self.picture(code, e)
+        a, b = self.pay(code, e, "advance", FULL + 5_000_000)[0]
+        self.edit(b, source=self.card(code), day=self.today - timedelta(days=1))
+        for x in (a, b):
+            x.refresh_from_db()
+            self.assertEqual((x.payment_source, x.expense_date), (self.card(code), self.today - timedelta(days=1)))
+        page = self.client.get(reverse("branch:staff_payment", args=[code, a.pk]))
+        self.assertContains(page, "۵٬۰۰۰٬۰۰۰")
+        self.assertContains(page, "هر دو ردیف با هم باطل می‌شوند")
+        page = self.client.get(reverse("branch:expense_void", args=[code, a.pk]))
+        self.assertContains(page, "هر دو ردیف")
+        self.client.post(reverse("branch:expense_void", args=[code, b.pk]), {"reason": "اشتباه بود", "next": "/"})
+        self.assertEqual(set(Expense.objects.filter(employee=e).values_list("is_void", "void_reason")),
+                         {(True, "اشتباه بود")})
+        self.assertEqual(self.picture(code, e), start)
+        self.assertEqual(AuditLog.objects.filter(action="expense.void").count(), 2)
+
+    def test_who_may(self):
+        for code, e in self.places():
+            x = self.pay(code, e, "settlement_full", month=self.prev)[0][0]
+            other = next(c for c in BRANCHES if c != code)
+            url, void = (reverse(n, args=[code, x.pk]) for n in ("branch:staff_payment", "branch:expense_void"))
+            for user in (self.mgr[other], self.central, self.accountant):
+                self.login(user)
+                self.assertIn(self.client.get(url).status_code, (302, 403, 404), user.username)
+                self.assertIn(self.edit(x, 1_000).status_code, (302, 403, 404))
+                self.client.post(void, {"reason": "نه"})
+                x.refresh_from_db()
+                self.assertEqual((x.amount, x.is_void), (FULL, False), user.username)
+                self.assertNotEqual(self.client.get(url).status_code, 200)
+            self.login(self.mgr[other])                                # my address, another branch's payment
+            self.assertEqual(self.client.get(reverse("branch:staff_payment", args=[other, x.pk])).status_code, 404)
+            for i, user in enumerate((self.mgr[code], self.partner, self.owner)):
+                self.login(user)
+                self.assertEqual(self.client.get(url).status_code, 200, user.username)
+                self.edit(x, FULL - 1_000_000 * (i + 1))
+                x.refresh_from_db()
+                self.assertEqual(x.amount, FULL - 1_000_000 * (i + 1))
+
+    def test_pencils_lead_to_the_one_page_without_raw_fields(self):
+        code = "fatemi"
+        e = self.person(self.locs[code])
+        x = self.pay(code, e, "settlement_full", month=self.prev)[0][0]
+        url = reverse("branch:staff_payment", args=[code, x.pk])
+        for user in (self.mgr[code], self.owner, self.partner):
+            self.login(user)
+            person = self.client.get(reverse("personnel:detail", args=[code, e.pk]) + "?month=" + self.month())
+            self.assertContains(person, url)
+            self.assertNotContains(person, f"/record/expense/{x.pk}/")
+            self.assertContains(person, self.cash(code).name)
+            card = self.client.get(reverse("finance:card", args=[code, self.cash(code).pk]) + f"?date={self.day}")
+            self.assertContains(card, url)
+            self.assertIn(url, self.client.get(reverse("branch:expense_edit", args=[code, x.pk]))["Location"])
+            r = self.client.get(url)
+            self.assertNotContains(r, "salary_full")
+            self.assertNotContains(r, "staff_split")
+        r = self.client.get(f"/record/expense/{x.pk}/")
+        self.assertIn(url, r["Location"])
+
+    def test_old_general_edit_paths_follow_the_same_rule(self):
+        code = "shahrara"
+        e = self.person(self.locs[code])
+        x = self.pay(code, e, "settlement_full", month=self.prev)[0][0]
+        self.login(self.mgr[code])
+        self.client.post(reverse("branch:expense_edit", args=[code, x.pk]), {
+            "expense_date": self.day, "expense_time": "12:00", "amount": "10,000,000", "description": x.description,
+            "payment_source": str(x.payment_source_id), "salary_month": self.month(), "source_note": ""})
+        x.refresh_from_db()
+        self.assertEqual((x.amount, x.salary_full), (10_000_000, False))
+        self.assertFalse(ps.month_salary(e, *self.prev).settled)
+
+    def test_refused_values_save_nothing(self):
+        code = "shahin"
+        e = self.person(self.locs[code])
+        x = self.pay(code, e, "settlement_full", month=self.prev)[0][0]
+        self.login(self.mgr[code])
+        for kw in ({"amount": 0}, {"source": self.cash("fatemi")}, {"day": self.today + timedelta(days=2)}):
+            self.assertEqual(self.edit(x, **kw).status_code, 200, kw)
+            x.refresh_from_db()
+            self.assertEqual((x.amount, x.payment_source, x.expense_date), (FULL, self.cash(code), self.today))
+        real = finance.save_real_balance(req(self.owner), source=self.cash(code), day=self.today, amount=5)
+        self.edit(x, 1_000_000)
+        self.assertEqual(finance.current_real(self.cash(code), self.today).amount, 5)      # never touched

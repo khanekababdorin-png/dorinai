@@ -1,0 +1,12 @@
+{# T-107a (owner, D-126): the amount box of BOTH staff payment forms. «تسویه حقوق کامل»: the server's figure is put here #}
+{# (branch:staff_full_quote), big and editable; `shown` = the figure seen, checked again when saving. #}
+<div class="field{% if error %} has-error{% endif %}" data-staff-amount>
+  <label for="{{ id }}">مبلغ (ریال)</label>
+  <input id="{{ id }}" type="text" name="amount" class="amount" dir="ltr" inputmode="numeric" autocomplete="off" value="{{ amount|default_if_none:"" }}">
+  <input type="hidden" name="shown" value="{{ shown|default_if_none:"" }}">
+  <div class="amount-preview" data-for="{{ id }}" aria-live="polite"></div>
+  <div class="full-why" data-full-why hidden role="status"></div>
+  <details class="full-how" data-full-how hidden><summary>این مبلغ چطور حساب شد؟</summary><ul></ul>
+    <p class="muted">می‌توانید مبلغ را عوض کنید: کمتر = «تسویه حقوق» معمولی و بقیه می‌ماند.</p></details>
+  {% if error %}<div class="field__error">{{ error }}</div>{% endif %}
+</div>

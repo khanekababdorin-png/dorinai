@@ -55,7 +55,7 @@
     {% if staff_people %}{# T-039 (owner, D-049): «مساعده» / «تسویه حقوق» — one expense, also on the person's salary account #}
     <details class="entry-form"{% if open_form == "staff" %} open{% endif %}>
       <summary>+ پرسنل</summary>
-      <form method="post" action="{% url 'finance:card_save' request.location.code source.pk %}" class="form form--row" novalidate data-staff-form data-no-date-banner>
+      <form method="post" action="{% url 'finance:card_save' request.location.code source.pk %}" class="form form--row" novalidate data-staff-form data-quote-url="{% url 'branch:staff_full_quote' request.location.code %}" data-no-date-banner>
         {% csrf_token %}<input type="hidden" name="action" value="staff"><input type="hidden" name="date" value="{{ day|jinput }}">
         <div class="field{% if errors.employee %} has-error{% endif %}"><label for="cx-emp">کارمند</label>
           <select id="cx-emp" name="employee"><option value="">— انتخاب —</option>{% for emp, left in staff_people %}<option value="{{ emp.pk }}"{% if left %} data-left="1"{% endif %}{% if open_form == 'staff' and post.employee == emp.pk|stringformat:"d" %} selected{% endif %}>{{ emp.payee_label }}{% if left %} (ترک کار — فقط تسویه‌ی نهایی){% endif %}</option>{% endfor %}</select>
@@ -65,10 +65,8 @@
           {% if errors.kind %}<div class="field__error">{{ errors.kind }}</div>{% endif %}</div>
         <div class="field" data-staff-month><label for="cx-sm">ماه حقوق <small class="muted">(فقط تسویه حقوق)</small></label>
           <select id="cx-sm" name="salary_month">{% for v, l in staff_months %}<option value="{{ v }}"{% if open_form == 'staff' and post.salary_month %}{% if post.salary_month == v %} selected{% endif %}{% elif v == staff_month_default %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
-        <div class="field{% if errors.amount and open_form == 'staff' %} has-error{% endif %}" data-staff-amount><label for="cx-samt">مبلغ (ریال) <small class="muted" data-staff-full-hint hidden>— «کامل»: خودکار = کل مانده‌ی آن ماه</small></label>
-          <input id="cx-samt" type="text" name="amount" class="amount" dir="ltr" inputmode="numeric" autocomplete="off" value="{% if open_form == 'staff' %}{{ post.amount }}{% endif %}">
-          <div class="amount-preview" data-for="cx-samt" aria-live="polite"></div>
-          {% if errors.amount and open_form == 'staff' %}<div class="field__error">{{ errors.amount }}</div>{% endif %}</div>
+        {% if open_form == 'staff' %}{% include "personnel/_staff_amount.html" with id="cx-samt" amount=post.amount shown=post.shown error=errors.amount %}
+        {% else %}{% include "personnel/_staff_amount.html" with id="cx-samt" amount="" shown="" error="" %}{% endif %}
         {% if source.requires_note %}<div class="field"><label for="cx-snote">توضیح</label><input id="cx-snote" type="text" name="note" maxlength="150" autocomplete="off" value="{% if open_form == 'staff' %}{{ post.note }}{% endif %}"></div>{% endif %}
         <button type="submit" class="btn btn--primary">ثبت پرداخت پرسنل</button>
       </form>
@@ -108,7 +106,7 @@
           {% if x.review %}<span class="pill pill--{{ x.review_kind }}">{{ x.review }}</span>{% endif %}
           {% if x.warned %}<span class="pill pill--warn" title="با وجود هشدار ثبت شد">⚠ با هشدار</span>{% endif %}
           {% if x.by %}<small class="entry-row__by muted" title="ثبت‌کننده">{{ x.by }}</small>{% endif %}</span>
-        <span class="entry-row__act">{% if can_edit_day and x.edit_url %}<a class="icon-btn" href="{{ x.edit_url }}" title="ویرایش" aria-label="ویرایش {{ x.subject|default:x.category }}">✎</a>{% else %}{% owner_pencil x.obj %}{% endif %}</span>
+        <span class="entry-row__act">{% if can_edit_day and x.edit_url %}<a class="icon-btn" href="{{ x.edit_url }}" title="ویرایش" aria-label="ویرایش {{ x.subject|default:x.category }}">✎</a>{% else %}{% owner_pencil x.obj %}{% endif %}{% if x.kind == "expense" %}{% staff_void x.obj %}{% endif %}</span>
         <span class="entry-row__amt num-col">{{ x.amount|rial }}{% owner_delete x.obj back %}</span>{# T-090: owner only, any date #}
       </li>
     {% empty %}<li class="empty-row muted">برای این روز خرج‌کردی ثبت نشده است.</li>{% endfor %}

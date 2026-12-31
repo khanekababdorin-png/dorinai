@@ -1027,7 +1027,8 @@ def save_entry(request, *, acc, entry=None, kind, entry_date, amount, descriptio
     if not goods:                      # T-110 (D-130): the branch's own goods invoices (warehouse.bought)
         from apps.warehouse import bought
         bought.refuse_made(entry)
-        if kind == CounterpartyEntry.Kind.INVOICE:
+        if kind == CounterpartyEntry.Kind.INVOICE and acc.location_id:
+            lock_location(acc.location)          # one paper typed here and in «فاکتورهای خرید» at the same moment = one debt
             bought.check_entry_number(acc, external_ref, entry)
     if goods and kind != CounterpartyEntry.Kind.INVOICE:
         raise BusinessError("خرید کالا فقط فاکتور خرید می‌سازد؛ هیچ پرداختی از فرم خرید ثبت نمی‌شود.")

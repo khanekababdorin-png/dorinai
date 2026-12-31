@@ -276,6 +276,8 @@ def total_of(lines, discount=0, delivery=0) -> int:
 def money_of(inv):
     """The invoice's live money record (expense or entry), else None."""
     rec = inv.expense if inv.expense_id else inv.entry if inv.entry_id else None
+    if inv.entry_id and not inv.expense_id and rec.kind != "invoice":
+        return None                            # a linked entry that was turned into a payment is no invoice any more
     return rec if rec is not None and not rec.is_void else None
 
 
@@ -298,6 +300,8 @@ def needs_confirm(inv) -> bool:
     rec = money_of(inv)
     if inv.is_void or not inv.made or rec is None:
         return False
+    if inv.entry_id and rec.external_ref != inv.number:
+        return True
     return (rec.amount, getattr(rec, "expense_date", None) or rec.entry_date) != (inv.total, money_day(inv))
 
 
@@ -320,9 +324,10 @@ def linked_diff(inv) -> int:
 
 def waiting_q():
     """The invoices that wait for the manager / the owner: no live money, or made money that differs (needs_confirm)."""
-    none = (Q(expense__isnull=True) | Q(expense__is_void=True)) & (Q(entry__isnull=True) | Q(entry__is_void=True))
+    none = (Q(expense__isnull=True) | Q(expense__is_void=True)) & (Q(entry__isnull=True) | Q(entry__is_void=True) | ~Q(entry__kind="invoice"))
     moved = Q(made=True) & (
-        (Q(entry__isnull=False) & (~Q(entry__amount=F("total")) | ~Q(entry__entry_date=F("invoice_date"))))
+        (Q(entry__isnull=False) & (~Q(entry__amount=F("total")) | ~Q(entry__entry_date=F("invoice_date"))
+                                        | ~Q(entry__external_ref=F("number"))))
         | (Q(expense__isnull=False) & (~Q(expense__amount=F("total"))
                                        | (Q(paid_on__isnull=True) & ~Q(expense__expense_date=F("invoice_date")))
                                        | (Q(paid_on__isnull=False) & ~Q(expense__expense_date=F("paid_on"))))))
@@ -570,7 +575,10 @@ def _first_money(request, inv, choice, source, paid_on):
 
 
 def _make(request, inv, choice, source, paid_on):
-    """The ONE money record of the invoice (manager / owner)."""
+    """The ONE money record of the invoice (manager / owner). The number is checked again here: a waiting invoice's paper
+    may have been typed on the supplier's account meanwhile (then it is linked, never made a second time)."""
+    if choice in ("paid", "unpaid"):
+        check_number(inv.location, inv.account, inv.typed_name, inv.number, exclude=inv.pk)
     if choice == "paid":
         if source is None or source.location_id != inv.location_id or not source.is_active:
             raise BusinessError("بنویسید از کدام منبع پرداخت شد.")
@@ -593,6 +601,21 @@ def _make(request, inv, choice, source, paid_on):
         raise BusinessError("بگویید پول این فاکتور چه شد: پرداخت شد، هنوز پرداخت نشده، یا قبلاً ثبت کرده‌اید.")
     inv.made, inv.money_by, inv.money_at = True, request.user, timezone.now()
     inv.save()
+
+
+def paid_already(inv) -> str:
+    """Said before «پرداخت شد»: the supplier's account already has a payment of the same amount near this day; a new expense
+    would lower the card twice (the answer is then «هنوز پرداخت نشده»: the debt that payment has already lowered)."""
+    if inv.account_id is None:
+        return ""
+    from apps.parties.models import CounterpartyEntry
+    day = money_day(inv)
+    e = (CounterpartyEntry.objects.filter(account=inv.account, kind=CounterpartyEntry.Kind.PAYMENT, is_void=False, amount=inv.total,
+                                          entry_date__range=(day - timedelta(days=NEAR), day + timedelta(days=NEAR))).order_by("pk").first())
+    if e is None:
+        return ""
+    return (f"در حساب «{inv.supplier}» همین مبلغ در {jalali.format_date(e.entry_date)} پرداخت شده است. اگر پول همین فاکتور است، "
+            f"«هنوز پرداخت نشده» را بزنید تا دو بار از کارت کم نشود.")
 
 
 def _follow_money(request, inv, source=None):

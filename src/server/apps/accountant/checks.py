@@ -56,14 +56,17 @@ def _cash(loc, first, last):
     return out
 
 
-def _cards(loc, first, last):
-    from apps.finance.services import ledgers_for, sources_of
+def _cards(loc, first, last, only=None):
+    from apps.finance.services import ledgers_for, source_totals, sources_of
     sources = list(sources_of(loc))
     ledgers, out = ledgers_for(sources), {}
     for n in range((last - first).days + 1):
         day, lines, exits = first + timedelta(days=n), {}, 0
         for s in sources:
-            inflow, spent, gone, supplier = ledgers[s.pk].day_moves(day)
+            if only is not None and day not in only:
+                continue
+            g = ledgers[s.pk]                    # a day before the card's start is read directly, like the card page (card_day)
+            inflow, spent, gone, supplier = source_totals(s, day, day) if g.start and day < g.start else g.day_moves(day)
             exits += gone
             for key, label, v in (("in", "ورودی", inflow), ("spent", "هزینه‌ها", spent), ("supplier", "پرداخت به تأمین‌کننده", supplier),
                                   ("real", "موجودی واقعی", ledgers[s.pk].real(day))):
@@ -85,7 +88,10 @@ def _expenses(loc, first, last):
 _READ = {K.CASH: _cash, K.CARDS: _cards, K.EXPENSES: _expenses}
 
 
-def figures_of(loc, kind, first, last=None) -> dict:
+def figures_of(loc, kind, first, last=None, only=None) -> dict:
+    """`only` = the days that are wanted (cards: the others stay empty)."""
+    if kind == K.CARDS:
+        return _cards(loc, first, last or first, only)
     return _READ[kind](loc, first, last or first)
 
 
@@ -275,6 +281,11 @@ class DayRow:
     def is_changed(self):
         return "changed" in self.marks.values()
 
+    @property
+    def listed(self):
+        """THE ONE condition of the tile's number and of the list it opens."""
+        return self.waits or self.is_changed
+
 
 def days(loc, today=None) -> list:
     """The days of a branch from the first check day (at most WINDOW back) up to yesterday that have a cash report or an
@@ -294,7 +305,7 @@ def days(loc, today=None) -> list:
     now = {}
     if marks:
         low, high = min(marks), max(marks)
-        now = {k: figures_of(loc, k, low, high) for k in {k for m in marks.values() for k in m}}
+        now = {k: figures_of(loc, k, low, high, only=set(marks)) for k in {k for m in marks.values() for k in m}}
     return [DayRow(loc, d, {k: "open" if k not in marks.get(d, {}) else "changed" if changed(marks[d][k], now[k][d]) else "ok"
                             for k in DAY_KINDS}) for d in sorted(have | set(marks), reverse=True)]
 

@@ -78,7 +78,7 @@ def home(request):
     for b in locs:
         rows = checks.days(b, today)
         changed += [r for r in rows if r.is_changed]
-        tiles.append({"loc": b, "days": sum(1 for r in rows if r.waits), "money": money.get(b.pk, 0), "upto": bought.setting(b).complete_upto,
+        tiles.append({"loc": b, "days": sum(1 for r in rows if r.listed), "money": money.get(b.pk, 0), "upto": bought.setting(b).complete_upto,
                       "questions": sum(1 for q in open_q if q.location_id == b.pk)})
         if b.pk not in done:
             todo.append({"label": f"گزارش صندوق دیروز {b.name}: " + ("آماده‌ی بررسی" if b.pk in have else "هنوز ثبت نشده"),
@@ -127,7 +127,7 @@ def _loc(code):
 def days(request, code):
     """The days of one branch that wait for checking = the number of its tile."""
     loc, show_all = _loc(code), request.GET.get("all") == "1"
-    rows = [r for r in checks.days(loc) if show_all or r.waits or r.is_changed]
+    rows = [r for r in checks.days(loc) if show_all or r.listed]
     labels = {"cash": "گزارش صندوق", "cards": "کارت‌ها", "expenses": "خرج‌کرد"}
     for r in rows:
         r.links = [{"label": labels[k], "state": s, "url": section_url(loc, k, r.day)} for k, s in r.marks.items()]

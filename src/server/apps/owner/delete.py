@@ -236,12 +236,13 @@ def restore(request, batch: str) -> int:
         raise BusinessError("این مورد پیدا نشد یا قبلاً برگشت داده شده است.")
     restored = []
     for r in rows:
-        obj = apps.get_model(r.model).objects.select_for_update().get(pk=r.object_id)
+        model = apps.get_model(r.model)
+        loc = location_of(model.objects.get(pk=r.object_id))
+        if loc is not None:
+            lock_location(loc)                   # T-110: the branch first, then the record (the order of every writer)
+        obj = model.objects.select_for_update().get(pk=r.object_id)
         if not obj.is_void:
             continue
-        loc = location_of(obj)
-        if loc is not None:
-            lock_location(loc)
         if r.model in STOCK:
             from apps.warehouse.stock import check_restore
             check_restore(obj)                    # two live counts of one item and day are never possible

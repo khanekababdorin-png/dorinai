@@ -212,6 +212,40 @@ class Twice:
             self.add(self.x.acct, number="55")
         self.assertEqual(self.add(self.x.acct, f"link:entry:{e.pk}", number="55").entry_id, e.pk)
 
+    def test_a_waiting_paper_typed_meanwhile_is_never_a_second_debt(self):
+        inv = self.add(self.x.acct, number="12")
+        e = ps.save_entry(req(self.mgr), acc=self.acc, kind="invoice", entry_date=self.day, amount=M, external_ref="12")
+        for choice, kw in (("unpaid", {}), ("paid", {"source": self.src})):
+            with self.assertRaises(svc.SameInvoice):
+                svc.decide(req(self.mgr), inv, choice, **kw)
+        self.assertEqual(svc.state_of(BranchInvoice.objects.get(pk=inv.pk)), svc.WAITING)
+        svc.decide(req(self.mgr), inv, f"link:entry:{e.pk}")
+        type(e).objects.filter(pk=e.pk).update(kind="payment", payment_source=self.src)      # the ✎ editor: no invoice any more
+        now = svc.joined(BranchInvoice.objects.filter(pk=inv.pk)).get()
+        self.assertEqual((svc.state_of(now), BranchInvoice.objects.filter(svc.waiting_q(), pk=inv.pk).count()), (svc.WAITING, 1))
+
+    def test_a_payment_that_exists_is_said_before_paid(self):
+        inv = self.add(self.x.acct)
+        self.assertEqual(svc.paid_already(inv), "")
+        ps.save_entry(req(self.mgr), acc=self.acc, kind="payment", entry_date=self.day, amount=inv.total, payment_source=self.src)
+        self.assertIn("پرداخت شده است", svc.paid_already(inv))
+
+    def test_a_corrected_number_waits_too(self):
+        inv = self.add(self.x.acct, number="7")
+        svc.decide(req(self.mgr), inv, "unpaid")
+        self.add(self.x.acct, inv=BranchInvoice.objects.get(pk=inv.pk), number="8")
+        now = svc.joined(BranchInvoice.objects.filter(pk=inv.pk)).get()
+        self.assertTrue(svc.needs_confirm(now))
+        self.assertEqual(BranchInvoice.objects.filter(svc.waiting_q(), pk=inv.pk).count(), 1)
+        svc.decide(req(self.mgr), now, "again")
+        self.assertEqual(svc.joined(BranchInvoice.objects.filter(pk=inv.pk)).get().entry.external_ref, "8")
+
+    def test_the_unit_of_a_bought_item_is_locked(self):
+        from .stock import has_records
+        self.assertFalse(has_records(self.item))
+        self.add(self.x.acct)
+        self.assertTrue(has_records(self.item))
+
     def test_same_amount_only_warns(self):
         self.add(self.mgr, "unpaid")
         self.client.force_login(self.x.acct)

@@ -50,3 +50,12 @@ Choices made:
 4. A question about a central invoice goes to the central manager, unless the branch recorded that invoice.
 5. No active manager for the record: the question goes to the owner.
 6. The weekly comparison of supplier balances is shown on Saturdays.
+
+## Finance review of A–C (1405/10/11) — 2 blockers, 7 warnings, all fixed
+1. A waiting invoice gets its money only after the number is checked again; «unpaid» also warns about a similar typed entry.
+2. A typed INVOICE entry of a branch account takes the branch lock first (PostgreSQL: two people at the same moment).
+3. A linked entry turned into a payment is no money of the invoice any more: the invoice waits again.
+4. «پرداخت شد» says when the supplier's account already has the same payment.
+5. Card marks read a day before the card's start directly, as the card page does.
+6. The unit of an item bought with a branch invoice is locked. 7. Tile and list of the dashboard use one condition.
+8. A corrected invoice number waits for the manager too. 9. Restore locks the branch first.

@@ -409,8 +409,11 @@ def branch_invoice(user, inv, old=None):
     state = bought.state_of(inv)
     if new and state == bought.PAID:
         e = inv.expense
+        if paid := bought.paid_already(inv):
+            out.append(Warn("duplicate", paid, "money"))
         out += [w for w in money.expense(inv.location, e.payment_source, e.expense_date, e.amount, "", e.description, exclude=e.pk)
                 if w.code != "old_day" and not (w.code == "duplicate" and twin)]
     elif new and state == bought.UNPAID:
-        out += [w for w in money.supplier_invoice(inv.account, inv.invoice_date, inv.total, exclude=inv.entry_id) if w.code == "amount_far"]
+        out += [w for w in money.supplier_invoice(inv.account, inv.invoice_date, inv.total, exclude=inv.entry_id)
+                if w.code == "amount_far" or (w.code == "duplicate" and not twin)]
     return _some(*out, prewarn.old_day(inv.invoice_date, field="invoice_date") if old is None or old["day"] != inv.invoice_date else None)

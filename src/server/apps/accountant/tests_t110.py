@@ -70,6 +70,16 @@ class AccountantTests(TestCase):
         self.assertIn((v.amount, v.amount + 5_000), [(x.old, x.new) for x in self.state("cash").changes])
         self.assertIn(5_000, [x.new - x.old for x in self.state("cards").changes])
 
+    def test_a_day_before_the_card_start_keeps_its_movements(self):
+        from apps.finance.services import current_opening
+        self.spend()
+        self.mark("cards")
+        o = current_opening(self.src)
+        type(o).objects.filter(pk=o.pk).update(start_date=self.day + timedelta(days=1))
+        self.assertEqual(self.state("cards").state, "ok")                # a new start is no change of a checked day
+        self.spend(5_000)
+        self.assertEqual(self.state("cards").state, "changed")
+
     def test_a_changed_exit_shows_no_detail(self):
         self.mark("cards")
         SourceExit.objects.create(location=self.loc, source=self.src, exit_date=self.day, title="F", amount=7_654_321, note="راز",
@@ -192,7 +202,7 @@ class AccountantTests(TestCase):
         r = self.client.get(reverse("accountant:home"))
         for t in r.context["tiles"]:
             rows = self.client.get(reverse("accountant:days", args=[t["loc"].code])).context["rows"]
-            self.assertEqual(t["days"], sum(1 for x in rows if x.waits))
+            self.assertEqual(t["days"], len(rows))
             self.assertLessEqual(max((x.day for x in rows), default=self.day), self.x.days[1])
             self.assertGreaterEqual(min((x.day for x in rows), default=self.x.days[9]), self.x.days[9])
         self.assertTrue(any("بعد از بررسی تغییر کرد" in x["label"] for x in r.context["todo"]))

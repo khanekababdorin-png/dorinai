@@ -423,8 +423,14 @@ def money(request, loc, pk):
             repeat = once.is_repeat(done)
             made = done.expense if done.made and done.expense_id and not repeat else None
             from apps.finance import prechecks as cash
-            prewarn.saved(request, done, cash.expense(loc, made.payment_source, made.expense_date, made.amount, "", made.description,
-                                                      exclude=made.pk) if made is not None and act == "paid" else [], loc, repeat=repeat)
+            warns = []
+            if made is not None and act == "paid":
+                twice = svc.paid_already(done)
+                warns = [prewarn.Warn("duplicate", twice, "amount")] if twice else []
+                warns += cash.expense(loc, made.payment_source, made.expense_date, made.amount, "", made.description, exclude=made.pk)
+            elif act == "unpaid" and done.entry_id and not repeat:
+                warns = cash.supplier_invoice(done.account, done.invoice_date, done.total, exclude=done.entry_id)
+            prewarn.saved(request, done, warns, loc, repeat=repeat)
         messages.success(request, f"فاکتور «{inv.supplier}»: " + ("قبلاً جواب داده شده بود؛ چیزی عوض نشد." if repeat else
                                                                  "مبلغ تازه تأیید شد." if act == "again" else
                                                                  f"{svc.STATE_TEXT[svc.state_of(done)]}."))

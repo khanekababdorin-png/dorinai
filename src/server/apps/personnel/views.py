@@ -685,6 +685,8 @@ def salary_fix_person(request, pk):
     diffs = salary_fix.open_differences(e, changes)
     rows = salary_fix.form_rows(e, changes)
     proposed = {r.key: r.amount for r in rows}
+    for r in rows:
+        r.orig = r.amount                     # T-107a part 4: what the row holds now — tells touched fields from untouched
     choice = SalaryReview.Choice.APPLY
     stage, error = "form", ""
     if request.method == "POST":

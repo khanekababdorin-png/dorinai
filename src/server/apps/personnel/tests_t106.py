@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 
 from django.apps import apps as django_apps
 from django.conf import settings
+from django.db.models import F
 from django.urls import reverse
 from django.utils import timezone
 
@@ -51,6 +52,12 @@ def figs(e, months, today=None):
                     r.overtime_pay, r.bonus, r.penalty, r.advances, r.settlements, r.payable, r.remaining, r.settled,
                     r.full_paid, tuple(r.warnings), r.inside_opening, ps.describe(r)))
     return out, ps.employee_balance(e, today=today).amount
+
+
+def rates_of(e):
+    """(from_month, amount) with «از ابتدا» (empty) first — said explicitly: PostgreSQL sorts NULL last, SQLite first."""
+    return (SalaryRate.objects.filter(employee=e).order_by(F("from_month").asc(nulls_first=True), "pk")
+            .values_list("from_month", "amount"))
 
 
 class T106Base(Base):
@@ -117,7 +124,7 @@ class ReaderWriterTests(T106Base):
             self.assertEqual(ps.salary_for(e, 1405, 7), B)                  # from 1 Mehr
             self.assertEqual(ps.salary_for(e, 1405, 9), B)
             self.assertEqual(e.monthly_salary, B)                           # the copy = latest row
-            self.assertEqual(list(SalaryRate.objects.filter(employee=e).values_list("from_month", "amount")),
+            self.assertEqual(list(rates_of(e)),
                              [(None, A), (jd(1405, 7, 1), B)])
 
     def test_midnight_in_tehran_and_esfand_to_farvardin(self):
@@ -169,7 +176,7 @@ class ReaderWriterTests(T106Base):
         e = self.person(self.locs["shahin"], hire_date=self.first(-2), monthly_salary=None)
         Employee.objects.filter(pk=e.pk).update(monthly_salary=A)              # a stored copy with no history row
         self.edit(e, monthly_salary=None)
-        self.assertEqual(list(SalaryRate.objects.filter(employee=e).values_list("from_month", "amount")),
+        self.assertEqual(list(rates_of(e)),
                          [(self.first(0), None)])
         self.assertEqual(AuditLog.objects.filter(action="employee.salary").count(), 1)
         self.edit(e, monthly_salary=B)                                         # counts from this month at once
@@ -207,7 +214,7 @@ class ReaderWriterTests(T106Base):
         self.assertIsNone(ps.month_salary(e, 1405, 4).payable)
         with frozen(at(jd(1405, 7, 12))):
             self.edit(e, user=self.mgr["shahin"], monthly_salary=A)        # first entry, by the manager (D-093)
-        self.assertEqual(list(SalaryRate.objects.filter(employee=e).values_list("from_month", "amount")), [(None, A)])
+        self.assertEqual(list(rates_of(e)), [(None, A)])
         self.assertEqual(ps.month_salary(e, 1405, 3).salary, A)            # months that were «ناقص» are calculated
         n = self.person(self.locs["fatemi"], hire_date=None, monthly_salary=A)
         r = ps.month_salary(n, *self.cur)
@@ -350,13 +357,13 @@ class OldWrongMonthsTests(T106Base):
             e = self.legacy(loc)
             self.assertEqual([d[0] for d in salary_fix.differences(e)], [self.m(-4), self.m(-3), self.m(-2)])
             self.assertIn(e.pk, [x.pk for x, _ in salary_fix.waiting()])
-            rows_before = list(SalaryRate.objects.filter(employee=e).values_list("from_month", "amount"))
+            rows_before = list(rates_of(e))
             r = self.page(e)
             self.assertEqual(r.status_code, 200)
             self.assertEqual(len(r.context["months"]), 3)                     # the preview of the prefilled amounts
             p = self.page(e, self.form_post(r))
             self.assertEqual(p.context["stage"], "preview")
-            self.assertEqual(list(SalaryRate.objects.filter(employee=e).values_list("from_month", "amount")),
+            self.assertEqual(list(rates_of(e)),
                              rows_before)                                      # nothing changes before confirming
             post = self.form_post(r, action="confirm", token=p.context["token"])
             self.assertEqual(self.page(e, post).status_code, 302)
@@ -457,6 +464,29 @@ class OldWrongMonthsTests(T106Base):
             e = Employee.objects.get(pk=e.pk)
             self.assertEqual((e.monthly_salary, ps.salary_for(e, *self.cur)), (C, C))
         self.assertEqual([ps.salary_for(e, *self.m(k)) for k in (-4, -1)], [A, B])
+
+    def test_refused_confirm_refills_untouched_fields_from_the_stored_rows(self):
+        """T-107a part 4: the row was already in the form and changed in another tab: the old amount never comes back."""
+        def full(resp, **over):
+            post = self.form_post(resp, **over)
+            post.update({f"orig_{r.name}": "" if r.orig is None else str(r.orig) for r in resp.context["rows"]})
+            return post
+        for loc in self.locations():
+            e = self.person(loc, hire_date=self.first(-3), monthly_salary=A)
+            self.edit(e, monthly_salary=B)                                     # a stored row from this month
+            now = f"amount_{self.first(0).isoformat()}"
+            first = self.page(e)
+            self.assertContains(first, f'name="orig_{self.first(0).isoformat()}" value="{B}"')
+            p = self.page(e, full(first, amount_start=str(A + 1_000_000)))     # only «از ابتدا» is touched
+            self.edit(e, monthly_salary=C)                                     # the other tab
+            old = full(p, action="confirm", token=p.context["token"])
+            self.assertEqual(old[now], str(B))
+            p2 = self.page(e, old)
+            self.assertEqual((p2.status_code, p2.context["stage"]), (200, "preview"))
+            self.assertEqual({r.key: r.amount for r in p2.context["rows"]}, {None: A + 1_000_000, self.first(0): C})
+            self.assertEqual(self.page(e, full(p2, action="confirm", token=p2.context["token"])).status_code, 302)
+            self.assertEqual(list(rates_of(e)), [(None, A + 1_000_000), (self.first(0), C)])
+            self.assertEqual(Employee.objects.get(pk=e.pk).monthly_salary, C)
 
     def test_old_form_after_a_decision_in_another_tab_is_refused(self):
         e = self.legacy(self.locs["shahrara"])

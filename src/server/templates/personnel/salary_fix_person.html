@@ -24,6 +24,7 @@
   <p class="hint">هر مبلغ از اول همان ماه به بعد حساب می‌شود. خالی = «ثبت نشده».</p>
   {% for r in rows %}<div class="field"><label for="amt-{{ r.name }}">{{ r.label }}{% if r.newer %} <span class="pill pill--muted">تغییر جدیدتر</span>{% endif %}</label>
     <input id="amt-{{ r.name }}" type="text" name="amount_{{ r.name }}" class="amount" dir="ltr" inputmode="numeric" autocomplete="off" value="{% if r.amount is not None %}{{ r.amount }}{% endif %}">
+    <input type="hidden" name="orig_{{ r.name }}" value="{% if r.orig is not None %}{{ r.orig }}{% endif %}">
     <div class="amount-preview" data-for="amt-{{ r.name }}" aria-live="polite"></div></div>{% endfor %}
   <details class="field"><summary>افزودن ماه دیگر</summary>
     <label for="add-m">از ماه</label>

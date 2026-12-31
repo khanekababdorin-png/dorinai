@@ -239,6 +239,11 @@ def parse_rows(employee, post, changes):
                 out[r.key] = r.current
             continue
         amount = _amount(post[f"amount_{r.name}"].strip(), parse_amount)
+        if f"orig_{r.name}" in post and post[f"orig_{r.name}"].strip() != ("" if r.amount is None else str(r.amount)) \
+                and _same(post[f"amount_{r.name}"], post[f"orig_{r.name}"]):
+            # T-107a part 4: a field the owner did not touch follows the stored row (changed in another tab meanwhile);
+            # the old amount is never put back by a second confirm
+            amount = r.amount
         if amount is None and r.key is None and r.current is MISSING:
             continue                                     # no «از ابتدا» row and none typed: nothing to write
         out[r.key] = amount
@@ -252,6 +257,17 @@ def parse_rows(employee, post, changes):
             raise BusinessError("ماه حقوق نمی‌تواند بعد از ماه جاری باشد.")
         out[key] = _amount(add_a, parse_amount)
     return out
+
+
+def _same(a, b) -> bool:
+    from apps.core.money import parse_amount
+
+    def rial(v):
+        return parse_amount(v) if v.strip() else None
+    try:
+        return rial(a) == rial(b)
+    except ValueError:
+        return False
 
 
 def _amount(raw, parse_amount):

@@ -93,10 +93,6 @@ class SourceExit(VoidableModel):
         ordering = ["-exit_date", "-id"]
         constraints = [models.CheckConstraint(name="source_exit_amount_positive", condition=Q(amount__gt=0))]
 
-    @property
-    def is_central_expense(self):
-        return self.title in self.CENTRAL_EXPENSE_TITLES
-
     def get_title_display(self):
         """T-093c (owner): today's display name of the letter, also for past days (apps.core.names)."""
         from apps.core.names import exit_label

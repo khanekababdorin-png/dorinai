@@ -49,12 +49,6 @@ def remember(request, day):
         s[SESSION_KEY] = val
 
 
-def forget(request):
-    s = getattr(request, "session", None)
-    if s is not None and SESSION_KEY in s:
-        del s[SESSION_KEY]
-
-
 def is_dashboard(path) -> bool:
     """T-102 (owner, D-120): the two main dashboard addresses (home:dashboard, owner:dashboard) always show the current
     state — they neither read nor change the chosen day, also with «date» in the address."""

@@ -1429,19 +1429,6 @@ def pay_central_supplier(request, *, location, source, account, day, amount, not
                        client_token=client_token, description=note, origin=Barat.Origin.SUPPLIER), True
 
 
-@transaction.atomic
-def update_barat(request, barat, *, description):
-    """Only the description is corrected; amount, source or supplier: void and record again."""
-    if barat.is_void:
-        raise BusinessError("این تسویه‌ی مرکزی باطل شده است.")
-    _check_barat_write(request.user, barat.location, barat.barat_date)
-    before = barat.snapshot()
-    barat.description, barat.updated_by, barat.updated_at = description.strip()[:300], request.user, timezone.now()
-    barat.save(update_fields=["description", "updated_by", "updated_at"])
-    audit.log(request, "barat.update", obj=barat, location=barat.location, before=before, after=barat.snapshot(),
-              summary=f"اصلاح شرح تسویه مرکزی {barat.number}")
-
-
 def supplier_choices(location):
     """Suppliers the bank form of `location` offers: an active own account with the branch or an active central one."""
     return (Counterparty.objects.filter(is_active=True, accounts__is_active=True)

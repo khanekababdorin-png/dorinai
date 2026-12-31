@@ -330,12 +330,6 @@ def latest_purchase_price(item, day, exclude_purchase=None):
     return latest_purchase(item, day, exclude_purchase)[0]
 
 
-def starting_price(item, day):
-    """The owner's price in force on `day` (the version's purchase price)."""
-    v = version_for(item, day)
-    return v.purchase_price if v is not None else None
-
-
 def reference_prices(items, day, exclude_purchase=None) -> dict:
     """What a typed purchase price is compared with (25 % lock) and what a «روز» item / additive is priced with, for a
     list of items (T-109): {item id: the latest purchase day's price, else the owner's starting price}. None = no

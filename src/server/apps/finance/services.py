@@ -239,26 +239,6 @@ def available_balance(source, day: date, exclude_exit=None, exclude_supplier=Non
                computed_balance(source, max(day, timezone.localdate()), exclude_exit, exclude_supplier))
 
 
-def source_balance_warning(source, day, what="هزینه") -> str | None:
-    """D-034 (owner 1405/09/22, extended in T-016a): NO money-out entry is ever blocked by the source's balance
-    (expense, partner exit, «خروج مرکزی», supplier payment). After saving, if the source's computed balance on that
-    day or today is negative, the user sees this warning. Only for a source with an opening (else unknown)."""
-    if source is None or current_opening(source) is None:
-        return None
-    bal = available_balance(source, day)
-    if bal >= 0:
-        return None
-    return (f"هشدار: با این {what} موجودی محاسباتی «{source.name}» منفی شد ({format_amount(bal)} ریال). "
-            f"{what} ثبت شد؛ لطفاً موجودی واقعی این منبع را بررسی کنید.")
-
-
-def expense_balance_warning(expense) -> str | None:
-    """T-016 / D-034: warning only for an expense above its source's balance."""
-    if expense.is_void:
-        return None
-    return source_balance_warning(expense.payment_source, expense.expense_date, "هزینه")
-
-
 @dataclass
 class SourceStatus:
     source: PaymentSource

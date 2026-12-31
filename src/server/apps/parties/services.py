@@ -865,7 +865,7 @@ ENTRY_FIELDS = ("kind", "entry_date", "amount", "description", "external_ref", "
 def _check_payment_source(acc, source, day, amount, exclude_entry=None):
     """A manual payment (owner decision 1405/09/23) always leaves ONE main source of the account's branch. Central
     accounts have no branch source: their payments are the «پوز X» rows and barats only. D-034 (T-016a): the
-    source's balance never blocks the payment; the view shows finance.services.source_balance_warning."""
+    source's balance never blocks the payment; the window before saving says it (finance.prechecks.balance)."""
     if acc.is_central:
         raise BusinessError("پرداخت به تأمین‌کننده‌ی مرکزی فقط از راه پوز X (گزارش صندوق) یا «بابت حساب مرکزی» در کارت ثبت می‌شود؛ "
                             "مرکزی هنوز منبع مالی ثبت‌شده‌ای ندارد.")
@@ -1414,7 +1414,7 @@ def pay_central_supplier(request, *, location, source, account, day, amount, not
         raise BusinessError("منبع پرداخت باید یکی از منابع فعال همین شعبه باشد.")
     if account is None or not account.is_central or not account.is_active or not account.counterparty.is_active:
         raise BusinessError("تأمین‌کننده‌ی مرکزی فعال را انتخاب کنید.")
-    lock_location(location)        # D-034 (T-016a): no balance block; the view shows source_balance_warning
+    lock_location(location)        # D-034 (T-016a): no balance block; the window before saving says it (finance.prechecks.balance)
     note = (note or "").strip()[:300]
     e = Expense.objects.create(location=location, expense_date=day,
                                expense_time=timezone.localtime().time().replace(second=0, microsecond=0),

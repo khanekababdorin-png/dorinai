@@ -762,7 +762,7 @@ def save_exit(request, *, location, source, exit_obj=None, day, title, amount, n
         if exit_obj.is_void:
             raise BusinessError("این خروج باطل شده است.")
         check_edit_day(request.user, location, exit_obj.exit_date)
-    # D-034 (T-016a): an exit above the source balance is saved; the view shows source_balance_warning
+    # D-034 (T-016a): an exit above the source balance is saved; the window before saving says it (prechecks.balance)
     if exit_obj is None:
         exit_obj = SourceExit(location=location, source=source, created_by=request.user,
                               client_token=once.clean(client_token))

@@ -7,7 +7,7 @@ from django.test import override_settings
 from apps.branch.models import PaymentSource
 from apps.core import jalali
 from apps.core.testing import ask_then_confirm
-from apps.finance import services as finance
+from apps.finance import prechecks, services as finance
 from apps.finance.models import SourceExit
 from apps.parties.models import CounterpartyEntry
 from .tests_t013_flow import BRANCHES, D, req
@@ -61,15 +61,15 @@ class NoBlockTests(T014aBase):
         finance.set_opening(req(self.owner), source=src, amount=1 * M, start_date=D, note="شمارش")
         ex = finance.save_exit(req(self.mgr["fatemi"]), location=loc, source=src, day=D, title="C", amount=3 * M)
         self.assertEqual(finance.computed_balance(src, D), -2 * M)
-        self.assertIsNotNone(finance.source_balance_warning(src, D, "خروج"))
+        self.assertIsNotNone(prechecks.balance(src, D, 3 * M, "خروج"))
         self.assertEqual(self.branch_debt(loc), -3 * M)              # still counted for central (T-010a)
         self.assertFalse(ex.is_void)
 
     def test_no_warning_without_opening_or_within_balance(self):
         loc = self.locs["shahrara"]
         src, _ = self.bank_source(loc)
-        self.assertIsNone(finance.source_balance_warning(src, D))      # no opening: balance unknown
+        self.assertIsNone(prechecks.balance(src, D, 1 * M, "خروج"))      # no opening: balance unknown
         finance.set_opening(req(self.owner), source=src, amount=10 * M, start_date=D, note="شمارش")
         finance.save_exit(req(self.mgr["shahrara"]), location=loc, source=src, day=D,
                           title=finance.exit_titles(loc, source=src)[0][0], amount=1 * M)
-        self.assertIsNone(finance.source_balance_warning(src, D))
+        self.assertIsNone(prechecks.balance(src, D, 1 * M, "خروج"))

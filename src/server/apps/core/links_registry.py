@@ -70,7 +70,7 @@ LINKS = {
                                    "(personnel.services.salary_for); a change counts from the 1st of its month on"),
     "personnel.salaryreview": (FIXED, "T-106: the owner's decision on correcting earlier months (no figure is read from it)"),
     # ---- sales files
-    "salesfiles.salesfile": (LIVE, "a replaced / voided file leaves the stock use at once (warehouse.use)"),
+    "salesfiles.salesfile": (LIVE, "T-107c: its night total is read live as «کل فیش» when none is typed (branch.cash.day_total); a replaced / voided file leaves the stock use at once (warehouse.use)"),
     "salesfiles.salesrow": (LIVE, "stock use and dish figures read the live file"),
     # ---- warehouse
     "warehouse.backwaste": (LIVE, "central stock reads it"),

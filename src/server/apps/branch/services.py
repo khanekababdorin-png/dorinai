@@ -1066,10 +1066,11 @@ def restore_closing(request, closing: CashClosing):
 def set_override(request, closing: CashClosing, field: CashFieldDef, amount, reason: str = ""):
     """T-024 (2): the owner's manual value for a calculated figure (amount=None removes the override). The calculated
     value is kept in the row and in the audit log; earlier overrides are superseded, never deleted."""
+    from .cash import closing_view                  # T-107c: the figures the owner sees (with the file's «کل فیش»)
     from .models import ClosingOverride
     _owner_only(request)
-    calc_amounts, _ = closing_figures(closing, calculated_only=True)
-    before_amounts, _ = closing_figures(closing)
+    calc_amounts, _ = closing_view(closing, calculated_only=True)
+    before_amounts, _ = closing_view(closing)
     now = timezone.now()
     ClosingOverride.objects.filter(closing=closing, field=field, superseded_at__isnull=True).update(
         superseded_at=now, superseded_by=request.user)
@@ -1077,7 +1078,7 @@ def set_override(request, closing: CashClosing, field: CashFieldDef, amount, rea
         ClosingOverride.objects.create(closing=closing, field=field, amount=amount,
                                        calculated=calc_amounts.get(field.code), reason=(reason or "").strip(),
                                        created_by=request.user)
-    after_amounts, _ = closing_figures(closing)
+    after_amounts, _ = closing_view(closing)
     refresh_shortage_alert(closing.location, closing.business_date)                          # T-054
     audit.log(request, "closing.override" if amount is not None else "closing.override_clear", obj=closing,
               location=closing.location,

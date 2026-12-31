@@ -238,7 +238,8 @@ def closing_override(request, pk, field_id):
     from apps.core.money import parse_amount
     c = get_object_or_404(CashClosing, pk=pk)
     f = get_object_or_404(CashFieldDef.objects.exclude(kind=CashFieldDef.Kind.MANUAL), pk=field_id, location=c.location)
-    calc = services.closing_figures(c, calculated_only=True)[0].get(f.code)
+    from apps.branch.cash import closing_view
+    calc = closing_view(c, calculated_only=True)[0].get(f.code)           # T-107c: with «کل فیش» of the sales file
     current = services.current_overrides(c).get(f.code)
     error = None
     back = _closing_back(c)

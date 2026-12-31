@@ -2011,3 +2011,7 @@ input.amount--big { font-size: var(--t-big); font-weight: 900; min-height: 58px;
 .sfd__bar { width: 100%; height: 14px; accent-color: var(--ruby-700); }
 .sf-refused[open] > summary { margin-bottom: 6px; }
 .sf-refused .sf-item > p { margin: 4px 0; overflow-wrap: anywhere; }
+.dg-src { display: inline-block; color: var(--ink-2); font-weight: 700; }
+.slips-note { margin: 6px 0; color: var(--ink-2); font-weight: 600; }
+.daygrid input.dg-in::placeholder { color: var(--ink-2); opacity: 1; }
+.pill:empty { display: none; }

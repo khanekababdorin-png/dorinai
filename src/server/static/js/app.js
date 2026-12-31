@@ -131,7 +131,8 @@
     var grid = document.querySelector("table.daygrid");
     // only after the user types: on load the server's figures (incl. owner overrides) stay as they are
     if (!grid || !grid.hasAttribute("data-touched")) return;
-    var form = grid.closest("form");
+    var fileSlips = grid.hasAttribute("data-file-slips") ? parseInt(grid.getAttribute("data-file-slips"), 10) : null;
+    grid.querySelectorAll('input.dg-in[data-drole="total_slips"]').forEach(function (i) { if (parseAmount(i.value)) fileSlips = null; });
     [1, 2, 3].forEach(function (col) {
       if (!grid.querySelector('input.dg-in[data-dcol="' + col + '"]')) return;
       var ok = true;
@@ -163,12 +164,15 @@
         - (recv.receivable_paid || 0) + sum("returned");
       var after = reg - sum("returned");
       var vals = { total_register: reg, total_after_returns: after, over_short: reg - sum("total_slips") };   // D-047
+      // T-107c (D-128): nobody typed «کل فیش» → the sales file's total, for the whole day («جمع») only; never a split
+      if (fileSlips !== null) vals.over_short = (col === 3 && reg !== 0) ? reg - fileSlips : null;
       grid.querySelectorAll('output[data-dformula][data-dcol="' + col + '"]').forEach(function (o) {
         var v = vals[o.getAttribute("data-dformula")];
+        var pill = o.parentElement.querySelector(".pill");
         if (!ok) { o.textContent = "مبلغ نامعتبر"; return; }
+        if (v === null) { o.textContent = "—"; o.removeAttribute("data-sign"); if (pill) pill.textContent = ""; return; }
         o.textContent = LRI + formatAmount(v) + PDI;
         o.setAttribute("data-sign", v > 0 ? "plus" : (v < 0 ? "minus" : "zero"));
-        var pill = o.parentElement.querySelector(".pill");
         if (pill && o.getAttribute("data-dformula") === "over_short") {
           pill.textContent = v > 0 ? "اضافه" : (v < 0 ? "کسری" : "برابر");
           pill.className = "pill " + (v < 0 ? "pill--bad" : (v > 0 ? "pill--warn" : "pill--good"));
@@ -378,8 +382,18 @@
       total_after_returns: after,
       over_short: (reg !== null && slips !== null) ? reg - slips : null       // D-047: کل صندوق − کل فیش
     };
+    // T-107c (D-128): «کل فیش» not typed and a sales file for this day → its total on «کل شیفت»; a shift has no own figure
+    var ff = outs[0].closest("form[data-file-slips]"), noOver = false;
+    if (ff && slips === 0 && reg !== null) {
+      var dayIn = ff.querySelector("#id_business_date"), sh = ff.querySelector('input[name="shift"]');
+      if (dayIn && dayIn.value === ff.getAttribute("data-file-day")) {
+        if (sh && sh.value === "3" && reg !== 0) vals.over_short = reg - parseInt(ff.getAttribute("data-file-slips"), 10);
+        else noOver = true;
+      }
+    }
     outs.forEach(function (o) {
       var v = vals[o.getAttribute("data-formula")];
+      if (noOver && o.getAttribute("data-formula") === "over_short") { o.textContent = "—"; o.removeAttribute("data-sign"); return; }
       if (v === null || v === undefined) { o.textContent = "یکی از مبالغ نامعتبر است"; return; }
       var txt = LRI + formatAmount(v) + PDI + " ریال";
       if (o.getAttribute("data-formula") === "over_short") {

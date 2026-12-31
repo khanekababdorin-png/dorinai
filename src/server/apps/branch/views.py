@@ -108,7 +108,7 @@ def _render_cash(request, day, post=None, errors=None):
     rc, rp = cash.day_entries(loc, day)
     mark, changed_after = cash.final_mark(loc, day)
     window = cash.page_window(loc, day, upto, past=past)   # T-071: the past-days list read once
-    grid = cash.cash_grid(loc, day, post=post, errors=errors)
+    grid = cash.cash_grid(loc, day, post=post, errors=errors, window=window)
     _central_debts_on_grid(request.user, loc, grid)                  # T-092b
     editing = set()
     if post is not None:            # after an error: the rows that were open stay open
@@ -770,7 +770,9 @@ def closing_form(request, pk=None):
         back_url = reverse("branch:closing_detail", kwargs={"location_code": loc.code, "pk": closing.pk})
     else:
         back_url = _url("branch:dashboard", loc)
+    from .cash import file_slips_for_form
     return render(request, "branch/closing_form.html", {
+        "file_slips": file_slips_for_form(loc, business_date, closing),           # T-107c: display only
         "closing": closing, "business_date": business_date, "shift": shift,
         "shift_label": dict(CashClosing.Shift.choices)[shift], "rows": rows, "back_url": back_url,
         "rc_lines": _pad(raw["rc"], 2, {"name": "", "phone": "", "amount": ""}),
@@ -790,14 +792,17 @@ def closing_form(request, pk=None):
 def closing_detail(request, pk):
     loc = request.location
     closing = get_object_or_404(CashClosing.objects.select_related("created_by", "updated_by"), pk=pk, location=loc)
-    amounts, totals = services.closing_figures(closing)
+    from .cash import closing_view, day_total
+    amounts, totals = closing_view(closing)                      # T-107c: with «کل فیش» of the sales file
     sales = totals["sales"]
-    calc = services.closing_figures(closing, calculated_only=True)[0]
+    calc = closing_view(closing, calculated_only=True)[0]
     ov = services.current_overrides(closing)          # T-024 (2): owner's values, the calculated one kept beside
     rows = [{"field": f, "amount": amounts.get(f.code), "override": ov.get(f.code), "calculated": calc.get(f.code)}
             for f in services.closing_fields_for(closing)]
     return render(request, "branch/closing_detail.html", {
-        "closing": closing, "rows": rows, "sales": sales, "amounts": amounts, "totals": totals,
+        "closing": closing, "rows": rows, "sales": sales,
+        "slips_from_file": not closing.is_void and closing.shift == services.FULL
+        and day_total(loc, closing.business_date).from_file, "amounts": amounts, "totals": totals,
         "person_lines": services.current_person_lines(closing),
         "derived": services.derived_shift(loc, closing.business_date) if closing.shift == services.FULL else None,
         "can_edit": not closing.is_void and services.can_edit_day(request.user, loc, closing.business_date),

@@ -9,7 +9,11 @@
 * missing nights ........ `missing_nights` (from 1 Dey 1405 to last night), a neutral reminder only
 * what is counted ....... `live_files`; a month file is never added to the night files (see analysis.month_source)
 
-NO EFFECT on stock, cash, cards or any account: this module writes only its own three tables and the audit log."""
+* «کل فیش» from a file .. T-107c (D-128): `night_totals`, read live by the cash report (branch.cash.day_total)
+
+This module writes only its own tables, the audit log and (T-107c) the shortage alert of a day whose file changed; it
+never writes a cash report, a card or an account.
+(Superseded 1405/10/10 (2026-12-31): «NO EFFECT on stock, cash, cards or any account».)"""
 import hashlib
 import io
 import logging
@@ -23,7 +27,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from apps.branch.services import BusinessError
-from apps.core import audit, jalali
+from apps.core import appsettings, audit, jalali
 from apps.core.models import Location
 from . import dating, intake, names, sepidz
 from .models import DateSource, Kind, Layout, SalesDraft, SalesFile, SalesRow, SalesUploadRefusal
@@ -204,6 +208,8 @@ def _store(request, d, kind, start, written, journal, *, replace=None, held=Fals
     audit.log(request, "sales.upload", obj=s, location=d.location, after={**s.snapshot(), "date_note": s.date_note},
               summary=f"فایل فروش {sepidz.period_label(kind, start)} شعبه {d.location.name}: {s.original_name}"
                       + (" (منتظر تأیید تاریخ توسط مالک)" if held else ""))
+    if kind == Kind.DAY:
+        _cash_follows(d.location, start)
     storage, name = d.file.storage, d.file.name
     d.delete()
     transaction.on_commit(lambda: storage.delete(name))
@@ -228,6 +234,8 @@ def void(request, sales_file, reason) -> SalesFile:
         s.save(update_fields=["is_live", "void_reason", "voided_by", "voided_at"])
         names.place(s.location, journal, kind=s.kind, start=s.period_start, files=[s])
         s.refresh_from_db()
+        if s.kind == Kind.DAY:
+            _cash_follows(s.location, s.period_start)
         audit.log(request, "sales.void", obj=s, location=s.location, before=before, after=s.snapshot(),
                   summary=f"ابطال فایل فروش {sepidz.period_label(s.kind, s.period_start)} شعبه {s.location.name}: {reason}")
         return s
@@ -253,6 +261,8 @@ def restore(request, sales_file) -> SalesFile:
         s.save(update_fields=["is_live", "held", "void_reason", "voided_by", "voided_at", "date_note", "suggest"])
         names.place(s.location, journal, kind=s.kind, start=s.period_start, files=[s])
         s.refresh_from_db()
+        if s.kind == Kind.DAY:
+            _cash_follows(s.location, s.period_start)
         audit.log(request, "sales.restore", obj=s, location=s.location, before=before, after=s.snapshot(),
                   summary=f"بازگردانی فایل فروش {sepidz.period_label(s.kind, s.period_start)} شعبه {s.location.name}")
         return s
@@ -286,6 +296,8 @@ def set_date(request, sales_file, day) -> SalesFile:
         s.save(update_fields=["period_start", "held", "date_source", "flag", "suggest", "date_note"])
         names.place(s.location, journal, kind=s.kind, start=prev, files=[s] + ([old] if old else []))
         s.refresh_from_db()
+        if s.kind == Kind.DAY:
+            _cash_follows(s.location, prev, start)
         if old:
             old.refresh_from_db()
             audit.log(request, "sales.replace", obj=old, location=s.location, before=old_before, after=old.snapshot(),
@@ -473,6 +485,7 @@ def _auto_place(s, v):
         f.save(update_fields=["period_start", "held", "date_note", "suggest"])
         names.place(f.location, journal, kind=f.kind, start=prev, files=[f])
         f.refresh_from_db()
+        _cash_follows(f.location, prev, v.day)
         audit.log(None, "sales.auto_date", obj=f, location=f.location, before=before, after=f.snapshot(),
                   summary=f"تاریخ فایل فروش شعبه {f.location.name} با بررسی دوباره پیدا شد: "
                           f"{sepidz.period_label(f.kind, f.period_start)} — {v.note[:120]}")
@@ -508,6 +521,33 @@ def suggested_day(s):
         return date.fromisoformat(raw) if raw else s.period_start
     except ValueError:
         return s.period_start
+
+
+def slips_since():
+    """T-107c (owner, D-128): the first day whose «کل فیش» may come from the file (the day of the update), or None."""
+    try:
+        return date.fromisoformat(appsettings.get(appsettings.FILE_SLIPS_SINCE) or "")
+    except ValueError:
+        return None
+
+
+def night_totals(loc, first: date, last: date) -> dict:
+    """T-107c (owner, D-128) — THE ONE figure the cash report reads from the sales files: {day: total in rial} of the
+    counted NIGHT files with money (never a held, replaced, voided, month or short-layout file), only from the day of
+    the update on. Read live by branch.cash (never copied); who types «کل فیش» wins there."""
+    since = slips_since()
+    if since is None or last < since:
+        return {}
+    rows = live_files(loc).filter(kind=Kind.DAY, period_start__range=(max(first, since), last), total__gt=0)
+    return {d: t for d, layout, t in rows.values_list("period_start", "layout", "total") if sepidz.has_money(layout)}
+
+
+def _cash_follows(loc, *days):
+    """T-107c: a counted night file came, went or moved: the stored shortage alert of those days is worked out again in
+    the same transaction (every other place reads the figure live)."""
+    from apps.branch.services import refresh_shortage_alert
+    for d in sorted(set(days)):
+        refresh_shortage_alert(loc, d)
 
 
 def night_file(loc, day):

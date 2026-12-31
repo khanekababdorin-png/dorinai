@@ -8,7 +8,8 @@ Evidence, strongest first
    reports (role TOTAL_SLIPS, all shifts of one working day — branch.cash.day_total(...).slips).
    * an EXACT match with ONE free day sets the date by itself, even against 2 and 3; a group of files is matched
      together, each day used once;
-   * a «کل فیش» that came from a file (CashClosingValue.origin == "file", filled later) is never proof (circular);
+   * a «کل فیش» that came from a file (T-107c: read live, DayTotal.from_file) is never proof (circular): only the typed
+     figure (DayTotal.typed_slips) is compared;
    * a small difference (≤ SMALL) is never called exact: the nearest day and the difference are shown to the owner only;
    * no typed «کل فیش»: the money really collected that day (= «کل صندوق», the figure of the shortage formula
      کسر و اضافه = کل صندوق − کل فیش) — never exact; it decides only when ONE day is clearly the nearest AND the
@@ -146,7 +147,8 @@ def cash_days(loc, first, last) -> dict:
     while d <= last:
         t = cash.day_total(loc, d, w)
         if t.has_report and t.complete:
-            out[d] = CashDay(slips=(t.slips or None) if d not in file_days else None, register=t.register,
+            # T-107c: `typed_slips` — a «کل فیش» read from a file is never proof of a file's own date
+            out[d] = CashDay(slips=(t.typed_slips or None) if d not in file_days else None, register=t.register,
                              from_file=d in file_days)
         d += timedelta(days=1)
     return out

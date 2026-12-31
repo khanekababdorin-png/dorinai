@@ -238,8 +238,8 @@ class CashClosingValue(models.Model):
     closing = models.ForeignKey(CashClosing, on_delete=models.PROTECT, related_name="values")
     field = models.ForeignKey(CashFieldDef, on_delete=models.PROTECT, related_name="+")
     amount = models.BigIntegerField()
-    # T-105 (owner, D-121): who wrote the figure. «کل فیش» filled LATER from a sales file (not built yet) is never proof
-    # of that file's own date (the sales-file date check reads only «person» values as proof).
+    # T-105 (owner, D-121): who wrote the figure. T-107c (D-128): «کل فیش» from a sales file is READ LIVE
+    # (branch.cash.day_total), never stored here, so "file" is not written; a row with it is still never proof of a date.
     origin = models.CharField("منشأ", max_length=8, default="person",
                               choices=[("person", "تایپ شخص"), ("file", "از فایل فروش")])
 

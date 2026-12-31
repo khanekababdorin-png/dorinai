@@ -637,3 +637,18 @@ A file replaced under the same name by hand is NOT seen.
 | Prices side by side | `warehouse.returns.compare` |
 | New plain invoice: owner only | `central.office_views._plain_allowed`, `purchase_amount` |
 | «+ تعریف جدید» | windows `{% quickdef %}`, `{% quickparty %}`, `{% quickperson %}` + `static/js/quickdef.js`; a list joins with `data-quick`, `data-quick-party`, `data-quick-person` or a chip `data-quick-chip`; similar names: `warehouse.quick.rank` |
+
+## 18. Sales file from a phone, «کل فیش» from the file, «دیده شد» (T-107c, D-128)
+
+| Rule | Function |
+|---|---|
+| Is this upload a sales workbook (content, zip with one workbook, refusal sentences) | `salesfiles.intake.unwrap`; reader limits stay in `salesfiles/xlsx.py` |
+| Log of refused uploads (write / owner's list) | `salesfiles.services.log_refusal` / `refusals` |
+| Where a saved file went, in words | `salesfiles.services.placed_text`, `duplicate_text` |
+| Sending from the phone (read fully, progress, retry, one message per failure) | `static/js/app.js`, block «T-093f / T-107c»; only an answer with the header `X-Dorin-Box` goes into the box |
+| Total of the night file per day, from the update on | `salesfiles.services.night_totals` (`slips_since` = AppSetting `file_slips_since`) |
+| When the file's total is «کل فیش» | `branch.cash._use_file_slips` inside `day_total` (THE ONE rule); pages of one report: `branch.cash.closing_view`; recorded figures: `services.closing_figures` |
+| Shortage alert after a file change | `salesfiles.services._cash_follows` |
+| Older days without «کل فیش» (read only) | `manage.py days_without_slips [--days]` |
+| «دیده شد» | `files.messaging.seen` |
+| New invoice without goods: owner only | `central.services.can_record_plain` (also used by `office_views._plain_allowed`) |

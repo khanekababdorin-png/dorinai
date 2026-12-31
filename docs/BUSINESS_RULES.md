@@ -994,7 +994,7 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   working day (all shifts). An exact match with one free day sets the date, even against the time; a group of files
   uploaded together is matched together, each day once; equal totals on two days → the invoice numbers, else doubtful.
   A small difference (≤ 5 %) is never «exact»: the nearest day and the difference are shown to the owner. A «کل فیش»
-  written FROM a sales file (origin «file», filling not built) is never proof. Without a typed «کل فیش»: the money
+  written FROM a sales file (origin «file», filling not built — built in T-107c, D-128, read live) is never proof. Without a typed «کل فیش»: the money
   really collected (= «کل صندوق», the figure of کسر و اضافه = کل صندوق − کل فیش) — never exact; it decides only when
   one day is clearly the nearest (≤ 15 % and the second clearly farther) AND the time or the invoice numbers agree;
   otherwise doubtful with the nearest two days and their differences (never a day because a shortage looks smaller).
@@ -1191,3 +1191,21 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   (4) A NEW «فاکتور بدون کالا» (purchase or branch): the owner only. Old ones stay counted and follow the old edit rules.
   (5) «مقایسه‌ی قیمت خرید»: last recorded price per supplier, read only, central side and owner.
   (6) «+ تعریف جدید» on money pages: only for who may already define it (counterparty = owner; employee = who may record one).
+* [DONE-REVIEW] (owner 1405/10/10 (2026-12-31), D-128, T-107c) **Sales Excel from a phone, «کل فیش» from the file, «دیده شد», no invoice without goods.**
+  (1) An uploaded sales file is judged by its CONTENT: a healthy xlsx under any name or type, also alone inside a zip, is
+  accepted and stored as .xlsx. Old .xls, PDF, picture, other zip, macros, half or empty file, other columns: refused, each
+  with its own sentence. The same file is stored once. After saving the page says for which night, or that the owner confirms
+  the date; managers still never enter a date (D-121).
+  (2) Refused uploads: time, branch, user, file name, size, type, reason, browser; never content; the owner only, last 30 days.
+  (3) «کل فیش» from the file: when nobody typed «کل فیش» on any live report of the day and a counted night file with money exists
+  (not held, void, replaced, month or short layout), its total is «کل فیش» of the WHOLE day, marked «از فایل فروش». Read live,
+  never stored; no report is created. The file has no lunch / dinner split: the shift columns show «—» and only «جمع» gets the
+  figure and «کسر و اضافه», once the whole day is entered. A typed figure always wins; a different one shows one neutral line;
+  clearing it brings the file back. Typed only on a shift inside «کل شیفت» while «کل شیفت» has none: «کسر و اضافه» is not known.
+  An owner's own «کسر و اضافه» stays; on only one of two shifts the file is not used. Only days from the day of the update.
+  Never proof of the file's own date.
+  (4) «دیده شد» with the time is shown to the SENDER only, per recipient by name; the owner or a partner reading other
+  people's messages does not count and is not shown.
+  (5) A NEW invoice without goods between central and a branch: the owner only (button, form, address). Branch managers: central
+  records it with goods. Partners: the way to «فروش به شعبه» they already had. Old ones: visible, counted, edited, approved,
+  refused, voided as before. While the item forms are switched off the central manager keeps the plain form (T-107b).

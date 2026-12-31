@@ -453,6 +453,16 @@ Check the diff for:
      the accountant's page, JSON or log. A price typed by someone who may not see it is ignored.
      (k) A NEW «فاکتور بدون کالا» (purchase or branch invoice) = the owner only; old ones follow the old rules.
      (l) «+ تعریف جدید» gives nobody a new right (`parties.quick`: owner; `personnel.quick`: the right of «new»).
+   T-107c (D-128, owner 1405/10/10):
+     (m) «کل فیش» from the sales file: ONE rule `branch.cash._use_file_slips`. A typed figure on any live report of the day always
+     wins; the file's total counts only when nothing is typed, for the whole day once, never split between lunch and dinner,
+     never stored in a report or an input, only from `file_slips_since`. The day must equal typing the same figure by hand.
+     Any copy, second subtraction, filled older day, or a surplus as large as the sales while a file exists = BLOCKER.
+     (n) It is never proof of the file's own date: `salesfiles.dating` compares `typed_slips` only.
+     (o) A NEW invoice without goods between central and a branch = the owner only (`central.services.can_record_plain`), in
+     button, form and address; approval, refusal, edit and void of old ones unchanged.
+     (p) A helper put above a decorated save function must not take its `@transaction.atomic`: record and audit stay together.
+     (q) The log of refused uploads never holds content of a file and is read by the owner only.
 7. Also: money as float (must be integer rial), calculations in views/templates, missing data shown as 0 instead of
    «داده ثبت نشده» / «ناقص», business rules changed without a D-entry, new tests missing for changed behaviour.
 

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load fa assets %}
+{% load whquick fa assets %}
 {% block title %}برگشت به تأمین‌کننده{% endblock %}
 {% block content %}
 {# T-099 (owner): one job per page (moved from «خرید مرکزی», the same form and the same one save) #}
@@ -23,4 +23,4 @@
 </section>
 
 {% endblock %}
-{% block extra_js %}<script src="{% asset 'js/goodsreturn.js' %}" defer></script>{% endblock %}
+{% block extra_js %}{% quickparty %}<script src="{% asset 'js/quickdef.js' %}" defer></script><script src="{% asset 'js/goodsreturn.js' %}" defer></script>{% endblock %}

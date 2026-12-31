@@ -131,7 +131,7 @@ class SupplierPaymentForm(forms.Form):
                                widget=forms.Select(attrs={"data-pay-side": ""}),
                                error_messages={"required": "اول «مرکزی» یا «شعبه» را انتخاب کنید."})
     counterparty = forms.ModelChoiceField(label="شخص / تأمین‌کننده", queryset=None, empty_label="انتخاب کنید",
-                                          widget=_AccountSelect(attrs={"data-pay-party": "", "data-no-choice": ""}))
+                                          widget=_AccountSelect(attrs={"data-pay-party": "", "data-no-choice": "", "data-quick-party": ""}))
     amount = AmountField(label="مبلغ (ریال)", allow_zero=False)
     day = JalaliDateField(label="تاریخ")
     note = forms.CharField(label="توضیحات (اختیاری)", max_length=300, required=False,

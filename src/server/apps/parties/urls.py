@@ -1,12 +1,13 @@
 from django.urls import path
 
-from . import views
+from . import quick, views
 
 app_name = "parties"
 p = "<slug:location_code>/"
 urlpatterns = [
     path(p + "suppliers/", views.suppliers, name="suppliers"),
     path(p + "suppliers/new/", views.supplier_new, name="supplier_new"),
+    path(p + "suppliers/quick/", quick.branch_party, name="quick_party"),               # T-107b part 9 (owner only)
     path(p + "suppliers/<int:pk>/", views.supplier, name="supplier"),
     path(p + "suppliers/<int:pk>/opening/", views.supplier_opening, name="supplier_opening"),
     path(p + "suppliers/<int:pk>/soft/", views.supplier_soft, name="supplier_soft"),            # T-107b (D-127)

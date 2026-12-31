@@ -1,0 +1,15 @@
+{# T-107b part 9 (D-127): a new counterparty in place, owner only (static/js/quickdef.js) #}
+{% if show %}<dialog class="qd" data-quickdef="party" data-url="{{ url }}" aria-labelledby="qd-party-title">
+  <form method="dialog" class="qd__form" data-qd-form novalidate>
+    <input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf_token }}">
+    <h2 id="qd-party-title">تعریف طرف‌حساب تازه</h2>
+    {% if sides %}<fieldset class="chips-set"><legend>حساب با</legend><div class="chips">
+      <label class="chip"><input type="radio" name="scope" value="central" checked> مرکزی</label>
+      <label class="chip"><input type="radio" name="scope" value="branch"> شعبه</label></div></fieldset>{% endif %}
+    <div class="field"><label for="qd-party-name">نام</label><input id="qd-party-name" name="name" maxlength="120" autocomplete="off" required data-qd-name></div>
+    <div class="qd__similar" data-qd-similar hidden><p class="hint">نام‌های مشابه (برای انتخاب بزنید):</p><ul class="qd__list" data-qd-list></ul></div>
+    <p class="hint">افتتاحیه‌ی حساب را بعداً در صفحه‌ی طرف‌حساب ثبت کنید.</p>
+    <p class="msg msg--error" data-qd-error hidden></p>
+    <div class="form__actions"><button type="button" class="btn btn--primary" data-qd-save>ذخیره و انتخاب</button><button type="button" class="btn btn--ghost" data-qd-cancel>انصراف</button></div>
+  </form>
+</dialog>{% endif %}

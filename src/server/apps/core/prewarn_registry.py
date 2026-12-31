@@ -47,6 +47,7 @@ def _all(state, names):
 REGISTRY = {
     **_all(USES, "finance:card_save exits:goods"),
     **_all(OWN, """branch:expense_create office:purchases office:purchase_edit warehouse:item_new warehouse:quick_item
+                   office:quick_party parties:quick_party personnel:quick
                    parties:supplier_new owner:party_new owner:salary_fix_person"""),   # T-106: its own preview
     **_all(PENDING, """branch:cash_save branch:closing_edit branch:closing_new branch:expense_edit branch:staff_payment branch:receivable_create
                        branch:cash_day_tools central:invoice_new central:invoice_edit central:pay_direct

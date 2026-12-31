@@ -22,6 +22,7 @@
     {% else %}{# T-099 (owner): the supplier with one tap (the most used first) #}
     <fieldset class="field chips-set gp-sup"><legend>از چه کسی؟</legend><div class="chips">
         {% for a in g.accounts %}<label class="chip"><input type="radio" name="account" value="{{ a.pk }}"{% if g.account == a.pk|stringformat:"s" %} checked{% endif %} required> <bdi>{{ a.counterparty.name }}</bdi></label>{% endfor %}
+        {% if user.is_owner %}<button type="button" class="chip" data-quick-chip="party" data-name="account">+ تعریف جدید</button>{% endif %}
       </div></fieldset>{% endif %}
     <div class="field"><label for="gp-date">تاریخ خرید</label>
       <input id="gp-date" name="purchase_date" type="text" class="jdate" dir="ltr" autocomplete="off" readonly value="{{ g.date }}">

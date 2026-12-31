@@ -1,5 +1,7 @@
 from django.urls import path
 
+from apps.parties import quick
+
 from . import office_views as v
 
 app_name = "office"
@@ -10,6 +12,7 @@ urlpatterns = [
     path("more/", v.more, name="more"),
     path("purchases/amount/", v.purchase_amount, name="purchase_amount"),            # T-099: «فاکتور بدون کالا»
     path("purchases/return/", v.purchase_return, name="purchase_return"),            # T-099: «برگشت به تأمین‌کننده»                                              # T-099 (owner)
+    path("purchases/party/quick/", quick.central_party, name="quick_party"),          # T-107b part 9 (owner only)
     path("purchases/return/price/", v.return_price, name="return_price"),            # T-107b part 7 (D-127)
     path("purchases/prices/", v.prices, name="purchase_prices"),                     # T-107b part 8
     path("purchases/<int:pk>/edit/", v.purchase_edit, name="purchase_edit"),

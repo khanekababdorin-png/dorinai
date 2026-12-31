@@ -7,6 +7,7 @@ p = "<slug:location_code>/personnel/"
 urlpatterns = [
     path(p, views.employee_list, name="list"),
     path(p + "new/", views.employee_new, name="new"),
+    path(p + "quick/", views.employee_quick, name="quick"),              # T-107b part 9: the same right as «new»
     path(p + "<int:pk>/", views.employee_detail, name="detail"),
     path(p + "<int:pk>/edit/", views.employee_edit, name="edit"),
     path(p + "<int:pk>/deactivate/", views.employee_deactivate, name="deactivate"),

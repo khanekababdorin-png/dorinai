@@ -4,8 +4,8 @@ T-049 (owner, D-058): the SAME pages serve the central kitchen's staff («پرس
 there the central manager and the owner view and write (allow_kitchen); branch managers get 404."""
 from django.contrib import messages
 from django.db import transaction
-from django.http import FileResponse, Http404
-from django.views.decorators.http import require_POST
+from django.http import FileResponse, Http404, JsonResponse
+from django.views.decorators.http import require_http_methods, require_POST
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -113,6 +113,29 @@ def employee_new(request):
             return redirect(_url("detail", request, e.pk))
     return render(request, "personnel/form.html", {"form": form, "title": "ثبت کارمند جدید",
                                                    "back_url": _url("list", request), **_docs_context()})
+
+
+@branch_access(write=True)
+@require_http_methods(["GET", "POST"])
+def employee_quick(request):
+    """T-107b part 9 (D-127): «+ تعریف جدید» in the staff payment of a card — the same right and the same one save as
+    «ثبت کارمند جدید», with only the required fields; the rest stays «ناقص» until it is completed on the person's page."""
+    from apps.warehouse.quick import rank
+    if request.method == "GET":
+        people = [e for e, _ in services.staff_payment_people(request.location)]
+        return JsonResponse({"similar": [
+            {"id": e.pk, "name": e.payee_label, "group": "", "on": e.is_active, "usable": True}
+            for e in rank(request.GET.get("q", ""), ((e.full_name, e) for e in people))]})
+    P = request.POST
+    form = EmployeeForm({"first_name": P.get("first_name", ""), "last_name": P.get("name", ""),
+                         "nationality": P.get("nationality", ""), "national_id": P.get("national_id", "")})
+    try:
+        if not form.is_valid():
+            raise BusinessError(" ".join(str(e) for errs in form.errors.values() for e in errs))
+        e = services.create_employee(request, location=request.location, data=form.cleaned_data)
+    except BusinessError as err:
+        return JsonResponse({"error": str(err)}, status=400)
+    return JsonResponse({"item": {"id": e.pk, "name": e.payee_label}})
 
 
 @branch_access(write=True, allow_kitchen=True)

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load fa branch_tags %}
+{% load whquick fa branch_tags assets %}
 {% block title %}{{ source.card_label }} — شعبه {{ request.location.name }}{% endblock %}
 {% block content %}
 {# T-029 (owner): like docs/forms/card-gf.jpg / card-bh-ah.jpg. Entry forms at the TOP of the box, every saved entry #}
@@ -58,7 +58,7 @@
       <form method="post" action="{% url 'finance:card_save' request.location.code source.pk %}" class="form form--row" novalidate data-staff-form data-quote-url="{% url 'branch:staff_full_quote' request.location.code %}" data-no-date-banner>
         {% csrf_token %}<input type="hidden" name="action" value="staff"><input type="hidden" name="client_token" value="{{ form_token }}"><input type="hidden" name="date" value="{{ day|jinput }}">
         <div class="field{% if errors.employee %} has-error{% endif %}"><label for="cx-emp">کارمند</label>
-          <select id="cx-emp" name="employee"><option value="">— انتخاب —</option>{% for emp, left in staff_people %}<option value="{{ emp.pk }}"{% if left %} data-left="1"{% endif %}{% if open_form == 'staff' and post.employee == emp.pk|stringformat:"d" %} selected{% endif %}>{{ emp.payee_label }}{% if left %} (ترک کار — فقط تسویه‌ی نهایی){% endif %}</option>{% endfor %}</select>
+          <select id="cx-emp" name="employee" data-quick-person data-no-choice><option value="">— انتخاب —</option>{% for emp, left in staff_people %}<option value="{{ emp.pk }}"{% if left %} data-left="1"{% endif %}{% if open_form == 'staff' and post.employee == emp.pk|stringformat:"d" %} selected{% endif %}>{{ emp.payee_label }}{% if left %} (ترک کار — فقط تسویه‌ی نهایی){% endif %}</option>{% endfor %}</select>
           {% if errors.employee %}<div class="field__error">{{ errors.employee }}</div>{% endif %}</div>
         <div class="field{% if errors.kind %} has-error{% endif %}"><label for="cx-kind">نوع</label>
           <select id="cx-kind" name="kind" data-staff-kind>{% for v, l in staff_kinds %}<option value="{{ v }}"{% if open_form == 'staff' and post.kind == v %} selected{% endif %}>{{ l }}</option>{% endfor %}</select>
@@ -153,3 +153,4 @@
   </ul>
 </section>
 {% endblock %}
+{% block extra_js %}{% if can_edit_day %}{% quickparty %}{% quickperson %}<script src="{% asset 'js/quickdef.js' %}" defer></script>{% endif %}{% endblock %}

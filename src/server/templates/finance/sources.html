@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load whquick assets %}
 {% load fa %}
 {% block title %}خرج‌کردها و موجودی کارت‌ها{% endblock %}
 {% block content %}
@@ -133,3 +134,4 @@
 </section>
 {% endif %}
 {% endblock %}
+{% block extra_js %}{% if request.can_write %}{% quickparty %}<script src="{% asset 'js/quickdef.js' %}" defer></script>{% endif %}{% endblock %}

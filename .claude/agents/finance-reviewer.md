@@ -439,6 +439,20 @@ Check the diff for:
      repeated tap returns the first record, a changed form is refused aloud (`Expense.form_hash`), never dropped silently.
      (e) A split staff payment is one payment: void / delete / source / date always for both rows.
      (f) Real balances typed by people never change through any of this.
+   T-107b (D-127, owner 1405/10/10; replaces «write-off is owner only» of T-075 (a) for soft settlements only):
+     (g) «تسویه نرم» (`parties.soft.settle`, entry `soft=True`) only closes OUR OWN debt: refused for every role, the owner
+     included, when the counterparty owes us; exactly the whole remainder, read again under the lock; the account stays
+     active. It is never a payment: no source, expense, payment sum or invoice sum; never touches branch ↔ central.
+     (h) Who: central accounts = owner and partners only; a branch account = owner, partners, and that branch's manager up
+     to the ONE limit `soft.manager_limit` (default 10,000,000 rial, only the owner changes it, 0 = managers may not).
+     Void: the owner always, others only their own inside the edit window. Any wider path = BLOCKER. The write-off with
+     deactivation stays owner only, in both directions.
+     (i) A goods return: total = weight (or count) × unit price, `warehouse.returns.total`, on the server, rounded once; a
+     typed agreed total wins; no earlier price is never zero; old returns keep their amount; stock and debt move once.
+     (j) A unit price reaches only the owner and the central side (`returns.sees_unit_price`): never a branch manager's or
+     the accountant's page, JSON or log. A price typed by someone who may not see it is ignored.
+     (k) A NEW «فاکتور بدون کالا» (purchase or branch invoice) = the owner only; old ones follow the old rules.
+     (l) «+ تعریف جدید» gives nobody a new right (`parties.quick`: owner; `personnel.quick`: the right of «new»).
 7. Also: money as float (must be integer rial), calculations in views/templates, missing data shown as 0 instead of
    «داده ثبت نشده» / «ناقص», business rules changed without a D-entry, new tests missing for changed behaviour.
 

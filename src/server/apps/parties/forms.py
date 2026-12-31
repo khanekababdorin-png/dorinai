@@ -62,7 +62,8 @@ ENTRY_KINDS = [(k, v) for k, v in CounterpartyEntry.Kind.choices if k in ("invoi
 class CentralPurchaseForm(forms.Form):
     """T-075 (owner): «فاکتور خرید مرکزی» — only the supplier (central accounts only), invoice date and amount.
     The «باز هم ثبت شود» button (name confirm_similar) follows the similar-invoice warning; client_token = one save."""
-    account = forms.ModelChoiceField(label="تأمین‌کننده‌ی مرکزی", queryset=None, empty_label="انتخاب کنید")
+    account = forms.ModelChoiceField(label="تأمین‌کننده‌ی مرکزی", queryset=None, empty_label="انتخاب کنید",
+                                     widget=forms.Select(attrs={"data-quick-party": "", "data-no-choice": ""}))
     entry_date = JalaliDateField(label="تاریخ فاکتور")
     amount = AmountField(label="مبلغ (ریال)", allow_zero=False)
     client_token = forms.CharField(widget=forms.HiddenInput, max_length=64, required=False)
@@ -76,7 +77,8 @@ class CentralPurchaseForm(forms.Form):
 class SupplierReturnForm(forms.Form):
     """T-088 (owner): «مرجوعی بار» — goods central hands back to a CENTRAL supplier. Supplier, return date and amount
     are required; the delivery it belongs to, the description and the weight are optional (information only)."""
-    account = forms.ModelChoiceField(label="تأمین‌کننده‌ی مرکزی", queryset=None, empty_label="انتخاب کنید")
+    account = forms.ModelChoiceField(label="تأمین‌کننده‌ی مرکزی", queryset=None, empty_label="انتخاب کنید",
+                                     widget=forms.Select(attrs={"data-quick-party": "", "data-no-choice": ""}))
     entry_date = JalaliDateField(label="تاریخ مرجوعی")
     return_of = forms.ModelChoiceField(label="مربوط به کدام بار (اختیاری)", queryset=None, required=False,
                                        empty_label="— مشخص نیست —")

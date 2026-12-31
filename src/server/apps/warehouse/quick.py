@@ -38,15 +38,16 @@ def _norm(s):
     return re.sub(r"\s+", " ", s).strip()
 
 
-def similar(q, limit=8):
-    """Items whose name looks like `q`: starts with it, contains it, or shares a word — closest first."""
+def rank(q, rows, limit=8):
+    """THE ONE «similar names» rule: `rows` = (name, object); starts with `q`, contains it, or shares a word — closest
+    first. T-107b part 9: also for counterparties and staff."""
     n = _norm(q)
     if len(n) < 2:
         return []
     words = {w for w in n.split() if len(w) >= 2}
     scored = []
-    for it in Item.objects.select_related("group"):
-        name = _norm(it.name)
+    for raw, it in rows:
+        name = _norm(raw)
         if name == n:
             s = 0
         elif name.startswith(n) or n.startswith(name):
@@ -59,8 +60,13 @@ def similar(q, limit=8):
             continue
         scored.append((s, len(name), it))
     scored.sort(key=lambda x: (x[0], x[1]))
+    return [it for _, _, it in scored[:limit]]
+
+
+def similar(q, limit=8):
+    """Items whose name looks like `q`, closest first."""
     return [{"id": it.pk, "name": it.name, "group": it.group.name if it.group_id else "", "on": it.is_active}
-            for _, _, it in scored[:limit]]
+            for it in rank(q, ((i.name, i) for i in Item.objects.select_related("group")), limit)]
 
 
 def item_json(it):

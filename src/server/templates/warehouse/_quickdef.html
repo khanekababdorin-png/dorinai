@@ -1,5 +1,5 @@
 {# T-095 (owner) part E: «+ تعریف جدید» in place — name, group and unit only; similar names first (static/js/quickdef.js). #}
-{% if show %}<dialog class="qd" id="quickdef" data-quickdef data-url="{{ url }}" aria-labelledby="qd-title">
+{% if show %}<dialog class="qd" id="quickdef" data-quickdef="item" data-url="{{ url }}" aria-labelledby="qd-title">
   <form method="dialog" class="qd__form" data-qd-form novalidate>
     <input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf_token }}">
     <h2 id="qd-title">تعریف کالای تازه</h2>

@@ -2,6 +2,7 @@
 import uuid
 
 from django.core.exceptions import PermissionDenied
+from django.test import TestCase
 from django.utils import timezone
 
 from apps.accounts.models import Role, User
@@ -336,3 +337,82 @@ class SoftSettleTests(SoftBase):
                                                               "reason": "x", "action": "save"})
             e.refresh_from_db()
             self.assertEqual((e.amount, e.is_void), (7_000, False))
+
+
+class QuickDefineTests(TestCase):
+    """Part 9: «+ تعریف جدید» on the money pages gives nobody a new right."""
+
+    def setUp(self):
+        from apps.accounts.models import Role, User
+        from apps.core.models import Location
+        self.locs = {c: Location.objects.get(code=c) for c in ("shahin", "shahrara", "fatemi")}
+        mk = lambda n, r, loc=None: User.objects.create_user(n, password="x-Quick-107", role=r, location=loc)  # noqa: E731
+        self.owner, self.cm = mk("q_owner", Role.OWNER), mk("q_cm", Role.CENTRAL_MANAGER)
+        self.partner, self.acct = mk("q_partner", Role.PARTNER), mk("q_acct", Role.ACCOUNTANT)
+        self.mgr = {c: mk(f"q_{c}", Role.BRANCH_MANAGER, loc) for c, loc in self.locs.items()}
+
+    def test_counterparty_owner_only(self):
+        from django.urls import reverse
+        from apps.parties.models import Counterparty, PartyAccount
+        central = reverse("office:quick_party")
+        for user in (self.cm, self.partner, self.acct, *self.mgr.values()):
+            self.client.force_login(user)
+            for url in (central, *(reverse("parties:quick_party", args=[c]) for c in self.locs)):
+                self.assertIn(self.client.get(url, {"q": "نام"}).status_code, (403, 404))
+                self.assertIn(self.client.post(url, {"name": "نام تازه", "scope": "branch"}).status_code, (403, 404))
+        self.assertFalse(Counterparty.objects.filter(name="نام تازه").exists())
+        self.client.force_login(self.owner)
+        r = self.client.post(central, {"name": "نام تازه"}).json()["item"]
+        acc = PartyAccount.objects.get(pk=r["id"])
+        self.assertEqual((acc.location_id, acc.counterparty.name), (None, "نام تازه"))
+        self.assertEqual(self.client.post(central, {"name": "نام تازه"}).status_code, 400)          # never twice
+        self.assertEqual(self.client.get(central, {"q": "نام تازه"}).json()["similar"][0]["id"], acc.pk)
+        for code, loc in self.locs.items():
+            url = reverse("parties:quick_party", args=[code])
+            s = self.client.get(url, {"q": "نام تازه", "scope": "branch"}).json()["similar"][0]
+            self.assertFalse(s["usable"])                                                        # no account with this branch yet
+            item = self.client.post(url, {"name": "نام تازه", "scope": "branch"}).json()["item"]
+            self.assertEqual((item["id"], item["side"]), (acc.counterparty_id, "branch"))
+            self.assertTrue(PartyAccount.objects.filter(counterparty=acc.counterparty, location=loc).exists())
+            self.assertTrue(self.client.get(url, {"q": "نام تازه", "scope": "branch"}).json()["similar"][0]["usable"])
+
+    def test_employee_same_right_as_the_new_page(self):
+        from django.urls import reverse
+        from apps.personnel.models import Employee
+        data = {"first_name": "آزمون", "name": "نمونه", "nationality": "foreign"}
+        for code, loc in self.locs.items():
+            url = reverse("personnel:quick", args=[code])
+            others = [m for c, m in self.mgr.items() if c != code]
+            for user in (self.cm, self.partner, self.acct, *others):
+                self.client.force_login(user)
+                same = self.client.get(reverse("personnel:new", args=[code])).status_code
+                self.assertEqual(self.client.get(url).status_code, same, (code, user.username))
+            self.client.force_login(self.mgr[code])
+            item = self.client.post(url, data).json()["item"]
+            self.assertEqual(Employee.objects.get(pk=item["id"]).location, loc)
+            self.assertEqual(self.client.post(url, data).status_code, 400)                       # same name, same branch
+            self.assertEqual(self.client.post(url, {**data, "name": "دیگر", "nationality": "iranian"}).status_code, 400)
+            self.assertEqual(self.client.get(url, {"q": "آزمون نمونه"}).json()["similar"][0]["id"], item["id"])
+
+    def test_buttons_only_where_the_right_exists(self):
+        from django.urls import reverse
+        self.client.force_login(self.owner)
+        for name in ("office:purchases", "office:purchase_return", "office:purchase_amount"):
+            self.assertContains(self.client.get(reverse(name)), 'data-quickdef="party"')
+        self.client.force_login(self.cm)
+        for name in ("office:purchases", "office:purchase_return"):
+            r = self.client.get(reverse(name))
+            self.assertNotContains(r, 'data-quickdef="party"')
+            self.assertNotContains(r, "data-quick-chip")
+        from apps.branch.models import PaymentSource
+        for code, loc in self.locs.items():
+            src = PaymentSource.objects.filter(location=loc, is_active=True).exclude(code="cash").order_by("pk").first()
+            url = reverse("finance:card", args=[code, src.pk])
+            self.client.force_login(self.mgr[code])
+            r = self.client.get(url)
+            self.assertNotContains(r, 'data-quickdef="party"')
+            self.assertContains(r, 'data-quickdef="person"')
+            self.client.force_login(self.owner)
+            r = self.client.get(url)
+            self.assertContains(r, 'data-quickdef="party"')
+            self.assertContains(r, 'data-quickdef="person"')

@@ -318,6 +318,8 @@ def return_details(e) -> str:
         parts.append(e.stock_item.name)
     if e.weight_kg is not None:
         parts.append(f"{e.weight_kg.normalize():f} کیلوگرم")
+    elif e.stock_item_id and e.stock_qty is not None:                  # T-107b: a counted item
+        parts.append(f"{e.stock_qty.normalize():f} {e.stock_item.unit_word}")
     if e.return_of_id:
         parts.append(f"مربوط به بار {jalali.format_date(e.return_of.entry_date)} ({format_amount(e.return_of.amount)} ریال"
                      + ("، آن فاکتور باطل‌شده" if e.return_of.is_void else "") + ")")
@@ -915,6 +917,27 @@ def _check_return(acc, entry_date, weight_kg, return_of, kept_link=False):
             raise BusinessError("تاریخ مرجوعی نمی‌تواند قبل از تاریخ همان بار باشد.")
 
 
+def _return_amount(item, weight_kg, count, unit_price, amount):
+    """T-107b part 7: checks the figures of a return and gives its total: the agreed amount as typed, else weight / count ×
+    unit price. A missing price is never zero."""
+    from apps.warehouse import returns
+    if count is not None:
+        if item is None or not item.is_piece:
+            raise BusinessError("تعداد فقط برای کالای عددی است؛ وزن را بنویسید.")
+        if count <= 0 or count != int(count):
+            raise BusinessError(f"«{item.name}»: تعداد باید عدد صحیح و بیشتر از صفر باشد.")
+    if unit_price is not None and unit_price <= 0:
+        raise BusinessError("قیمت واحد باید بیشتر از صفر باشد (یا خالی بماند).")
+    if amount is not None:
+        return amount
+    if item is not None and returns.by_count(item) and count is None:
+        raise BusinessError(f"«{item.name}»: تعداد را بنویسید.")
+    out = returns.total(count if count is not None else weight_kg, unit_price)
+    if out is None:
+        raise BusinessError("مقدار و قیمت واحد را بنویسید، یا مبلغ توافقی را.")
+    return out
+
+
 GOODS_MSG = "این فاکتور از «ثبت خرید» کالا آمده است؛ کالا و بدهی با هم فقط در صفحهٔ همان خرید اصلاح یا باطل می‌شوند."
 
 
@@ -928,7 +951,7 @@ def is_goods_entry(entry) -> bool:
 @transaction.atomic
 def save_entry(request, *, acc, entry=None, kind, entry_date, amount, description="", external_ref="",
                payment_source=None, client_token=None, weight_kg=None, return_of=None, goods=False,
-               stock_item=None):
+               stock_item=None, count=None, unit_price=None):
     """Create or correct an invoice / manual payment of ONE account. A correction keeps the before/after values in the
     audit log; the date limits apply to both the old and the new date. A payment needs a main source of the branch.
     T-075: a central PURCHASE invoice may also be recorded by the central manager (can_write_central_purchase); it
@@ -937,6 +960,8 @@ def save_entry(request, *, acc, entry=None, kind, entry_date, amount, descriptio
     lowers central's debt to that supplier once; no payment source, never a payment (touches no card or cash).
     T-093b (D-112): a «مرجوعی بار» may name the item (`stock_item`) + its kg: the same goods also leave central's stock
     (warehouse.stock reads the entry). Without an item: exactly as before. The debt effect never depends on it.
+    T-107b (D-127): a return may carry `unit_price` (one kg / piece): without a typed `amount` the total is calculated HERE,
+    weight (or `count` of a counted item) × unit price (warehouse.returns.total). A typed amount is the agreed total.
     T-093a: `goods=True` only from warehouse.purchases (the goods purchase writes its ONE entry here); every other
     caller is refused for an entry that belongs to a goods purchase."""
     if entry is not None and not goods and is_goods_entry(entry):
@@ -950,6 +975,10 @@ def save_entry(request, *, acc, entry=None, kind, entry_date, amount, descriptio
         raise BusinessError("حذف اختلاف اصلاح نمی‌شود؛ در صورت نیاز آن را باطل کنید.")
     if entry is not None and entry.kind != kind and CounterpartyEntry.Kind.SUPPLIER_RETURN in (entry.kind, kind):
         raise BusinessError("نوع این رویداد عوض نمی‌شود؛ آن را باطل کنید و دوباره ثبت کنید.")
+    if kind == CounterpartyEntry.Kind.SUPPLIER_RETURN:
+        amount = _return_amount(stock_item, weight_kg, count, unit_price, amount)
+    else:
+        count = unit_price = None
     if not amount or amount <= 0:
         raise BusinessError("مبلغ باید بیشتر از صفر باشد.")
     if kind == CounterpartyEntry.Kind.SUPPLIER_RETURN:
@@ -961,9 +990,11 @@ def save_entry(request, *, acc, entry=None, kind, entry_date, amount, descriptio
     if stock_item is not None:
         if not stock_item.is_goods:          # T-093g: every stocked group (never an additive)
             raise BusinessError("کالای مرجوعی را از فهرست کالاهای انبار انتخاب کنید.")
-        if weight_kg is None:
+        if weight_kg is None and count is None:
             raise BusinessError("برای کم شدن از موجودی، وزن کالا را هم بنویسید (یا کالا را خالی بگذارید).")
-        if entry is not None and (entry.stock_item_id, entry.weight_kg) == (stock_item.pk, weight_kg):
+        if count is not None:            # T-107b: a counted item — the pieces as typed
+            stock_qty = count
+        elif entry is not None and (entry.stock_item_id, entry.weight_kg) == (stock_item.pk, weight_kg):
             stock_qty = entry.stock_qty          # unchanged goods keep the amount they were saved with
         if stock_qty is None:
             from apps.warehouse.stock import return_qty
@@ -989,7 +1020,8 @@ def save_entry(request, *, acc, entry=None, kind, entry_date, amount, descriptio
         payment_source = None
     data = {"kind": kind, "entry_date": entry_date, "amount": amount, "description": description.strip()[:300],
             "external_ref": external_ref.strip()[:60], "payment_source": payment_source,
-            "weight_kg": weight_kg, "return_of": return_of, "stock_item": stock_item, "stock_qty": stock_qty}
+            "weight_kg": weight_kg, "return_of": return_of, "stock_item": stock_item, "stock_qty": stock_qty,
+            "unit_price": unit_price}
     if entry is None:
         entry = CounterpartyEntry(counterparty=acc.counterparty, account=acc, location=acc.location,
                                   created_by=request.user, client_token=client_token or None)

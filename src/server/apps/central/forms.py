@@ -40,7 +40,8 @@ class ReturnForm(forms.Form):
     category = forms.ChoiceField(label="نوع اقلام", choices=CentralInvoice.Category.choices)
     description = forms.CharField(label="شرح اقلام برگشتی", max_length=300, widget=forms.TextInput(
         attrs={"autocomplete": "off", "data-suggest": "return.description"}))
-    amount = AmountField(label="مبلغ (ریال)", allow_zero=False)
+    amount = AmountField(label="مبلغ (ریال)", allow_zero=False, required=False)
+    unit_price = AmountField(label="قیمت واحد — فی (ریال)", allow_zero=False, required=False)
     external_ref = forms.CharField(label="شماره‌ی سند برگشت / فاکتور مرجع (اختیاری)", max_length=64, required=False,
                                    widget=forms.TextInput(attrs={"dir": "ltr", "autocomplete": "off"}))
     note = forms.CharField(label="توضیحات (اختیاری)", max_length=500, required=False,
@@ -50,7 +51,7 @@ class ReturnForm(forms.Form):
     stock_item = forms.ModelChoiceField(label="کالا (اختیاری، برای موجودی)", queryset=None, required=False,
                                         empty_label="— بدون کالا —")
 
-    def __init__(self, *args, keep=None, **kwargs):
+    def __init__(self, *args, keep=None, sees_price=False, **kwargs):
         super().__init__(*args, **kwargs)
         from apps.warehouse.forms import QtyField
         from apps.warehouse.stock import stock_items
@@ -61,7 +62,18 @@ class ReturnForm(forms.Form):
         self.fields["stock_item"].queryset = qs.order_by("group__sort_order", "sort_order", "id")
         self.fields["stock_item"].label_from_instance = lambda i: f"{i.name} ({i.get_unit_display()})"
         self.fields["stock_qty"] = QtyField(label="مقدار کالا (کیلو، یا عدد برای کالای عددی)")
-        self.order_fields(["return_date", "category", "description", "amount", "stock_item", "stock_qty", "external_ref", "note"])
+        # T-107b (D-127): quantity × the price of the branch's last confirmed invoice; who may not see a unit price gets
+        # only the total (no such field in the page)
+        if not sees_price:
+            del self.fields["unit_price"]
+        self.fields["amount"].help_text = ("با کالا و مقدار، مبلغ خودکار از آخرین فاکتور تأییدشده حساب می‌شود؛ فقط اگر مبلغ "
+                                           "دیگری توافق شده است اینجا بنویسید.")
+        for name, mark in (("return_date", "date"), ("stock_item", "item"), ("stock_qty", "weight"), ("unit_price", "price"),
+                           ("amount", "amount")):
+            if name in self.fields:
+                self.fields[name].widget.attrs["data-ret"] = mark
+        self.order_fields(["return_date", "stock_item", "stock_qty", "unit_price", "amount", "category", "description",
+                           "external_ref", "note"])
 
     def clean(self):
         d = super().clean()

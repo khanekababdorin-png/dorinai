@@ -272,6 +272,9 @@ class CentralReturn(VoidableModel):
     stock_item = models.ForeignKey("warehouse.Item", null=True, blank=True, on_delete=models.PROTECT, related_name="+",
                                    verbose_name="کالا (اختیاری)")
     stock_qty = models.DecimalField("مقدار (کیلو یا عدد)", max_digits=12, decimal_places=3, null=True, blank=True)
+    # T-107b (D-127): the unit price (one kg / piece) the total was made with; empty = only a total was typed (all old
+    # returns). Seen only where a unit price may be seen (warehouse.returns.sees_unit_price); never re-calculates `amount`.
+    unit_price = models.BigIntegerField("قیمت واحد (ریال)", null=True, blank=True, editable=False)
     updated_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     updated_at = models.DateTimeField(null=True, blank=True)
 
@@ -287,7 +290,8 @@ class CentralReturn(VoidableModel):
         return {"number": self.number, "date": self.return_date.isoformat(), "category": self.category,
                 "description": self.description, "amount": self.amount, "external_ref": self.external_ref,
                 "note": self.note, "is_void": self.is_void, "void_reason": self.void_reason,
-                "stock_item": self.stock_item_id, "stock_qty": None if self.stock_qty is None else str(self.stock_qty)}
+                "stock_item": self.stock_item_id, "stock_qty": None if self.stock_qty is None else str(self.stock_qty),
+                **({"unit_price": self.unit_price} if self.unit_price is not None else {})}
 
 
 class CentralPayment(VoidableModel):

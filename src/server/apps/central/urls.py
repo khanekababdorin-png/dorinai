@@ -15,6 +15,7 @@ urlpatterns = [
     path(p + "invoice-changes/<int:pk>/approve/", views.change_approve, name="change_approve"),      # T-066 (D-084)
     path(p + "invoice-changes/<int:pk>/reject/", views.change_reject, name="change_reject"),
     path(p + "returns/new/", views.return_form, name="return_new"),
+    path(p + "returns/price/", views.return_price, name="return_price"),               # T-107b part 7 (D-127)
     path(p + "returns/<int:pk>/", views.return_detail, name="return_detail"),
     path(p + "returns/<int:pk>/edit/", views.return_form, name="return_edit"),
     path(p + "returns/<int:pk>/void/", views.return_void, name="return_void"),

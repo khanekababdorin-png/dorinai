@@ -402,11 +402,31 @@ def record_transfer_invoice(request, *, location, invoice_date, amount, descript
 RETURN_FIELDS = ("return_date", "category", "description", "amount", "external_ref", "note")
 
 
+def return_figures(user, location, ret, data):
+    """T-107b part 7 (D-127): (unit price, total) of a return. Total = the agreed amount when typed, else quantity × unit
+    price (warehouse.returns.total). The price: typed by someone who may see it; for everyone else the server's own — the
+    one the record already has for that item, else the branch's last confirmed invoice. None = not known (never zero)."""
+    from apps.warehouse import returns
+    item, qty, price = data.get("stock_item"), data.get("stock_qty"), data.get("unit_price")
+    if item is None:
+        return None, data.get("amount")
+    if not returns.sees_unit_price(user):
+        price = (ret.unit_price if ret is not None and ret.stock_item_id == item.pk and ret.unit_price is not None
+                 else returns.branch_price(item, location, data.get("return_date")))
+    amount = data.get("amount")
+    return price, amount if amount is not None else returns.total(qty, price)
+
+
 @transaction.atomic
 def save_return(request, *, location, ret: CentralReturn | None, data: dict) -> CentralReturn:
     """Records / corrects a goods return (reduces the debt, no payment). Same date rules as invoices."""
     check_edit_day(request.user, location, data["return_date"])
-    if data["amount"] is None or data["amount"] <= 0:
+    price, amount = return_figures(request.user, location, ret, data)
+    data = {**data, "amount": amount}
+    if data["amount"] is None:
+        raise BusinessError("قیمت قبلی برای این کالا پیدا نشد؛ مبلغ را بنویسید." if data.get("stock_item") else
+                            "مبلغ را بنویسید (یا کالا و مقدار را انتخاب کنید).")
+    if data["amount"] <= 0:
         raise BusinessError("مبلغ باید بیشتر از صفر باشد.")
     if ret is None:
         ret = CentralReturn(location=location, created_by=request.user)
@@ -427,7 +447,7 @@ def save_return(request, *, location, ret: CentralReturn | None, data: dict) -> 
             raise BusinessError("مقدار کالای برگشتی را بنویسید (یا کالا را خالی بگذارید).")
         if item.is_piece and qty != qty.to_integral_value():
             raise BusinessError(f"«{item.name}»: تعداد عدد باید عدد صحیح باشد.")
-    ret.stock_item, ret.stock_qty = item, qty
+    ret.stock_item, ret.stock_qty, ret.unit_price = item, qty, price
     ret.save()
     audit.log(request, action, obj=ret, location=location, before=before, after=ret.snapshot(),
               summary=f"برگشت کالا به مرکزی {ret.number}: {format_amount(ret.amount)} ریال — {ret.description}")

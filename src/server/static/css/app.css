@@ -1413,6 +1413,12 @@ label, dt, th, .lrow__main, .entry-row__title, .party-list__name { font-weight: 
 .tl--ret > details { border-inline-start-color: var(--gold); }
 .tl--ret .tl__amt { color: var(--gold-dark); }
 .tl--off { --tl-bg: #f3f0f8; --tl-ink: #4a3b66; }
+/* T-107b: rows of a goods invoice / return inside the history, the live total of a return, the price comparison */
+.goods-rows { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 8px; }
+.goods-rows li { border-bottom: 1px solid rgba(120, 90, 40, .25); padding-bottom: 6px; }
+.goods-rows__meta { font-size: 1rem; }
+.ret-total { font-size: 1.2rem; color: var(--ruby-800); margin: 4px 0 12px; }
+.ret-total strong { font-size: 1.5rem; }
 .tl--off > details { border-inline-start-color: #5b4a7a; }
 .tl--wait { --tl-bg: #f6f4f2; --tl-ink: #5e4d51; }
 .tl--wait > details, .tl--wait .tl__date { border-style: dashed; }

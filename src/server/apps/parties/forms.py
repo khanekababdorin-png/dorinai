@@ -82,19 +82,27 @@ class SupplierReturnForm(forms.Form):
                                        empty_label="— مشخص نیست —")
     description = forms.CharField(label="شرح", max_length=300, required=False,
                                   widget=forms.TextInput(attrs={"autocomplete": "off", "placeholder": "مثلاً ضایعات مرغ"}))
-    weight_kg = forms.DecimalField(label="وزن (کیلوگرم، اختیاری)", required=False, min_value=0, max_digits=9,
+    weight_kg = forms.DecimalField(label="وزن (کیلوگرم)", required=False, min_value=0, max_digits=9,
                                    decimal_places=2,
                                    widget=forms.TextInput(attrs={"inputmode": "decimal", "dir": "ltr", "autocomplete": "off"}))
     # T-093b (owner, D-112): optional item — with its weight the same goods also leave central's stock
     stock_item = forms.ModelChoiceField(label="کالا (اختیاری)", queryset=None, required=False, empty_label="— بدون کالا —",
                                         help_text="با انتخاب کالا، همین وزن از موجودی سردخانه‌ی مرکزی هم کم می‌شود.")
-    amount = AmountField(label="مبلغ (ریال)", allow_zero=False)
+    # T-107b (D-127): weight / count × unit price = the total (calculated on the server); or the agreed total typed
+    count = forms.IntegerField(label="تعداد (کالای عددی)", required=False, min_value=1, max_value=999999,
+                               widget=forms.TextInput(attrs={"inputmode": "numeric", "dir": "ltr", "autocomplete": "off"}))
+    unit_price = AmountField(label="قیمت واحد — فی (ریال)", allow_zero=False, required=False)
+    amount = AmountField(label="مبلغ توافقی (ریال، اختیاری)", allow_zero=False, required=False,
+                         help_text="فقط اگر با تأمین‌کننده روی مبلغ دیگری توافق شده است.")
     client_token = forms.CharField(widget=forms.HiddenInput, max_length=64, required=False)
 
-    field_order = ["account", "entry_date", "return_of", "stock_item", "weight_kg", "description", "amount"]
+    field_order = ["account", "entry_date", "stock_item", "weight_kg", "count", "unit_price", "amount", "return_of", "description"]
 
     def __init__(self, *args, accounts=None, deliveries=None, items=None, **kwargs):
         super().__init__(*args, **kwargs)
+        for name, mark in (("account", "account"), ("entry_date", "date"), ("stock_item", "item"), ("weight_kg", "weight"),
+                           ("count", "count"), ("unit_price", "price"), ("amount", "amount")):
+            self.fields[name].widget.attrs["data-ret"] = mark
         self.fields["stock_item"].queryset = items
         self.fields["account"].queryset = accounts
         self.fields["account"].label_from_instance = lambda a: a.counterparty.name
@@ -116,8 +124,13 @@ class SupplierReturnForm(forms.Form):
         acc, rof = d.get("account"), d.get("return_of")
         if acc and rof and rof.account_id != acc.pk:
             self.add_error("return_of", "این بار مال تأمین‌کننده‌ی انتخاب‌شده نیست.")
-        if d.get("stock_item") and d.get("weight_kg") is None and "weight_kg" not in self.errors:
-            self.add_error("weight_kg", "برای کم شدن از موجودی، وزن کالا را هم بنویسید (یا کالا را خالی بگذارید).")
+        item, counted = d.get("stock_item"), d.get("count") is not None
+        if item and not counted and d.get("weight_kg") is None and not {"weight_kg", "count"} & set(self.errors):
+            from apps.warehouse.returns import by_count
+            self.add_error("count" if by_count(item) else "weight_kg",
+                           "برای کم شدن از موجودی، مقدار کالا را هم بنویسید (یا کالا را خالی بگذارید).")
+        if d.get("amount") is None and d.get("unit_price") is None and not {"amount", "unit_price"} & set(self.errors):
+            self.add_error("unit_price", "قیمت واحد را بنویسید (یا مبلغ توافقی را).")
         return d
 
 

@@ -5,6 +5,7 @@ from datetime import timedelta
 
 from django.contrib import messages
 from django.db import transaction
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -247,7 +248,13 @@ def return_form(request, pk=None):
         return redirect("central:return_detail", location_code=loc.code, pk=ret.pk)
     initial = {k: getattr(ret, k) for k in services.RETURN_FIELDS + ("stock_item", "stock_qty")} if ret else {
         "return_date": timezone.localdate()}
-    form = ReturnForm(request.POST or None, initial=initial, keep=ret.stock_item_id if ret else None)
+    from apps.warehouse import returns
+    if ret and ret.unit_price is not None:              # T-107b: the box is only for an amount agreed apart from the product
+        initial["unit_price"] = ret.unit_price
+        if ret.amount == returns.total(ret.stock_qty, ret.unit_price):
+            initial["amount"] = None
+    form = ReturnForm(request.POST or None, initial=initial, keep=ret.stock_item_id if ret else None,
+                      sees_price=returns.sees_unit_price(request.user))
     back = reverse("central:return_detail", kwargs={"location_code": loc.code, "pk": ret.pk}) if ret else _home(loc)
     if request.method == "POST" and form.is_valid():
         try:
@@ -261,17 +268,50 @@ def return_form(request, pk=None):
             return redirect("central:return_detail", location_code=loc.code, pk=ret.pk)
     return render(request, "finance/owner_form.html", {
         "form": form, "back_url": back,
+        "return_url": reverse("central:return_price", args=[loc.code]) + (f"?ret={ret.pk}" if ret else ""),
         "title": f"ویرایش برگشت کالا {ret.number}" if ret else "ثبت برگشت کالا به مرکزی",
         "what": "برای کالایی که شعبه به مرکزی پس می‌دهد. بدهی شعبه به مرکزی را بدون هیچ پرداختی کم می‌کند؛ "
                 "پرداخت نیست و از هیچ منبعی پول خارج نمی‌کند."})
 
 
+@branch_access(write=True)
+def return_price(request):
+    """T-107b part 7 — GET: the total of a return to central (and, only for who may see it, the unit price). No save."""
+    from apps.core.money import parse_amount
+    from apps.warehouse import pricing, returns
+    from apps.warehouse.models import Item
+    g, loc = request.GET, request.location
+    item = Item.objects.filter(pk=int(g["item"])).first() if (g.get("item") or "").isdigit() else None
+    ret = CentralReturn.objects.filter(pk=int(g["ret"]), location=loc).first() if (g.get("ret") or "").isdigit() else None
+    try:
+        day = jalali.parse(g.get("date") or "")
+    except ValueError:
+        day = timezone.localdate()
+    sees = returns.sees_unit_price(request.user)
+    out, last = {"counted": False, "total": None, "from": ""}, returns.branch_price(item, loc, day)
+    try:
+        qty = pricing.parse_qty(g.get("qty"), whole=bool(item and item.is_piece))
+        price = parse_amount(g["price"]) if sees and (g.get("price") or "").strip() else None
+        out["total"] = services.return_figures(request.user, loc, ret, {
+            "stock_item": item, "stock_qty": qty, "unit_price": price, "return_date": day})[1]
+    except (ValueError, pricing.LineError):
+        pass
+    if item is not None:
+        out["from"] = "از آخرین فاکتور تأییدشده‌ی این کالا" if last else "فاکتور قبلی ندارد؛ مبلغ را بنویسید."
+    if sees:
+        out["price"] = last
+    r = JsonResponse(out)
+    r["Cache-Control"] = "no-store"
+    return r
+
+
 @branch_access()
 def return_detail(request, pk):
     loc = request.location
+    from apps.warehouse.returns import sees_unit_price
     ret = get_object_or_404(CentralReturn.objects.select_related("created_by", "updated_by", "voided_by"), pk=pk, location=loc)
     return render(request, "central/return_detail.html", {
-        "ret": ret, "can_edit": not ret.is_void and request.can_write and can_edit_day(request.user, loc, ret.return_date),
+        "ret": ret, "sees_price": sees_unit_price(request.user), "can_edit": not ret.is_void and request.can_write and can_edit_day(request.user, loc, ret.return_date),
         "files": file_services.attachments_for(ret), "link": file_services.link_key(ret), "history": _history(ret)})
 
 

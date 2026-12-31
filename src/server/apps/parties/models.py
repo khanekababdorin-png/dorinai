@@ -199,6 +199,9 @@ class CounterpartyEntry(VoidableModel):
     stock_item = models.ForeignKey("warehouse.Item", null=True, blank=True, on_delete=models.PROTECT, related_name="+",
                                    verbose_name="کالا")
     stock_qty = models.DecimalField("مقدار کم‌شده از موجودی", max_digits=12, decimal_places=3, null=True, blank=True)
+    # T-107b (D-127): the unit price (one kg / piece) the total was made with; empty = only a total was typed (all old
+    # returns). Seen only where a unit price may be seen (warehouse.returns.sees_unit_price); never re-calculates `amount`.
+    unit_price = models.BigIntegerField("قیمت واحد (ریال)", null=True, blank=True, editable=False)
 
     class Meta:
         ordering = ["-entry_date", "-id"]
@@ -216,7 +219,8 @@ class CounterpartyEntry(VoidableModel):
                 "external_ref": self.external_ref, "payment_source": self.payment_source_id, "is_void": self.is_void, "void_reason": self.void_reason,
                 "weight_kg": str(self.weight_kg) if self.weight_kg is not None else None, "return_of": self.return_of_id,
                 "stock_item": self.stock_item_id, "stock_qty": str(self.stock_qty) if self.stock_qty is not None else None,
-                **({"soft": True} if self.soft else {})}
+                **({"soft": True} if self.soft else {}),
+                **({"unit_price": self.unit_price} if self.unit_price is not None else {})}
 
 
 class Barat(VoidableModel):

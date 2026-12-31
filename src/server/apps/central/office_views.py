@@ -8,7 +8,7 @@ is shown read-only (amount + status, `services.balance`); its details and action
 Layout is ready for a future warehouse tab (itemised invoices); no warehouse code exists."""
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
-from django.http import Http404
+from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -590,10 +590,51 @@ def _return_form(request, parties, data, entry=None):
                               deliveries=deliveries.order_by("-entry_date", "-id"), prefix="ret",
                               initial={"account": entry.account_id, "entry_date": entry.entry_date,
                                        "return_of": entry.return_of_id, "description": entry.description,
-                                       "weight_kg": entry.weight_kg, "amount": entry.amount,
+                                       "weight_kg": entry.weight_kg, "unit_price": entry.unit_price,
+                                       "count": int(entry.stock_qty) if entry.weight_kg is None and entry.stock_qty else None,
+                                       "amount": None if _is_product(entry) else entry.amount,
                                        "stock_item": entry.stock_item_id})
     form.fields["account"].disabled = True          # another supplier = void and record again
     return form
+
+
+def _is_product(entry):
+    """The saved total is exactly weight / count × unit price (then the «agreed amount» box stays empty when editing)."""
+    from apps.warehouse import returns
+    return entry.amount == returns.total(entry.weight_kg if entry.weight_kg is not None else entry.stock_qty, entry.unit_price)
+
+
+@central_office_required
+def return_price(request):
+    """T-107b part 7 — GET: the starting unit price of a return to a supplier (last purchase from that supplier, else the
+    last purchase of the item, with its date and supplier) and the total of what is typed. Nothing is saved."""
+    from apps.core.money import parse_amount
+    from apps.parties import services as parties
+    from apps.warehouse import pricing, returns
+    from apps.warehouse.models import Item
+    g = request.GET
+    item = Item.objects.filter(pk=int(g["item"])).first() if (g.get("item") or "").isdigit() else None
+    acc = parties.central_purchase_accounts().filter(pk=int(g["account"])).first() if (g.get("account") or "").isdigit() else None
+    try:
+        day = jalali.parse(g.get("date") or "")
+    except ValueError:
+        day = timezone.localdate()
+    out = {"counted": bool(item and returns.by_count(item)), "price": None, "from": "", "total": None}
+    f = returns.supplier_price(item, acc, day)
+    if f is not None:
+        out["price"] = f.price
+        out["from"] = (f"آخرین خرید از همین تأمین‌کننده: {jalali.format_date(f.day)}" if f.own else
+                       f"از این تأمین‌کننده خریدی نیست؛ آخرین خرید: «{f.supplier}»، {jalali.format_date(f.day)}")
+    elif item is not None:
+        out["from"] = "خرید قبلی ندارد؛ قیمت را بنویسید."
+    try:
+        qty = pricing.parse_qty(g.get("qty"), whole=out["counted"])
+        out["total"] = returns.total(qty, parse_amount(g["price"])) if (g.get("price") or "").strip() else None
+    except (ValueError, pricing.LineError):
+        pass
+    r = JsonResponse(out)
+    r["Cache-Control"] = "no-store"
+    return r
 
 
 def _return_save(request, form, entry=None):
@@ -606,7 +647,7 @@ def _return_save(request, form, entry=None):
                                   kind=CounterpartyEntry.Kind.SUPPLIER_RETURN, entry_date=d["entry_date"],
                                   amount=d["amount"], description=d.get("description") or "",
                                   weight_kg=d.get("weight_kg"), return_of=d.get("return_of"),
-                                  stock_item=d.get("stock_item"),
+                                  stock_item=d.get("stock_item"), count=d.get("count"), unit_price=d.get("unit_price"),
                                   client_token=(d.get("client_token") or None) if entry is None else None)
     except BusinessError as err:
         form.add_error(None, str(err))

@@ -255,7 +255,8 @@ def _writeoff_page(request, *, cp=None, acc=None, back):
     """T-075 (owner): deactivation with an open balance. Lists the open accounts; the OWNER may write off the leftover
     (either direction) with a reason and a clear confirmation — one new entry each — and deactivate in one step."""
     accs = [acc] if acc is not None else list(PartyAccount.objects.filter(counterparty=cp).select_related("location", "counterparty"))
-    rows = [{"acc": a, "a": services.account(a), "problem": services.open_balance_problem(a)} for a in accs]
+    figures = services.accounts(accs)
+    rows = [{"acc": a, "a": figures[a.pk], "problem": services.open_balance_problem(a, figures[a.pk])} for a in accs]
     rows = [r for r in rows if r["problem"]]
     error = None
     if request.method == "POST" and request.user.is_owner:
@@ -294,8 +295,10 @@ def party_list(request):
     # (with central / with each branch, labelled); details and history open from the name. Deactivated ones (or a
     # deactivated account) only in the separate «غیرفعال» list, where the owner can reactivate them.
     central, branch, inactive = [], [], []
-    for cp in Counterparty.objects.order_by("name"):
-        ov = services.overview(cp)
+    cps = list(Counterparty.objects.order_by("name"))
+    overviews = services.overviews(cps)                 # T-109: every balance of the page read together
+    for cp in cps:
+        ov = overviews[cp.pk]
         accs = ([ov.central] if ov.central else []) + list(ov.branches)
         if not cp.is_active:
             inactive.append({"cp": cp, "what": "طرف‌حساب غیرفعال", "open": [a for a in accs if a.balance]})
@@ -544,7 +547,7 @@ def owner_balances(request):
     else:
         code = ""
     return render(request, "parties/balances.html", {
-        "accounts": [services.account(a) for a in qs], "branches": branches, "branch": code})
+        "accounts": list(services.accounts(qs).values()), "branches": branches, "branch": code})
 
 
 # ------------------------------------------------------------------ branch pages (own branch only)
@@ -558,7 +561,7 @@ def _branch_acc(request, pk):
 @branch_access()
 def suppliers(request):
     loc = request.location
-    accounts = [services.account(a) for a in services.branch_accounts(loc)]
+    accounts = list(services.accounts(services.branch_accounts(loc)).values())
     # T-047 (owner): names only; «ثبت فاکتور» / «پرداخت» are at the top of each account's page (replaces the T-008
     # inline form in the list). The inactive accounts in one collapsed group.
     inactive = [a for a in accounts if not (a.acc.is_active and a.acc.counterparty.is_active)]

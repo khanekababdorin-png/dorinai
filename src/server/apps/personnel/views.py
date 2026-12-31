@@ -319,7 +319,13 @@ def _detail(request, pk, pay_post=None, pay_error=""):
     from django.db.models import prefetch_related_objects
     prefetch_related_objects([e], "salary_rates", "periods")     # T-106: the salary history read ONCE for every month
     jy, jm = _month_from_query(request)
-    sal = services.month_salary(e, jy, jm)
+    salaries = {}                    # T-109: each month of the page is worked out once
+
+    def salary_of(m):
+        if m not in salaries:
+            salaries[m] = services.month_salary(e, *m)
+        return salaries[m]
+    sal = salary_of((jy, jm))
     periods = list(e.periods.all())
     last_resign = next((p for p in reversed(periods) if p.end_kind == EmploymentPeriod.EndKind.RESIGN), None)
     status, final = services.employment_status(e)         # T-050 (D-060): one rule for the shown status
@@ -332,7 +338,7 @@ def _detail(request, pk, pay_post=None, pay_error=""):
                                                  and not e.is_central) else None
     # T-042 (D-051): last month's computed remaining (settled in the next month, by the 10th) — shown at the top
     lm = services.shift_month(*cur, -1)
-    last = services.month_salary(e, *lm) if e.is_active else None
+    last = salary_of(lm) if e.is_active else None
 
     payments = services.all_payments(e)                  # T-050 (owner): all payments, newest first
     _split_partners(payments)
@@ -342,7 +348,7 @@ def _detail(request, pk, pay_post=None, pay_error=""):
     if e.hire_date:
         m, first = cur, services.month_of(e.hire_date)
         while m >= first and len(months) < 36:
-            r = services.month_salary(e, *m)
+            r = salary_of(m)
             if not r.out_of_period:
                 months.append({"sal": r, "describe": services.describe(r),
                                "absence": [d for d in r.days if d.kind == AttendanceDay.Kind.ABSENCE],
@@ -364,7 +370,7 @@ def _detail(request, pk, pay_post=None, pay_error=""):
         "absence_days": [d for d in (getattr(sal, "days", None) or []) if d.kind == AttendanceDay.Kind.ABSENCE],
         "docs": documents.documents_of(e, include_void=request.user.is_owner),       # T-067 (D-087)
         "history": AuditLog.objects.filter(object_type="Employee", object_id=str(e.pk)).select_related("actor"),
-        "balance": services.employee_balance(e, salaries={(x["sal"].jy, x["sal"].jm): x["sal"] for x in months}),
+        "balance": services.employee_balance(e, salaries=salaries),
         "months": months,                                                               # T-089
         "salary_history": sorted(e.salary_rates.all(), key=lambda r: (r.from_month is not None, r.from_month)),  # T-106
         "salary_fix_url": (reverse("owner:salary_fix_person", args=[e.pk]) if request.user.is_owner else ""),

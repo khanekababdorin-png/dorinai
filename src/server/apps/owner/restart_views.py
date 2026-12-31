@@ -47,7 +47,7 @@ _CENTRAL_DIR = {"settled": "settled", "we_owe": "branch_owes", "party_owes": "ce
 
 @owner_required
 def restart_list(request):
-    rows = [{"t": t, "op": t.current(), "balance": t.balance(), "can_undo": svc.can_undo(t)} for t in svc.all_targets()]
+    rows = svc.list_rows(svc.all_targets())
     groups = [("منابع اصلی شعب", [r for r in rows if r["t"].kind == "source"]),
               ("حساب شعبه‌ها با مرکزی", [r for r in rows if r["t"].kind == "central"]),
               ("حساب طرف‌حساب‌ها (مرکزی و هر شعبه جدا)", [r for r in rows if r["t"].kind == "party"])]
@@ -151,8 +151,10 @@ class StartForm(forms.Form):
 
 @owner_required
 def start_list(request):
-    groups = [(title, [{"t": t, "op": t.current(), "started": svc.can_undo(t)} for t in targets])
-              for title, targets in svc.start_targets()]
+    groups = svc.start_targets()
+    rows = iter(svc.list_rows([t for _, targets in groups for t in targets]))       # T-109: read together, same order
+    groups = [(title, [{"t": t, "op": r["op"], "started": r["can_undo"]} for t, r in zip(targets, rows)])
+              for title, targets in groups]
     return render(request, "owner/start_list.html", {"groups": groups})
 
 

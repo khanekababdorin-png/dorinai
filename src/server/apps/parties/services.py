@@ -84,21 +84,27 @@ def current_opening(acc):
     return acc.openings.filter(superseded_at__isnull=True).first()
 
 
-def _payment_lines(acc):
+def _counted_lines():
     """T-014a: a row pays the account stored on the row (branch or central), not the POS's default account."""
     from apps.branch.services import counted_q            # T-024: rows of deleted / covered reports never count
-    return (CashClosingPersonLine.objects.filter(counted_q(), account=acc, superseded_at__isnull=True)
-            .select_related("closing__location", "person", "created_by"))
+    return CashClosingPersonLine.objects.filter(counted_q(), superseded_at__isnull=True)
+
+
+def _payment_lines(acc):
+    return _counted_lines().filter(account=acc).select_related("closing__location", "person", "created_by")
 
 
 def _entries(acc):
     return CounterpartyEntry.objects.filter(account=acc, is_void=False).select_related("location", "created_by")
 
 
-def _expense_barats(acc):
+def _live_expense_barats():
     """Barats paid from an expense: their own row is the payment to the supplier (central accounts only)."""
-    return Barat.objects.filter(account=acc, is_void=False, source_kind=Barat.SourceKind.EXPENSE).select_related(
-        "location", "created_by", "expense")
+    return Barat.objects.filter(is_void=False, source_kind=Barat.SourceKind.EXPENSE)
+
+
+def _expense_barats(acc):
+    return _live_expense_barats().filter(account=acc).select_related("location", "created_by", "expense")
 
 
 def balance_label(value, acc=None):
@@ -165,29 +171,61 @@ class Account:
         return "" if b is None else "بدهکار" if b > 0 else "طلبکار" if b < 0 else "تسویه"
 
 
+def _from_start(date_field, starts):
+    """Q of the records inside the current opening's period: `starts` = {opening start date or None: [account ids]}
+    (None = no opening: every record). One OR per DISTINCT start date."""
+    q = Q(pk__in=[])
+    for start, ids in starts.items():
+        part = Q(account_id__in=ids)
+        q |= part & Q(**{f"{date_field}__gte": start}) if start is not None else part
+    return q
+
+
+def accounts(accs, as_of: date | None = None) -> dict:
+    """THE ONE calculation of supplier accounts: {account id: Account} for a list of accounts on one date, read together
+    (T-109: 4 queries whatever the number of accounts). Totals straight from the database; `account` below is this for
+    one account, so a list and a single page can never differ. Nothing is stored or kept between requests."""
+    accs = list(accs)
+    if not accs:
+        return {}
+    ids = [a.pk for a in accs]
+    openings = {}
+    for op in CounterpartyOpening.objects.filter(account_id__in=ids, superseded_at__isnull=True):   # = current_opening
+        openings.setdefault(op.account_id, op)
+    starts = {}
+    for pk in ids:
+        starts.setdefault(openings[pk].start_date if pk in openings else None, []).append(pk)
+
+    def sums(qs, date_field, *by):
+        """{(account id, *by): (Σ from the opening's start on, Σ of every record)} up to `as_of`."""
+        if as_of:
+            qs = qs.filter(**{f"{date_field}__lte": as_of})
+        rows = (qs.filter(account_id__in=ids).order_by().values("account_id", *by)
+                .annotate(counted=Sum("amount", filter=_from_start(date_field, starts)), every=Sum("amount")))
+        return {tuple(r[k] for k in ("account_id", *by)): (r["counted"] or 0, r["every"] or 0) for r in rows}
+
+    lines = sums(_counted_lines(), "closing__business_date")
+    entries = sums(CounterpartyEntry.objects.filter(is_void=False), "entry_date", "kind")
+    barats = sums(_live_expense_barats(), "barat_date")
+    K, none = CounterpartyEntry.Kind, (0, 0)
+    out = {}
+    for a in accs:
+        def kind(k):
+            return entries.get((a.pk, k), none)
+        paid = [lines.get((a.pk,), none), kind(K.PAYMENT), barats.get((a.pk,), none)]
+        op = openings.get(a.pk)
+        if op is not None:
+            op.account = a
+        out[a.pk] = Account(a, op, payments=sum(p[0] for p in paid), invoices=kind(K.INVOICE)[0],
+                            payments_all=sum(p[1] for p in paid),
+                            writeoffs=kind(K.WRITEOFF_UP)[0] - kind(K.WRITEOFF_DOWN)[0],      # T-075
+                            returns=kind(K.SUPPLIER_RETURN)[0])                                # T-088 «مرجوعی بار»
+    return out
+
+
 def account(acc, as_of: date | None = None) -> Account:
-    """Totals straight from the database (aggregates)."""
-    op = current_opening(acc)
-    lines = _payment_lines(acc)
-    pays = _entries(acc).filter(kind=CounterpartyEntry.Kind.PAYMENT)
-    invs = _entries(acc).filter(kind=CounterpartyEntry.Kind.INVOICE)
-    barats = _expense_barats(acc)
-    w_down = _entries(acc).filter(kind=CounterpartyEntry.Kind.WRITEOFF_DOWN)     # T-075 owner write-offs
-    w_up = _entries(acc).filter(kind=CounterpartyEntry.Kind.WRITEOFF_UP)
-    rets = _entries(acc).filter(kind=CounterpartyEntry.Kind.SUPPLIER_RETURN)      # T-088 «مرجوعی بار»
-    if as_of:
-        lines, pays = lines.filter(closing__business_date__lte=as_of), pays.filter(entry_date__lte=as_of)
-        invs, barats = invs.filter(entry_date__lte=as_of), barats.filter(barat_date__lte=as_of)
-        w_down, w_up = w_down.filter(entry_date__lte=as_of), w_up.filter(entry_date__lte=as_of)
-        rets = rets.filter(entry_date__lte=as_of)
-    payments_all = sum_amount(lines) + sum_amount(pays) + sum_amount(barats)
-    if op:
-        lines, pays = lines.filter(closing__business_date__gte=op.start_date), pays.filter(entry_date__gte=op.start_date)
-        invs, barats = invs.filter(entry_date__gte=op.start_date), barats.filter(barat_date__gte=op.start_date)
-        w_down, w_up = w_down.filter(entry_date__gte=op.start_date), w_up.filter(entry_date__gte=op.start_date)
-        rets = rets.filter(entry_date__gte=op.start_date)
-    return Account(acc, op, sum_amount(lines) + sum_amount(pays) + sum_amount(barats), sum_amount(invs), payments_all,
-                   sum_amount(w_up) - sum_amount(w_down), sum_amount(rets))
+    """One account: `accounts` for a single account (a page with several accounts calls `accounts` ONCE)."""
+    return accounts([acc], as_of)[acc.pk]
 
 
 @dataclass
@@ -205,10 +243,22 @@ class Overview:
         return sum(a.balance for a in self.branches)
 
 
+def overviews(cps) -> dict:
+    """T-109: {counterparty id: Overview} for a list page, every account read together."""
+    accs = {}
+    for a in PartyAccount.objects.filter(counterparty__in=[cp.pk for cp in cps]).select_related("location", "counterparty"):
+        accs.setdefault(a.counterparty_id, []).append(a)
+    figures = accounts([a for rows in accs.values() for a in rows])
+    out = {}
+    for cp in cps:
+        rows = accs.get(cp.pk, [])
+        out[cp.pk] = Overview(cp, next((figures[a.pk] for a in rows if a.is_central), None),
+                              [figures[a.pk] for a in rows if not a.is_central])
+    return out
+
+
 def overview(cp) -> Overview:
-    accs = list(PartyAccount.objects.filter(counterparty=cp).select_related("location", "counterparty"))
-    central = next((account(a) for a in accs if a.is_central), None)
-    return Overview(cp, central, [account(a) for a in accs if not a.is_central])
+    return overviews([cp])[cp.pk]
 
 
 def writeoff_direction(signed) -> str:
@@ -492,10 +542,10 @@ def name_history(cp):
     return out
 
 
-def open_balance_problem(acc):
+def open_balance_problem(acc, a=None):
     """T-075 (owner): why `acc` may NOT be deactivated now, or None. An account with a non-zero balance, or with
-    records but no opening (balance unknown, «ناقص»), is open. Read only."""
-    a = account(acc)
+    records but no opening (balance unknown, «ناقص»), is open. Read only. `a` = its Account, when already read."""
+    a = account(acc) if a is None else a
     if a.balance is None:
         return f"{acc}: {NO_OPENING_MSG}" if account_has_history(acc) else None
     if a.balance:
@@ -511,7 +561,9 @@ DEACTIVATE_HINT = named("اول حساب را تسویه کنید. اگر فقط
 
 
 def _check_can_deactivate(accs):
-    problems = [p for p in (open_balance_problem(a) for a in accs) if p]
+    accs = list(accs)
+    figures = accounts(accs)
+    problems = [p for p in (open_balance_problem(a, figures[a.pk]) for a in accs) if p]
     if problems:
         raise BusinessError("مانده‌ی باز دارد و غیرفعال نمی‌شود: " + "؛ ".join(problems) + ". " + DEACTIVATE_HINT)
 
@@ -1506,13 +1558,11 @@ class SupplierDebts:
 def central_supplier_debts(as_of: date | None = None) -> SupplierDebts:
     """Central's debt to each central supplier, from THE ONE `account` calculation above. Active accounts, plus
     inactive ones that still have a non-zero balance (so no debt disappears from the owner's card)."""
-    rows = []
-    for acc in (PartyAccount.objects.filter(location__isnull=True).select_related("counterparty")
-                .order_by("counterparty__name")):
-        a = account(acc, as_of)
-        if (acc.is_active and acc.counterparty.is_active) or a.balance:
-            rows.append(a)
-    return SupplierDebts(rows)
+    accs = list(PartyAccount.objects.filter(location__isnull=True).select_related("counterparty")
+                .order_by("counterparty__name"))
+    figures = accounts(accs, as_of)
+    return SupplierDebts([figures[a.pk] for a in accs
+                          if (a.is_active and a.counterparty.is_active) or figures[a.pk].balance])
 
 
 def manager_central_debts(user, location) -> dict:
@@ -1525,10 +1575,10 @@ def manager_central_debts(user, location) -> dict:
     if (location is None or not getattr(user, "is_branch_manager", False) or user.location_id != location.pk
             or not location.branch_ops_enabled):
         return {}
-    today = timezone.localdate()
-    accs = (user.central_debt_accounts.filter(location__isnull=True, is_active=True, counterparty__is_active=True)
-            .select_related("counterparty").order_by("counterparty__name"))
-    return {acc.counterparty_id: account(acc, today) for acc in accs}
+    accs = list(user.central_debt_accounts.filter(location__isnull=True, is_active=True, counterparty__is_active=True)
+                .select_related("counterparty").order_by("counterparty__name"))
+    figures = accounts(accs, timezone.localdate())
+    return {a.counterparty_id: figures[a.pk] for a in accs}
 
 
 def central_debt_text(a) -> str:
@@ -1559,15 +1609,11 @@ def branch_supplier_debts(location, *, with_inactive_balances=False) -> Supplier
     (today's balance, the same figure as the branch's «طرف‌حساب‌ها» page). Active accounts; with
     `with_inactive_balances` (owner) also inactive ones that still have a non-zero balance — the same rule as
     central_supplier_debts. Read only."""
-    rows = []
-    for acc in branch_accounts(location).order_by("counterparty__name"):
-        active = acc.is_active and acc.counterparty.is_active
-        if not active and not with_inactive_balances:
-            continue
-        a = account(acc)
-        if active or a.balance:
-            rows.append(a)
-    return SupplierDebts(rows)
+    accs = [a for a in branch_accounts(location).order_by("counterparty__name")
+            if with_inactive_balances or (a.is_active and a.counterparty.is_active)]
+    figures = accounts(accs)
+    return SupplierDebts([figures[a.pk] for a in accs
+                          if (a.is_active and a.counterparty.is_active) or figures[a.pk].balance])
 
 
 def largest_debt_first(rows):

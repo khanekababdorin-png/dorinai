@@ -142,14 +142,41 @@ def all_targets():
     return out
 
 
+def list_rows(targets):
+    """T-109: [{t, op, balance, can_undo}] of the owner's list pages, read together: the same figures as Target.balance /
+    Target.current / can_undo of each one (each kind from its ONE calculation, for a list of accounts)."""
+    today = timezone.localdate()
+    of = {kind: [t.obj for t in targets if t.kind == kind] for kind in ("source", "party", "central")}
+    ledgers, accs, cen = finance.ledgers_for(of["source"]), parties.accounts(of["party"]), central.balances(of["central"])
+    logs = {}
+    for log in AuditLog.objects.filter(action="account.restart").order_by("-id"):
+        logs.setdefault((log.object_type, log.object_id), log)
+    rows = []
+    for t in targets:
+        pk = t.obj.pk
+        if t.kind == "source":
+            op, balance = ledgers[pk].opening_obj, finance.card_balance(t.obj, today, ledgers[pk])[0]
+        elif t.kind == "party":
+            op, balance = accs[pk].opening, accs[pk].balance
+        elif t.kind == "central":
+            op, balance = cen[pk].opening_obj, cen[pk].balance
+        else:
+            op, balance = t.current(), None              # an employee: the list shows no balance (it is on the page)
+        rows.append({"t": t, "op": op, "balance": balance,
+                     "can_undo": _can_undo(logs.get((type(t.obj).__name__, str(pk))), op)})
+    return rows
+
+
 def _last_restart(t: Target):
     return (AuditLog.objects.filter(action="account.restart", object_type=type(t.obj).__name__,
                                     object_id=str(t.obj.pk)).order_by("-id").first())
 
 
 def can_undo(t: Target) -> bool:
-    log = _last_restart(t)
-    cur = t.current()
+    return _can_undo(_last_restart(t), t.current())
+
+
+def _can_undo(log, cur) -> bool:
     return bool(log and cur and (log.after or {}).get("opening") == cur.pk)
 
 

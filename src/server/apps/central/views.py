@@ -522,9 +522,9 @@ def payment_edit(request, pk):
 def owner_overview(request):
     as_of = _day(request) if request.GET.get("date") else None
     today = timezone.localdate()
-    branches = []
-    for loc in Location.objects.filter(kind=Location.Kind.BRANCH, is_active=True):
-        branches.append({"location": loc, "balance": services.balance(loc, as_of) if loc.branch_ops_enabled else None})
+    locs = list(Location.objects.filter(kind=Location.Kind.BRANCH, is_active=True))
+    figures = services.balances([loc for loc in locs if loc.branch_ops_enabled], as_of)
+    branches = [{"location": loc, "balance": figures.get(loc.pk)} for loc in locs]
     live = [b["balance"] for b in branches if b["balance"]]
     total = {"invoices": sum(b.invoices for b in live), "payments": sum(b.payments for b in live),
              "returns": sum(b.returns for b in live), "central_expenses": sum(b.central_expenses for b in live),

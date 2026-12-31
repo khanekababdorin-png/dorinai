@@ -126,7 +126,7 @@ def build(user, *, now: datetime | None = None) -> dict:
 
     if user.is_owner:
         from apps.core.disk import free_space
-        ctx.update(_owner_extras(day, locs))
+        ctx.update(_owner_extras(day, locs, windows))
         ctx["disk"] = free_space()                      # T-093c (item 14)
     return ctx
 
@@ -305,7 +305,7 @@ def central_costs(day, locs) -> list:
     return out
 
 
-def _owner_extras(day, locs) -> dict:
+def _owner_extras(day, locs, windows) -> dict:
     """The owner only: «منتظر شما» (everything that waits for an owner action) and the closed «سایر» part (old
     dashboard items that have no window yet — nothing is lost)."""
     from apps.branch import services as branch
@@ -333,4 +333,4 @@ def _owner_extras(day, locs) -> dict:
     waiting["invoice_count"] = len(waiting["invoices"]) + len(waiting["changes"])     # a count of items, not money
     return {
         "waiting": waiting,
-        "expenses": [(loc, branch.day_summary(loc, day)) for loc in locs],    }
+        "expenses": [(loc, branch.day_summary(loc, day, windows[loc.pk])) for loc in locs],    }

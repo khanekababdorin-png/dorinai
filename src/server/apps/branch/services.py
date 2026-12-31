@@ -359,14 +359,20 @@ class DaySummary:
         return [CashClosing.Shift(v).label for v in SPLIT if v not in real]
 
 
-def day_summary(location, day: date) -> DaySummary:
+def day_summary(location, day: date, window=None) -> DaySummary:
+    """T-109: `window` = the branch's reports already read by the page (branch.cash.CashWindow); same figures."""
     s = DaySummary(location_id=location.id, day=day)
-    closings = list(CashClosing.objects.filter(location=location, business_date=day, is_void=False).order_by("shift"))
+    if window is not None and window.covers(day):
+        closings, sales_of = window.closings(day), lambda c: window.figures(c)[1]["sales"]
+        closings = [closings[k] for k in sorted(closings)]
+    else:
+        closings, sales_of = list(CashClosing.objects.filter(location=location, business_date=day, is_void=False)
+                                  .order_by("shift")), closing_sales
     if closings:
         total = 0
         full = [c for c in closings if c.shift == FULL]
         for c in (full or closings):     # T-024: «کل شیفت» is the whole day; a shift beside it is inside it
-            v = closing_sales(c)
+            v = sales_of(c)
             if v is None:          # misconfigured form: never show a partial number as if complete
                 total = None
                 break
@@ -517,11 +523,24 @@ def default_allowance() -> int:
 def daily_allowance(location, source=None) -> int:
     """T-060 (owner, D-074): THE ONE daily shortage alert limit (rial) of a card / POS (`source`) or of the branch's cash
     report (`source` None): the owner's «حد هشدار کسری» value, else default_allowance()."""
+    if source is not None:
+        return card_allowances([source])[source.pk]
+    return cash_allowances([location])[location.pk]
+
+
+def card_allowances(sources) -> dict:
+    """T-109: {card id: its daily allowance} for a list of cards in one query (the rule of daily_allowance)."""
     from .models import ShortageAllowance
-    q = ShortageAllowance.objects.filter(source=source) if source is not None else \
-        ShortageAllowance.objects.filter(location=location, source__isnull=True)
-    a = q.first()
-    return a.amount if a is not None else default_allowance()
+    typed = dict(ShortageAllowance.objects.filter(source__in=[s.pk for s in sources]).values_list("source_id", "amount"))
+    return {s.pk: typed.get(s.pk, default_allowance()) for s in sources}
+
+
+def cash_allowances(locations) -> dict:
+    """T-109: {branch id: the daily allowance of its cash report} in one query (the rule of daily_allowance)."""
+    from .models import ShortageAllowance
+    typed = dict(ShortageAllowance.objects.filter(location__in=[l.pk for l in locations], source__isnull=True)
+                 .values_list("location_id", "amount"))
+    return {l.pk: typed.get(l.pk, default_allowance()) for l in locations}
 
 
 def shortage_threshold(location=None) -> int:
@@ -604,19 +623,21 @@ def open_shortage_alerts():
     """T-054: the cash alerts the owner has not seen: amount above the branch's threshold and different from the amount
     seen. T-060 (D-073): CASH only — the daily card alert (D-066) is replaced by the month-to-date card alert
     (finance.services.card_mtd_alerts, computed live); old card rows stay stored but are no longer shown."""
-    from .cash import day_total
+    from .cash import day_complete
     from .models import CashShortageAlert
     rows = list(CashShortageAlert.objects.filter(source__isnull=True, amount__gt=0).select_related("location"))
-    limits = {}
+    limits = cash_allowances({a.location_id: a.location for a in rows}.values())
     out = []
     for a in rows:
-        if a.location_id not in limits:
-            limits[a.location_id] = shortage_threshold(a.location)
         if a.amount > limits[a.location_id] and a.seen_amount != a.amount:
             a.allowed = limits[a.location_id]
             out.append(a)
+    closings = {}              # T-109: the reports of those days in one query
+    for c in CashClosing.objects.filter(location__in={a.location_id for a in out}, is_void=False,
+                                        business_date__in={a.business_date for a in out}):
+        closings.setdefault((c.location_id, c.business_date), {})[c.shift] = c
     for a in out:              # finance-reviewer W2: a day with one shift only / auto-created report = «ناقص»
-        a.incomplete = not day_total(a.location, a.business_date).complete
+        a.incomplete = not day_complete(closings.get((a.location_id, a.business_date), {}))
     return out
 
 

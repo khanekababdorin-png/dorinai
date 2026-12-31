@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import Q, Sum
 from django.utils import timezone
 
 from apps.branch import services as branch_services
@@ -85,12 +85,20 @@ def current_opening(location):
     return CentralOpening.objects.filter(location=location, superseded_at__isnull=True).first()
 
 
+def _all_central_expense_exits():
+    from apps.finance.models import SourceExit          # local import: finance.views imports this module
+    return SourceExit.objects.filter(title__in=SourceExit.CENTRAL_EXPENSE_TITLES)
+
+
 def central_expense_exits(location):
     """T-010a: exits of the branch whose title is a central expense («خروج مرکزی»): money the branch paid on behalf of
     central from one of its sources. Read from apps/finance, never copied, so an exit edit/void is reflected at once.
     Same sign as a payment: it lowers the branch's debt to central (or raises central's debt to the branch)."""
-    from apps.finance.models import SourceExit          # local import: finance.views imports this module
-    return SourceExit.objects.filter(location=location, title__in=SourceExit.CENTRAL_EXPENSE_TITLES)
+    return _all_central_expense_exits().filter(location=location)
+
+
+def _all_central_staff_payments():
+    return Expense.objects.filter(employee__location__kind=Location.Kind.KITCHEN)
 
 
 def central_staff_payments(location):
@@ -99,7 +107,7 @@ def central_staff_payments(location):
     Expense of the card), shows in the person's salary window, and — read here, never copied — lowers the branch's
     debt to central by the same amount. It stays OUT of the branch's expense totals (branch.services
     central_settlement_total / with_central_used) and can never be used as a «پرداخت به مرکزی» source."""
-    return Expense.objects.filter(location=location, employee__location__kind=Location.Kind.KITCHEN)
+    return _all_central_staff_payments().filter(location=location)
 
 
 def paid_central_costs(location, first: date | None = None, last: date | None = None):
@@ -131,26 +139,42 @@ def paid_central_costs(location, first: date | None = None, last: date | None = 
     return out
 
 
+def balances(locations, as_of: date | None = None) -> dict:
+    """THE ONE branch–central balance (branch tab, owner pages): {branch id: Balance} for a list of branches on one date,
+    read together (T-109: 6 queries whatever the number of branches). Only CONFIRMED invoices count (T-012)."""
+    ids = [loc.pk for loc in locations]
+    openings = {}
+    for op in CentralOpening.objects.filter(location_id__in=ids, superseded_at__isnull=True):     # = current_opening
+        openings.setdefault(op.location_id, op)
+
+    def sums(qs, date_field):
+        """{branch id: Σ amount} of the live records from the branch's opening on, up to `as_of`."""
+        span = Q(pk__in=[])
+        for pk in ids:
+            one = Q(location_id=pk)
+            span |= one & Q(**{f"{date_field}__gte": openings[pk].start_date}) if pk in openings else one
+        qs = qs.filter(span, is_void=False)
+        if as_of:
+            qs = qs.filter(**{f"{date_field}__lte": as_of})
+        return dict(qs.order_by().values("location_id").annotate(s=Sum("amount")).values_list("location_id", "s"))
+
+    inv = sums(CentralInvoice.objects.filter(status=CentralInvoice.Status.CONFIRMED), "invoice_date")
+    pay = sums(CentralPayment.objects.all(), "paid_on")
+    ret = sums(CentralReturn.objects.all(), "return_date")
+    cex = sums(_all_central_expense_exits(), "exit_date")
+    stf = sums(_all_central_staff_payments(), "expense_date")
+    out = {}
+    for pk in ids:
+        op = openings.get(pk)
+        opening = op.signed_amount if op and not (as_of and as_of < op.start_date) else 0
+        out[pk] = Balance(inv.get(pk) or 0, pay.get(pk) or 0, as_of, opening, op, ret.get(pk) or 0, cex.get(pk) or 0,
+                          stf.get(pk) or 0)
+    return out
+
+
 def balance(location, as_of: date | None = None) -> Balance:
-    """THE ONE branch–central balance (branch tab, owner pages). Only CONFIRMED invoices count (T-012)."""
-    inv = CentralInvoice.objects.filter(location=location, is_void=False, status=CentralInvoice.Status.CONFIRMED)
-    pay = CentralPayment.objects.filter(location=location, is_void=False)
-    ret = CentralReturn.objects.filter(location=location, is_void=False)
-    cex = central_expense_exits(location).filter(is_void=False)
-    stf = central_staff_payments(location).filter(is_void=False)
-    op = current_opening(location)
-    opening = 0
-    if op:
-        inv, pay = inv.filter(invoice_date__gte=op.start_date), pay.filter(paid_on__gte=op.start_date)
-        ret, cex = ret.filter(return_date__gte=op.start_date), cex.filter(exit_date__gte=op.start_date)
-        stf = stf.filter(expense_date__gte=op.start_date)
-        opening = op.signed_amount if not (as_of and as_of < op.start_date) else 0
-    if as_of:
-        inv, pay, ret = inv.filter(invoice_date__lte=as_of), pay.filter(paid_on__lte=as_of), ret.filter(return_date__lte=as_of)
-        cex, stf = cex.filter(exit_date__lte=as_of), stf.filter(expense_date__lte=as_of)
-    return Balance(inv.aggregate(s=Sum("amount"))["s"] or 0, pay.aggregate(s=Sum("amount"))["s"] or 0, as_of,
-                   opening, op, ret.aggregate(s=Sum("amount"))["s"] or 0, cex.aggregate(s=Sum("amount"))["s"] or 0,
-                   stf.aggregate(s=Sum("amount"))["s"] or 0)
+    """One branch: `balances` for a single branch."""
+    return balances([location], as_of)[location.pk]
 
 
 def ledger(location, as_of: date | None = None):
@@ -1030,8 +1054,10 @@ class DebtSummary:
 
 
 def branches_debt(locations, as_of: date | None = None) -> DebtSummary:
-    """Every branch's balance with central from THE ONE `balance` above; nothing new is calculated or stored."""
-    return DebtSummary([(loc, balance(loc, as_of)) for loc in locations])
+    """Every branch's balance with central from THE ONE `balances` above; nothing new is calculated or stored."""
+    locations = list(locations)
+    figures = balances(locations, as_of)
+    return DebtSummary([(loc, figures[loc.pk]) for loc in locations])
 
 
 # ------------------------------------------------------------------ T-029: payment of the debt, recorded directly

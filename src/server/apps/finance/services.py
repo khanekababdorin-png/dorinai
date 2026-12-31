@@ -1129,7 +1129,7 @@ def card_shortage_applies(source) -> bool:
     return source.kind != PaymentSource.Kind.CASH
 
 
-def card_month_to_date(source, day, ledger: SourceLedger | None = None):
+def card_month_to_date(source, day, ledger: SourceLedger | None = None, allowance: int | None = None):
     """T-060 (owner, D-072/D-073): the card's cumulative «کسر / اضافه» from the 1st of the Jalali month to `day`, over
     the days whose real balance is entered; other days are skipped (never 0) and counted as missing (days before the
     card's opening do not exist and are not missing).
@@ -1142,7 +1142,8 @@ def card_month_to_date(source, day, ledger: SourceLedger | None = None):
     allowed = the card's daily allowance (branch.services.daily_allowance) × the day number of the month; over =
     cumulative shortage above it. Surplus never alerts. Read only.
     T-071: the system balances come from ONE SourceLedger (built here unless the caller passes one); the strip stays
-    MONTHLY (it restarts on the 1st) — only the reading is faster."""
+    MONTHLY (it restarts on the 1st) — only the reading is faster. T-109: the last real balance before the month comes
+    from the same ledger; `allowance` = the card's daily allowance already read (branch.services.card_allowances)."""
     from apps.branch.services import MtdCell, daily_allowance, mtd_days
     led = ledger if ledger is not None else SourceLedger(source)
     days = mtd_days(day)
@@ -1151,13 +1152,8 @@ def card_month_to_date(source, day, ledger: SourceLedger | None = None):
         days = [d for d in days if d >= start]
     reals = {d: a for d, a in led.reals_mtd.items() if days[0] <= d <= day and (start is None or d >= start)} \
         if days else {}
-    prev = None
-    if days:                       # the original query (same pick, also if a day ever had two live real balances)
-        live = source.real_balances.filter(superseded_at__isnull=True)
-        if start is not None:
-            live = live.filter(day__gte=start)
-        prev = live.filter(day__lt=days[0]).order_by("-day").first()
-    ref_amount, ref_day = (prev.amount, prev.day) if prev else (None, None)
+    prev = led.last_real(days[0] - timedelta(days=1)) if days else None
+    ref_day, ref_amount = prev if prev else (None, None)
     total = 0
     for d in sorted(reals):
         system = led.computed(d)                          # opening + every movement up to d (no real balances)
@@ -1166,7 +1162,7 @@ def card_month_to_date(source, day, ledger: SourceLedger | None = None):
         ref_amount, ref_day = reals[d], d
     counted = len(reals)
     day_no = jalali.to_jalali(day)[2]
-    allowed = daily_allowance(source.location, source) * day_no
+    allowed = (daily_allowance(source.location, source) if allowance is None else allowance) * day_no
     cell = MtdCell(label=source.card_label, total=total if counted else None, counted=counted,
                    missing=len(days) - counted, source=source, allowed=allowed)
     cell.over = cell.shortage > allowed
@@ -1178,14 +1174,15 @@ def month_to_date(location, day, ledgers=None, window=None):
     with a real balance in the month). T-061 (D-077): the cash source («کارت نقدی») has no cell. Read only.
     T-071: `ledgers` = ledgers_for(the branch's cards) and `window` = the cash reports (branch.cash.CashWindow)
     already read for the page; else read here (all cards at once, the month's reports at once)."""
-    from apps.branch.services import cash_month_to_date
+    from apps.branch.services import card_allowances, cash_month_to_date
     from .cards import card_sources
     cells = [cash_month_to_date(location, day, window)]
     sources = [s for s in card_sources(location) if card_shortage_applies(s)]      # T-061 (D-077)
     if ledgers is None:
         ledgers = ledgers_for(sources)
+    allowed = card_allowances(sources)
     for s in sources:
-        c = card_month_to_date(s, day, ledgers.get(s.pk))
+        c = card_month_to_date(s, day, ledgers.get(s.pk), allowed[s.pk])
         if s.is_active or c.counted:
             cells.append(c)
     return cells

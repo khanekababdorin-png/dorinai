@@ -727,6 +727,18 @@ def page_window(loc, day, upto=None, past=45):
     return CashWindow(loc, first, last)
 
 
+def _day_parts(closings):
+    """The reports a day is summed from: «کل شیفت» when entered (the shifts are inside it, T-024), else the shifts."""
+    return [closings[FULL]] if FULL in closings else [closings[s] for s in SPLIT if s in closings]
+
+
+def day_complete(closings) -> bool:
+    """THE ONE rule of a complete day ({shift: live report}): «کل شیفت» or both shifts, none of them auto-created by a
+    POS payment to central (T-029a)."""
+    parts = _day_parts(closings)
+    return (FULL in closings or len(parts) == 2) and not any(c.auto_created for c in parts)
+
+
 def day_total(loc, day, window: CashWindow | None = None) -> DayTotal:
     """«جمع» column of one day, the same way the grid shows it: «کل شیفت» when entered (the shifts are inside it,
     T-024), else شیفت اول + شیفت دوم; with one shift only, that shift's figure marked incomplete (never as whole).
@@ -742,13 +754,7 @@ def day_total(loc, day, window: CashWindow | None = None) -> DayTotal:
         t.file_total = night_totals(loc, day, day).get(day)
     if not closings:
         return t
-    if FULL in closings:
-        parts, t.complete = [closings[FULL]], True
-    else:
-        parts = [closings[s] for s in SPLIT if s in closings]
-        t.complete = len(parts) == 2
-    if any(c.auto_created for c in parts):   # T-029a: auto-created by a POS payment to central -> «ناقص»
-        t.complete = False
+    parts, t.complete = _day_parts(closings), day_complete(closings)
     if window is not None:
         full = [window.figures(c) for c in parts]
         fields_for = window.fields_for

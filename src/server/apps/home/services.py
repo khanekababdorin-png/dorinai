@@ -88,6 +88,8 @@ def build(user, *, now: datetime | None = None) -> dict:
     windows = cash_windows(spans)
     sales = [SalesTile(loc, day_total(loc, day, windows[loc.pk]), past_days(loc, day, HISTORY_DAYS, windows[loc.pk]))
              for loc in locs]
+    slips_wrong = [] if user.is_partner else [                      # T-107d (D-129): the last days of the sales history
+        {"loc": s.location, "day": t.day, "diff": t.slips_diff} for s in sales for t in s.history if t.slips_diff]
     accounts = branches_debt(locs, debt_day).rows                  # [(Location, Balance)] as of debt_day (T-092)
 
     lists = []
@@ -107,7 +109,7 @@ def build(user, *, now: datetime | None = None) -> dict:
 
     ctx = {"day": day, "today": today, "is_today": day == today, "yesterday": today - timedelta(days=1),
            "boss": boss, "locations": locs,
-           "sales": sales, "accounts": accounts, "debt_day": debt_day, "party_lists": lists,
+           "sales": sales, "slips_wrong": slips_wrong, "accounts": accounts, "debt_day": debt_day, "party_lists": lists,
            "exits": home_exits(user, today, locs), "card_alerts": [], "mtd_rows": []}     # T-102: up to today
 
     if user.sees_shortage_alerts and locs:              # owner + partners only (D-084a / D-085); managers never

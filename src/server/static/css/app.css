@@ -1977,6 +1977,8 @@ input.amount--big { font-size: var(--t-big); font-weight: 900; min-height: 58px;
 .sf-refused .sf-item > p { margin: 4px 0; overflow-wrap: anywhere; }
 .dg-src { display: inline-block; color: var(--ink-2); font-weight: 700; }
 .slips-note { margin: 6px 0; color: var(--ink-2); font-weight: 600; }
+.slips-warn p { margin: 0 0 6px; }
+.slips-warn .nowrap { white-space: nowrap; }
 .daygrid input.dg-in::placeholder { color: var(--ink-2); opacity: 1; }
 .pill:empty { display: none; }
 .msg-seen { display: block; grid-column: 1 / -1; color: var(--ink-2); font-weight: 600; }

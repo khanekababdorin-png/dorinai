@@ -319,6 +319,7 @@ def cash_save(request):
 def cash_day_tools(request):
     """T-066 (owner, D-086): «انتقال ستون» (move=<src>-<dst>), «پاک کردن این روز» (clear=1) and its «برگشت» (undo=1).
     Manager and owner, every branch; the edit-window rule and every check live in services."""
+    from . import cash as cash_mod
     loc = request.location
     day = _cash_post_day(request)
     if day is None:
@@ -335,6 +336,10 @@ def cash_day_tools(request):
             messages.success(request, f"ستون «{labels.get(int(src), '')}» و «{labels.get(int(dst), '')}» جابه‌جا شدند."
                              if swapped else f"ستون «{labels.get(int(src), '')}» به «{labels.get(int(dst), '')}» منتقل شد. "
                              "برای برگشت، همین دکمه را در جهت مخالف بزنید.")
+        elif p.get("file_slips"):                                    # T-107d (D-129): only by this tap, never by itself
+            seen = p["file_slips"]
+            total = cash_mod.take_file_slips(request, loc, day, int(seen) if seen.isascii() and seen.isdigit() else -1)
+            messages.success(request, f"جمع فایل فروش ({format_amount(total)} ریال) «کل فیش» این روز شد.")
         elif p.get("clear"):
             n = services.clear_cash_day(request, loc, day, p.get("reason", ""))
             messages.success(request, f"گزارش این روز پاک شد ({jalali.to_fa_digits(n)} ستون). در سابقه ثبت شد و با "

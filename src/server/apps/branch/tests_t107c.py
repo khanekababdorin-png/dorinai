@@ -127,10 +127,10 @@ class TypedWinsTests(FileSlipsBase):
             f = self.file(code)
             t = self.total(code)
             self.assertEqual((t.slips, t.over_short, t.from_file, t.slips_diff), (7_900_000, 100_000, False, -1_100_000))
-            self.assertContains(self.page(code, self.mgr[code]), "کل فیش تایپ‌شده")
+            self.assertContains(self.page(code, self.mgr[code]), "عدد فایل را بگذار")
             self.shift(code, 3, 8_000_000)                                              # cleared: the file is back
             self.assertEqual((self.total(code).slips, self.total(code).from_file), (TOTAL, True))
-            self.assertNotContains(self.page(code, self.mgr[code]), "کل فیش تایپ‌شده")
+            self.assertNotContains(self.page(code, self.mgr[code]), "عدد فایل را بگذار")
             self.shift(code, 3, 8_000_000, slips=TOTAL)                                 # typed later, equal: no line
             t = self.total(code)
             self.assertEqual((t.slips, t.from_file, t.slips_diff), (TOTAL, False, 0))
@@ -138,19 +138,19 @@ class TypedWinsTests(FileSlipsBase):
             services.void(self.req(self.owner), f, "x")
             self.assertEqual(self.total(code).slips, TOTAL)                             # a typed figure needs no file
 
-    def test_a_figure_typed_on_any_shift_wins(self):
+    def test_typed_for_one_shift_only_is_not_the_day(self):              # T-107d (owner, D-129): was «any shift wins»
         self.shift("fatemi", 1, 3_000_000, slips=2_000_000)
         self.shift("fatemi", 2, 5_000_000)
         self.file("fatemi")
-        self.assertEqual((self.total("fatemi").slips, self.total("fatemi").from_file), (2_000_000, False))
+        t = self.total("fatemi")
+        self.assertEqual((t.slips, t.over_short, t.from_file, t.one_shift), (TOTAL, -1_000_000, True, 1))
         self.shift("fatemi", 3, 8_000_000)                                      # the shifts are inside «کل شیفت» now
         t = self.total("fatemi")
-        self.assertEqual((t.slips, t.typed, t.from_file), (0, True, False))
-        self.assertIsNone(t.over_short)                                         # not known; never the whole sales as surplus
+        self.assertEqual((t.slips, t.over_short, t.typed, t.from_file), (TOTAL, -1_000_000, False, True))
         self.assertEqual(self.cells("fatemi", R.OVER_SHORT)[0].value, 1_000_000)      # lunch keeps its typed figures
-        self.assertIsNone(self.cells("fatemi", R.OVER_SHORT)[2].value)
+        self.assertEqual(self.cells("fatemi", R.OVER_SHORT)[2].value, -1_000_000)
         full = CashClosing.objects.get(location=self.locs["fatemi"], shift=3)
-        self.assertIsNone(cash.closing_view(full)[1]["over_short"])
+        self.assertEqual(cash.closing_view(full)[1]["over_short"], -1_000_000)
         self.assertContains(self.page("fatemi", self.mgr["fatemi"]), "۲٬۰۰۰٬۰۰۰")
 
     def test_saving_the_page_never_turns_the_file_into_a_typed_figure(self):
@@ -204,7 +204,9 @@ class NoSplitTests(FileSlipsBase):
         self.client.force_login(self.owner)
         url = f"/branch/fatemi/closings/{lunch.pk}/edit/"
         self.assertContains(self.client.get(url), f'data-file-slips="{TOTAL}"')
-        self.shift("fatemi", 2, 5_000_000, slips=4_000_000)                    # typed on the other shift: it wins
+        self.shift("fatemi", 2, 5_000_000, slips=4_000_000)                    # one shift only: the file still counts (T-107d)
+        self.assertContains(self.client.get(url), f'data-file-slips="{TOTAL}"')
+        self.shift("fatemi", 3, 8_000_000, slips=8_000_000)                    # the whole day typed elsewhere
         self.assertNotContains(self.client.get(url), "data-file-slips")
 
     def test_an_automatic_report_is_not_a_whole_day(self):

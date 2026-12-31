@@ -123,8 +123,12 @@
       </tbody>
     </table>
 
-    {# T-107c (owner, D-128): ONE neutral line about the sales file and «کل فیش» — only for who may see sales files #}
-    <div id="slips-note">{% if sfd %}{% with t=grid.total %}{% if t.slips_diff %}<p class="slips-note">کل فیش تایپ‌شده {{ t.slips|rial }}، جمع فایل فروش {{ t.file_total|rial }}؛ اختلاف {{ t.slips_diff|abs_rial }} ریال.</p>
+    {# T-107d (owner, D-129): «کل فیش» and the sales file must be exactly equal; the difference is a warning with ONE button #}
+    <div id="slips-note">{% if sfd %}{% with t=grid.total %}{% if t.slips_diff %}<div class="msg msg--warning slips-warn" role="alert"><p><b>«کل فیش» با فایل فروش {{ t.slips_diff|abs_rial }} ریال اختلاف دارد.</b></p>
+      <p>نوشته‌شده: <span class="nowrap">{{ t.slips|rial }}</span> — جمع فایل: <span class="nowrap">{{ t.file_total|rial }}</span></p>
+      <p>این دو باید برابر باشند؛ یا عدد اشتباه نوشته شده، یا فایل ناقص است یا مال شب دیگری است.</p>
+      {% if can_edit_day %}<button class="btn btn--sm" type="submit" form="file-slips-form" name="file_slips" value="{{ t.file_total|stringformat:"d" }}">عدد فایل را بگذار</button>{% endif %}</div>
+      {% elif t.one_shift %}<p class="slips-note">«کل فیش» فقط برای {% if t.one_shift == 1 %}ناهار{% else %}شام{% endif %} نوشته شده است؛ {% if t.from_file %}جمع روز از فایل فروش حساب شد.{% elif t.complete %}چون مالک «کسر و اضافه»‌ی یک شیفت را خودش نوشته، فایل در حساب نیامده است.{% else %}وقتی کل روز ثبت شود، جمع روز از فایل فروش حساب می‌شود.{% endif %}</p>
       {% elif t.file_open and not t.from_file %}<p class="slips-note">جمع فایل فروش این روز {{ t.file_total|rial }} ریال است؛ {% if t.complete %}چون مالک «کسر و اضافه»‌ی یک شیفت را خودش نوشته، در حساب نیامده است.{% else %}وقتی کل روز ثبت شود، «کل فیش» همین است.{% endif %}</p>{% endif %}{% endwith %}{% endif %}</div>
 
     {# T-068 (owner, D-089): «مصرف ذغال» right below the box — kilograms, stored only, never part of any money figure. #}
@@ -149,6 +153,9 @@
     </div>
     {% endif %}
   {% if user.is_accountant %}</div>{% else %}</form>{% endif %}
+  {% if sfd and can_edit_day and grid.total.slips_diff %}{# T-107d: the form of «عدد فایل را بگذار» #}
+  <form id="file-slips-form" method="post" action="{% url 'branch:cash_day_tools' request.location.code %}" hidden>
+    {% csrf_token %}<input type="hidden" name="date" value="{{ day|jinput }}"></form>{% endif %}
   {% if sfd.may_upload %}{# T-093f: the box's own form (a form cannot sit inside the cash form; its controls use form="sfd-form") #}
   <form id="sfd-form" method="post" enctype="multipart/form-data" action="{% url 'sales:day_upload' request.location.code %}" hidden>
     {% csrf_token %}<input type="hidden" name="date" value="{{ day|jinput }}"><input type="hidden" name="show_col" value="{{ show_col }}"></form>{% endif %}

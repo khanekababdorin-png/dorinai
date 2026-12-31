@@ -148,7 +148,8 @@ def cash_days(loc, first, last) -> dict:
         t = cash.day_total(loc, d, w)
         if t.has_report and t.complete:
             # T-107c: `typed_slips` — a «کل فیش» read from a file is never proof of a file's own date
-            out[d] = CashDay(slips=(t.typed_slips or None) if d not in file_days else None, register=t.register,
+            # T-107d: nor is the figure of ONE shift only (the file is the whole night)
+            out[d] = CashDay(slips=(t.typed_slips or None) if d not in file_days and not t.one_shift else None, register=t.register,
                              from_file=d in file_days)
         d += timedelta(days=1)
     return out

@@ -7,6 +7,7 @@ other two exist). Grid code reused from the paused T-026 («صفحه‌ی روز
 
 T-107c (owner, D-128): when nobody typed «کل فیش» of a day, the total of the day's counted sales file is read live as «کل
 فیش» of the whole day (`_use_file_slips`, the one rule); nothing is stored, no report is created, no split is invented.
+T-107d (owner, D-129): the same when it is typed for ONE shift only; typed for the whole day it must be exactly the file's.
 
 NO new money rule. Every figure is read from the ONE existing function (branch.services.closing_figures) and every
 write goes through branch.services.save_closing (one report per shift, rows superseded, receivables, automatic
@@ -19,6 +20,7 @@ from datetime import date, timedelta
 from django.db import transaction
 
 from apps.core import audit, jalali
+from apps.core.db import lock_location
 from apps.core.money import format_amount, parse_amount
 from . import services
 from .models import CashClosing, CashFieldDef
@@ -264,7 +266,7 @@ def cash_grid(loc, day, post=None, errors=None, window=None) -> CashGrid:
     total = day_total(loc, day, window)                       # T-107c (D-128)
     if total.file_open or total.slips_unknown:
         for col, amounts in figs.items():
-            if total.slips_unknown and col != FULL:
+            if total.keeps_typed(col):
                 continue                                      # the shifts keep what was typed on them
             ov = services.current_overrides(closings[col]) if col in closings else ()
             whole = col == FULL and sum_total and total.over_short is not None
@@ -341,7 +343,7 @@ def cash_grid(loc, day, post=None, errors=None, window=None) -> CashGrid:
                 # T-053 (owner): a report AUTO-created by a POS payment to central (T-029a) holds 0 in every field the
                 # branch never typed — shown empty, not as a guessed «۰» (stored value unchanged; empty saves as 0)
                 auto = col in closings and closings[col].auto_created
-                file_slips = total.file_open and f.role == R.TOTAL_SLIPS
+                file_slips = total.file_open and f.role == R.TOTAL_SLIPS and not total.keeps_typed(col)
                 cell = input_cell(col, f"c{col}_f_{f.code}", None if file_slips else stored, not auto)
                 if file_slips and col == FULL:
                     cell.file_total, cell.from_file = total.file_total, total.from_file
@@ -623,7 +625,8 @@ class DayTotal:
     slips: int = 0                     # T-054: «کل فیش» (Sepidz receipt) of the same columns; 0 = not entered
     # T-107c (owner, D-128): «کل فیش» of the whole day read live from the counted sales file when nobody typed one
     typed_slips: int = 0               # what people typed in the same columns (the only proof of a file's date)
-    typed: bool = False                # somebody typed «کل فیش» on any live report of the day (then the file is not used)
+    typed: bool = False                # «کل فیش» is typed for the whole day («کل شیفت», or both shifts): the file is not used
+    one_shift: int = 0                 # T-107d (D-129): the only shift with a typed «کل فیش» (0: none, or the whole day)
     file_total: int | None = None      # total of the day's sales file (None: no such file, or a day before the update)
     from_file: bool = False            # `slips` and `over_short` above use the file's total
     sales: int | None = None           # T-084: «فروش» = «کل صندوق بعد از مرجوعی» (the same figure as day_summary.sales)
@@ -631,26 +634,33 @@ class DayTotal:
 
     @property
     def file_open(self):
-        """A file total exists and nobody typed «کل فیش»: no shift has its own «کل فیش» or «کسر و اضافه»."""
+        """A file total exists and «کل فیش» is not typed for the whole day: a shift without a typed «کل فیش» has no «کل
+        فیش» and no «کسر و اضافه» of its own."""
         return self.file_total is not None and not self.typed
 
     @property
     def slips_unknown(self):
-        """«کل فیش» was typed only on a shift that stands inside «کل شیفت» (so the file is not used) and «کل شیفت» has none:
+        """«کل فیش» was typed on both shifts that stand inside «کل شیفت» (so the file is not used) and «کل شیفت» has none:
         the day has no «کسر و اضافه» — never a surplus as large as the whole sales."""
         return self.file_total is not None and self.typed and not self.typed_slips
 
     @property
     def slips_diff(self):
-        """Typed «کل فیش» − total of the file, or None when they cannot be compared."""
-        return self.slips - self.file_total if self.typed and self.slips and self.file_total is not None and self.complete \
-            else None
+        """T-107d (owner, D-129): typed «کل فیش» of the whole day − total of the file. They must be equal: anything but 0
+        is a mistake (typing, an incomplete file, another night's file). None = nothing to compare."""
+        return self.slips - self.file_total if self.typed and self.slips and self.file_total is not None else None
+
+    def keeps_typed(self, col):
+        """A shift column that shows what was typed on it, whatever the file says."""
+        return col == self.one_shift or (self.slips_unknown and col != FULL)
 
 
 def _use_file_slips(t, overridden):
     """T-107c (owner, D-128) — THE ONE rule of «کل فیش» from the sales file. `overridden` = for each column that
     makes the day («جمع», or ناهار + شام): did the owner write its «کسر و اضافه» by hand (T-024)?
-    * only when nobody typed «کل فیش» on any live report of the day: a typed figure always wins
+    * only when «کل فیش» is not typed for the whole day («کل شیفت», or both shifts): that typed figure always wins
+    * T-107d (owner, D-129): typed for ONE shift only → the day's figure is the file's, not that one shift's. Until the
+      whole day is entered such a day stays that shift's own, marked incomplete, as before
     * only for the WHOLE day (complete report): the file has no lunch / dinner split and none is invented
     * کسر و اضافه = کل صندوق − total of the file, once: identical to typing the same figure by hand
     * an owner's «کسر و اضافه» stays; when it covers only one of the two shifts the day cannot be worked out"""
@@ -658,11 +668,13 @@ def _use_file_slips(t, overridden):
         t.over_short = None
     if not t.file_open:
         return
+    if t.one_shift and not t.complete and t.typed_slips and len(overridden) == 1:
+        return
     if all(overridden):
         t.from_file, t.slips = t.complete, t.file_total if t.complete else 0
         return
     if t.complete and not any(overridden) and t.over_short is not None:
-        t.from_file, t.slips, t.over_short = True, t.file_total, t.over_short - t.file_total
+        t.from_file, t.slips, t.over_short = True, t.file_total, t.over_short + t.typed_slips - t.file_total
     else:
         t.over_short = None                  # «داده ثبت نشده», never a surplus as large as the whole sales
 
@@ -809,8 +821,10 @@ def day_total(loc, day, window: CashWindow | None = None) -> DayTotal:
     if t.file_total is not None:                                                 # T-107c (D-128)
         figures = window.figures if window is not None else services.closing_figures
         others = [c for c in closings.values() if c not in parts]               # a shift inside «کل شیفت»
-        t.typed = any(a.get(f.code) for c, a in [(c, a) for c, (a, _) in zip(parts, full)] +
-                      [(c, figures(c)[0]) for c in others] for f in fields_for(c) if f.role == R.TOTAL_SLIPS)
+        on = {c.shift for c, a in [(c, a) for c, (a, _) in zip(parts, full)] + [(c, figures(c)[0]) for c in others]
+              if any(a.get(f.code) for f in fields_for(c) if f.role == R.TOTAL_SLIPS)}
+        t.typed = FULL in on or on >= set(SPLIT)                                 # T-107d (D-129)
+        t.one_shift = on.pop() if len(on) == 1 and not t.typed else 0
         overrides = window.overrides if window is not None else services.current_overrides
         _use_file_slips(t, [any(f.role == R.OVER_SHORT and f.code in overrides(c) for f in fields_for(c)) for c in parts])
     return t
@@ -824,7 +838,7 @@ def closing_view(closing, calculated_only=False):
     if closing.is_void:
         return amounts, totals
     t = day_total(closing.location, closing.business_date)
-    if t.file_open or t.slips_unknown and closing.shift == FULL:
+    if (t.file_open or t.slips_unknown) and not t.keeps_typed(closing.shift):
         fields = services.closing_fields_for(closing)
         ov = {} if calculated_only else services.current_overrides(closing)
         _file_figures(amounts, fields, closing.shift, t, ov)
@@ -835,7 +849,7 @@ def closing_view(closing, calculated_only=False):
 
 def file_slips_for_form(loc, day, closing=None):
     """T-107c: the total of the day's sales file for the live figures of the old one-shift form, or None when there is no
-    such file or «کل فیش» is typed on ANOTHER report of the day (the form itself knows what is typed in it)."""
+    such file or the other reports of the day already hold a «کل فیش» for the whole day (the form knows its own)."""
     if day is None:
         return None
     t = day_total(loc, day)
@@ -855,6 +869,29 @@ def _file_figures(amounts, fields, shift, t, overridden=()):
             amounts[f.code] = t.file_total if whole else None
         elif f.role == R.OVER_SHORT and f.code not in overridden:
             amounts[f.code] = register - t.file_total if whole and register is not None else None
+
+
+def take_file_slips(request, loc, day, seen):
+    """T-107d (owner, D-129): the button «عدد فایل را بگذار» — «کل فیش» of the day becomes the total of the sales file,
+    only by this tap. `seen` = the file's total the person saw. On «کل شیفت» the figure is written there; typed on the two
+    shifts it is taken off both (the file has no split), so the day reads the file. Through save_closing: edit window,
+    audit with the figures before. Returns the total."""
+    with transaction.atomic():
+        lock_location(loc)
+        t = day_total(loc, day)
+        if not t.slips_diff:
+            raise services.BusinessError("«کل فیش» و فایل فروش این روز دیگر اختلافی ندارند؛ چیزی عوض نشد.")
+        if seen != t.file_total:
+            raise services.BusinessError("فایل فروش این روز همین حالا عوض شده است؛ عدد تازه را ببینید و دوباره بزنید.")
+        fields = [f for f in services.closing_fields(loc) if f.kind == K.MANUAL]
+        for c in _day_parts(_day_closings(loc, day)):
+            stored = {v.field.code: v.amount for v in c.values.select_related("field")}
+            manual = {f.code: stored.get(f.code, 0) if f.role != R.TOTAL_SLIPS else 0 for f in fields}
+            if c.shift == FULL:
+                manual[next(f.code for f in fields if f.role == R.TOTAL_SLIPS)] = t.file_total
+            services.save_closing(request, location=loc, closing=c, business_date=day, shift=c.shift, manual_values=manual,
+                                  new_receivables=[], payments=[], note=c.note, person_lines=_keep_lines(c))
+        return t.file_total
 
 
 def past_days(loc, end, n=45, window=None):

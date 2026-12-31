@@ -132,7 +132,9 @@
     // only after the user types: on load the server's figures (incl. owner overrides) stay as they are
     if (!grid || !grid.hasAttribute("data-touched")) return;
     var fileSlips = grid.hasAttribute("data-file-slips") ? parseInt(grid.getAttribute("data-file-slips"), 10) : null;
-    grid.querySelectorAll('input.dg-in[data-drole="total_slips"]').forEach(function (i) { if (parseAmount(i.value)) fileSlips = null; });
+    var slipsOn = {};      // T-107d (D-129): typed for the whole day («جمع», or both shifts) → the file is not used
+    grid.querySelectorAll('input.dg-in[data-drole="total_slips"]').forEach(function (i) { if (parseAmount(i.value)) slipsOn[i.getAttribute("data-dcol")] = 1; });
+    if (slipsOn[3] || (slipsOn[1] && slipsOn[2])) fileSlips = null;
     [1, 2, 3].forEach(function (col) {
       if (!grid.querySelector('input.dg-in[data-dcol="' + col + '"]')) return;
       var ok = true;
@@ -165,7 +167,7 @@
       var after = reg - sum("returned");
       var vals = { total_register: reg, total_after_returns: after, over_short: reg - sum("total_slips") };   // D-047
       // T-107c (D-128): nobody typed «کل فیش» → the sales file's total, for the whole day («جمع») only; never a split
-      if (fileSlips !== null) vals.over_short = (col === 3 && reg !== 0) ? reg - fileSlips : null;
+      if (fileSlips !== null && !slipsOn[col]) vals.over_short = (col === 3 && reg !== 0) ? reg - fileSlips : null;
       grid.querySelectorAll('output[data-dformula][data-dcol="' + col + '"]').forEach(function (o) {
         var v = vals[o.getAttribute("data-dformula")];
         var pill = o.parentElement.querySelector(".pill");

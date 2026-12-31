@@ -12,6 +12,9 @@
 
 {% if user.is_owner %}{% include "home/_waiting.html" %}{% endif %}
 {# T-087 (D-102): in the place of the old approval notice — owner + partners only #}
+{% if slips_wrong %}{# T-107d (owner, D-129): «کل فیش» ≠ the night's sales file — owner and the branch's manager #}
+<div class="msg msg--warning slips-warn" role="alert"><p><b>«کل فیش» با فایل فروش برابر نیست:</b></p>
+  {% for w in slips_wrong %}<p><a href="{% url 'branch:cash' w.loc.code %}?date={{ w.day|jinput }}#slips-note">{% if boss %}{{ w.loc.name }} — {% endif %}{{ w.day|jshort:"noweek" }}: <span class="nowrap">{{ w.diff|abs_rial }} ریال</span> اختلاف</a></p>{% endfor %}</div>{% endif %}
 {% if boss %}{% include "home/_flags.html" %}{% endif %}
 
 {# ---- a) branch sales of the shown day (15:00 rule) ---- #}

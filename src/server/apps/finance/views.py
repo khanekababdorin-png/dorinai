@@ -587,6 +587,10 @@ def card_save(request, pk):
                 prewarn.saved(request, e, prechecks.expense(loc, source, day, amount, e.category, e.description, exclude=e.pk),
                               loc, repeat=once.is_repeat(e))
             messages.success(request, f"هزینه‌ی {format_amount(e.amount)} ریال ثبت شد ({e.category}).")
+            from apps.warehouse.bought_views import ask_same       # T-110 (D-130)
+            asked = None if once.is_repeat(e) else ask_same(request, e, _card_url(loc, source))
+            if asked is not None:
+                return asked
         elif action == "supplier":
             form = SupplierPaymentForm(p, location=loc, user=request.user)
             if not form.is_valid():

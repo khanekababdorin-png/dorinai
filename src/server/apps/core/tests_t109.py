@@ -307,7 +307,9 @@ PAGES = (                                    # (who, address, the most queries i
     ("partner", "/home/", 115), ("fatemi", "/home/", 75), ("fatemi", "/branch/fatemi/cash/", 85),
     ("fatemi", "/branch/fatemi/closings/", 40), ("fatemi", "/branch/fatemi/central/", 75),
     ("fatemi", "/branch/fatemi/suppliers/", 40), ("cm", "/warehouse/", 105), ("cm", "/central-office/fatemi/", 90),
-    ("cm", "/central-office/purchases/", 40), ("acct", "/accountant/central-debts/", 40))
+    ("cm", "/central-office/purchases/", 40), ("acct", "/accountant/central-debts/", 40),
+    ("owner", "/warehouse/invoices/", 60), ("fatemi", "/warehouse/fatemi/invoices/", 60),          # T-110
+    ("acct", "/warehouse/fatemi/invoices/new/", 60), ("fatemi", "/warehouse/fatemi/invoices/new/", 60))
 
 
 @override_settings(PILOT_SOFT_RULES=True)          # as on the server (D-040)

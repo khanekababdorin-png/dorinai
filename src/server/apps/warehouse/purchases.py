@@ -659,7 +659,8 @@ def pending_drafts():
 
 
 def pending_count() -> int:
-    return unknown_lines().count() + fixed_notices().count() + pending_drafts().count() + lock_warnings().count()
+    from . import bought
+    return bought.unknown_lines().count() + unknown_lines().count() + fixed_notices().count() + pending_drafts().count() + lock_warnings().count()
 
 
 @transaction.atomic

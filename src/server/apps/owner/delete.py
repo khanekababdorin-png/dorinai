@@ -36,11 +36,13 @@ DELETE_REASON = "حذف توسط مالک"
 KINDS = {"expense": "branch.expense", "exit": "finance.sourceexit", "party_entry": "parties.counterpartyentry",
          "central_invoice": "central.centralinvoice",      # T-092: ITEM invoices only (deletable)
          "stock_count": "warehouse.stockcount", "stock_waste": "warehouse.stockwaste",      # T-093b (D-112): no money
-         "goods_exit": "finance.goodsexit"}       # T-100: a partner's goods (stock back on read; no money anywhere)
+         "goods_exit": "finance.goodsexit",
+         "branch_invoice": "warehouse.branchinvoice"}      # T-110 (D-130): with the money it made;       # T-100: a partner's goods (stock back on read; no money anywhere)
 STOCK = ("warehouse.stockcount", "warehouse.stockwaste")
 KIND_LABELS = {"branch.expense": "هزینه", "finance.sourceexit": "خروج", "parties.counterpartyentry": "پرداخت به تأمین‌کننده",
                "central.centralpayment": "پرداخت به مرکزی", "parties.barat": "تسویه مرکزی",
-               "central.centralinvoice": "فاکتور کالا", "finance.goodsexit": "خروج کالا"}
+               "central.centralinvoice": "فاکتور کالا", "finance.goodsexit": "خروج کالا",
+               "warehouse.branchinvoice": "فاکتور خرید شعبه"}
 
 
 def _require_owner(user):
@@ -58,6 +60,8 @@ def deletable(obj) -> bool:
             # T-093a (owner): a goods purchase — its rows have no state of their own, so voiding its ONE entry removes
             # the goods and the debt together; restore brings both back
             return True
+        if obj.kind == "invoice" and _made_by(obj) is not None:       # T-110: with its branch invoice
+            return True
         if obj.kind == "supplier_return":
             return obj.account.is_central         # T-093b: its debt and (with an item) its goods come back together
         return obj.kind == "payment" and obj.payment_source_id is not None
@@ -71,6 +75,11 @@ def deletable(obj) -> bool:
 def _is_goods(entry) -> bool:
     from apps.warehouse.purchases import is_goods
     return is_goods(entry)
+
+
+def _made_by(rec):
+    from apps.warehouse.bought import made_by
+    return made_by(rec)
 
 
 def can_delete(user, obj) -> bool:
@@ -91,11 +100,20 @@ def key_for(obj) -> str:
 
 def linked(obj) -> list:
     """The live records that go with `obj` (see the module docstring). Read only."""
-    if obj._meta.label_lower != "branch.expense":
+    label = obj._meta.label_lower
+    if label == "warehouse.branchinvoice":         # T-110 (D-130): the money it made goes with it; linked money never
+        from apps.warehouse.bought import money_of
+        rec = money_of(obj) if obj.made else None
+        return [rec, *(x for x in linked(rec) if x != obj)] if rec is not None else []
+    if label == "parties.counterpartyentry":
+        inv = _made_by(obj)
+        return [inv] if inv is not None else []
+    if label != "branch.expense":
         return []
     from apps.branch.models import Expense
     from apps.branch.services import expense_delete_preview
-    out = []
+    inv = _made_by(obj)
+    out = [inv] if inv is not None else []
     expenses = [obj]
     if obj.staff_split:
         expenses += list(Expense.objects.filter(staff_split=obj.staff_split, location=obj.location_id, is_void=False)
@@ -127,6 +145,8 @@ def text_of(obj) -> str:
         return f"{obj.number} — {obj.account.counterparty.name}"
     if label == "central.centralinvoice":
         return obj.description
+    if label == "warehouse.branchinvoice":
+        return obj.supplier + (f" — شماره {obj.number}" if obj.number else "")
     return getattr(obj, "note", "") or ""
 
 
@@ -225,6 +245,9 @@ def restore(request, batch: str) -> int:
         if r.model in STOCK:
             from apps.warehouse.stock import check_restore
             check_restore(obj)                    # two live counts of one item and day are never possible
+        if r.model == "warehouse.branchinvoice":
+            from apps.warehouse.bought import check_restore
+            check_restore(obj)                    # T-110: the same paper recorded again meanwhile = refused
         before = snapshot(obj)
         obj.is_void, obj.voided_by, obj.voided_at, obj.void_reason = False, None, None, ""
         obj.save(update_fields=["is_void", "voided_by", "voided_at", "void_reason"])

@@ -1,0 +1,13 @@
+{% load fa %}{# T-110 (D-130): recent invoices of the supplier («همین است») and the money records that fit. #}
+{% if recent %}<div class="bg-recent"><h3>فاکتورهای اخیر همین تأمین‌کننده در {{ loc.name }}</h3><ul class="wh-rows">{% for i in recent %}<li class="bg-line">
+  <span class="sumline__label"><bdi>{{ i.supplier }}</bdi> <small>{{ i.invoice_date|jdate }}{% if i.number %} — شماره {{ i.number|fa }}{% endif %} — ثبت {{ i.created_by.label }} — {{ i.state_text }}</small></span>
+  <b class="num">{{ i.total|rial }}</b>
+  {% if i.paper_at %}<span class="pill pill--quiet">کاغذ رسید</span>{% else %}<button type="submit" form="bg-paper" name="invoice" value="{{ i.pk }}" class="btn btn--sm btn--ghost">همین است</button>{% endif %}
+</li>{% endfor %}</ul><p class="hint">اگر فاکتوری که در دست دارید یکی از این‌هاست «همین است» را بزنید تا دوباره ثبت نشود.</p></div>{% endif %}
+{% if find and asked %}<div class="bg-cands"{% if decide %} data-bg-links{% endif %}>
+  {% if cands %}<h3>{% if decide %}کدام ثبت، پول همین فاکتور است؟{% else %}ثبت مدیر که به این فاکتور می‌خورد{% endif %}</h3>
+  <div class="bg-list">{% for c in cands %}<label class="check"><input type="radio" name="link" value="{{ c.key }}"{% if c.key == picked %} checked{% endif %}>
+    <span>{{ c.kind }} — <bdi>{{ c.text }}</bdi> — {{ c.amount|rial }} ریال — {{ c.day|jdate }}{% if c.left != c.amount %} <small>(مانده {{ c.left|rial }})</small>{% endif %}{% if c.exact %} <span class="pill pill--good">همان مبلغ</span>{% endif %}</span></label>{% endfor %}
+    {% if not decide %}<label class="check"><input type="radio" name="link" value=""{% if not picked %} checked{% endif %}> <span>هیچ‌کدام؛ مدیر جواب بدهد</span></label>{% endif %}</div>
+  {% elif decide %}<p class="hint">در سه روز نزدیک این تاریخ ثبتی پیدا نشد.</p>
+  {% else %}<p class="hint">ثبتی از مدیر پیدا نشد؛ فاکتور «منتظر پول» می‌ماند و مدیر جواب می‌دهد.</p>{% endif %}</div>{% endif %}

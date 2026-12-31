@@ -229,6 +229,7 @@ class ItemStock:
     moves: list
     current_size: Decimal | None = None
     nights: set | None = None                           # T-094: a branch — the days that have a live night file
+    final: object = None                                # T-110: bought.Final of a branch («هنوز نهایی نیست»)
     in_swap: bool = False                               # T-095: in an interchangeable group (judged on the group total)
 
     @property
@@ -351,6 +352,17 @@ def _purchase_moves(ids):
                             _d(partial) if known else ZERO, pk, known)
 
 
+def _bought_moves(place, ids):
+    """T-110 (D-130): goods the BRANCH bought itself (warehouse.bought): the live rows, on the invoice date."""
+    from .models import BranchInvoiceLine
+    for item_id, day, pk, packs, size, loose, unit, item_unit in (
+            BranchInvoiceLine.live().filter(invoice__location=place, item_id__in=ids).values_list(
+                "item_id", "invoice__invoice_date", "invoice_id", "packs", "pack_content", "loose", "unit", "item__unit")):
+        known = unit == item_unit
+        yield item_id, Move("bought", day, +1, {_size(size): packs} if known and packs else {},
+                            _d(loose) if known else ZERO, pk, known)
+
+
 CHARCOAL_NAMES = ("زغال", "ذغال")
 CHARCOAL_KEY = "charcoal"          # T-104 part 3d: the fixed key (migration warehouse/0017); a rename keeps the link
 
@@ -469,7 +481,7 @@ def _attach(moves):
     from apps.finance.models import GoodsExit
     from apps.loans.models import GoodsLoan, GoodsLoanReturn
     from apps.parties.models import CounterpartyEntry
-    from .models import Purchase
+    from .models import BranchInvoice, Purchase
     own = lambda o: o.location                              # noqa: E731
     lender, borrower = (lambda o: getattr(o, "loan", o).lender), (lambda o: getattr(o, "loan", o).borrower)
     invoice, loan = (CentralInvoice, ("location", "created_by")), (GoodsLoan, ("lender", "borrower", "created_by"))
@@ -478,6 +490,7 @@ def _attach(moves):
         "purchase": (Purchase, ("entry__account__counterparty", "created_by"), None), "sale": (*invoice, own),
         "in": (*invoice, own), "back": (CentralReturn, ("location", "created_by"), own),
         "return": (CounterpartyEntry, ("account__counterparty", "created_by"), None),
+        "bought": (BranchInvoice, ("location", "account__counterparty", "created_by"), None),
         "waste": (StockWaste, ("location", "item", "created_by"), None),
         "goods": (GoodsExit, ("location", "item", "created_by"), own),
         "charcoal": (CharcoalUsage, ("location", "created_by"), None),
@@ -561,7 +574,7 @@ def _load(place, reader) -> dict:
                    _goods_moves(place, ids), _loan_moves(place, ids))
     else:
         sources = (_sale_moves(ids, place), _back_moves(ids, place), _waste_moves(place, ids), _goods_moves(place, ids),
-                   _loan_moves(place, ids), _charcoal_moves(place, ids))
+                   _loan_moves(place, ids), _charcoal_moves(place, ids), _bought_moves(place, ids))
     for source in sources:
         for item_id, m in source:
             moves[item_id].append(m)
@@ -579,9 +592,11 @@ def _load(place, reader) -> dict:
             for item_id, m in use.moves(place, min(firsts) + timedelta(days=1), max(day, timezone.localdate()), ids,
                                          book=reader.book, shares=reader.shares):
                 moves[item_id].append(m)
+    from .bought import final_of
+    final = None if central else final_of(place)
     # judged on the group total only when the group's shares are complete (finance review); else per item as before
     return {i.pk: ItemStock(i, starts.get(i.pk), counts[i.pk], moves[i.pk], reader.sizes[i.pk], nights,
-                            i.pk in reader.shares) for i in items}
+                            in_swap=i.pk in reader.shares, final=final) for i in items}
 
 
 def stock_items(group=None, include_inactive=False):
@@ -626,7 +641,7 @@ def diff_view(s, count):
     if d == 0:
         return {"text": "درست", "css": "is-good", "zero": True}
     return {"text": amount_text(abs(d), s.piece), "word": "کسری" if d < 0 else "اضافه",
-            "css": "is-bad" if d < 0 else "is-good"}
+            "css": "is-bad" if d < 0 else "is-good", "open": bool(s.final and s.final.open(count.day))}
 
 
 def count_reminder(place, today=None, group=None):
@@ -640,6 +655,7 @@ def count_reminder(place, today=None, group=None):
 KIND_TEXT = {"purchase": ("خرید", "tl--pay"), "sale": ("فروش به شعبه", "tl--inv"), "return": ("مرجوعی به تأمین‌کننده", "tl--ret"),
              "waste": ("ضایعات", "tl--inv"), "in": ("از مرکزی", "tl--pay"), "back": ("برگشت به مرکزی", "tl--ret"),
              "use": ("مصرف فروش", "tl--inv"),       # T-094: a branch's moves (on central's page «back» = from a branch)
+             "bought": ("فاکتور خرید شعبه", "tl--pay"),      # T-110: warehouse.BranchInvoice
              "charcoal": ("مصرف ذغال (گزارش صندوق)", "tl--inv"),     # T-105: branch.CharcoalUsage, read live
              "goods": ("برداشت کالا (خروج شریک)", "tl--inv"),      # T-100: finance.GoodsExit
              # T-101 (D-119): «قرض کالا» with an item (loans.GoodsLoan / GoodsLoanReturn, approved only)
@@ -671,7 +687,7 @@ def history(s: ItemStock, user):
         what, css = KIND_TEXT[m.kind]
         if m.kind == "back" and not s.branch:
             what = "برگشت از شعبه"
-        note = getattr(m.obj, "reason", "") if m.kind == "waste" else ""
+        note = getattr(m.obj, "reason", "") if m.kind == "waste" else m.obj.supplier if m.kind == "bought" else ""
         by = getattr(m.obj, "created_by", None)
         if m.kind == "goods":
             if m.pk in seen:
@@ -704,6 +720,9 @@ def record_url(m, user):
             user.is_owner or user.manages_branch(m.place)) else ""
     if m.kind in ("back", "goods"):
         return ""
+    if m.kind == "bought":           # T-110: whoever opens this stock page may open the branch's invoices
+        from . import bought
+        return bought.url_of(m.obj) if m.obj.location_id in {b.pk for b in bought.branches_for(user)} else ""
     if m.kind == "charcoal":         # T-105: corrected where it was typed — «گزارش صندوق» of that day
         return f"{reverse('branch:cash', args=[m.obj.location.code])}?date={jalali.format_input(m.obj.business_date)}" if (
             user.is_owner or user.manages_branch(m.obj.location)) else ""

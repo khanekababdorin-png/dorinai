@@ -297,6 +297,8 @@ def save_edit(request, obj, form):
             raise BusinessError(named("حذف اختلاف فقط با داشبورد مالک عوض می‌شود."))
         if is_goods_entry(old):           # T-093a: goods and debt change only together, on the purchase page
             raise BusinessError(GOODS_MSG)
+        from apps.warehouse.bought import refuse_made
+        refuse_made(old)                  # T-110 (D-130): with its branch invoice only
         # T-088 (finance-reviewer WARN): «مرجوعی بار» is never made from / turned into another kind here (a payment
         # would keep its source); it is changed only with its own form on «خرید مرکزی» (central accounts only)
         if (old.kind == "supplier_return") != (new.kind == "supplier_return") or (new.kind == "supplier_return"):

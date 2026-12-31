@@ -417,6 +417,10 @@ def expense_create(request):
             prewarn.saved(request, e, prechecks.expense(loc, e.payment_source, e.expense_date, e.amount, e.category,
                                                         e.description, exclude=e.pk), loc)
         messages.success(request, f"هزینه‌ی {format_amount(e.amount)} ریال ثبت شد.")
+        from apps.warehouse.bought_views import ask_same           # T-110 (D-130): the money of a waiting goods invoice?
+        asked = ask_same(request, e, f"{_url('branch:expense_list', loc)}?date={jalali.format_input(e.expense_date)}")
+        if asked is not None:
+            return asked
         if request.POST.get("next") == "dashboard":
             return redirect("branch:dashboard", location_code=loc.code)
         if request.POST.get("next") == "sources":       # tab 2 «خرج‌کردها و موجودی کارت‌ها» (T-007)
@@ -444,6 +448,10 @@ def expense_edit(request, pk):
         raise Http404
     if not services.can_edit_day(request.user, loc, e.expense_date):
         return _window_denied(request, f"{_url('branch:expense_list', loc)}?date={jalali.format_input(e.expense_date)}")
+    from apps.warehouse.bought_views import made_redirect
+    made = made_redirect(request, e)                                 # T-110 (D-130): corrected with its goods invoice
+    if made is not None:
+        return made
     if request.method == "GET" and is_staff_payment(e):              # T-107a (D-126): its own small page
         q = request.GET.urlencode()
         return redirect(reverse("branch:staff_payment", args=[loc.code, e.pk]) + (f"?{q}" if q else ""))
@@ -523,6 +531,10 @@ def expense_void(request, pk):
         raise Http404
     if not services.can_edit_day(request.user, loc, e.expense_date):
         return _window_denied(request, f"{_url('branch:expense_list', loc)}?date={jalali.format_input(e.expense_date)}")
+    from apps.warehouse.bought_views import made_redirect
+    made = made_redirect(request, e)                                 # T-110 (D-130)
+    if made is not None:
+        return made
     form = VoidForm(request.POST or None)
     rows = payment_rows(e) if is_staff_payment(e) else [e]
     if request.method == "POST" and form.is_valid() and is_staff_payment(e):

@@ -1005,12 +1005,15 @@ def mismatch_message(user):
             "چیزی ذخیره نشد.")
 
 
-def check_expense_change(expense, new_amount=None, new_date=None, voiding=False, user=None):
+def check_expense_change(expense, new_amount=None, new_date=None, voiding=False, user=None, by_invoice=False):
     """Before an expense (the STORED one) is edited or voided. T-101 (D-119): its followers (expense_links) change with
     it, so they never block; a payment that stays as typed (fixed) keeps the double-use guard: the expense then keeps
     its day, is not voided, and keeps at least that amount — a «پرداخت به تأمین‌کننده‌ی مرکزی» beside such a payment
     keeps more than zero. An old mismatched document is changed only after the owner picked the right figure
     (resolve_doc); the owner may still void it (all three together)."""
+    if not by_invoice:            # T-110 (D-130): money made by a branch invoice changes only with it
+        from apps.warehouse.bought import refuse_made
+        refuse_made(expense)
     links = expense_links(expense)
     # finance-reviewer T-101 BLOCKER: ANY save of a mismatched live expense (also only its note / time / card) would
     # make its followers take the expense's figure — so every save is refused until the owner picked (resolve_doc)

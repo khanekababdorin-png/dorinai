@@ -74,6 +74,10 @@ LINKS = {
     "salesfiles.salesrow": (LIVE, "stock use and dish figures read the live file"),
     # ---- warehouse
     "warehouse.backwaste": (LIVE, "central stock reads it"),
+    "warehouse.branchinvoice": (LIVE, "T-110 (D-130): that branch's stock reads its rows; money it MADE (expense / supplier entry) "
+                                      "is one document with it (warehouse.bought._follow_money / _void_made), LINKED money is only read"),
+    "warehouse.branchinvoiceline": (LIVE, "the branch stock reads the live rows (warehouse.stock._bought_moves)"),
+    "warehouse.branchinvoicesetting": (FIXED, "«فاکتورها تا تاریخ … کامل است»: a date said by the accountant; only a label reads it"),
     "warehouse.dishrow": (FIXED, "dish analysis «از امروز به بعد»: earlier days keep the earlier analysis"),
     "warehouse.dishversion": (FIXED, "dish analysis «از امروز به بعد»: earlier days keep the earlier analysis"),
     "warehouse.item": (LIVE, "read where counted"),

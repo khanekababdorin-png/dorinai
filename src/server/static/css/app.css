@@ -1990,3 +1990,12 @@ input.amount--big { font-size: var(--t-big); font-weight: 900; min-height: 58px;
 
 /* T-107d part 4: on a phone the packs with − / + take the whole row (the number was squeezed to a sliver) */
 @media (max-width: 560px) { .wh-line__qty:has(.wh-step) { grid-template-columns: minmax(0, 1fr); } }
+/* ---- T-110 (owner, D-130): goods invoices of a branch */
+.bg-qty { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 10px; align-items: end; }
+.bg-btn { align-self: end; }
+.bg-ans { display: grid; gap: 4px 12px; margin: 10px 0; padding: 10px; border: 1px solid var(--line); border-radius: 12px; }
+.bg-ans select, .bg-ans input { width: 100%; min-width: 0; }
+.bg-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 2px; border-bottom: 1px dashed var(--line); }
+.bg-line .sumline__label { flex: 1 1 12rem; }
+.bg-list { display: grid; gap: 8px; }
+[data-bg-row][hidden], [data-bg-rname][hidden], [data-bg-name][hidden], [data-bg-paid][hidden], [data-bg-links][hidden] { display: none !important; }

@@ -414,6 +414,9 @@
     if (t && t.hasAttribute && t.hasAttribute("data-no-dirty")) return;   // T-093f: the sales box is sent on its own
     if (f && (f.getAttribute("method") || "").toLowerCase() === "post") dirtyForm = f;
   }
+  document.addEventListener("submit", function (e) {                          // T-110: «همین است» beside an open form
+    if (e.target.hasAttribute("data-no-dirty")) dirtyForm = null;
+  });
   window.addEventListener("beforeunload", function (e) {
     if (!dirtyForm) return;
     e.preventDefault();

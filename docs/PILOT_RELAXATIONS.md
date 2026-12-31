@@ -74,6 +74,7 @@ Off = both rows below are restricted again at once; nothing saved is changed. «
 | D2 | **Central manager and branch debt to central** | NOT relaxed in code: the central manager sees only its invoice pages (`/central-office/`), no balance or debt (T-012 owner correction); branch central pages are 404 for it (`branch_access`) | listed by the owner as a pilot item; if the central manager should see the debt, it needs an owner decision and a task | — |
 |  | (Superseded 1405/09/26 (2026-12-17), T-055 / D-066: the central manager now sees each branch's debt to central — amount + status, read only, on its branch tab. Permanent owner decision, not a pilot relaxation.) | | | |
 | D3 | Future dates | owner only, managers refused — **not** relaxed (D-050) | unchanged | — |
+| D4 | **Goods invoices of a branch** (T-110, D-130) | both the branch manager and the accountant may record them | owner switch per branch on «فاکتورهای خرید شعبه‌ها»: both / only manager / only accountant | `warehouse.bought.can_enter` |
 
 ## E. Kept everywhere (never relaxed, for reference)
 

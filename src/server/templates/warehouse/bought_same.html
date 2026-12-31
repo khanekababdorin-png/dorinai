@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}همان فاکتور؟{% endblock %}
+{% block content %}
+{# T-110 (D-130): asked once after an expense / supplier invoice that fits a waiting goods invoice #}
+<section class="card narrow"><h1>این پولِ همان فاکتور «<bdi>{{ inv.supplier }}</bdi>» است؟</h1>
+  <p class="sumline"><span class="sumline__label">{{ inv.invoice_date|jdate }}{% if inv.number %} — شماره {{ inv.number|fa }}{% endif %} <small>ثبت {{ inv.created_by.label }}</small></span><span class="sumline__amt">{{ inv.total|rial }}</span></p>
+  <form method="post">{% csrf_token %}<input type="hidden" name="rec" value="{{ rec }}"><input type="hidden" name="next" value="{{ back }}">
+    <div class="form__actions"><button type="submit" class="btn btn--primary">بله، همان است</button><a class="btn btn--ghost" href="{{ back }}">نه، جداست</a></div></form></section>
+{% endblock %}

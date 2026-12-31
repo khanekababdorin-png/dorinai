@@ -714,6 +714,10 @@ def hard_delete_counterparty(request, *, cp, reason, confirm_name):
         # T-093a (owner): goods and debt always together — a live goods purchase is never removed from here
         raise BusinessError("این طرف‌حساب خرید کالا دارد؛ حذف کامل از اینجا ممکن نیست. اول هر خرید را در «خرید مرکزی» "
                             "← «ثبت خرید» باطل کنید (کالا و بدهی با هم).")
+    from apps.warehouse.models import BranchInvoice
+    from django.db.models import Q
+    if BranchInvoice.objects.filter(Q(account__counterparty=cp) | Q(entry__counterparty=cp)).exists():      # T-110 (D-130)
+        raise BusinessError("این طرف‌حساب در یک شعبه فاکتور خرید کالا دارد (زنده یا باطل)؛ حذف کامل ممکن نیست، غیرفعالش کنید.")
     from apps.core.models import DeletedRecord
     if DeletedRecord.objects.filter(model="parties.counterpartyentry", restored_at__isnull=True,
                                     object_id__in=list(goods.values_list("entry_id", flat=True))).exists():
@@ -1020,6 +1024,11 @@ def save_entry(request, *, acc, entry=None, kind, entry_date, amount, descriptio
     caller is refused for an entry that belongs to a goods purchase."""
     if entry is not None and not goods and is_goods_entry(entry):
         raise BusinessError(GOODS_MSG)
+    if not goods:                      # T-110 (D-130): the branch's own goods invoices (warehouse.bought)
+        from apps.warehouse import bought
+        bought.refuse_made(entry)
+        if kind == CounterpartyEntry.Kind.INVOICE:
+            bought.check_entry_number(acc, external_ref, entry)
     if goods and kind != CounterpartyEntry.Kind.INVOICE:
         raise BusinessError("خرید کالا فقط فاکتور خرید می‌سازد؛ هیچ پرداختی از فرم خرید ثبت نمی‌شود.")
     if kind not in (CounterpartyEntry.Kind.INVOICE, CounterpartyEntry.Kind.PAYMENT,
@@ -1103,6 +1112,9 @@ def void_entry(request, entry, reason, goods=False):
     """T-093a: an entry of a goods purchase is voided only through warehouse.purchases.void_purchase (goods=True)."""
     if not goods and is_goods_entry(entry):
         raise BusinessError(GOODS_MSG)
+    if not goods:
+        from apps.warehouse.bought import refuse_made
+        refuse_made(entry)                      # T-110 (D-130)
     acc = entry.account
     if entry.soft:
         from .soft import check_void

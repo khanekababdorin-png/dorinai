@@ -116,7 +116,7 @@ REGISTRY = {
                     warehouse:cm_items warehouse:complete warehouse:count warehouse:dish
                     warehouse:dish_new warehouse:dishes warehouse:group warehouse:groups
                     warehouse:item warehouse:item_new warehouse:item_yield warehouse:waste
-                    warehouse:waste_edit"""),
+                    warehouse:waste_edit warehouse:bought_new warehouse:bought_edit warehouse:bought_money"""),
     # the small «+ تعریف جدید» windows and «تأمین‌کننده‌ی تازه» show the similar names while the name is typed;
     # «شروع از این موجودی» and «مانده‌ی شروع» show the old and the new figure of every line and save only on «تأیید»;
     # the salary correction shows its whole effect first (T-106)
@@ -147,6 +147,10 @@ REGISTRY = {
                     sales:owner_date sales:owner_restore sales:void warehouse:pending warehouse:switches
                     website:discard website:info website:menu website:packs website:publish
                     website:save website:upload"""),
+    # T-110 (D-130): void with a reason, marks without a figure, a link to an existing record (its figure is not changed),
+    # the owner's switch and the accountant's «کامل تا تاریخ»
+    **_all(NONE, """warehouse:bought_void warehouse:bought_mark warehouse:bought_paper warehouse:bought_link
+                    warehouse:bought_same warehouse:bought_setting warehouse:bought_upto"""),
 }
 
 

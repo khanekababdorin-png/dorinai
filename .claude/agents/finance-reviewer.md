@@ -334,13 +334,14 @@ Check the diff for:
      shares are complete; the group total stays the dish analysis; a member is switched off, never deleted; «پشت‌چرخی»
      (`BackWaste`) lowers only the linked group's total, per place; staff never see a group or a share.
      (c) Display merges (`core/templatetags/ledger_merge.py`) never change a record, a balance or a running total.
-     (d) [DECIDED, not built] BRANCH PURCHASE «ثبت خرید» (owner, T-095): ONE entry = lines (item, quantity, price, automatic
-     total) paid EITHER from one of THAT branch's own sources (= one expense, counted once) OR «هنوز پرداخت نشده» (= one
-     supplier invoice on the branch's supplier account, the later payment is the existing supplier payment, never a second
-     expense); the same entry adds the goods to THAT branch's stock and sets the item's price FOR THAT BRANCH only — never
-     central's price, never another branch's stock; an unknown item may be typed and never blocks; the present expense form
-     keeps working; reuse `warehouse.purchases` (plan / lines). Expense + supplier invoice for one purchase, stock counted
-     twice, or a change of central's price = BLOCKER.
+     (d) BRANCH GOODS INVOICE «فاکتور خرید» (D-130, T-110; `warehouse/bought.py`): one invoice has at most ONE money record.
+     MADE money (expense, or INVOICE entry on the branch's supplier account) changes, is voided, deleted and restored only
+     with its invoice; LINKED money is only read. The accountant never makes, changes or voids money and touches only its
+     own invoices; after its edit the made money stays until the manager / owner confirms. Same branch + supplier + number is
+     refused under the branch lock (also against typed INVOICE entries). A supplier PAYMENT is never linked. Its rows are
+     never read by central's stock, prices or yields; no central price or recipe on its pages. New entries follow the
+     owner's switch; other branch 404; partner looks only; no future date for anybody. One purchase
+     counted twice (money or stock), or a change of central's price = BLOCKER.
    T-100 (owner, D-117):
      (a) Goods exits (`finance.GoodsExit`, rules `finance/goods.py`): A, F, M only from CENTRAL, any other letter only from
      the branch whose `Location.exit_titles` has it; recorded only by `goods.can_record` (central: owner + partners;

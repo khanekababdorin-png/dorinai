@@ -715,3 +715,18 @@ New page: (1) list first, then ONE batch call, then loop over the dict; (2) `sel
 `location_of`, the owner's pencil read `location`, `barat`, `created_by`); (3) never keep a batch result after a write in the same
 request, never in a module, session or `lru_cache`; (4) `.order_by()` only where no caller reads the order; (5) add the page to
 `PAGES` in `core/tests_t109.py` (ceiling + no growth).
+
+## 20. Goods invoices of a branch (T-110 part A, D-130)
+
+| Rule | The one function (`warehouse/bought.py`) |
+|---|---|
+| who may enter / change / decide the money | `can_enter`, `can_change`, `can_decide` |
+| rows and total | `plan`, `total_of` |
+| money state (never stored) | `state_of`; waiting = `waiting_q`; confirmation after an accountant's edit = `needs_confirm` |
+| records that may hold the money | `eligible`, `candidates`, `preselected` |
+| never twice | `check_number`, `check_entry_number`; warnings `warehouse.prechecks.branch_invoice` |
+| made money follows its invoice | `_make`, `_follow_money`, `_void_made`; everywhere else `refuse_made` |
+| stock | `warehouse.stock._bought_moves` |
+| «هنوز نهایی نیست» | `final_of` |
+
+Pages `bought_views.py`; every URL of another branch is 404. `check_links` reads `bought.problems`.

@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}فاکتور خرید — {{ inv.supplier }}{% endblock %}
+{% block content %}
+{# T-110 (owner, D-130): one goods invoice — rows, money state, marks #}
+{% include "warehouse/_head.html" with title=inv.supplier sub=loc.name live=True %}
+{% if inv.is_void %}<p class="msg msg--warning">این فاکتور باطل شده است: {{ inv.void_reason }}</p>{% endif %}
+{% if inv.fix_note and not inv.is_void %}<p class="msg msg--warning">نیاز به اصلاح: {{ inv.fix_note }} <small>({{ inv.fix_by.label }})</small></p>{% endif %}
+<section class="card">
+  <p class="sumline"><span class="sumline__label">{{ inv.invoice_date|jdate }}{% if inv.number %} — شماره {{ inv.number|fa }}{% endif %} <small>ثبت {{ inv.created_by.label }}، {{ inv.created_at|jdatetime }}</small></span><span class="pill {{ inv.state_css }}">{{ inv.state_text }}</span></p>
+  <ul class="wh-rows">{% for l in lines %}<li class="sumline"><span class="sumline__label"><bdi>{{ l.name }}</bdi>{% if not l.item_id %} <span class="pill pill--warn">بیرون از فهرست</span>{% endif %}
+    <small>{% if l.packs %}{{ l.packs|fa }} {{ l.pack_name }} × {{ l.pack_content.normalize|fa }}{% if l.loose %} + {% endif %}{% endif %}{% if l.loose %}{{ l.loose.normalize|fa }}{% endif %} {{ l.item.unit_word }} — هر {% if l.price_per == "pack" %}بسته{% else %}واحد{% endif %} {{ l.price|rial }}</small></span><span class="sumline__amt">{{ l.amount|rial }}</span></li>{% endfor %}
+    {% if inv.discount %}<li class="sumline"><span class="sumline__label">تخفیف</span><span class="sumline__amt">{{ inv.discount|rial }} −</span></li>{% endif %}
+    {% if inv.delivery %}<li class="sumline"><span class="sumline__label">کرایه</span><span class="sumline__amt">{{ inv.delivery|rial }}</span></li>{% endif %}</ul>
+  <p class="wh-total"><span>جمع فاکتور</span><strong class="num">{{ inv.total|rial }}</strong><small>ریال</small></p>
+  {% if inv.state == "linked" %}<p class="hint">وصل به ثبت {{ inv.money.created_by.label }}: {{ inv.money.amount|rial }} ریال.{% if inv.diff %} <b>اختلاف {{ inv.diff|abs_rial }} ریال</b>؛ هیچ‌کدام خودکار عوض نمی‌شود.{% endif %}</p>{% endif %}
+  {% if inv.paper_at %}<p class="hint">کاغذ رسید: {{ inv.paper_by.label }}، {{ inv.paper_at|jdatetime }}</p>{% endif %}
+  <div class="form__actions">
+    {% if change %}<a class="btn btn--primary" href="{% url 'warehouse:bought_edit' loc.code inv.pk %}">اصلاح</a>{% endif %}
+    {% if may_mark and not inv.paper_at %}<form method="post" action="{% url 'warehouse:bought_mark' loc.code inv.pk %}">{% csrf_token %}<button class="btn btn--ghost" name="act" value="paper">کاغذ این فاکتور رسید</button></form>{% endif %}
+    {% if may_undo %}<form method="post" action="{% if decide %}{% url 'warehouse:bought_money' loc.code inv.pk %}{% else %}{% url 'warehouse:bought_link' loc.code inv.pk %}{% endif %}">{% csrf_token %}<button class="btn btn--ghost" name="act" value="undo">{% if inv.made %}برگشت پول{% else %}جدا کردن از آن ثبت{% endif %}</button></form>{% endif %}
+  </div>
+</section>
+{% if decide and waits or decide and inv.again %}<section class="card" aria-labelledby="bg-m"><h2 id="bg-m">{% if inv.again %}تأیید مبلغ تازه{% else %}پول این فاکتور چه شد؟{% endif %}</h2>{% include "warehouse/_bought_money.html" with from="one" %}</section>
+{% elif own_link and inv.cands %}<section class="card" aria-labelledby="bg-m"><h2 id="bg-m">ثبت مدیر که به این فاکتور می‌خورد</h2>
+  <form method="post" action="{% url 'warehouse:bought_link' loc.code inv.pk %}" class="bg-ans">{% csrf_token %}<div class="field"><label for="ln">ثبت مدیر</label>
+    <select id="ln" name="link" data-no-choice>{% for c in inv.cands %}<option value="{{ c.key }}"{% if c.key == inv.pick %} selected{% endif %}>{{ c.kind }} — {{ c.text }} — {{ c.amount|rial }} ریال — {{ c.day|jdate }}</option>{% endfor %}</select></div>
+    <button class="btn btn--primary">وصل شود</button></form></section>{% endif %}
+{% if may_fix %}<details class="fold card"><summary>این فاکتور اشتباه است؟</summary><form method="post" action="{% url 'warehouse:bought_mark' loc.code inv.pk %}" class="form">{% csrf_token %}
+  <div class="field"><label for="bg-note">چه چیزی اصلاح شود؟</label><input id="bg-note" name="note" type="text" maxlength="200" autocomplete="off"></div>
+  <button class="btn btn--ghost" name="act" value="fix">نیاز به اصلاح</button></form></details>{% endif %}
+{% if change %}<details class="fold card" id="void"><summary>ابطال فاکتور</summary><form method="post" action="{% url 'warehouse:bought_void' loc.code inv.pk %}" class="form">{% csrf_token %}
+  <p class="hint">ابطال حذف نیست؛ کالا از موجودی کم می‌شود{% if inv.made %} و پولی که این فاکتور ساخته هم باطل می‌شود{% elif inv.money %}؛ ثبت مدیر دست نمی‌خورد و فقط جدا می‌شود{% endif %}.</p>
+  <div class="field"><label for="bg-why">دلیل</label><input id="bg-why" name="reason" type="text" maxlength="300" autocomplete="off"></div>
+  <button class="btn btn--danger">ابطال</button></form></details>{% endif %}
+{% if log %}<details class="fold card"><summary>سابقه</summary><ul class="wh-rows">{% for a in log %}<li class="sumline"><span class="sumline__label">{{ a.summary }} <small>{{ a.actor.label }}، {{ a.created_at|jdatetime }}</small></span></li>{% endfor %}</ul></details>{% endif %}
+{% endblock %}

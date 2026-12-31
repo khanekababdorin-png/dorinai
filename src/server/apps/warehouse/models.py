@@ -536,3 +536,4 @@ class PlaceSwitch(models.Model):
 from .models_dishes import (Dish, DishRow, DishVersion, KoobidehRow, KoobidehSize,  # noqa: E402,F401  T-094 part B
                             KoobidehVersion, Unit3)
 from .models_swap import BackWaste, SwapGroup, SwapMember  # noqa: E402,F401  T-095 part D
+from .models_bought import BranchInvoice, BranchInvoiceLine, BranchInvoiceSetting  # noqa: E402,F401  T-110 part A

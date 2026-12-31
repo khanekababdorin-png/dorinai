@@ -34,7 +34,17 @@
         {% for it in items %}<option value="{{ it.pk }}">{{ it.name }}</option>{% endfor %}</select>
       <button type="submit" name="act" value="connect" class="btn btn--primary">وصل شود</button>
       <a class="btn btn--ghost" href="{% url 'warehouse:item_new' %}?name={{ l.typed_name|urlencode }}">تعریف کالای تازه</a></form>
-  </li>{% endfor %}</ul>{% else %}<p class="hint">چیزی در انتظار نیست.</p>{% endif %}
+  </li>{% endfor %}</ul>{% elif not branch_unknown %}<p class="hint">چیزی در انتظار نیست.</p>{% endif %}
+  {% if branch_unknown %}<h3>در فاکتور خرید شعبه‌ها</h3><ul class="wh-wait">{% for l in branch_unknown %}<li>
+    <p class="sumline"><span class="sumline__label"><bdi>{{ l.typed_name }}</bdi> — {{ l.qty.normalize|fa }}
+      <small class="wh-unitnote">شعبه {{ l.invoice.location.name }} — <bdi>{{ l.invoice.supplier }}</bdi> — {{ l.invoice.invoice_date|jdate }}</small></span>
+      <span class="sumline__amt">{{ l.amount|rial }}</span></p>
+    <form method="post" novalidate>{% csrf_token %}<input type="hidden" name="line" value="{{ l.pk }}">
+      <select name="item" data-no-choice aria-label="وصل به کالا"><option value="">— وصل به کالا —</option>
+        {% for it in items %}<option value="{{ it.pk }}">{{ it.name }}</option>{% endfor %}</select>
+      <button type="submit" name="act" value="connect_branch" class="btn btn--primary">وصل شود</button>
+      <a class="btn btn--ghost" href="{% url 'warehouse:item_new' %}?name={{ l.typed_name|urlencode }}">تعریف کالای تازه</a></form>
+  </li>{% endfor %}</ul>{% endif %}
 </section>
 
 {# T-094 (pilot): saved by the central side beyond the 25 % lock — never waited; the owner looks #}

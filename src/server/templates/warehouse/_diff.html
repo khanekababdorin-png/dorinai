@@ -1,2 +1,2 @@
 {# T-093b: shortage red, surplus green; a short reason instead of a number when it cannot be measured. Needs `d`. #}
-{% if d.note %}<span class="wh-note">{{ d.note }}</span>{% elif d.zero %}<span class="is-good">بدون کسری</span>{% elif d %}<span class="{{ d.css }}">{{ d.word }} {{ d.text }}</span>{% endif %}
+{% if d.note %}<span class="wh-note">{{ d.note }}</span>{% elif d.zero %}<span class="is-good">بدون کسری</span>{% elif d %}<span class="{{ d.css }}">{{ d.word }} {{ d.text }}</span>{% if d.open %} <small class="pill pill--quiet">هنوز نهایی نیست</small>{% endif %}{% endif %}

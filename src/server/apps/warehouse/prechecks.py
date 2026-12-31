@@ -330,3 +330,87 @@ def group(g):
     from .models import ItemGroup
     return _some(similar_name(g.name, ItemGroup.objects.exclude(pk=g.pk).order_by("sort_order", "pk")
                               .values_list("name", flat=True), what="گروهی"))
+
+
+# ------------------------------------------------------------------ T-110 (D-130): «فاکتور خرید شعبه»
+
+def goods_of(inv) -> dict:
+    """{item id (or the typed name): quantity} of the live rows."""
+    from .bought import name_key
+    out = {}
+    for l in inv.lines.all():
+        if l.superseded_at is None:
+            k = l.item_id or name_key(l.typed_name)
+            out[k] = out.get(k, Decimal(0)) + l.qty
+    return out
+
+
+def _twin(inv, goods):
+    """Another live invoice of this branch within NEAR days with the same total, or the same goods and quantities; else a
+    typed INVOICE entry of the same supplier account with the same amount. Its own money record is no twin."""
+    from datetime import timedelta
+    from apps.parties.models import CounterpartyEntry
+    from . import bought
+    span = (inv.invoice_date - timedelta(days=bought.NEAR), inv.invoice_date + timedelta(days=bought.NEAR))
+    tail = "اگر ثبت کنید یعنی این فاکتور دیگری است."
+    for x in (bought.joined(bought.BranchInvoice.objects.filter(location=inv.location, is_void=False, invoice_date__range=span)
+                            .exclude(pk=inv.pk)).prefetch_related("lines")):
+        same = "با همین مبلغ" if x.total == inv.total else "با همین کالا و مقدار" if goods_of(x) == goods else ""
+        if same:
+            return Warn("duplicate", f"فاکتور «{x.supplier}» ({jalali.format_date(x.invoice_date)}، {format_amount(x.total)} ریال، ثبت "
+                                     f"{x.created_by.label}) {same} هست. {tail}", "invoice_date")
+    if inv.account_id:
+        e = (CounterpartyEntry.objects.filter(account=inv.account_id, kind=CounterpartyEntry.Kind.INVOICE, is_void=False,
+                                              amount=inv.total, entry_date__range=span).exclude(pk=inv.entry_id).order_by("pk").first())
+        if e is not None:
+            return Warn("duplicate", f"در حساب «{inv.supplier}» یک فاکتور {format_amount(e.amount)} ریالی "
+                                     f"({jalali.format_date(e.entry_date)}) هست. {tail}", "invoice_date")
+    return None
+
+
+def branch_invoice(user, inv, old=None):
+    """«ثبت فاکتور خرید»: another invoice like it, goods that came from central in the same days, a quantity / price far from
+    THIS branch's own ones, and the usual money warnings of the record it made. `old` = goods_of + figures before an edit:
+    then only what was changed is asked."""
+    from datetime import timedelta
+    from apps.central.models import CentralInvoiceLine
+    from apps.finance import prechecks as money
+    from . import bought
+    from .models import BranchInvoiceLine
+    lines = [l for l in inv.current_lines()]
+    goods = goods_of(inv)
+    old_goods = old["goods"] if old else {}
+    moved = [l for l in lines if l.item_id and old_goods.get(l.item_id) != goods[l.item_id]] if old else [l for l in lines if l.item_id]
+    if old and old["prices"] != {l.item_id: (l.price, l.price_per) for l in lines}:
+        moved = [l for l in lines if l.item_id]
+    figures = (inv.invoice_date, inv.total, goods)
+    new = old is None or figures != (old["day"], old["total"], old_goods)
+    twin = _twin(inv, goods) if new else None
+    out = [twin]
+    if moved:
+        near = (inv.invoice_date - timedelta(days=bought.NEAR), inv.invoice_date + timedelta(days=bought.NEAR))
+        came = sorted(set(CentralInvoiceLine.objects.filter(
+            superseded_at__isnull=True, invoice__is_void=False, invoice__location=inv.location,
+            invoice__invoice_date__range=near, item__in=[l.item_id for l in moved]).values_list("item__name", flat=True)))
+        if came:
+            out.append(Warn("from_central", f"«{'»، «'.join(came[:3])}» در همین چند روز با فاکتور مرکزی هم آمده است؛ بار مرکزی را "
+                                            f"اینجا دوباره ثبت نکنید.", "b_item"))
+    before = {}
+    for x in (BranchInvoiceLine.live().filter(invoice__location=inv.location, item__in=[l.item_id for l in moved])
+              .exclude(invoice=inv).order_by("-invoice__invoice_date", "-id").values("item_id", "qty", "amount")):
+        before.setdefault(x["item_id"], []).append(x)
+    for l in moved:
+        hist = before.get(l.item_id, [])
+        out.append(qty_far(l.item, l.qty, [x["qty"] for x in hist], field="b_loose"))
+        if hist:
+            last, now = Decimal(hist[0]["amount"]) / hist[0]["qty"], Decimal(l.amount) / l.qty
+            out.append(prewarn.far_from_one(round(now), round(last), what=f"قیمت هر {l.item.unit_word} «{l.item.name}»", field="b_price",
+                                            code="price_far", times=LIMITS["price_times"], than="آخرین خرید همین شعبه"))
+    state = bought.state_of(inv)
+    if new and state == bought.PAID:
+        e = inv.expense
+        out += [w for w in money.expense(inv.location, e.payment_source, e.expense_date, e.amount, "", e.description, exclude=e.pk)
+                if w.code != "old_day" and not (w.code == "duplicate" and twin)]
+    elif new and state == bought.UNPAID:
+        out += [w for w in money.supplier_invoice(inv.account, inv.invoice_date, inv.total, exclude=inv.entry_id) if w.code == "amount_far"]
+    return _some(*out, prewarn.old_day(inv.invoice_date, field="invoice_date") if old is None or old["day"] != inv.invoice_date else None)

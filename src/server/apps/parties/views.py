@@ -182,6 +182,11 @@ def _entry_page(request, acc, urls, entry=None):
         return redirect("office:purchase_edit", entry.pk)
     if entry is not None and services.is_goods_entry(entry):     # T-093a: goods and debt together, on its own page
         return redirect("office:goods_edit", entry.goods.pk)
+    if entry is not None:                                        # T-110 (D-130)
+        from apps.warehouse.bought_views import made_redirect
+        made = made_redirect(request, entry)
+        if made is not None:
+            return made
     kind = request.GET.get("kind")
     initial = ({"kind": entry.kind, "entry_date": entry.entry_date, "amount": entry.amount,
                 "description": entry.description, "external_ref": entry.external_ref,
@@ -202,6 +207,11 @@ def _entry_page(request, acc, urls, entry=None):
             form.add_error(None, str(err))
         else:
             messages.success(request, f"{e.get_kind_display()} {format_amount(e.amount)} ریال در {acc} ثبت شد.")
+            if entry is None and acc.location_id is not None:
+                from apps.warehouse.bought_views import ask_same     # T-110 (D-130)
+                asked = ask_same(request, e, back)
+                if asked is not None:
+                    return asked
             if e.kind == CounterpartyEntry.Kind.PAYMENT:
                 offer_soft(request, acc, urls)                       # T-107b part 5b
             if not entry and request.POST.get("next") == "suppliers" and urls.loc is not None:   # T-008 inline

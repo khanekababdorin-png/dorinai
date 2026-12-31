@@ -1,0 +1,19 @@
+{% load fa %}{# T-110 (D-130): the answers for one waiting invoice — one tap each. Needs `inv` (cands, pick), `sources`, `loc`, `from`. #}
+{% if inv.again %}<p class="msg msg--warning">این فاکتور بعد از ثبت پول اصلاح شده: پول ثبت‌شده {{ inv.money.amount|rial }} ریال است و فاکتور {{ inv.total|rial }} ریال ({{ inv.invoice_date|jdate }}).</p>
+<form method="post" action="{% url 'warehouse:bought_money' loc.code inv.pk %}" class="bg-ans">{% csrf_token %}<input type="hidden" name="from" value="{{ from }}">
+  <button type="submit" name="act" value="again" class="btn btn--primary">مبلغ تازه درست است</button></form>
+{% else %}
+{% if inv.cands %}<form method="post" action="{% url 'warehouse:bought_money' loc.code inv.pk %}" class="bg-ans">{% csrf_token %}<input type="hidden" name="from" value="{{ from }}">
+  <div class="field"><label for="ln-{{ inv.pk }}">قبلاً ثبت کرده‌ام</label>
+    <select id="ln-{{ inv.pk }}" name="link" data-no-choice>{% for c in inv.cands %}<option value="{{ c.key }}"{% if c.key == inv.pick %} selected{% endif %}>{{ c.kind }} — {{ c.text }} — {{ c.amount|rial }} ریال — {{ c.day|jdate }}</option>{% endfor %}</select></div>
+  <button type="submit" name="act" value="link" class="btn btn--primary">همین است؛ وصل شود</button></form>{% endif %}
+<form data-pw method="post" action="{% url 'warehouse:bought_money' loc.code inv.pk %}" class="bg-ans">{% csrf_token %}<input type="hidden" name="from" value="{{ from }}">
+  <div class="field"><label for="sr-{{ inv.pk }}">پرداخت شد از</label>
+    <select id="sr-{{ inv.pk }}" name="source" data-no-choice><option value="">— منبع پرداخت —</option>{% for s in sources %}<option value="{{ s.pk }}">{{ s.card_label }}</option>{% endfor %}</select></div>
+  <div class="field"><label for="po-{{ inv.pk }}">تاریخ پرداخت <small>(خالی = تاریخ فاکتور)</small></label>
+    <input id="po-{{ inv.pk }}" name="paid_on" type="text" class="jdate" dir="ltr" autocomplete="off" readonly></div>
+  <button type="submit" name="act" value="paid" class="btn btn--primary">پرداخت شد</button></form>
+<form method="post" action="{% url 'warehouse:bought_money' loc.code inv.pk %}" class="bg-ans">{% csrf_token %}<input type="hidden" name="from" value="{{ from }}">
+  {% if inv.account_id %}<button type="submit" name="act" value="unpaid" class="btn btn--ghost">هنوز پرداخت نشده (بدهی به «<bdi>{{ inv.supplier }}</bdi>»)</button>
+  {% else %}<p class="hint">این فروشنده در این شعبه حساب ندارد؛ برای «هنوز پرداخت نشده» اول باید برایش در همین شعبه حساب باز شود.</p>{% endif %}</form>
+{% endif %}

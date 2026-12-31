@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}فاکتورهای خرید شعبه‌ها{% endblock %}
+{% block content %}
+{# T-110 (owner, D-130): every branch — what waits, «کامل تا تاریخ» (accountant), who may record (owner) #}
+{% include "warehouse/_head.html" with title="فاکتورهای خرید شعبه‌ها" live=True %}
+{% for r in rows %}<section class="card wh-list" aria-labelledby="bg-{{ r.loc.code }}">
+  <div class="card__head"><h2 id="bg-{{ r.loc.code }}">شعبه {{ r.loc.name }}</h2></div>
+  <ul class="wh-rows"><li><a class="sumline" href="{{ r.url }}"><span class="sumline__label">فاکتورهای کالا</span>
+    {% if r.wait %}<span class="pill pill--warn">{{ r.wait|fa }} منتظر پول</span>{% else %}<span class="sumline__amt" aria-hidden="true">←</span>{% endif %}</a></li></ul>
+  {% if r.final.on %}<p class="hint">{% if r.set.complete_upto %}فاکتورها تا {{ r.set.complete_upto|jdate }} کامل است.{% else %}هنوز اعلام نشده فاکتورها تا چه تاریخی کامل است.{% endif %}</p>{% endif %}
+  {% if can_upto %}<form method="post" action="{% url 'warehouse:bought_upto' r.loc.code %}" class="wh-fields" novalidate>{% csrf_token %}
+    <div class="field"><label for="upto-{{ r.loc.code }}">فاکتورها تا این تاریخ کامل است</label>
+      <input id="upto-{{ r.loc.code }}" name="upto" type="text" class="jdate" dir="ltr" autocomplete="off" readonly value="{% if r.set.complete_upto %}{{ r.set.complete_upto|jinput }}{% endif %}"></div>
+    <div class="field bg-btn"><button type="submit" class="btn btn--ghost">ثبت تاریخ</button></div></form>{% endif %}
+  {% if user.is_owner %}<form method="post" action="{% url 'warehouse:bought_setting' r.loc.code %}" class="form" novalidate>{% csrf_token %}
+    <fieldset class="chips-set"><legend>چه کسی فاکتور کالا ثبت می‌کند؟</legend><div class="chips">
+      {% for v, l in whos %}<label class="chip"><input type="radio" name="who" value="{{ v }}"{% if r.set.who == v %} checked{% endif %}> {{ l }}</label>{% endfor %}
+      <button type="submit" class="btn btn--sm btn--ghost">ذخیره</button></div></fieldset></form>{% endif %}
+</section>{% empty %}<p class="hint">شعبه‌ای نیست.</p>{% endfor %}
+{% endblock %}

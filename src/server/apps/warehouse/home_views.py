@@ -33,9 +33,11 @@ def exit_links(user):
 
 def review_rows():
     """Owner: everything waiting for a decision, one row each (only those with something waiting)."""
-    from . import purchases, services, swap
+    from . import bought, purchases, services, swap
     rows = [("خرید بیرون از ۲۵٪ — منتظر تأیید", purchases.pending_drafts().count(), reverse("warehouse:pending")),
             ("کالای بیرون از فهرست در خرید", len(purchases.unknown_lines()), reverse("warehouse:pending")),
+            ("کالای بیرون از فهرست در فاکتور شعبه", len(bought.unknown_lines()), reverse("warehouse:pending")),      # T-110
+            ("فاکتور خرید شعبه منتظر پول", sum(bought.waiting_counts(bought.branches()).values()), reverse("warehouse:bought_home")),
             ("خرید «ثابت» بدون قیمت شما", len(purchases.fixed_notices()), reverse("warehouse:pending")),
             ("هشدار قیمت در پایلوت", len(purchases.lock_warnings()), reverse("warehouse:pending")),
             ("فاکتور کالا با مبلغ تغییرکرده", len(services.changed_invoices()), reverse("warehouse:changed")),
@@ -57,7 +59,8 @@ def owner_home(request, ctx):
             {"label": "آنالیز غذاها", "url": reverse("warehouse:dishes"),
              "state": f"{jalali.to_fa_digits(len(rows))} غذا · {jalali.to_fa_digits(part)} ناقص · "
                       f"{jalali.to_fa_digits(empty)} بدون آنالیز", "due": bool(part or empty)}]
-    less = [{"label": "گروه‌ها", "url": reverse("warehouse:groups")},
+    less = [{"label": "فاکتورهای خرید شعبه‌ها", "url": reverse("warehouse:bought_home")},          # T-110 (D-130)
+            {"label": "گروه‌ها", "url": reverse("warehouse:groups")},
             {"label": "کالاهای جایگزین", "url": reverse("warehouse:swaps")},
             {"label": "کباب کوبیده", "url": reverse("warehouse:dishes") + "?f=koob", "lock": True},
             {"label": "شمارش، ضایعات و موجودی هر مکان", "url": reverse("warehouse:places")},
@@ -85,6 +88,11 @@ def place_jobs(user, place):
         n = len(cs.awaiting(user, place))
         jobs.append({"label": "بار رسیده از مرکزی", "url": reverse("central:home", args=[c]),
                      "state": f"{jalali.to_fa_digits(n)} بار منتظر تحویل شما" if n else "باری منتظر نیست", "due": bool(n)})
+    if not access.is_central(place) and not user.is_accountant:              # T-110 (D-130)
+        from . import bought
+        n = bought.waiting_counts([place]).get(place.pk, 0)
+        jobs.append({"label": "فاکتور خرید کالا", "url": reverse("warehouse:bought", args=[c]), "due": bool(n),
+                     "state": f"{jalali.to_fa_digits(n)} فاکتور منتظر شما" if n else "کالایی که شعبه خودش می‌خرد"})
     if access.can_open(user, "count", place):
         last = StockCount.objects.filter(location=place, is_void=False).order_by("-day").values_list("day", flat=True).first()
         jobs.append({"label": "شمارش", "url": reverse("warehouse:count", args=[c]),
@@ -178,7 +186,7 @@ def diffs(request, ctx):
         rows, total_value, unpriced = [], 0, 0
         for it in items:
             s = data[it.pk]
-            net, notes, value, priced = None, set(), 0, True
+            net, notes, value, priced, still = None, set(), 0, True, False
             for d in days:
                 c = s.counts.get(d)
                 if c is None:
@@ -188,6 +196,7 @@ def diffs(request, ctx):
                     notes.add(view["note"])
                     continue
                 x = s.diff(c) or 0
+                still = still or view.get("open", False)          # T-110: papers of that day may still come
                 net = (net or 0) + x
                 if money and x:
                     price = prices[d][it.pk]
@@ -202,7 +211,7 @@ def diffs(request, ctx):
                 row["equal"] = True
             else:
                 row.update({"text": svc.amount_text(abs(net), s.piece), "word": "کسری" if net < 0 else "اضافه",
-                            "bad": net < 0})
+                            "bad": net < 0, "open": still})
                 if money:
                     row["value"] = abs(value) if priced else None
                     if priced:

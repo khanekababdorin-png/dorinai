@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import quick, views as v
+from . import bought_views as b, quick, views as v
 
 app_name = "warehouse"
 urlpatterns = [
@@ -27,6 +27,21 @@ urlpatterns = [
     path("dishes/new/", v.dish, name="dish_new"),                # owner only (T-094)
     path("dishes/koobideh/", v.koobideh, name="koobideh"),       # owner only (T-094, confidential)
     path("dishes/<str:dish_code>/", v.dish, name="dish"),             # owner only (T-094)
+    # T-110 (D-130): «فاکتور خرید شعبه» (branch manager, accountant, owner; partner looks only)
+    path("invoices/", b.home, name="bought_home"),
+    path("<slug:code>/invoices/", b.index, name="bought"),
+    path("<slug:code>/invoices/new/", b.new, name="bought_new"),
+    path("<slug:code>/invoices/look/", b.look, name="bought_look"),
+    path("<slug:code>/invoices/who/", b.setting, name="bought_setting"),
+    path("<slug:code>/invoices/upto/", b.upto, name="bought_upto"),
+    path("<slug:code>/invoices/paper/", b.mark, name="bought_paper"),
+    path("<slug:code>/invoices/<int:pk>/", b.one, name="bought_one"),
+    path("<slug:code>/invoices/<int:pk>/edit/", b.edit, name="bought_edit"),
+    path("<slug:code>/invoices/<int:pk>/void/", b.void, name="bought_void"),
+    path("<slug:code>/invoices/<int:pk>/mark/", b.mark, name="bought_mark"),
+    path("<slug:code>/invoices/<int:pk>/link/", b.link, name="bought_link"),
+    path("<slug:code>/invoices/<int:pk>/money/", b.money, name="bought_money"),
+    path("<slug:code>/invoices/<int:pk>/same/", b.same, name="bought_same"),
     path("<slug:code>/", v.place, name="place"),
     path("<slug:code>/stock/", v.stock, name="stock"),
     path("<slug:code>/stock/<slug:key>/", v.stock_item, name="stock_item"),

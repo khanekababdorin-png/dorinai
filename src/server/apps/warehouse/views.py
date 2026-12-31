@@ -639,8 +639,8 @@ def item_yield(request, pk):
 def pending(request):
     """Owner (T-093a): what waits for the owner — purchases sent because of the 25 % lock (approve / reject), items
     that were not in the list (connect to an item, or define it), «ثابت» items bought without the owner's price."""
-    from . import purchases
-    from .models import Item, PurchaseDraft, PurchaseLine
+    from . import bought, purchases
+    from .models import BranchInvoiceLine, Item, PurchaseDraft, PurchaseLine
     if request.method == "POST":
         act = request.POST.get("act")
         try:
@@ -659,6 +659,10 @@ def pending(request):
                 item = Item.objects.filter(pk=request.POST.get("item") or 0).first()
                 purchases.connect_line(request, line, item)
                 messages.success(request, "ردیف به کالا وصل شد.")
+            elif act == "connect_branch":                  # T-110 (D-130): a row of a branch goods invoice
+                bought.connect_line(request, get_object_or_404(BranchInvoiceLine, pk=request.POST.get("line")),
+                                    Item.objects.filter(pk=request.POST.get("item") or 0).first())
+                messages.success(request, "ردیف به کالا وصل شد؛ از تاریخ همان فاکتور در موجودی شعبه حساب می‌شود.")
             elif act == "seen":
                 purchases.mark_seen(request, get_object_or_404(PurchaseLine, pk=request.POST.get("line")))
             elif act == "lock_seen":                  # T-094 pilot
@@ -674,7 +678,7 @@ def pending(request):
         d.planned = planned
         d.total = purchases.total_of(planned)
     return render(request, "warehouse/pending.html", _ctx(
-        request, "items", drafts=drafts, unknown=purchases.unknown_lines(), notices=purchases.fixed_notices(),
+        request, "items", drafts=drafts, unknown=purchases.unknown_lines(), branch_unknown=bought.unknown_lines(), notices=purchases.fixed_notices(),
         lock_warnings=purchases.lock_warnings(),
         cm_changes=AuditLog.objects.filter(action__in=("warehouse.item.create", "warehouse.item.version"),
                                            actor__role="central_manager").select_related("actor").order_by("-id")[:30],

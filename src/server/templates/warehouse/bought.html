@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}فاکتورهای خرید — {{ loc.name }}{% endblock %}
+{% block content %}
+{# T-110 (owner, D-130): the goods invoices of one branch; one list for the manager, the accountant and the owner #}
+{% include "warehouse/_head.html" with title="فاکتورهای خرید" sub=loc.name live=True %}
+{% if enter %}<p><a class="btn btn--primary" href="{% url 'warehouse:bought_new' loc.code %}">+ ثبت فاکتور خرید</a></p>
+{% elif not user.is_partner %}<p class="hint">ثبت فاکتور تازه‌ی این شعبه الان با شما نیست.</p>{% endif %}
+{% if fix %}<section class="card wh-review" aria-labelledby="bg-fix"><h2 id="bg-fix">نیاز به اصلاح شما</h2>
+  <ul class="wh-rows">{% for i in fix %}<li><a class="sumline" href="{{ i.url }}"><span class="sumline__label"><bdi>{{ i.supplier }}</bdi> <small>{{ i.fix_note }} — {{ i.fix_by.label }}</small></span><span class="sumline__amt">{{ i.total|rial }}</span></a></li>{% endfor %}</ul></section>{% endif %}
+{% if wait %}<section class="card wh-review" aria-labelledby="bg-wait">
+  <div class="card__head"><h2 id="bg-wait">{% if decide %}فاکتورهای منتظر شما{% else %}فاکتورهای منتظر پول{% endif %}</h2><span class="pill pill--warn">{{ wait|length|fa }}</span></div>
+  <ul class="wh-rows bg-wait">{% for i in wait %}<li>
+    <a class="sumline" href="{{ i.url }}"><span class="sumline__label"><bdi>{{ i.supplier }}</bdi> <small>{{ i.invoice_date|jdate }}{% if i.number %} — شماره {{ i.number|fa }}{% endif %} — ثبت {{ i.created_by.label }}</small></span><span class="sumline__amt">{{ i.total|rial }}</span></a>
+    {% if i.ready %}<details class="fold"{% if forloop.first %} open{% endif %}><summary>{% if i.again %}تأیید مبلغ تازه{% else %}پول این فاکتور چه شد؟{% endif %}</summary>{% include "warehouse/_bought_money.html" with inv=i from="list" %}</details>{% endif %}
+  </li>{% endfor %}</ul></section>{% endif %}
+<section class="card wh-list" aria-labelledby="bg-all">
+  <div class="card__head"><h2 id="bg-all">{% if show_all %}همه‌ی فاکتورها{% else %}فاکتورهای این ماه{% endif %}</h2>
+    {% if show_all %}<a href="?">فقط این ماه</a>{% else %}<a href="?all=1">همه</a>{% endif %}</div>
+  {% if rows %}<ul class="wh-rows">{% for i in rows %}<li{% if i.is_void %} class="is-off"{% endif %}><a class="sumline" href="{{ i.url }}">
+    <span class="sumline__label"><bdi>{{ i.supplier }}</bdi> <span class="pill {{ i.state_css }}">{{ i.state_text }}</span>{% if i.again %} <span class="pill pill--warn">منتظر تأیید دوباره</span>{% endif %}{% if i.paper_at %} <span class="pill pill--quiet">کاغذ رسید</span>{% endif %}
+      <small>{{ i.invoice_date|jdate }}{% if i.number %} — شماره {{ i.number|fa }}{% endif %} — ثبت {{ i.created_by.label }}</small></span>
+    <span class="sumline__amt">{{ i.total|rial }}</span></a></li>{% endfor %}</ul>
+    <p class="wh-total"><span>جمع</span><strong class="num">{{ total|rial }}</strong><small>ریال</small></p>
+  {% else %}<p class="hint">فاکتوری ثبت نشده است.</p>{% endif %}
+</section>
+{% endblock %}

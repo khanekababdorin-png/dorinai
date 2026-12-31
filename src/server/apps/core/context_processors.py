@@ -111,6 +111,9 @@ def place_switch(u, request, current):
         return []
     from apps.warehouse import access
     places = access.places_for(u)
+    if current.startswith("warehouse:bought"):          # T-110: invoices of the branches only (central has its own purchase)
+        from apps.warehouse.bought import branches_for
+        places = branches_for(u)
     if len(places) < 2:
         return []
     return [{"label": access.place_label(p), "active": p.code == here,
@@ -342,6 +345,7 @@ def branch_more_items(loc):
     c = loc.code
     return [("تأمین‌کنندگان", reverse("parties:suppliers", args=[c])),
             ("پرسنل", reverse("personnel:list", args=[c])),
+            ("فاکتورهای خرید کالا", reverse("warehouse:bought", args=[c])),     # T-110 (D-130)
             ("فایل فروش", reverse("sales:files", args=[c])),                  # T-093c
             ("ارسال فایل", reverse("files:branch_list", args=[c]))]          # T-099: «انبار» is a main menu item now
 
@@ -355,10 +359,11 @@ def central_waiting(user, loc):
 
 
 def accountant_items():
-    """T-077 (owner, D-097): the accountant's menu — view only."""
+    """T-077 (owner, D-097): the accountant's menu — view only, but for its own goods invoices (T-110)."""
     return [(f"داشبورد {ACCOUNTANT}",reverse("accountant:home"), ("accountant:home",)),
             ("بدهی مرکزی", reverse("accountant:central_debts"), ("accountant:central_debts",)),
             ("فاکتورهای مرکزی", reverse("accountant:invoices"), ("accountant:invoices",)),
+            ("فاکتور خرید", reverse("warehouse:bought_home"), ("warehouse:bought",)),       # T-110 (D-130)
             WAREHOUSE_ITEM()]                                                       # T-091
 
 

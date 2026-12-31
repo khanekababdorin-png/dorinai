@@ -1,5 +1,6 @@
 """T-024: remembers when each signed-in user was last active, so the owner sees who is online now.
-T-077 (owner, D-097): AccountantGuard — the accountant is VIEW ONLY, enforced on the server for every URL."""
+T-077 (owner, D-097): AccountantGuard — the accountant is VIEW ONLY except the POSTs named below (T-110, D-130: its own
+goods invoices), enforced on the server for every URL."""
 from datetime import timedelta
 
 from django.core.exceptions import PermissionDenied
@@ -23,12 +24,20 @@ ACCOUNTANT_PAGES = frozenset({
     "warehouse:home", "warehouse:places", "warehouse:stock", "warehouse:stock_item",
     # T-093c (owner, D-111): its own messages (to the owner; the rules are in apps.files.messaging) — no business data
     "msgs:inbox", "msgs:sent", "msgs:new", "msgs:detail", "msgs:file",
+    # T-110 (owner, D-130): goods invoices of the branches (its own entries only; the rules are in warehouse.bought)
+    "warehouse:bought_home", "warehouse:bought", "warehouse:bought_new", "warehouse:bought_look", "warehouse:bought_one",
+    "warehouse:bought_edit", "warehouse:bought_void",
 })
 ACCOUNTANT_NAMESPACES = ("accountant",)      # its own view-only pages (central debts, central invoices, picker)
 # The only POSTs: sign out, changing ITS OWN password (account security, not business data) and, since T-093c (D-111),
 # sending / answering a message.
 ACCOUNTANT_POSTS = frozenset({"accounts:login", "accounts:logout", "accounts:password_change", "accounts:my_password",
-                              "msgs:new", "msgs:detail"})
+                              "msgs:new", "msgs:detail",
+                              # T-110 (D-130): record / correct / void its OWN goods invoices, link an own one to the
+                              # manager's record, «همین است» / «نیاز به اصلاح», «کامل تا تاریخ». Never the money page.
+                              "warehouse:bought_new", "warehouse:bought_edit", "warehouse:bought_void",
+                              "warehouse:bought_link", "warehouse:bought_mark", "warehouse:bought_paper",
+                              "warehouse:bought_upto"})
 
 
 class AccountantGuard:

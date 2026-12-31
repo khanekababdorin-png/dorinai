@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% load whquick fa assets %}
+{% block title %}{% if inv %}اصلاح فاکتور خرید{% else %}ثبت فاکتور خرید{% endif %}{% endblock %}
+{% block content %}
+{# T-110 (owner, D-130): ONE form for the manager, the accountant and the owner. Amounts come from bought_look (the save's own calculation). #}
+{% if inv %}{% include "warehouse/_head.html" with title="اصلاح فاکتور خرید" sub=loc.name live=True %}{% else %}{% include "warehouse/_head.html" with title="ثبت فاکتور خرید" sub=loc.name live=True %}{% endif %}
+{{ catalog|json_script:"bg-catalog" }}
+<form id="bg-paper" method="post" action="{% url 'warehouse:bought_paper' loc.code %}" data-no-dirty>{% csrf_token %}</form>
+<form data-pw method="post" class="card form gp" novalidate data-bg data-look="{% url 'warehouse:bought_look' loc.code %}"{% if inv %} data-inv="{{ inv.pk }}"{% endif %}{% if error %} data-dirty{% endif %}>
+  {% csrf_token %}{% if token %}<input type="hidden" name="client_token" value="{{ token }}">{% endif %}
+  {% if error %}<div class="msg msg--error" role="alert">{{ error }}{% if error_url %} <a href="{{ error_url }}">دیدن همان ثبت</a>{% endif %}</div>{% endif %}
+  {% if waits_again %}<p class="msg msg--info">پول این فاکتور را مدیر ثبت کرده است. اگر مبلغ یا تاریخ عوض شود، تا تأیید دوباره‌ی مدیر پول همان قبلی می‌ماند.</p>{% endif %}
+  {% if fixed_supplier %}<p class="gp-fixed"><bdi>{{ inv.supplier }}</bdi></p>{% if inv.account_id %}<input type="hidden" name="account" value="{{ inv.account_id }}">{% else %}<input type="hidden" name="supplier_name" value="{{ inv.typed_name }}">{% endif %}
+  {% else %}<fieldset class="field chips-set"><legend>از چه کسی؟</legend><div class="chips">
+    {% for a in accounts %}<label class="chip"><input type="radio" name="account" value="{{ a.pk }}"{% if v.account == a.pk|stringformat:"s" %} checked{% endif %}> <bdi>{{ a.counterparty.name }}</bdi></label>{% endfor %}
+    <label class="chip"><input type="radio" name="account" value=""{% if not v.account %} checked{% endif %} data-bg-other> فروشنده‌ی دیگر</label></div></fieldset>
+  <div class="field" data-bg-name{% if v.account %} hidden{% endif %}><label for="bg-sup">نام فروشنده</label><input id="bg-sup" name="supplier_name" type="text" maxlength="100" autocomplete="off" value="{{ v.supplier_name }}"></div>{% endif %}
+  <div class="wh-fields">
+    <div class="field"><label for="bg-date">تاریخ فاکتور</label><input id="bg-date" name="invoice_date" type="text" class="jdate" dir="ltr" autocomplete="off" readonly value="{{ v.invoice_date }}"></div>
+    <div class="field"><label for="bg-no">شماره‌ی فاکتور <small>(اگر دارد)</small></label><input id="bg-no" name="number" type="text" dir="ltr" maxlength="60" autocomplete="off" value="{{ v.number }}"></div>
+  </div>
+  <ol class="gp-rows" data-bg-rows>{% for r in rows %}<li class="gp-row" data-bg-row>
+    <div class="field"><label for="bi-{{ forloop.counter }}">کالا</label><select id="bi-{{ forloop.counter }}" name="b_item" data-no-choice data-bg-item>
+      <option value="">— انتخاب کالا —</option>{% for c in catalog %}<option value="{{ c.id }}"{% if r.item == c.id|stringformat:"s" %} selected{% endif %}>{{ c.name }}</option>{% endfor %}
+      <option value="new"{% if r.name %} selected{% endif %}>کالای دیگر (نام را بنویسید)</option></select></div>
+    <div class="field" data-bg-rname{% if not r.name %} hidden{% endif %}><label for="bn-{{ forloop.counter }}">نام کالا</label><input id="bn-{{ forloop.counter }}" name="b_name" type="text" maxlength="100" autocomplete="off" value="{{ r.name }}"></div>
+    <div class="bg-qty">
+      <div class="field"><label for="bk-{{ forloop.counter }}">تعداد <span data-bg-pack>بسته</span></label><input id="bk-{{ forloop.counter }}" name="b_packs" type="text" inputmode="numeric" dir="ltr" autocomplete="off" value="{{ r.packs }}"></div>
+      <div class="field"><label for="bc-{{ forloop.counter }}">هر <span data-bg-pack>بسته</span> چند <span data-bg-unit>واحد</span>؟</label><input id="bc-{{ forloop.counter }}" name="b_content" type="text" inputmode="decimal" dir="ltr" autocomplete="off" value="{{ r.content }}" data-bg-content></div>
+      <div class="field"><label for="bl-{{ forloop.counter }}">تکی (<span data-bg-unit>واحد</span>)</label><input id="bl-{{ forloop.counter }}" name="b_loose" type="text" inputmode="decimal" dir="ltr" autocomplete="off" value="{{ r.loose }}"></div></div>
+    <div class="gp-row__qty">
+      <div class="field"><label for="bp-{{ forloop.counter }}">قیمت (ریال)</label><input id="bp-{{ forloop.counter }}" name="b_price" type="text" inputmode="numeric" dir="ltr" class="amount" autocomplete="off" value="{{ r.price|default_if_none:'' }}"><p class="gp-owner-price" data-bg-last hidden></p></div>
+      <div class="field"><label for="br-{{ forloop.counter }}">این قیمت برای</label><select id="br-{{ forloop.counter }}" name="b_per" data-no-choice data-bg-per><option value="unit"{% if r.per != "pack" %} selected{% endif %}>هر واحد</option><option value="pack"{% if r.per == "pack" %} selected{% endif %}>هر بسته</option></select></div></div>
+    <p class="gp-amount" data-bg-amount aria-live="polite"></p></li>{% endfor %}</ol>
+  <button type="button" class="btn btn--ghost wh-add" data-bg-add>+ کالای دیگر</button>
+  <div class="wh-fields">
+    <div class="field"><label for="bg-dis">تخفیف (ریال)</label><input id="bg-dis" name="discount" type="text" inputmode="numeric" dir="ltr" class="amount" autocomplete="off" value="{{ v.discount }}"></div>
+    <div class="field"><label for="bg-del">کرایه (ریال)</label><input id="bg-del" name="delivery" type="text" inputmode="numeric" dir="ltr" class="amount" autocomplete="off" value="{{ v.delivery }}"></div></div>
+  <div class="wh-total"><span>جمع فاکتور</span><strong class="num" data-bg-total>—</strong><small>ریال</small></div>
+  {% if ask_money %}<fieldset class="field chips-set"><legend>پول این فاکتور</legend><div class="chips">
+    <label class="chip"><input type="radio" name="money" value="paid"{% if v.money == "paid" %} checked{% endif %}> پرداخت شد</label>
+    <label class="chip"><input type="radio" name="money" value="unpaid"{% if v.money == "unpaid" %} checked{% endif %}> هنوز پرداخت نشده</label>
+    <label class="chip"><input type="radio" name="money" value="link"{% if v.money == "link" %} checked{% endif %}> قبلاً ثبت کرده‌ام</label></div></fieldset>{% endif %}
+  {% if ask_money or paid %}<div class="wh-fields" data-bg-paid{% if not paid and v.money != "paid" %} hidden{% endif %}>
+    <div class="field"><label for="bg-src">از کدام منبع؟</label><select id="bg-src" name="source" data-no-choice><option value="">— منبع پرداخت —</option>{% for s in sources %}<option value="{{ s.pk }}"{% if v.source == s.pk|stringformat:"s" %} selected{% endif %}>{{ s.card_label }}</option>{% endfor %}</select></div>
+    <div class="field"><label for="bg-pd">تاریخ پرداخت <small>(خالی = تاریخ فاکتور)</small></label><input id="bg-pd" name="paid_on" type="text" class="jdate" dir="ltr" autocomplete="off" readonly value="{{ v.paid_on }}"></div></div>{% endif %}
+  <div data-bg-look data-link="{{ v.link }}" aria-live="polite"></div>
+  <div class="form__actions form__actions--bar"><button type="submit" class="btn btn--primary">{% if inv %}ذخیره‌ی اصلاح{% else %}ثبت فاکتور{% endif %}</button></div>
+</form>
+{% endblock %}
+{% block extra_js %}<script src="{% asset 'js/branchinvoice.js' %}" defer></script>{% endblock %}

@@ -65,6 +65,7 @@
   <summary><span class="pline__t">مانده حقوق {{ last.label }} {% if last.settled %}<span class="pill pill--good">تسویه‌شده</span>{% else %}<span class="pill pill--warn">تسویه‌نشده</span>{% endif %}{% if last.overdue %} <span class="pill pill--bad">سررسید گذشته</span>{% endif %}</span>
     <b class="pline__v">{{ last.remaining|rial }}</b></summary>
   <div class="pline__body"><dl class="kv kv--tight">
+    {% if last.rounding %}<div><dt>گرد کردن</dt><dd>+ {{ last.rounding|rial }}</dd></div>{% endif %}
     <div><dt>قابل پرداخت</dt><dd>{{ last.payable|rial }}</dd></div>
     <div><dt>تسویه‌شده</dt><dd>{{ last.settlements|rial }}</dd></div>
     <div><dt>سررسید</dt><dd>{{ last.due|jdate }}</dd></div></dl>
@@ -78,6 +79,7 @@
     <b class="pline__v">{% if final.remaining is not None %}{{ final.remaining|rial }}{% else %}<span class="missing">ناقص</span>{% endif %}</b></summary>
   <div class="pline__body"><dl class="kv kv--tight">
     <div><dt>آخرین روز کار</dt><dd>{{ final.period.end_label }}</dd></div>
+    {% if final.final.rounding %}<div><dt>گرد کردن (داخل ماه آخر)</dt><dd>{{ final.final.rounding|rial }}</dd></div>{% endif %}
     <div><dt>ماه آخر ({{ final.final.label }}، {{ final.final.worked_days|days }} روز)</dt><dd>{% if final.final.payable is not None %}{{ final.final.payable|rial }}{% else %}<span class="missing">ناقص</span>{% endif %}</dd></div>
     <div><dt>مساعده / اضافه‌ی ماه‌های قبل</dt><dd>− {{ final.earlier_negative|rial }}</dd></div>
     <div><dt>مساعده‌های بعد از ماه آخر</dt><dd>− {{ final.late_advances|rial }}</dd></div>
@@ -149,6 +151,7 @@
         {% if sal.bonus %}<div><dt>پاداش</dt><dd>+ {{ sal.bonus|rial }}</dd></div>{% endif %}
         {% if sal.overtime_pay %}<div><dt>اضافه‌کاری ({{ sal.overtime_days_label }} روز)</dt><dd>+ {{ sal.overtime_pay|rial }}</dd></div>{% endif %}
         {% if sal.penalty %}<div><dt>جریمه</dt><dd>− {{ sal.penalty|rial }}</dd></div>{% endif %}
+        {% if sal.rounding %}<div><dt>گرد کردن</dt><dd>+ {{ sal.rounding|rial }}</dd></div>{% endif %}{# T-107a (D-126) #}
         {% if not sal.pay_missing %}<div><dt>قابل پرداخت</dt><dd>{% if sal.payable is not None %}{{ sal.payable|rial }}{% else %}<span class="missing">ناقص — حضور و غیاب ثبت نشده</span>{% endif %}</dd></div>{% endif %}
         <div><dt>پرداخت‌شده (تسویه حقوق)</dt><dd>{{ sal.settlements|rial }}{% if sal.full_paid %} (کامل){% endif %}</dd></div>
         <div><dt>سررسید</dt><dd>{{ sal.due|jdate }}</dd></div></dl>
@@ -184,6 +187,7 @@
       {% if m.off_leave or m.absence %}<ul class="pline__list">{% for d in m.off_leave %}<li>{{ d.day|jdate }} — {{ d.get_kind_display }}{% if d.half_shown %} (نیم‌روز){% endif %}</li>{% endfor %}{% for d in m.absence %}<li>{{ d.day|jdate }} — غیبت{% if d.half_shown %} (نیم‌روز){% endif %}</li>{% endfor %}</ul>{% endif %}
       <p class="calc"><bdi>{{ m.describe }}</bdi></p>
       <dl class="kv kv--tight">
+        {% if m.sal.rounding %}<div><dt>گرد کردن</dt><dd>+ {{ m.sal.rounding|rial }}</dd></div>{% endif %}
         {% if m.sal.payable is not None %}<div><dt>قابل پرداخت</dt><dd>{{ m.sal.payable|rial }}</dd></div>{% endif %}
         <div><dt>مساعده</dt><dd>{{ m.sal.advances|rial }}</dd></div>
         <div><dt>تسویه حقوق</dt><dd>{{ m.sal.settlements|rial }}</dd></div>

@@ -48,7 +48,7 @@ class BonusPenaltyTests(T057Base):
             self.adj(user, e, "penalty", 700_000, "تأخیر")
             r = ps.month_salary(e, *self.ym)
             self.assertEqual((r.bonus, r.penalty), (2_000_000, 700_000))
-            self.assertEqual(r.remaining, base + 2_000_000 - 700_000)
+            self.assertEqual(r.remaining - r.rounding, base + 2_000_000 - 700_000)    # T-107a (D-126): rounded from Dey
             # another salary month is not touched
             other = ps.shift_month(*self.ym, -1)
             self.assertEqual(ps.month_salary(e, *other).bonus, 0)

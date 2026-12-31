@@ -39,7 +39,7 @@ staff_split token, counted once). See record_staff_payment.
 import re
 import uuid
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 from django.db import IntegrityError, transaction
@@ -49,7 +49,7 @@ from django.utils import timezone
 from apps.branch.models import Expense
 from apps.branch.services import (BusinessError, soft, can_edit_day, check_future_day, edit_window_message,
                                   future_allowed)
-from apps.core import audit, jalali
+from apps.core import appsettings, audit, jalali
 from apps.core.db import lock_location
 from apps.core.deleted import hide_deleted
 from apps.core.models import Location
@@ -1113,7 +1113,7 @@ class StaleFigure(BusinessError):
 
 def _month_parts(r):
     rows = [("پایه‌ی ماه", r.base), ("مرخصی استفاده‌نشده", r.leave_bonus), ("مرخصی بیشتر از سهم", -r.leave_deduction),
-            ("غیبت", -r.absence_deduction), ("پاداش", r.bonus), ("اضافه‌کاری", r.overtime_pay), ("جریمه", -r.penalty),
+            ("غیبت", -r.absence_deduction), ("پاداش", r.bonus), ("اضافه‌کاری", r.overtime_pay), ("جریمه", -r.penalty), ("گرد کردن", r.rounding),
             ("مساعده", -r.advances), ("پرداخت‌شده", -r.settlements)]
     return [rows[0]] + [x for x in rows[1:] if x[1]]
 
@@ -1380,6 +1380,8 @@ class MonthSalary:
     advances: int = 0
     settlements: int = 0
     payable: int | None = None        # None = incomplete (no attendance)
+    rounding: int = 0                 # T-107a (D-126): «گرد کردن» — already inside `payable`, shown as its own line
+    rounding_kept: bool = False       # T-107a: settled before rounding came into use -> stays unrounded
     due: date | None = None
     overdue: bool = False
     warnings: list = field(default_factory=list)
@@ -1440,6 +1442,41 @@ def month_pay_missing(employee, salary) -> list:
     """T-049 (D-058) per month (T-106): what this month's pay math lacks — hire date / this month's salary."""
     out = [] if employee.hire_date is not None else ["تاریخ شروع به کار"]
     return out + ([SALARY_LABEL] if salary is None else [])
+
+
+ROUND_TO = 500_000                  # T-107a (owner, D-126): 50,000 toman
+ROUND_FROM = (1405, 10)             # from the salary month Dey 1405; Azar 1405 and earlier never change
+
+
+def salary_rounding(gross, jy, jm) -> int:
+    """T-107a (owner, D-126) — THE ONE rounding of a salary: what is ADDED to the month's final payable (after leave,
+    absence, bonus, penalty, overtime; before advances) to reach the next 50,000 toman. An exact multiple, zero and a
+    negative figure stay. Applied once, in month_salary; the final settlement reads that month, so never twice."""
+    if (jy, jm) < ROUND_FROM or gross <= 0:
+        return 0
+    return -gross % ROUND_TO
+
+
+def settled_before_rounding(r, adv, sett, rates=None) -> bool:
+    """T-107a (D-126): True when the month was already settled by payments recorded BEFORE rounding came into use (a live
+    «تسویه حقوق کامل», or nothing left without rounding): it must not open again only because of rounding. Called with
+    the unrounded r.payable. Reads only; nothing is marked on the records."""
+    since = appsettings.get(appsettings.SALARY_ROUNDING_SINCE)
+    if not since:
+        return False
+    since = datetime.fromisoformat(since)
+    old_sett = sett.filter(is_void=False, created_at__lt=since)
+    if old_sett.filter(salary_full=True).exists():
+        return True
+    old_adv = adv.filter(is_void=False, created_at__lt=since)
+    paid = sum_amount_q(old_sett) + sum_amount_q(old_adv)
+    if not paid:
+        return False
+    left = departed_period(r.employee)
+    if left is not None and (r.jy, r.jm) == month_of(left.end_date):       # the final settlement also takes these off
+        negative, late, _ = final_deductions(r.employee, left, rates)
+        paid += negative + late
+    return r.payable + r.advances - paid <= 0
 
 
 def month_salary(employee, jy, jm, today=None, rates=None) -> MonthSalary:
@@ -1509,6 +1546,12 @@ def month_salary(employee, jy, jm, today=None, rates=None) -> MonthSalary:
     r.overtime_pay = overtime_pay(r.overtime_halves, r.daily)          # T-057 (D-069)
     r.payable = (r.base + r.leave_bonus - r.leave_deduction - r.absence_deduction - r.advances
                  + r.bonus + r.overtime_pay - r.penalty)               # T-057 (D-068)
+    up = salary_rounding(r.payable + r.advances, jy, jm)        # T-107a (D-126): once, before subtracting advances
+    if up:
+        r.rounding_kept = settled_before_rounding(r, adv, sett, rates)
+        if not r.rounding_kept:
+            r.rounding = up
+            r.payable += up
     if r.off_used > r.off_allowed:
         r.warnings.append(f"روز آف استفاده‌شده {days_label(r.off_used)} روز است؛ سهم این ماه "
                           f"{jalali.to_fa_digits(r.off_allowed)} روز است (در حقوق اثری ندارد).")
@@ -1839,14 +1882,22 @@ def final_settlement(employee, period) -> FinalSettlement:
     fy, fm = month_of(period.end_date)
     rates = salary_rates(employee)                           # T-106: one read; each month uses its own salary
     fs = FinalSettlement(period, month_salary(employee, fy, fm, rates=rates))
+    fs.earlier_negative, fs.late_advances, fs.incomplete_months = final_deductions(employee, period, rates)
+    return fs
+
+
+def final_deductions(employee, period, rates=None):
+    """(Σ negative balances of earlier months, advances paid after the final month, months «ناقص») of a «ترک کار»."""
+    fy, fm = month_of(period.end_date)
+    negative, incomplete = 0, []
     y, m = month_of(period.start_date)
     while (y, m) < (fy, fm):
         r = month_salary(employee, y, m, rates=rates)
         if r.has_movement:
             if r.remaining is None:
-                fs.incomplete_months.append(r.label)
+                incomplete.append(r.label)
             elif r.remaining < 0:
-                fs.earlier_negative += -r.remaining
+                negative += -r.remaining
         y, m = shift_month(y, m, 1)
     after = month_bounds(fy, fm)[1]
     late = Expense.objects.filter(employee=employee, employee_kind=Expense.EmployeeKind.ADVANCE, is_void=False,
@@ -1854,8 +1905,7 @@ def final_settlement(employee, period) -> FinalSettlement:
     nxt = employee.periods.filter(start_date__gte=period.end_date).exclude(pk=period.pk).order_by("start_date").first()
     if nxt is not None:
         late = late.filter(expense_date__lt=nxt.start_date)
-    fs.late_advances = late.aggregate(s=Sum("amount"))["s"] or 0
-    return fs
+    return negative, sum_amount_q(late), incomplete
 
 
 def days_label(d) -> str:

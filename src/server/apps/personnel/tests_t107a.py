@@ -322,3 +322,121 @@ class EditTests(T107Base):
         real = finance.save_real_balance(req(self.owner), source=self.cash(code), day=self.today, amount=5)
         self.edit(x, 1_000_000)
         self.assertEqual(finance.current_real(self.cash(code), self.today).amount, 5)      # never touched
+
+
+class RoundingTests(T107Base):
+    """Part 2: the month's final payable is rounded UP to 50,000 toman, once, from the salary month Dey 1405."""
+    DEY = (1405, 10)
+
+    def setUp(self):
+        super().setUp()
+        from django.utils import timezone
+
+        from apps.core.models import AppSetting
+        self.since = AppSetting.objects.filter(key="salary_rounding_since")
+        self.assertEqual(self.since.count(), 1)                         # written by the migration
+        self.now = timezone.now()
+
+    def adj(self, e, kind, amount, month=None):
+        from .models import SalaryAdjustment
+        m = month or self.DEY
+        return SalaryAdjustment.objects.create(employee=e, kind=kind, salary_jyear=m[0], salary_jmonth=m[1],
+                                               day=ps.month_bounds(*m)[0], amount=amount, description="آزمون",
+                                               approval="approved", created_by=self.owner)
+
+    def test_rule(self):
+        self.assertEqual([ps.salary_rounding(v, *self.DEY) for v in (500_000, 500_001, 999_999, 1, 0, -7)],
+                         [0, 499_999, 1, 499_999, 0, 0])
+        self.assertEqual(ps.salary_rounding(500_001, 1405, 9), 0)
+        self.assertEqual(ps.salary_rounding(500_001, 1406, 1), 499_999)
+
+    def test_month_every_place(self):
+        for code, e in self.places():
+            base = ps.month_salary(e, *self.DEY)
+            self.assertEqual((base.payable, base.rounding), (FULL, 0))          # exact multiple
+            self.adj(e, "bonus", 1)
+            r = ps.month_salary(e, *self.DEY)
+            self.assertEqual((r.payable, r.rounding), (FULL + 500_000, 499_999))
+            self.assertEqual((r.salary, r.daily, r.base, r.bonus), (30_000_000, 1_000_000, 30_000_000, 1))
+            self.adj(e, "penalty", 600_002)
+            r = ps.month_salary(e, *self.DEY)
+            self.assertEqual((r.payable, r.rounding), (31_500_000, 100_001))
+            self.adj(e, "bonus", 1, self.prev if self.prev < self.DEY else (1405, 9))
+            self.assertEqual(ps.month_salary(e, 1405, 9).payable, FULL + 1)     # Azar: never
+            # before subtracting advances
+            Expense.objects.create(location=self.locs[code], expense_date=ps.month_bounds(*self.DEY)[0],
+                                   expense_time="10:00", amount=40_000_003, description="مساعده", employee=e,
+                                   employee_kind="advance", payment_source=self.cash(code), created_by=self.owner)
+            r = ps.month_salary(e, *self.DEY)
+            self.assertEqual((r.payable, r.rounding), (31_500_000 - 40_000_003, 100_001))
+
+    def test_shown_amount_and_final_settlement_round_once(self):
+        e = self.person(self.locs["fatemi"], hire_date=ps.month_bounds(*self.DEY)[0])
+        self.adj(e, "bonus", 123)
+        q = ps.full_settlement(e, self.today, self.DEY)
+        self.assertEqual((q.amount, q.amount % 500_000), (sum(v for _, v in q.parts), 0))
+        self.assertIn("گرد کردن", [label for label, _ in q.parts])
+        last = ps.month_bounds(*self.DEY)[0] + timedelta(days=6)
+        ps.resign_employee(req(self.owner), employee=e, last_day=last)
+        e.refresh_from_db()
+        r = ps.month_salary(e, *self.DEY)
+        fs = ps.final_settlement(e, ps.departed_period(e))
+        self.assertEqual(fs.remaining, r.payable)
+        self.assertEqual((r.payable % 500_000, 0 < r.rounding < 500_000), (0, True))
+        self.assertEqual(ps.full_settlement(e, self.today).amount, fs.remaining)
+
+    def test_settled_before_the_update_stays_closed(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        from .management.commands import staff_settlement_report as rep
+        full, part, late = (self.person(self.locs["shahin"]) for _ in range(3))
+        for e in (full, part, late):
+            self.adj(e, "bonus", 100)
+        kw = dict(location=self.locs["shahin"], expense_date=self.today, expense_time="10:00", description="تسویه",
+                  employee_kind="settlement", salary_jyear=1405, salary_jmonth=10, created_by=self.owner,
+                  payment_source=self.cash("shahin"), amount=FULL + 100)
+        Expense.objects.create(employee=full, salary_full=True, **kw)
+        Expense.objects.create(employee=part, **kw)
+        self.since.update(value=(self.now + timedelta(hours=1)).isoformat())      # both paid before the update
+        for e in (full, part):
+            r = ps.month_salary(e, *self.DEY)
+            self.assertEqual((r.settled, r.remaining, r.rounding, r.rounding_kept), (True, 0, 0, True))
+        self.assertEqual({e.pk for e, m in rep.kept_months(ps.month_bounds(*self.DEY)[1])}, {full.pk, part.pk})
+        out = StringIO()
+        call_command("staff_settlement_report", stdout=out)
+        self.assertNotIn(full.full_name, out.getvalue())
+        self.since.update(value=(self.now - timedelta(hours=1)).isoformat())      # paid after it: the rounded month counts
+        Expense.objects.create(employee=late, **kw)
+        r = ps.month_salary(late, *self.DEY)
+        self.assertEqual((r.settled, r.remaining), (False, 499_900))
+
+    def test_left_and_settled_before_the_update_stays_closed(self):
+        code = "shahrara"
+        e = self.person(self.locs[code], hire_date=ps.month_bounds(1405, 9)[0])
+        first = ps.month_bounds(1405, 9)[0]
+        Expense.objects.create(location=self.locs[code], expense_date=first, expense_time="10:00", amount=FULL + 1_000_000,
+                               description="مساعده", employee=e, employee_kind="advance", created_by=self.owner,
+                               payment_source=self.cash(code))                    # Azar ends 1,000,000 below zero
+        ps.resign_employee(req(self.owner), employee=e, last_day=ps.month_bounds(*self.DEY)[0] + timedelta(days=6))
+        e.refresh_from_db()
+        self.adj(e, "bonus", 77)
+        r = ps.month_salary(e, *self.DEY)
+        due = r.payable - r.rounding - 1_000_000
+        Expense.objects.create(location=self.locs[code], expense_date=self.today, expense_time="10:00", amount=due,
+                               description="تسویه", employee=e, employee_kind="settlement", salary_jyear=1405,
+                               salary_jmonth=10, created_by=self.owner, payment_source=self.cash(code))
+        self.assertEqual(ps.employment_status(e)[0], ps.Status.LEFT_UNSETTLED)     # paid after the update
+        self.since.update(value=(self.now + timedelta(hours=1)).isoformat())
+        self.assertEqual(ps.employment_status(e)[0], ps.Status.INACTIVE)
+
+    def test_lowered_old_settlements_are_only_listed(self):
+        from .management.commands.staff_settlement_report import lowered_full_payments
+        a, b = self.person(self.locs["fatemi"]), self.person(self.locs["fatemi"])
+        x = self.pay("fatemi", a, "settlement_full", month=self.prev)[0][0]
+        self.pay("fatemi", b, "settlement_full", month=self.prev)
+        self.assertEqual(lowered_full_payments(), [])
+        Expense.objects.filter(pk=x.pk).update(amount=1_000)                       # as the old editor left it
+        self.assertEqual(lowered_full_payments(), [x])
+        self.assertTrue(ps.month_salary(a, *self.prev).settled)                    # nothing is changed by itself

@@ -103,3 +103,23 @@ class DeletedRecord(models.Model):
     class Meta:
         ordering = ["-deleted_at", "-id"]
         indexes = [models.Index(fields=["model", "object_id"], name="deleted_record_obj")]
+
+
+class AppSetting(models.Model):
+    """T-107a / T-107b (D-126, D-127): one small value per key for the whole group (no branch code). Written only by the
+    function that owns the key; read live. Keys: see apps/core/appsettings.py."""
+    key = models.CharField(max_length=60, unique=True)
+    value = models.CharField(max_length=200)
+    updated_at = models.DateTimeField(auto_now=True)
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT,
+                                   related_name="+")
+
+    class Meta:
+        verbose_name = "تنظیم"
+        verbose_name_plural = "تنظیم‌ها"
+
+    def __str__(self):
+        return self.key
+
+    def snapshot(self):
+        return {"key": self.key, "value": self.value}

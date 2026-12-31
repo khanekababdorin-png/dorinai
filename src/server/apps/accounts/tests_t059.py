@@ -135,10 +135,12 @@ class WritesAndAuditTests(T059Base):
         self.assertEqual(e.card_number in mgr_page, False)
 
     def test_central_invoice_sides_and_no_self_confirm(self):
+        # (Superseded T-107b, D-127: the page offers a plain invoice to the owner only — recorded here by the service)
+        from apps.central import services as cs
+        self.partner.acting_as = "central"
+        cs.save_central_invoice(req(self.partner), location=self.locs["shahrara"], data={
+            "invoice_date": self.today, "amount": 5_000_000, "external_ref": "", "note": ""})
         self.login(self.partner)
-        r = self.client.post(reverse("office:branch", args=["shahrara"]), {
-            "invoice_date": jalali.format_input(self.today), "amount": "5,000,000", "external_ref": "", "note": ""})
-        self.assertEqual(r.status_code, 302)
         inv = CentralInvoice.objects.get(location=self.locs["shahrara"])
         self.assertEqual((inv.created_side, inv.created_by), (CentralInvoice.Side.CENTRAL, self.partner))
         # the partner (also the branch side) may not confirm their own invoice; the branch's manager may

@@ -210,14 +210,18 @@ class SaleTests(Base):
         url = reverse("office:branch", args=[self.loc.code])
         page = self.client.get(url).content.decode()
         self.assertIn("فروش به شعبه", page)
-        self.assertIn("فاکتور بدون کالا", page)
+        self.assertNotIn("فاکتور بدون کالا", page)                     # T-107b (D-127): the owner only
         from apps.core import jalali
         r = self.client.post(url, {"form": "items", "invoice_date": jalali.format_input(self.today),
                                    "item": [str(self.breast.pk), ""], "packs": ["2", ""], "partial": ["1.5", ""]})
         self.assertEqual(r.status_code, 302)
         inv = CentralInvoice.objects.get(origin="items")
         self.assertEqual(inv.amount, 52030)
-        r = self.client.post(url, {"invoice_date": jalali.format_input(self.today), "amount": "1,000,000"})
+        plain = {"invoice_date": jalali.format_input(self.today), "amount": "1,000,000"}
+        self.assertEqual(self.client.post(url, plain).status_code, 403)
+        self.login(self.owner)
+        self.assertIn("فاکتور بدون کالا", self.client.get(url).content.decode())
+        r = self.client.post(url, plain)
         self.assertEqual(r.status_code, 302)
         self.assertTrue(CentralInvoice.objects.filter(origin="manual", amount=1_000_000).exists())   # old form
 

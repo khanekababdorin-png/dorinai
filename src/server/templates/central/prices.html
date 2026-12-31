@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}مقایسه‌ی قیمت خرید{% endblock %}
+{% block content %}
+{# T-107b part 8 (D-127): read only — the last recorded price of each supplier, cheapest first #}
+<a class="btn btn--ghost btn--sm btn-back" href="{% url 'office:purchases' %}">→ بازگشت</a>
+<div class="page-head"><h1>مقایسه‌ی قیمت خرید</h1></div>
+{% if not item %}<p class="missing">هنوز خرید کالایی ثبت نشده است.</p>{% else %}
+<form method="get" class="daynav"><select name="item" aria-label="کالا">{% for i in items %}<option value="{{ i.pk }}"{% if i.pk == item.pk %} selected{% endif %}>{{ i.name }}</option>{% endfor %}</select>
+  <noscript><button type="submit" class="btn btn--ghost btn--sm">نمایش</button></noscript></form>
+<section class="card"><h2><bdi>{{ item.name }}</bdi></h2>
+  <ol class="debt-list">{% for r in rows %}<li>
+    <span class="debt-list__name"><bdi>{{ r.supplier }}</bdi>{% if forloop.first and rows|length > 1 %} <span class="pill pill--good">ارزان‌ترین</span>{% endif %}<br><small>{{ r.day|jdate }}</small></span>
+    <span><span class="debt-list__value">{{ r.price|rial }}</span> <small>ریال</small>{% if r.diff %}<br><small>{{ r.diff|rial }} گران‌تر</small>{% endif %}</span></li>
+  {% empty %}<li class="missing">قیمتی برای این کالا ثبت نشده است.</li>{% endfor %}</ol>
+  <p class="hint">آخرین قیمت خرید ثبت‌شده از هر تأمین‌کننده.</p></section>{% endif %}
+{% endblock %}

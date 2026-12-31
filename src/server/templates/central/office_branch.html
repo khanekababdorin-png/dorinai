@@ -23,12 +23,12 @@
   {% if load_hints %}<div class="wh-hints" role="note">{% for h in load_hints %}<p class="wh-hint"><span>احتمالاً باری ثبت نشده: <bdi>{{ h.item.name }}</bdi>{% if h.why == "count" %} — کسری مرکزی برابر اضافهٔ شعبه ({{ h.text }}){% endif %}</span> <a class="btn btn--ghost btn--sm" href="?prefill={{ h.item.pk }}&amp;date={{ h.day|jinput }}#sale">ثبت بار</a></p>{% endfor %}</div>{% endif %}
   {% include "central/_sale_form.html" %}
 </section>
-<details class="card fold" id="plain-invoice"{% if form.errors %} open{% endif %}><summary><h2 class="fold__h">فاکتور بدون کالا (سایر اقلام)</h2></summary>
-{% else %}
+{% if plain_ok %}<details class="card fold" id="plain-invoice"{% if form.errors %} open{% endif %}><summary><h2 class="fold__h">فاکتور بدون کالا (سایر اقلام)</h2></summary>
+{% endif %}{% elif plain_ok %}
 <section class="card">
   <h2>ثبت فاکتور برای شعبه {{ loc.name }}</h2>
 {% endif %}
-  <form method="post" class="form narrow" novalidate{% if form.errors %} data-dirty{% endif %}>
+  {% if plain_ok %}<form method="post" class="form narrow" novalidate{% if form.errors %} data-dirty{% endif %}>
     {% csrf_token %}
     {% for e in form.non_field_errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
     {% for field in form %}
@@ -39,7 +39,7 @@
     <details class="fold"><summary>کدام تاریخ‌ها مجاز است؟</summary><p class="hint">{{ window_hint }}</p></details>
     <div class="form__actions form__actions--bar"><button type="submit" class="btn btn--primary">ثبت فاکتور</button></div>
   </form>
-{% if sale %}</details>{% else %}</section>{% endif %}
+{% if sale %}</details>{% else %}</section>{% endif %}{% endif %}
 
 {% if changes_mine or changes_other %}{# T-066 (owner, D-084): proposed edits of confirmed invoices #}
 <section class="card" id="changes">

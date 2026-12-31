@@ -75,13 +75,16 @@ class PurchasePageTests(Base):
     def test_one_job_per_page(self):
         self.login(self.cm)
         page = self.client.get(reverse("office:purchases")).content.decode()
-        self.assertIn(reverse("office:purchase_amount"), page)
+        self.assertNotIn(reverse("office:purchase_amount"), page)          # T-107b (D-127): the owner only
         self.assertIn(reverse("office:purchase_return"), page)
         self.assertNotIn('id="amount-only"', page)
         self.assertNotIn('id="supplier-return"', page)
         self.assertIn('name="account" value=', page)              # supplier chips (radio)
-        for url in ("office:purchase_amount", "office:purchase_return"):
-            self.assertEqual(self.client.get(reverse(url)).status_code, 200)
+        self.assertEqual(self.client.get(reverse("office:purchase_return")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("office:purchase_amount")).status_code, 403)
+        self.login(self.owner)
+        self.assertIn(reverse("office:purchase_amount"), self.client.get(reverse("office:purchases")).content.decode())
+        self.assertEqual(self.client.get(reverse("office:purchase_amount")).status_code, 200)
         for code in ("fatemi",):
             self.login(self.mgr[code])
             self.assertEqual(self.client.get(reverse("office:purchase_amount")).status_code, 404)

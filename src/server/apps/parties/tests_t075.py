@@ -182,7 +182,7 @@ class CentralPurchaseTests(Base):
         self.today = timezone.localdate()
 
     def test_raises_central_debt_once_double_click_once(self):
-        self.login(self.cm)
+        self.login(self.owner)          # T-107b (D-127): a plain invoice is the owner's now
         before = parties.account(self.gc).balance
         self.assertEqual(self.post(self.gc, 7 * M, "tok-1").status_code, 302)
         self.assertEqual(self.post(self.gc, 7 * M, "tok-1").status_code, 302)   # double click / resubmit
@@ -194,7 +194,7 @@ class CentralPurchaseTests(Base):
     def test_only_central_counterparties(self):
         o = req(self.owner)
         branch_acc = parties.open_branch_account(o, location=self.locs["fatemi"], name="فقط فاطمی")
-        self.login(self.cm)
+        self.login(self.owner)          # T-107b (D-127): a plain invoice is the owner's now
         page = self.client.get(self.URL).content.decode()
         self.assertIn("ظروف X", page)
         self.assertNotIn("فقط فاطمی", page)
@@ -212,7 +212,7 @@ class CentralPurchaseTests(Base):
             self.assertEqual(self.client.get(self.URL).status_code, 404)
 
     def test_similar_warning_never_blocks(self):
-        self.login(self.cm)
+        self.login(self.owner)          # T-107b (D-127): a plain invoice is the owner's now
         self.post(self.gc, 10 * M, "tok-a")
         r = self.post(self.gc, 10_500_000, "tok-c")                            # within 10 % on the same date
         self.assertEqual(r.status_code, 200)
@@ -244,7 +244,7 @@ class CentralPurchaseTests(Base):
     def test_edit_and_void_correct_the_debt_with_log(self):
         self.login(self.cm)
         before = parties.account(self.gc).balance
-        self.post(self.gc, 6 * M, "tok-e1")
+        parties.save_entry(req(self.cm), acc=self.gc, kind="invoice", entry_date=self.today, amount=6 * M, client_token="tok-e1")
         e = CounterpartyEntry.objects.get(client_token="tok-e1")
         r = self.client.post(f"{self.URL}{e.pk}/edit/", {"entry_date": jalali.format_input(self.today), "amount": "8,000,000",
                                                           "confirm_similar": "1"})
@@ -261,7 +261,7 @@ class CentralPurchaseTests(Base):
         """Owner answer T-075 (1): central's debt to each central supplier, view only, same numbers as the owner
         dashboard; branch managers never."""
         self.login(self.cm)
-        self.post(self.gc, 3 * M, "tok-debt")
+        parties.save_entry(req(self.cm), acc=self.gc, kind="invoice", entry_date=self.today, amount=3 * M, client_token="tok-debt")
         cm_page = self.client.get(self.URL).content.decode()
         self.assertIn("بدهی مرکزی به تأمین‌کنندگان مرکزی", cm_page)
         start = cm_page.index('id="supplier-debts"')

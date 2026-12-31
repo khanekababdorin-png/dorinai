@@ -35,9 +35,16 @@ class Base(TestCase):
         self.assertEqual(self.client.post(reverse("accounts:login"), {"username": user.username, "password": PW}).status_code, 302)
 
     def central_create(self, loc, amount="1,000,000", day=None, ref="", note=""):
+        """(Superseded T-107b, D-127: the central manager's page no longer offers a plain invoice — recorded through the
+        same service; these tests check what happens to such an invoice afterwards. 302 = saved, 200 = refused.)"""
         self.login(self.cm)
-        return self.client.post(f"/central-office/{loc.code}/", {
-            "invoice_date": jalali.format_input(day or self.today), "amount": amount, "external_ref": ref, "note": note})
+        ok = type("Resp", (), {"status_code": 302})()
+        try:
+            services.save_central_invoice(type("R", (), {"user": self.cm, "META": {}})(), location=loc, data={
+                "invoice_date": day or self.today, "amount": int(amount.replace(",", "")), "external_ref": ref, "note": note})
+        except services.BusinessError:
+            ok.status_code = 200
+        return ok
 
 
 class CentralToBranchFlowTests(Base):

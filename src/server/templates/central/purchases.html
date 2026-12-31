@@ -11,7 +11,7 @@
 </section>
 
 {# T-099 (owner): one job per page — the two other purchase forms are buttons to their own pages #}
-<div class="btn-row wh-buybtns"><a class="btn btn--ghost" href="{% url 'office:purchase_amount' %}">فاکتور بدون کالا</a><a class="btn btn--ghost" href="{% url 'office:purchase_return' %}">برگشت به تأمین‌کننده</a></div>
+<div class="btn-row wh-buybtns"><a class="btn btn--ghost" href="{% url 'office:purchase_return' %}">برگشت به تأمین‌کننده</a><a class="btn btn--ghost" href="{% url 'office:purchase_prices' %}">مقایسه‌ی قیمت خرید</a>{% if user.is_owner %}<a class="btn btn--ghost" href="{% url 'office:purchase_amount' %}">فاکتور بدون کالا</a>{% endif %}</div>
 
 <section class="card debt-card" id="supplier-debts"><details><summary class="card__head"><h2>بدهی مرکزی به تأمین‌کنندگان مرکزی</h2><span class="muted">تا {{ day|jdate }} — فقط برای دیدن</span></summary>
   {% include "parties/_supplier_debts.html" %}

@@ -194,3 +194,45 @@ class HistoryRowsTests(Base):
         r = self.client.get(reverse("accountant:central_debts"))
         for text in ("۱٬۲۳۴", "۴٬۳۲۱", "۲٬۲۲۲"):
             self.assertNotContains(r, text)
+
+
+class CentralManagerPagesTests(Base):
+    def test_plain_invoice_refused_owner_allowed_old_ones_unchanged(self):
+        old = central.save_central_invoice(req(self.cm), location=self.loc, data={
+            "invoice_date": self.today, "amount": 5_000, "external_ref": "", "note": ""})
+        branch, plain = reverse("office:branch", args=["fatemi"]), reverse("office:purchase_amount")
+        post = {"invoice_date": jalali.format_input(self.today), "amount": "6000"}
+        buy = {"account": self.acc.pk, "entry_date": jalali.format_input(self.today), "amount": "7000", "client_token": "x1"}
+        for user in (self.cm, self.partner):
+            self.login(user)
+            page = self.client.get(branch)
+            self.assertNotContains(page, 'id="plain-invoice"')
+            self.assertContains(page, reverse("office:invoice_edit", args=["fatemi", old.pk]))
+            self.assertNotContains(self.client.get(reverse("office:purchases")), plain)
+            self.assertEqual(self.client.get(plain).status_code, 403)
+            for url, data in ((branch, post), (plain, buy), (reverse("office:purchases"), buy)):
+                self.assertEqual(self.client.post(url, data).status_code, 403)
+        self.assertEqual(CentralInvoice.objects.count(), 1)
+        self.login(self.cm)
+        r = self.client.post(reverse("office:invoice_edit", args=["fatemi", old.pk]), {**post, "amount": "5500"})
+        self.assertEqual(r.status_code, 302)
+        old.refresh_from_db()
+        self.assertEqual(old.amount, 5_500)
+        self.login(self.owner)
+        self.assertEqual(self.client.post(branch, post).status_code, 302)
+        self.assertEqual(self.client.post(plain, buy).status_code, 302)
+        self.assertEqual(CentralInvoice.objects.count(), 2)
+
+    def test_prices_side_by_side(self):
+        self.buy_at(self.d[9], 800)
+        self.buy_at(self.d[5], 1_100)
+        self.buy_at(self.d[7], 1_000, acc=self.acc2)
+        rows = returns.compare(self.plain, self.today)
+        self.assertEqual([(r["supplier"], r["price"], r["day"], r["diff"]) for r in rows],
+                         [("تأمین‌کننده ۲", 1_000, self.d[7], 0), ("تأمین‌کننده ۱", 1_100, self.d[5], 100)])
+        for user in (self.owner, self.cm):
+            self.login(user)
+            self.assertContains(self.client.get(reverse("office:purchase_prices"), {"item": self.plain.pk}), "ارزان‌ترین")
+        for user in (self.mgr["fatemi"], self.acct):
+            self.login(user)
+            self.assertIn(self.client.get(reverse("office:purchase_prices")).status_code, (403, 404))

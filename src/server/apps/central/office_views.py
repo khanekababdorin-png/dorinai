@@ -194,6 +194,8 @@ def branch(request, code):
             return redirect(_url(loc))
         return _branch_page(request, loc, CentralInvoiceForm(initial={"invoice_date": timezone.localdate()}),
                             _sale_ctx(request, post=request.POST, error=err))
+    if request.method == "POST" and not _plain_allowed(request.user):          # T-107b part 8 (D-127)
+        raise PermissionDenied
     form = CentralInvoiceForm(request.POST or None, initial={"invoice_date": timezone.localdate()})
     if request.method == "POST" and form.is_valid():
         try:
@@ -223,7 +225,7 @@ def _branch_page(request, loc, form, sale_ctx):
     others = [c for c in services.open_changes(loc) if c.pk not in {x.pk for x in mine}]
     services.with_proposed(mine + others, request.user)                    # T-092: proposed item lines
     return render(request, "central/office_branch.html", {
-        "loc": loc, "form": form, "own": own, "awaiting": services.awaiting(request.user, loc),
+        "loc": loc, "form": form, "plain_ok": _plain_allowed(request.user), "own": own, "awaiting": services.awaiting(request.user, loc),
         "changes_mine": mine, "branch_made": branch_made,
         "changes_other": others,
         # T-055 (owner; D-042 «central manager MAY see branch debt to central», PILOT D2): read-only, the ONE balance
@@ -432,9 +434,18 @@ def _purchase_page(request, template, **ctx):
                                       "supplier_debts": parties.central_supplier_debts(timezone.localdate())})
 
 
+def _plain_allowed(user):
+    """T-107b part 8 (D-127): a NEW «فاکتور بدون کالا» — the owner only (exceptions). The central manager and a partner on
+    the central side: refused. While the item forms of the warehouse are switched off, the plain form is the only one, so
+    it stays. Invoices already recorded stay visible, counted and editable by the same rules as before."""
+    return user.is_owner or not sale_on()
+
+
 @central_office_required
 def purchase_amount(request):
-    """T-099 (owner): «فاکتور بدون کالا» on its own page (the T-075 form, the same one save, unchanged)."""
+    """T-099 (owner): «فاکتور بدون کالا» on its own page (the T-075 form, the same one save, unchanged). T-107b: owner."""
+    if not request.user.is_owner:
+        raise PermissionDenied
     import uuid
     from apps.parties import services as parties
     from apps.parties.forms import CentralPurchaseForm
@@ -635,6 +646,17 @@ def return_price(request):
     r = JsonResponse(out)
     r["Cache-Control"] = "no-store"
     return r
+
+
+@central_office_required
+def prices(request):
+    """T-107b part 8 (D-127): the last purchase price of every supplier of ONE item side by side, cheapest first. Read only."""
+    from apps.warehouse import returns
+    items = returns.compared_items()
+    pk = request.GET.get("item", "")
+    item = next((i for i in items if str(i.pk) == pk), items[0] if items else None)
+    return render(request, "central/prices.html", {
+        "items": items, "item": item, "rows": returns.compare(item, timezone.localdate()) if item else []})
 
 
 def _return_save(request, form, entry=None):

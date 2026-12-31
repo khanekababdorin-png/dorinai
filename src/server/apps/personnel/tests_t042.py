@@ -219,9 +219,11 @@ class PilotEditDeleteTests(T042Base):
 class DashboardAndVersionTests(T042Base):
     def test_owner_dashboard_pending_invoice_shows_branch(self):
         loc = self.locs["shahrara"]
+        # (Superseded T-107b, D-127: the page offers a plain invoice to the owner only — recorded here by the service)
+        from apps.central import services as cs
+        cs.save_central_invoice(req(self.central), location=loc, data={"invoice_date": self.today, "amount": 1_000_000,
+                                                                       "external_ref": "", "note": ""})
         self.login(self.central)
-        self.client.post(f"/central-office/{loc.code}/", {"invoice_date": self.day, "amount": "1,000,000",
-                                                          "external_ref": "", "note": ""})
         inv = CentralInvoice.objects.get(location=loc)
         self.assertEqual(inv.status, CentralInvoice.Status.PENDING)
         page = self.client.get(f"/central-office/{loc.code}/").content.decode()

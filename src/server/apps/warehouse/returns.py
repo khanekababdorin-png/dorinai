@@ -104,3 +104,29 @@ def history_rows(entries, user) -> dict:
                           "qty": e.weight_kg if weighed else e.stock_qty,
                           "unit": "کیلو" if weighed else e.stock_item.unit_word, "price": e.unit_price, "amount": e.amount}]
     return out
+
+
+# ------------------------------------------------------------------ part 8: suppliers side by side
+
+def compared_items():
+    """Items bought at least once, the chicken items first (by name; order only)."""
+    ids = PurchaseLine.live().filter(item__isnull=False, parent__isnull=True).values("item_id")
+    items = list(Item.objects.filter(pk__in=ids).order_by("group__sort_order", "sort_order", "id"))
+    return sorted(items, key=lambda i: not any(w in i.name for w in ("مرغ", "جوجه")))
+
+
+def compare(item, day):
+    """[{supplier, price, day, diff}] — the LAST price of every supplier who sold the item, cheapest first; `diff` = how
+    much more than the cheapest."""
+    last = {}
+    for line in _lines(item, day):
+        acc = line.purchase.entry.account_id
+        if acc not in last:
+            p = line_price(line)
+            if p:
+                e = line.purchase.entry
+                last[acc] = {"supplier": e.account.counterparty.name, "price": p, "day": e.entry_date}
+    rows = sorted(last.values(), key=lambda r: (r["price"], r["supplier"]))
+    for r in rows:
+        r["diff"] = r["price"] - rows[0]["price"]
+    return rows

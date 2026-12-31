@@ -14,7 +14,7 @@ from apps.core import jalali
 from .models import Kind, Layout
 from .xlsx import BadWorkbook, read_sheets
 
-BAD_FILE = "این فایل خوانده نشد. فایل خراب است یا فایل اکسل (xlsx) نیست. چیزی ثبت نشد."
+BAD_FILE = "این فایل خوانده نشد؛ خراب است. از سپیدز دوباره خروجی بگیرید و بفرستید. چیزی ثبت نشد."
 BAD_LAYOUT = ("ستون‌های این فایل با خروجی سپیدز («لیست اقلام فاکتور ها»، «لیست کالاها» یا «کد، کالا، تعداد») یکی نیست. "
               "چیزی ثبت نشد.")
 HEADER_SCAN = 25                      # the header row is looked for in the first rows only
@@ -99,18 +99,25 @@ def _text(value):
     return s[:-2] if re.fullmatch(r"\d+\.0", s) else s
 
 
+def _coded(code, message):
+    """T-107c: the short code goes into the owner's log of refused uploads."""
+    e = BusinessError(message)
+    e.code = code
+    return e
+
+
 def parse(f) -> Parsed:
     """Reads the file. BusinessError (clear Persian message) when it is damaged, another layout, or has a bad row."""
     try:
         sheets = read_sheets(f)
     except BadWorkbook as e:
-        raise BusinessError(BAD_FILE) from e
+        raise _coded("damaged", BAD_FILE) from e
     for rows in sheets:
         head = _find_header(rows)
         if head:
             break
     else:
-        raise BusinessError(BAD_LAYOUT)
+        raise _coded("columns", BAD_LAYOUT)
     start, layout, cols = head
     titles = COLUMNS[layout]
     out = Parsed(layout)

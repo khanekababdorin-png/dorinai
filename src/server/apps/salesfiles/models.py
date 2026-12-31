@@ -1,12 +1,15 @@
 """T-093c part D (owner, D-111): the sales files of Sepidz, in their OWN tables.
 
-They have NO effect on stock, cash, cards or any account: no other app reads them (only the page «تحلیل فروش», and later
-the warehouse stage 3). Nothing here is ever added to the sales of the cash report.
+They have NO effect on cards or any account and are never added to the sales of the cash report. The warehouse reads the
+night quantities (T-094); T-107c (owner, D-128): the cash report reads the total of a counted night file as «کل فیش» when
+nobody typed one (branch.cash.day_total, read live, never copied).
+(Superseded 1405/10/10 (2026-12-31): «no other app reads them».)
 
 * SalesDraft ... a file that was read but not confirmed yet (date not confirmed); removed when confirmed or dropped
 * SalesFile .... a confirmed file of one branch: ONE night or ONE Jalali month. At most one live file per branch and
                  period; the same night again replaces the old one (kept, `replaced_by`), a wrong one is voided
-* SalesRow ..... the rows of a confirmed file, exactly as read (rial)"""
+* SalesRow ..... the rows of a confirmed file, exactly as read (rial)
+* SalesUploadRefusal ... T-107c: the owner's small log of refused uploads (never content of a file)"""
 import os
 import uuid
 
@@ -122,6 +125,23 @@ class SalesFile(ReadResult):
                 "original_name": self.original_name, "is_live": self.is_live, "replaced_by": self.replaced_by_id,
                 "void_reason": self.void_reason, "held": self.held, "date_source": self.date_source,
                 "file": self.file.name}
+
+
+class SalesUploadRefusal(models.Model):
+    """T-107c part 1 (owner, D-128): one refused upload of a sales file — who, when, name, size, the type its first bytes
+    show, why, and the browser. NO content of the file. Shown to the owner only («فایل فروش»), last 30 days."""
+    location = models.ForeignKey(Location, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField("زمان", auto_now_add=True, db_index=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    file_name = models.CharField("نام فایل", max_length=255, blank=True)
+    size = models.BigIntegerField("حجم (بایت)", null=True, blank=True)
+    kind = models.CharField("نوع از بایت‌های اول", max_length=40, blank=True)
+    code = models.CharField("کد دلیل", max_length=20)
+    reason = models.CharField("دلیل", max_length=300)
+    browser = models.CharField("مرورگر", max_length=300, blank=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
 
 
 class SalesRow(models.Model):

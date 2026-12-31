@@ -262,7 +262,7 @@ class UploadTests(Base):
 
     def test_bad_files_change_nothing(self):
         self.login(self.mgr["shahin"])
-        for f in (up(b"PK\x03\x04 x"), up(b"hello"), up(invoice_book(*BASIC), "a.xls"), up(invoice_book(*BASIC), "a.exe"),
+        for f in (up(b"PK\x03\x04 x"), up(b"hello"), up(b"%PDF-1.7 x", "a.xls"), up(b"MZ", "a.exe"),       # T-107c: the content decides
                   up(b"", "a.xlsx"), up(book([["x"]]))):
             r = self.client.post(self.url("shahin"), {"files": [f]})
             self.assertEqual(r.status_code, 200, f.name)
@@ -526,7 +526,7 @@ class DayBoxTests(Base):
         self.assertLess(close, page.index('<form id="sfd-form"'))                  # the box's own form is not nested
         self.assertRegex(page, r'<input type="file" form="sfd-form" name="file"[^>]*data-no-dirty')
         js = (Path(services.__file__).resolve().parents[2] / "static/js/app.js").read_text(encoding="utf-8")
-        self.assertIn('"X-Dorin-Box": "1"', js)                     # sent with fetch: only the box is replaced
+        self.assertIn('setRequestHeader("X-Dorin-Box", "1")', js)   # sent by the script: only the box is replaced
         self.assertIn("data-no-dirty", js)
 
     def test_upload_from_the_box_finds_the_date_itself_in_every_branch(self):
@@ -534,7 +534,7 @@ class DayBoxTests(Base):
         for code in BRANCHES:
             self.login(self.mgr[code])
             r = self.post(code, invoice_book(*BASIC), name="InvoiceSalesItem - 1405_10_05 19_08.xlsx")  # export time only
-            self.assertContains(r, "فایل فروش ثبت شد")
+            self.assertContains(r, "ثبت شد برای شب")                    # T-107c: says which night
             self.assertNotContains(r, "msg--warning")
             first = SalesFile.objects.get(location=self.locs[code], is_live=True)
             self.assertEqual((first.kind, first.period_start, first.file.name, first.held),
@@ -547,7 +547,7 @@ class DayBoxTests(Base):
         self.login(self.mgr["shahin"])
         with mock.patch("django.utils.timezone.now", return_value=_tehran("1405/10/04", 23, 50)):
             r = self.post("shahin", items_book(("7", "کالا", 1000, 4)))             # uploaded that night, other sales
-        self.assertContains(r, "فایل فروش ثبت شد")                                    # nothing more for the manager
+        self.assertContains(r, "رسید؛ مالک تاریخ آن را تأیید می‌کند")                  # T-107c: said honestly, no question
         self.assertEqual(SalesFile.objects.get(is_live=True, held=False), old)
         new = SalesFile.objects.get(held=True)
         self.assertEqual((new.period_start, new.file.name), (D4, "sales/shahin/1405-10-04-2.xlsx"))
@@ -575,7 +575,7 @@ class DayBoxTests(Base):
     def test_bad_file_and_future_day(self):
         self.login(self.mgr["fatemi"])
         self.assertContains(self.post("fatemi", b"hello"), "msg--error")
-        self.assertContains(self.post("fatemi", invoice_book(*BASIC), name="a.xls"), "xlsx")
+        self.assertContains(self.post("fatemi", b"%PDF-1.7 x", name="a.xlsx"), "PDF")          # T-107c: by content
         future = date.today() + timedelta(days=3)
         self.login(self.owner)
         self.assertNotIn("data-sfd-file", self.cash("fatemi", future))

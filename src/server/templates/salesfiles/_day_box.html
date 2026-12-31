@@ -2,11 +2,11 @@
 {# cash form, form="…"), and static/js/app.js sends them with fetch: the cash numbers typed on the page are never lost. #}
 {# A missing file never blocks the cash report. T-105 (D-121): no date question and no warning for the manager — the app #}
 {# finds the sales date of the file itself (apps/salesfiles/dating.py). #}
-<div class="sfd{% if sfd.file %} sfd--in{% endif %}" id="sales-day" aria-live="polite">
+<div class="sfd{% if sfd.file %} sfd--in{% endif %}" id="sales-day" aria-live="polite" data-max-mb="{{ sfd.max_mb }}" data-page="{{ sfd.page_url }}" data-login="{% url 'accounts:login' %}?next={{ sfd.page_url|urlencode }}">
   <div class="sfd__label">فایل فروش</div>
   <div class="sfd__body">
     {% if sfd.error %}<div class="msg msg--error" role="alert">{{ sfd.error }}</div>{% endif %}
-    {% if sfd.note %}<div class="msg msg--success">{{ sfd.note }}</div>{% endif %}
+    {% if sfd.note %}<div class="msg msg--success" data-sfd-saved>{{ sfd.note }}{% if sfd.other %} <a href="{% url 'branch:cash' request.location.code %}?date={{ sfd.other.period_start|jinput }}#sales-day">دیدن آن شب</a>{% endif %}</div>{% endif %}
     {% if sfd.file %}
       <p class="sfd__state"><span class="pill pill--good">ثبت شده</span> <a class="sfd__name" href="{% url 'sales:download' request.location.code sfd.file.pk %}"><bdi>{{ sfd.file.original_name }}</bdi></a></p>
       <p class="sfd__meta">{{ sfd.file.created_at|jdatetime }} · {{ sfd.file.created_by.label }}</p>
@@ -18,10 +18,10 @@
       {% if sfd.file %}<a class="btn btn--ghost btn--sm" href="{% url 'sales:download' request.location.code sfd.file.pk %}">باز کردن</a>{% endif %}
       {% if sfd.may_upload %}
         <label class="btn btn--sm {% if sfd.file %}btn--ghost{% else %}btn--primary{% endif %} sfd__pick">{% if sfd.file %}فرستادن فایل تازه{% else %}انتخاب فایل اکسل{% endif %}
-          <input type="file" form="sfd-form" name="file" class="sfd__file" data-sfd-file data-no-dirty
-                 accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
+          <input type="file" form="sfd-form" name="file" class="sfd__file" data-sfd-file data-no-dirty></label>{# T-107c: no «accept» — a phone may not know the type; the server decides by the content #}
         <noscript><button type="submit" form="sfd-form" class="btn btn--ghost btn--sm">فرستادن</button></noscript>
       {% endif %}
     </div>
+    {% if sfd.may_upload %}<p class="sfd__meta">از گوشی: در پیام‌رسان «ذخیره در فایل‌ها / دانلودها» را بزنید، بعد همین‌جا انتخابش کنید.</p>{% endif %}
   </div>
 </div>

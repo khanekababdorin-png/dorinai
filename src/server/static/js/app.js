@@ -1541,52 +1541,244 @@
     boxes.forEach(function (b) { b.addEventListener("change", sum); });
   });
 
-  // ---- T-093f (owner): the sales file box in «گزارش صندوق». Sent with fetch and only the box is replaced, so the
-  // page, its scroll position and every unsaved number typed in the cash report stay as they are. Without a script the
-  // same form is posted normally and the server comes back to the same day (#sales-day).
+  // ---- T-093f / T-107c (owner, D-128): sending sales files (the box in «گزارش صندوق» and the page «فایل فروش»).
+  // The chosen file is first read COMPLETELY on the phone (a file still in a messenger or the cloud fails here, not half
+  // way), then sent with a progress bar; it stays in memory, so «تلاش دوباره» needs no second choice. In the cash report
+  // only the box is replaced, so every unsaved number stays. An answer without the header X-Dorin-Box is never shown: a
+  // login page or an error page becomes one clear sentence. Without a script the same forms are posted normally.
   (function () {
-    var form = document.getElementById("sfd-form");
-    if (!form || !window.fetch || !window.FormData) return;
-    function send(action, submitter) {
+    if (!window.FormData || !window.FileReader || !window.XMLHttpRequest) return;
+    var STALL = 120000;                        // no byte and no answer for two minutes = no connection
+    var TEXT = {
+      login: "ورود شما به برنامه تمام شده است. در صفحه‌ی تازه وارد شوید، به همین صفحه برگردید و «تلاش دوباره» را بزنید. عددهای این صفحه پاک نمی‌شود.",
+      denied: "شما اجازه‌ی فرستادن فایل فروش این شعبه را ندارید.",
+      large: "حجم فایل بیشتر از حد مجاز است.",
+      many: "حجم همه‌ی فایل‌ها با هم زیاد است؛ چند تا چند تا بفرستید.",
+      server: "برنامه با خطا روبه‌رو شد و فایل ثبت نشد. کمی بعد «تلاش دوباره» را بزنید.",
+      offline: "اتصال اینترنت برقرار نیست یا قطع شد. «تلاش دوباره» را بزنید؛ لازم نیست فایل را دوباره انتخاب کنید.",
+      unreadable: "فایل روی گوشی کامل نیست؛ اول آن را در گوشی ذخیره کنید و دوباره انتخاب کنید."
+    };
+
+    function pageUrl() {                       // a page shown again after a form error has the address of the form
+      var box = document.getElementById("sales-day"), page = box && box.getAttribute("data-page");
+      return page && page.split("?")[0] !== location.pathname ? page : location.href.split("#")[0];
+    }
+    // fresh form tokens for the whole page after signing in again in another tab (the old ones are refused then)
+    function freshTokens(done) {
+      var x = new XMLHttpRequest();
+      x.open("GET", pageUrl());
+      x.onload = function () {
+        var doc = x.status === 200 && new DOMParser().parseFromString(x.responseText, "text/html");
+        var t = doc && !doc.querySelector('input[type="password"]') && doc.querySelector('input[name="csrfmiddlewaretoken"]');
+        if (t) document.querySelectorAll('input[name="csrfmiddlewaretoken"]').forEach(function (i) { i.value = t.value; });
+        done(!!t, doc);
+      };
+      x.onerror = function () { done(false, null); };
+      x.send();
+    }
+    var signedOut = false;
+    document.addEventListener("visibilitychange", function () {     // back from the login tab: «ذخیره» works again too
+      if (signedOut && !document.hidden) freshTokens(function (ok) { if (ok) signedOut = false; });
+    });
+
+    // reads every file; done(null, [{blob, name}]) or done("unreadable" / "large" / "many", null, the file)
+    function readAll(files, maxMb, totalMb, done) {
+      var out = [], total = 0, i = 0;
+      function next() {
+        if (i >= files.length) return done(null, out);
+        var f = files[i++];
+        if (f.size > maxMb * 1048576) return done("large", null, f);
+        total += f.size;
+        if (total > totalMb * 1048576) return done("many", null, f);
+        var r = new FileReader();
+        r.onload = function () {
+          if (!r.result || r.result.byteLength !== f.size) return done("unreadable", null, f);
+          out.push({ blob: new Blob([r.result], { type: "application/octet-stream" }), name: f.name || "sales.xlsx" });
+          next();
+        };
+        r.onerror = r.onabort = function () { done("unreadable", null, f); };
+        try { r.readAsArrayBuffer(f); } catch (err) { done("unreadable", null, f); }
+      }
+      next();
+    }
+
+    // done(problem or null, xhr); a 403 is tried once more with a fresh token (signed in again in another tab)
+    function post(url, build, progress, done, again) {
+      var x = new XMLHttpRequest(), timer = null, over = false;
+      function end(problem) {
+        if (over) return;
+        over = true;
+        clearTimeout(timer);
+        if (problem === "login") signedOut = true;
+        done(problem, x);
+      }
+      function alive() { clearTimeout(timer); timer = setTimeout(function () { end("offline"); x.abort(); }, STALL); }
+      x.open("POST", url);
+      x.setRequestHeader("X-Dorin-Box", "1");
+      if (x.upload) x.upload.onprogress = function (e) { alive(); if (e.lengthComputable) progress(Math.round(100 * e.loaded / e.total)); };
+      x.onload = function () {
+        var ours = x.getResponseHeader("X-Dorin-Box") === "1";
+        if (ours && x.status >= 200 && x.status < 300) return end(null);
+        if (/\/accounts\/login\//.test(x.responseURL || "")) return end("login");
+        if (x.status === 413) return end("large");
+        if (x.status === 403 && !again) {
+          over = true;
+          clearTimeout(timer);
+          return freshTokens(function (ok, doc) { if (ok) post(url, build, progress, done, true); else { over = false; end(doc ? "login" : "offline"); } });
+        }
+        end(x.status === 403 || x.status === 404 ? "denied" : "server");
+      };
+      x.onerror = function () { end("offline"); };
+      alive();
+      x.send(build());
+    }
+
+    function show(place, problem, login, retry) {
+      place.innerHTML = "";
+      var d = document.createElement("div");
+      d.className = "msg msg--error";
+      d.setAttribute("role", "alert");
+      d.textContent = TEXT[problem];
+      place.appendChild(d);
+      var row = document.createElement("div");
+      row.className = "sfd__btns";
+      if (problem === "login") {
+        var a = document.createElement("a");
+        a.className = "btn btn--primary btn--sm"; a.href = login; a.target = "_blank"; a.rel = "noopener"; a.textContent = "ورود";
+        row.appendChild(a);
+      }
+      if (retry) {
+        var b = document.createElement("button");
+        b.type = "button"; b.className = "btn btn--ghost btn--sm"; b.textContent = "تلاش دوباره";
+        b.addEventListener("click", retry);
+        row.appendChild(b);
+      }
+      place.appendChild(row);
+    }
+    function busy(place) {
+      place.innerHTML = '<p class="sfd__busy">در حال فرستادن… <span dir="ltr"></span></p><progress class="sfd__bar" max="100" value="0"></progress>';
+      return function (pct) {
+        var bar = place.querySelector("progress"), n = place.querySelector("span");
+        if (bar) bar.value = pct;
+        if (n) n.textContent = pct.toLocaleString("fa-IR") + "٪";
+      };
+    }
+    function told(fd, code, file) {              // for the owner's log: the file never left the phone
+      fd.append("client_error", code === "large" ? "too_large" : "unreadable");
+      fd.append("file_name", (file && file.name) || "");
+      fd.append("file_size", file ? String(file.size) : "");
+      return fd;
+    }
+
+    // ---- the box in «گزارش صندوق»
+    var form = document.getElementById("sfd-form"), sending = false;
+    function status(box) {
+      var place = box.querySelector(".sfd__status");
+      if (!place) {
+        place = document.createElement("div");
+        place.className = "sfd__status";
+        box.querySelector(".sfd__body").insertAdjacentElement("afterbegin", place);
+        box.querySelectorAll(".sfd__body > .msg").forEach(function (m) { m.remove(); });
+      }
+      return place;
+    }
+    // «کل فیش» may now come from the file: the server's figures of the slips and shortage rows and of the past days are
+    // read again; typed numbers are not touched
+    function refreshCash() {
+      freshTokens(function (ok, doc) {
+        var grid = document.querySelector("table.daygrid"), now = doc && doc.querySelector("table.daygrid");
+        if (!grid || !now) return;
+        ["data-file-slips"].forEach(function (n) {
+          if (now.hasAttribute(n)) grid.setAttribute(n, now.getAttribute(n)); else grid.removeAttribute(n);
+        });
+        grid.querySelectorAll("tr[data-slips-row]").forEach(function (tr) {
+          var other = now.querySelector('tr[data-slips-row="' + tr.getAttribute("data-slips-row") + '"]');
+          if (!other) return;
+          Array.prototype.forEach.call(tr.children, function (td, i) {
+            var from = other.children[i], input = td.querySelector("input.dg-in"), src = from && from.querySelector("input.dg-in");
+            if (!i || !from) return;
+            if (!input && !src) { td.innerHTML = from.innerHTML; return; }
+            var v = td.querySelector(".dg-val"), w = from.querySelector(".dg-val");
+            if (v && w) v.innerHTML = w.innerHTML;
+            if (input && src) {
+              input.placeholder = src.placeholder;
+              if (!grid.hasAttribute("data-touched")) input.value = src.value;
+            }
+          });
+        });
+        [".daybox-list", "#slips-note"].forEach(function (sel) {
+          var here = document.querySelector(sel), there = doc.querySelector(sel);
+          if (here && there) here.innerHTML = there.innerHTML;
+        });
+        updateDayGrid();
+      });
+    }
+    function sendBox(build, said) {              // said: the phone's own problem, only told to the server
       var box = document.getElementById("sales-day");
-      if (!box || box.getAttribute("aria-busy") === "true") return;
+      if (!box || sending) return;
+      sending = true;
+      box.setAttribute("aria-busy", "true");
+      box.querySelectorAll("button, input").forEach(function (b) { b.disabled = true; });
+      var place = status(box);
+      var progress = said ? function () {} : busy(place);
+      if (said) show(place, said, "", null);
+      post(form.action, build, progress, function (problem, x) {
+        sending = false;
+        if (!problem) {
+          box.outerHTML = x.responseText;
+          if (document.querySelector("#sales-day [data-sfd-saved]")) refreshCash();
+          return;
+        }
+        box.removeAttribute("aria-busy");
+        box.querySelectorAll("button, input").forEach(function (b) { b.disabled = false; });
+        show(place, said || problem, box.getAttribute("data-login"),
+             said || problem === "denied" || problem === "large" ? null : function () { sendBox(build); });
+      });
+    }
+    function boxData() {
       var col = document.querySelector("[data-dg-showcol]"), own = form.querySelector('input[name="show_col"]');
       if (col && own) own.value = col.value;
       var fd = new FormData(form);
-      if (submitter && submitter.name) fd.append(submitter.name, submitter.value);
-      box.setAttribute("aria-busy", "true");
-      var body = box.querySelector(".sfd__body");
-      if (body) body.insertAdjacentHTML("beforeend", '<p class="sfd__busy">در حال فرستادن…</p>');
-      box.querySelectorAll("button, input").forEach(function (b) { b.disabled = true; });
-      fetch(action, { method: "POST", body: fd, credentials: "same-origin", headers: { "X-Dorin-Box": "1" } })
-        .then(function (r) { return r.ok ? r.text() : Promise.reject(r.status); })
-        .then(function (html) { box.outerHTML = html; })
-        .catch(function (status) {
-          box.removeAttribute("aria-busy");
-          box.querySelectorAll("button, input").forEach(function (b) { b.disabled = false; });
-          var busy = box.querySelector(".sfd__busy");
-          if (busy) busy.remove();
-          var file = box.querySelector("[data-sfd-file]");
-          if (file) file.value = "";
-          var msg = status === 413 ? "حجم فایل بیشتر از حد مجاز است." : "فرستادن نشد. اتصال را بررسی کنید و دوباره بفرستید.";
-          if (body) body.insertAdjacentHTML("afterbegin", '<div class="msg msg--error" role="alert">' + msg + "</div>");
-        });
+      fd.delete("file");
+      return fd;
     }
-    document.addEventListener("change", function (e) {
-      if (e.target.matches && e.target.matches("[data-sfd-file]") && e.target.files.length) send(form.action, null);
+    if (form) document.addEventListener("change", function (e) {
+      if (!(e.target.matches && e.target.matches("[data-sfd-file]") && e.target.files.length)) return;
+      var box = document.getElementById("sales-day"), input = e.target;
+      readAll([input.files[0]], parseInt(box.getAttribute("data-max-mb"), 10) || 10, 19, function (problem, got, file) {
+        input.value = "";
+        if (problem) return sendBox(function () { return told(boxData(), problem, file); }, problem);
+        sendBox(function () { var fd = boxData(); fd.append("file", got[0].blob, got[0].name); return fd; });
+      });
     });
-    var last = null;     // a browser without e.submitter (Safari before 15.4): the button clicked last
-    document.addEventListener("click", function (e) {
-      var b = e.target.closest && e.target.closest('button[form="sfd-form"]');
-      if (b) last = b;
-    }, true);
-    // capture phase: runs before the page-wide submit handler (unsaved-changes question, double-submit lock)
-    document.addEventListener("submit", function (e) {
-      if (e.target !== form) return;
+
+    // ---- the page «فایل فروش»: one or several files in ONE request (nights sent together help to find their dates)
+    var many = document.querySelector("form[data-sf-form]");
+    if (many) document.addEventListener("submit", function (e) {
+      if (e.target !== many) return;
+      var input = many.querySelector('input[type="file"]'), place = many.querySelector("[data-sf-status]");
+      if (!input.files.length || input.files.length > (parseInt(many.getAttribute("data-max-files"), 10) || 20)) return;
       e.preventDefault();
       e.stopImmediatePropagation();
-      var s = e.submitter || last;
-      send((s && s.getAttribute("formaction")) || form.action, s);
+      if (sending) return;
+      sending = true;
+      var button = many.querySelector('button[type="submit"]');
+      button.disabled = true;
+      function data() { var fd = new FormData(many); fd.delete("files"); return fd; }
+      function send(build, said) {
+        sending = button.disabled = true;
+        post(many.getAttribute("action") || location.href, build, busy(place), function (problem) {
+          sending = button.disabled = false;
+          if (!problem) { location.href = location.href.split("#")[0]; return; }
+          show(place, said || problem, many.getAttribute("data-login"),
+               said || problem === "denied" || problem === "large" ? null : function () { if (!sending) send(build); });
+        });
+      }
+      readAll(Array.prototype.slice.call(input.files), parseInt(many.getAttribute("data-max-mb"), 10) || 10, 19, function (problem, got, file) {
+        if (problem === "many") { sending = button.disabled = false; return show(place, problem, "", null); }
+        if (problem) return send(function () { return told(data(), problem, file); }, problem);
+        send(function () { var fd = data(); got.forEach(function (g) { fd.append("files", g.blob, g.name); }); return fd; });
+      });
     }, true);
   })();
 

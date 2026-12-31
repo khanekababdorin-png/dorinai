@@ -2003,3 +2003,11 @@ input.amount--big { font-size: var(--t-big); font-weight: 900; min-height: 58px;
 .full-how b { font-variant-numeric: tabular-nums; unicode-bidi: isolate; }
 .pline__sub { display: block; font-size: var(--t-min); font-weight: 500; color: var(--ink-3); }
 .row-void { display: inline-flex; align-items: center; min-height: var(--tap); padding: 0 8px; font-size: 1rem; color: var(--bad); }
+
+/* T-107c (owner, D-128): sending a sales file from a phone (progress, «تلاش دوباره»), the owner's list of refused files */
+.sfd__status { display: grid; gap: 8px; }
+.sfd__status:empty { display: none; }
+.sfd__status > * { margin: 0; }
+.sfd__bar { width: 100%; height: 14px; accent-color: var(--ruby-700); }
+.sf-refused[open] > summary { margin-bottom: 6px; }
+.sf-refused .sf-item > p { margin: 4px 0; overflow-wrap: anywhere; }

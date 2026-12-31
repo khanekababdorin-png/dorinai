@@ -11,13 +11,13 @@
 
 NO EFFECT on stock, cash, cards or any account: this module writes only its own three tables and the audit log."""
 import hashlib
+import io
 import logging
-import os
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from decimal import Decimal
 
-from django.conf import settings
+from django.core.files.base import ContentFile
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -25,15 +25,16 @@ from django.utils import timezone
 from apps.branch.services import BusinessError
 from apps.core import audit, jalali
 from apps.core.models import Location
-from . import dating, names, sepidz
-from .models import DateSource, Kind, Layout, SalesDraft, SalesFile, SalesRow
+from . import dating, intake, names, sepidz
+from .models import DateSource, Kind, Layout, SalesDraft, SalesFile, SalesRow, SalesUploadRefusal
 
 log = logging.getLogger(__name__)
 
 START = date(2026, 12, 22)            # 1405/10/01 (owner): nights before this are never called missing
 MAX_FILES = 20                        # in one upload (the web server takes 20 MB in one request)
 DRAFT_KEEP = timedelta(days=2)
-XLSX_MAGIC = b"PK\x03\x04"
+STORED_AS = "sales.xlsx"              # the stored file is always an .xlsx (its final name: salesfiles.names)
+REFUSAL_DAYS = timedelta(days=30)
 
 
 def can_upload(user, loc) -> bool:
@@ -55,34 +56,35 @@ def live_files(loc=None):
     return qs.filter(location=loc) if loc is not None else qs
 
 
-def _check_file(f):
-    ext = os.path.splitext(f.name or "")[1].lower()
-    if ext == ".xls":
-        raise BusinessError("این فایل با قالب قدیمی اکسل (xls) است. آن را در اکسل باز کنید و با قالب xlsx ذخیره کنید.")
-    if ext != ".xlsx":
-        raise BusinessError("فقط فایل اکسل (xlsx) پذیرفته می‌شود.")
-    if f.size > settings.UPLOAD_MAX_MB * 1024 * 1024:
-        raise BusinessError(f"حجم فایل بیشتر از {jalali.to_fa_digits(settings.UPLOAD_MAX_MB)} مگابایت است.")
-    head = f.read(4)
-    f.seek(0)
-    if head != XLSX_MAGIC:
-        raise BusinessError(sepidz.BAD_FILE)
-
-
 def add_draft(request, *, location, f) -> SalesDraft:
-    """Reads one uploaded file completely; only a file without any problem is kept (waiting for its date)."""
+    """Reads one uploaded file completely; only a file without any problem is kept (waiting for its date). T-107c: the
+    CONTENT decides (salesfiles.intake), never the name; stored as .xlsx."""
     if not can_upload(request.user, location):
         raise BusinessError("اجازه‌ی بارگذاری فایل فروش این شعبه را ندارید.")
-    _check_file(f)
-    p = sepidz.parse(f)
-    f.seek(0)
-    d = SalesDraft(location=location, original_name=os.path.basename(f.name)[:255], size=f.size, layout=p.layout,
+    data, name = intake.unwrap(f)
+    p = sepidz.parse(io.BytesIO(data))
+    d = SalesDraft(location=location, original_name=name, size=len(data), layout=p.layout,
                    row_count=len(p.rows), invoice_count=p.invoice_count, total=p.total, created_by=request.user,
-                   sha256=hashlib.file_digest(f, "sha256").hexdigest())
-    f.seek(0)
-    d.file.save(f.name, f, save=False)
+                   sha256=hashlib.sha256(data).hexdigest())
+    d.file.save(STORED_AS, ContentFile(data), save=False)
     d.save()
     return d
+
+
+def log_refusal(request, *, location, name, size, code, reason, kind=""):
+    """T-107c: one line in the owner's log of refused uploads (no content of the file)."""
+    clean = "".join(ch for ch in str(name or "") if ch.isprintable() or ch in "\u200c\u200e\u200f")
+    return SalesUploadRefusal.objects.create(
+        location=location, created_by=request.user, file_name=clean[:255], size=size, kind=kind[:40], code=code[:20],
+        reason=reason[:300], browser=(getattr(request, "META", None) or {}).get("HTTP_USER_AGENT", "")[:300])
+
+
+def refusals(user):
+    """T-107c: the refused uploads of all branches, last 30 days, newest first — the OWNER only."""
+    if not user.is_owner:
+        return SalesUploadRefusal.objects.none()
+    return (SalesUploadRefusal.objects.filter(created_at__gte=timezone.now() - REFUSAL_DAYS)
+            .select_related("location", "created_by"))
 
 
 def drafts(user, loc):
@@ -186,7 +188,7 @@ def _store(request, d, kind, start, written, journal, *, replace=None, held=Fals
                       created_by=request.user, sha256=d.sha256, held=held, date_source=source, date_note=note[:300],
                       suggest=suggest or {})
         f.seek(0)
-        s.file.save(d.original_name, f, save=False)
+        s.file.save(STORED_AS, f, save=False)
         written.append((s.file.storage, s.file.name))
         s.save()
     SalesRow.objects.bulk_create([SalesRow(file=s, **r) for r in p.rows], batch_size=500)
@@ -344,6 +346,12 @@ def upload(request, *, location, files) -> Uploaded:
             d = add_draft(request, location=location, f=f)
         except BusinessError as e:
             res.errors.append(f"{f.name}: {e}")
+            head = b""
+            if not getattr(e, "kind", ""):
+                f.seek(0)
+                head = f.read(16)
+            log_refusal(request, location=location, name=f.name, size=f.size, code=getattr(e, "code", "row"),
+                        reason=str(e), kind=getattr(e, "kind", "") or intake.kind_of(head))
             continue
         with d.file.open("rb") as fh:
             p = sepidz.parse(fh)
@@ -361,11 +369,22 @@ def upload(request, *, location, files) -> Uploaded:
                              total=p.total, invoices=[r["invoice_no"] for r in p.rows],
                              has_money=sepidz.has_money(p.layout)) for d, p in parsed]
 
+    gone = []
+
     def work(journal, written):
         Location.objects.select_for_update().get(pk=location.pk)
-        verdicts = dating.decide(location, clues)
+        # T-107c: the same file sent again while the first answer was still on its way (a slow phone): seen under the lock
+        again = {d.pk: dup for d, p in parsed if (dup := duplicate_of(location, d.sha256, p.rows, p.total, p.layout))}
+        for d, _p in parsed:
+            if d.pk in again:
+                res.duplicates.append((d.original_name, again[d.pk]))
+                gone.append(d)
+        todo = [(d, p) for d, p in parsed if d.pk not in again]
+        if not todo:
+            return []
+        verdicts = dating.decide(location, [c for c in clues if c.key not in again])
         out = []
-        for d, p in sorted(parsed, key=lambda dp: (verdicts[dp[0].pk].held, verdicts[dp[0].pk].day)):
+        for d, p in sorted(todo, key=lambda dp: (verdicts[dp[0].pk].held, verdicts[dp[0].pk].day)):
             v = verdicts[d.pk]
             replace = v.replace if not v.held else None
             if v.kind == Kind.MONTH and not v.held:
@@ -382,8 +401,28 @@ def upload(request, *, location, files) -> Uploaded:
             if SalesDraft.objects.filter(pk=d.pk).exists():
                 drop_draft(d)
         raise
+    for d in gone:
+        drop_draft(d)
     transaction.on_commit(lambda: recheck_safely(location))
     return res
+
+
+def placed_text(s) -> str:
+    """T-107c (owner, D-128): where a saved file went, said honestly (the manager is still never asked for a date)."""
+    if s.held:
+        return "رسید؛ مالک تاریخ آن را تأیید می‌کند."
+    label = sepidz.period_label(s.kind, s.period_start)
+    return f"ثبت شد برای ماه {label}." if s.kind == Kind.MONTH else f"ثبت شد برای شب {label}."
+
+
+def duplicate_text(s) -> str:
+    """The same file again: nothing stored a second time; where the first one is."""
+    if s is None:
+        return "این فایل دو بار انتخاب شده بود؛ یک بار ثبت شد."
+    if s.held:
+        return "این فایل قبلاً رسیده بود و دوباره ثبت نشد؛ مالک تاریخ آن را تأیید می‌کند."
+    return ("این فایل قبلاً ثبت شده بود؛ دوباره ثبت نشد. "
+            f"({'ماه' if s.kind == Kind.MONTH else 'شب'} {sepidz.period_label(s.kind, s.period_start)})")
 
 
 def recheck_safely(loc, day=None):

@@ -1,10 +1,11 @@
 """T-093c part D: the pages of the sales files. Rules: salesfiles.services (upload) and salesfiles.analysis (numbers)."""
 from datetime import timedelta
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
-from django.http import Http404
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -15,7 +16,7 @@ from apps.branch.forms import VoidForm
 from apps.branch.services import BusinessError
 from apps.core import jalali
 from apps.files.views import serve_file
-from . import analysis, sepidz, services
+from . import analysis, intake, sepidz, services
 from .models import Kind, SalesFile
 
 XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -23,6 +24,25 @@ XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 def _files_url(loc):
     return reverse("sales:files", args=[loc.code])
+
+
+def _boxed(request) -> bool:
+    """Sent by static/js/app.js. Such an answer always carries the header X-Dorin-Box, so the page can tell it from a
+    login page or an error page and never puts a whole page into the box (T-107c)."""
+    return request.headers.get("X-Dorin-Box") == "1"
+
+
+def _said_by_the_phone(request, loc):
+    """T-107c: the phone could not read the chosen file (or it is over the limit), so nothing was sent: the page says so
+    and tells the server for the owner's log. Returns the sentence, or "" when the post is an ordinary one."""
+    code = request.POST.get("client_error", "")
+    if code not in ("unreadable", "too_large"):
+        return ""
+    reason = str(intake.refuse(code))
+    size = request.POST.get("file_size", "")
+    services.log_refusal(request, location=loc, name=request.POST.get("file_name", ""), code=code, reason=reason,
+                         size=int(size) if size.isascii() and size.isdigit() and len(size) < 16 else None)
+    return reason
 
 
 def _need_upload(request):
@@ -38,8 +58,10 @@ def files(request):
     if request.method == "POST":
         _need_upload(request)
         services.drop_old_drafts()
-        chosen = request.FILES.getlist("files")
-        if not chosen:
+        chosen, said = request.FILES.getlist("files"), _said_by_the_phone(request, loc)
+        if said:
+            errors.append(said)
+        elif not chosen:
             errors.append("فایلی انتخاب نشده است.")
         elif len(chosen) > services.MAX_FILES:
             errors.append(f"هر بار حداکثر {jalali.to_fa_digits(services.MAX_FILES)} فایل بفرستید.")
@@ -47,8 +69,14 @@ def files(request):
             res = services.upload(request, location=loc, files=chosen)      # T-105: the app finds the date itself
             errors = res.errors
             _upload_messages(request, res)
-            if not errors:
+            if not errors and not _boxed(request):
                 return redirect(_files_url(loc))
+        if _boxed(request):                       # T-107c: the page reloads itself; the sentences wait there
+            for e in errors:
+                messages.error(request, e)
+            r = HttpResponse(status=204)
+            r["X-Dorin-Box"] = "1"
+            return r
     qs = SalesFile.objects.filter(location=loc, is_live=True).select_related("created_by")
     months = _months(qs)
     month = request.GET.get("m", "")
@@ -61,7 +89,9 @@ def files(request):
     for s in page:
         s.label = sepidz.period_label(s.kind, s.period_start)
     return render(request, "salesfiles/files.html", {
-        "may_upload": may, "errors": errors, "page": page, "missing": services.missing_nights(loc),
+        "may_upload": may, "errors": errors, "max_mb": settings.UPLOAD_MAX_MB, "max_files": services.MAX_FILES,
+        "refusals": list(services.refusals(request.user)[:200]),
+        "page": page, "missing": services.missing_nights(loc),
         "months": [(k, sepidz.period_label(Kind.MONTH, v)) for k, v in months.items()], "month": month,
         "other_branches": [b for b in services.branches() if b.pk != loc.pk and request.user.can_view_location(b)]
         if not request.user.is_branch_manager else []})
@@ -77,11 +107,12 @@ def _months(qs):
 
 
 def _upload_messages(request, res):
-    """T-105: the manager sees only «ثبت شد» (no date question, no warning); a file already there is said plainly."""
-    if res.saved:
-        messages.success(request, f"{jalali.to_fa_digits(len(res.saved))} فایل فروش ثبت شد.")
-    for name, _old in res.duplicates:
-        messages.info(request, f"«{name}» قبلاً ثبت شده بود؛ دوباره ثبت نشد.")
+    """T-107c (owner, D-128): where every file went, said honestly; a file already there is said plainly.
+    (Superseded 1405/10/10: «the manager sees only «ثبت شد»» — T-105.) Still no date question."""
+    for s in res.saved:
+        messages.success(request, services.placed_text(s))
+    for name, old in res.duplicates:
+        messages.info(request, f"«{name}»: {services.duplicate_text(old)}")
 
 
 @branch_access()
@@ -111,13 +142,13 @@ def can_see_box(user, loc) -> bool:
     return bool(user.is_owner or user.is_partner or (user.is_branch_manager and user.location_id == loc.pk))
 
 
-def day_box(request, loc, day, *, error="", note="", **_old):
+def day_box(request, loc, day, *, error="", note="", other=None, **_old):
     """The context of salesfiles/_day_box.html for ONE day. A missing file never blocks anything. T-105: no date
     question and no warning for the manager — the app finds the date of an uploaded file itself."""
     today = timezone.localdate()
     f = services.night_file(loc, day)
     return {"sfd": {
-        "day": day, "file": f, "error": error, "note": note,
+        "day": day, "file": f, "error": error, "note": note, "other": other, "max_mb": settings.UPLOAD_MAX_MB, "page_url": f"{reverse('branch:cash', args=[loc.code])}?date={jalali.format_input(day)}",
         "no_staff": services.no_staff_meal(f),        # T-094: a neutral reminder only
         "may_upload": services.can_upload(request.user, loc) and day <= today,
         "col": request.POST.get("show_col") or request.GET.get("col") or ""}}
@@ -132,8 +163,10 @@ def _cash_back(loc, day, col="", draft=None):
 
 def _box_reply(request, loc, day, **kw):
     """fetch → only the box (the page and every unsaved number on it stay); a plain form post → back to the same day."""
-    if request.headers.get("X-Dorin-Box") == "1":
-        return render(request, "salesfiles/_day_box.html", day_box(request, loc, day, **kw))
+    if _boxed(request):
+        r = render(request, "salesfiles/_day_box.html", day_box(request, loc, day, **kw))
+        r["X-Dorin-Box"] = "1"
+        return r
     if kw.get("error"):
         messages.error(request, kw["error"])
     elif kw.get("note"):
@@ -152,21 +185,25 @@ def _posted_day(request, name="date"):
 @require_POST
 def day_upload(request):
     """ONE file sent from the box of «گزارش صندوق». T-105 (D-121): the same upload as the page «فایل فروش» — the app
-    finds the sales date itself (the open day of the page is not used as the date); the manager only sees «ثبت شد»."""
+    finds the sales date itself (the open day of the page is not used as the date). T-107c (D-128): the answer says for
+    which night it was saved, or that the owner confirms its date."""
     _need_upload(request)
     loc, day = request.location, _posted_day(request)
     if day is None:
         raise Http404
     services.drop_old_drafts()
+    if said := _said_by_the_phone(request, loc):
+        return _box_reply(request, loc, day, error=said)
     f = request.FILES.get("file")
     if f is None:
         return _box_reply(request, loc, day, error="فایلی انتخاب نشده است.")
     res = services.upload(request, location=loc, files=[f])
     if res.errors:
-        return _box_reply(request, loc, day, error=res.errors[0].split(": ", 1)[-1])
-    if res.duplicates:
-        return _box_reply(request, loc, day, note="این فایل قبلاً ثبت شده بود؛ دوباره ثبت نشد.")
-    return _box_reply(request, loc, day, note="فایل فروش ثبت شد.")
+        return _box_reply(request, loc, day, error=res.errors[0].removeprefix(f"{f.name}: "))
+    s = res.duplicates[0][1] if res.duplicates else res.saved[0]
+    other = s if s is not None and s.counted and s.kind == Kind.DAY and s.period_start != day else None
+    text = services.duplicate_text(s) if res.duplicates else services.placed_text(s)
+    return _box_reply(request, loc, day, note=text, other=other)
 
 
 @branch_access()

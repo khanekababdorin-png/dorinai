@@ -157,17 +157,21 @@ class Gate:
 
     def record(self, request, obj, location=None, texts=True):
         """Saved in spite of warnings: the fact (which, who, when) in the edit log — the row mark and the owner's line
-        read it. Nothing else changes. texts=False (exits of persons): only figure-free sentences are kept, so the log
-        never holds a hidden figure (finance review)."""
+        read it. Nothing else changes. The history of a record is read by other roles too, so its line (summary) never
+        holds a figure; the full sentences stay in `after`, which only the owner's pages show. texts=False (exits of
+        persons, recipes, additives): not there either (finance review)."""
         if not self.warns or obj is None:
             return
         from apps.core.models import AuditLog
-        if AuditLog.objects.filter(action=ACCEPTED, object_type=obj.__class__.__name__, object_id=str(obj.pk)).exists():
-            return                                   # a double tap returned the first record: noted once
-        said = [w.text if texts else PLAIN.get(w.code, "هشدار") for w in self.warns]
+        last = (AuditLog.objects.filter(action=ACCEPTED, object_type=obj.__class__.__name__, object_id=str(obj.pk))
+                .order_by("-id").first())
+        if last is not None and last.after.get("token") == self.token:
+            return                                   # the same form again (double tap): noted once; a later edit = its own row
+        plain = list(dict.fromkeys(PLAIN.get(w.code, "هشدار") for w in self.warns))
+        said = [w.text for w in self.warns] if texts else plain
         audit.log(request, ACCEPTED, obj=obj, location=location,
-                  after={"codes": [w.code for w in self.warns], "warnings": said},
-                  summary=("ثبت با وجود هشدار: " + " / ".join(said))[:290])
+                  after={"codes": [w.code for w in self.warns], "warnings": said, "token": self.token},
+                  summary=("ثبت با وجود هشدار: " + " / ".join(plain))[:290])
 
 
 class Held(Exception):

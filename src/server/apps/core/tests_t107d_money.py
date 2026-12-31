@@ -187,6 +187,21 @@ class MoneyForms(Base):
         for log in AuditLog.objects.filter(action=prewarn.ACCEPTED):
             self.assertNotIn(format_amount(CROCKERY_INVOICE), str(log.after) + log.summary)
 
+    def test_the_history_other_roles_read_holds_no_figure_and_a_later_edit_is_noted_again(self):
+        """finance review: the edit history of a record is read by other roles, so its line has no figure."""
+        finance.set_opening(req(self.owner), source=self.src, amount=M, start_date=D, note="آزمون")
+        e = self.expense(self.loc, self.src, M, "خرید")
+        self.login(self.mgr["fatemi"])
+        url = f"/branch/fatemi/expenses/{e.pk}/edit/"
+        data = {"expense_date": DI, "expense_time": "10:00", "description": "خرید", "payment_source": self.src.pk, "source_note": ""}
+        for amount in ("9,000,000", "99,000,000"):
+            ask_then_confirm(self.client, url, {**data, "amount": amount})
+        rows = AuditLog.objects.filter(action=prewarn.ACCEPTED, object_type="Expense", object_id=str(e.pk))
+        self.assertEqual(rows.count(), 2)
+        for r in rows:
+            self.assertNotRegex(r.summary, FA)
+            self.assertRegex(" ".join(r.after["warnings"]), FA)                      # the owner's page keeps the figures
+
     def test_owner_opening_far_from_the_one_before(self):
         finance.set_opening(req(self.owner), source=self.src, amount=10 * M, start_date=D, note="آزمون")
         self.login(self.owner)

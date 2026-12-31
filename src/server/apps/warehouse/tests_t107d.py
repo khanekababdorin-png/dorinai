@@ -166,6 +166,29 @@ class EntryTests(Base):
         r = self.client.post(url, {**field, f"p-{self.plain.pk}-0": "2", f"q-{self.plain.pk}": "0"})
         self.assertTrue(any("۱۰۰" in x for x in window(r)), window(r))
 
+    def test_the_branch_never_reads_the_central_stock_in_the_history(self):
+        from apps.central.models import CentralInvoice
+        self.cnt(self.d[3], 1)                                                              # central: 10 kg
+        self.login(self.cm)
+        said, r = ask_then_confirm(self.client, "/central-office/fatemi/", {
+            "form": "items", "invoice_date": jalali.format_input(self.today), "item": [str(self.plain.pk)], "packs": ["3"], "partial": [""]})
+        self.assertTrue(any("موجودی ۱۰" in x for x in said), said)
+        inv = CentralInvoice.objects.get()
+        self.login(self.mf)
+        page = self.client.get(f"/branch/fatemi/central/invoices/{inv.pk}/")
+        self.assertContains(page, "ثبت با وجود هشدار")
+        self.assertNotContains(page, "موجودی ۱۰")
+
+    def test_additive_and_recipe_texts_stay_out_of_the_log(self):
+        a = self.additive(name="افزودنی ۷۷")
+        self.login(self.owner)
+        ask_then_confirm(self.client, reverse("warehouse:item", args=[a.pk]), {
+            "name": a.name, "buy_unit": a.buy_unit, "is_active": "on", "effective_date": jalali.format_input(self.today), "purchase_price": "9000"})
+        for log in AuditLog.objects.filter(action=ACCEPTED):
+            self.assertNotIn("۷۷", log.summary + str(log.after))
+            self.assertNotIn("9,000", str(log.after))
+        self.assertTrue(AuditLog.objects.filter(action=ACCEPTED).exists())
+
     def test_waste_more_than_the_stock_and_double_tap(self):
         self.bcnt(self.d[3], 2)                                                           # 20 kg
         self.login(self.mf)

@@ -314,7 +314,7 @@ def dish(request, code, ctx):
             with transaction.atomic():
                 v = svc.save_dish(request, code, name=names.get(code, ""), rows=rows, no_stock=no_stock,
                                   mode=request.POST.get("mode", svc.TODAY))
-                prewarn.saved(request, v, [] if no_stock else prechecks.dish_rows(rows))      # T-107d (D-129)
+                prewarn.saved(request, v, [] if no_stock else prechecks.dish_rows(rows), texts=not d_secret(code))      # T-107d (D-129)
         except BusinessError as e:
             error = str(e)
         else:

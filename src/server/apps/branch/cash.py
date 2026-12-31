@@ -886,7 +886,9 @@ def take_file_slips(request, loc, day, seen):
         fields = [f for f in services.closing_fields(loc) if f.kind == K.MANUAL]
         for c in _day_parts(_day_closings(loc, day)):
             stored = {v.field.code: v.amount for v in c.values.select_related("field")}
-            manual = {f.code: stored.get(f.code, 0) if f.role != R.TOTAL_SLIPS else 0 for f in fields}
+            if any(f.code not in stored for f in fields):
+                raise services.BusinessError("گزارش این روز ناقص است؛ «کل فیش» را در همین صفحه خودتان بنویسید و ذخیره کنید.")
+            manual = {f.code: stored[f.code] if f.role != R.TOTAL_SLIPS else 0 for f in fields}
             if c.shift == FULL:
                 manual[next(f.code for f in fields if f.role == R.TOTAL_SLIPS)] = t.file_total
             services.save_closing(request, location=loc, closing=c, business_date=day, shift=c.shift, manual_values=manual,

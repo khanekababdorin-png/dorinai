@@ -352,7 +352,7 @@ def complete(request):
                     v = pricing.version_for(it, today) if r.price is not None else None
                     warns += prechecks.item(request.user, it, before[it.pk], v)
                 if rows:
-                    prewarn.saved(request, rows[0].item, warns)
+                    prewarn.saved(request, rows[0].item, warns, texts=not any(r.item.is_additive for r in rows))
         except BusinessError as e:
             error = str(e)
         else:
@@ -530,7 +530,8 @@ def item(request, pk=None):
                                            second_output=d.get("second_output") if kind == Item.Group.COLD else None)
                 v = services.add_version(request, saved, effective_date=d["effective_date"], data=data,
                                          note=d.get("note", ""), additive_rows=None if additive else rows_post)
-                prewarn.saved(request, saved, prechecks.item(request.user, saved, old, v))    # T-107d (D-129)
+                prewarn.saved(request, saved, prechecks.item(request.user, saved, old, v),    # T-107d (D-129)
+                              texts=not saved.is_additive)
         except BusinessError as e:
             form.add_error(None, str(e))
         else:

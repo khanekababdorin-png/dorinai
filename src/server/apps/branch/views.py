@@ -282,10 +282,11 @@ def cash_save(request):
         with transaction.atomic():
             result = cash.save_cash_grid(request, loc, day, request.POST)
             if "__saved__" in result:
-                if result["__saved__"]:                                  # T-107d: asked before the commit, one window
-                    prewarn.saved(request, cash.main_closing(loc, day), prechecks.cash_report(loc, day, before), loc)
+                box = result["__saved__"]
                 result["__saved__"] = services.save_charcoal(request, loc, day, charcoal,
-                                                             services.charcoal_unit(request.POST)) or result["__saved__"]
+                                                             services.charcoal_unit(request.POST)) or box
+                if box:                                  # T-107d: asked last, before the commit, one window
+                    prewarn.saved(request, cash.main_closing(loc, day), prechecks.cash_report(loc, day, before), loc)
     except services.BusinessError as e:
         result = {"__all__": str(e)}
     if "__saved__" not in result:

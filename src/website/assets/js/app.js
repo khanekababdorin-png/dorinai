@@ -5,6 +5,9 @@
 (function () {
   'use strict';
 
+  /* T-108: هاست فایل‌های data را چند روز در مرورگر نگه می‌دارد؛ پس نشانی آن‌ها نسخه دارد و همیشه از هاست پرسیده می‌شود.
+     پنل مدیریت هنگام ساخت بسته‌ی سایت، این مقدار را با اثر انگشت خود داده‌ها عوض می‌کند. */
+  var DATA_V = /*data-v*/'t108'/*end*/;
   var FA = new Intl.NumberFormat('fa-IR');
   var ICON_PIN = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-5.6 7-11a7 7 0 1 0-14 0c0 5.4 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>';
   var ICON_CLOCK = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
@@ -21,7 +24,7 @@
   function load(name) {
     var inline = window.__DORIN_DATA__ && window.__DORIN_DATA__[name];
     if (inline) return Promise.resolve(inline);
-    return fetch('data/' + name + '.json').then(function (r) {
+    return fetch('data/' + name + '.json?v=' + DATA_V, { cache: 'no-cache' }).then(function (r) {
       if (!r.ok) throw new Error('data/' + name + '.json');
       return r.json();
     });

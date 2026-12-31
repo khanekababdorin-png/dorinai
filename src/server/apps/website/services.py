@@ -28,6 +28,7 @@ from django.utils import timezone
 from apps.branch.services import BusinessError
 from apps.core import audit
 from apps.core.names import named
+from . import versions
 from .models import SiteDraft, SiteImage, SiteRelease
 
 DATA_NAMES = ("site", "menu", "branches", "packs")
@@ -390,17 +391,42 @@ def bake_page(page: str, content: dict, doc: str | None = None) -> str:
     return doc
 
 
+def _data_bytes(content: dict, name: str) -> bytes:
+    return json.dumps(content[name], ensure_ascii=False, indent=1).encode("utf-8")
+
+
+def build_file(content: dict, path: str):
+    """Bytes of one GENERATED file of the site built from `content` (pages, data JSON, app.js), or None when the
+    source file is used unchanged. The one builder for the preview, the export and the zip."""
+    if path.endswith(".html") and "/" not in path and Path(path).stem in pages():
+        doc = bake_page(Path(path).stem, content)
+        return versions.stamp_page(doc, lambda p: _built_or_source(content, p)).encode("utf-8")
+    m = re.fullmatch(r"data/(site|menu|branches|packs)\.json", path)
+    if m:
+        return _data_bytes(content, m.group(1))
+    if path == "assets/js/app.js":
+        js = (source_dir() / path).read_bytes().decode("utf-8")
+        return versions.stamp_data(js, [_data_bytes(content, n) for n in DATA_NAMES]).encode("utf-8")
+    return None
+
+
+def _built_or_source(content: dict, path: str):
+    body = build_file(content, path)
+    if body is None:
+        f = source_dir() / path
+        body = f.read_bytes() if f.is_file() else None
+    return body
+
+
 def render_path(content: dict, path: str):
-    """(bytes, content_type) of one file of the site built from `content`, or None. Used by preview and export."""
+    """(bytes, content_type) of one file of the site built from `content`, or None. Used by the preview."""
     path = path.lstrip("/") or "index.html"
     if ".." in Path(path).parts:
         return None
-    if path.endswith(".html") and Path(path).stem in pages() and "/" not in path:
-        return bake_page(Path(path).stem, content).encode("utf-8"), "text/html; charset=utf-8"
-    m = re.fullmatch(r"data/(site|menu|branches|packs)\.json", path)
-    if m:
-        return (json.dumps(content[m.group(1)], ensure_ascii=False, indent=1).encode("utf-8"),
-                "application/json; charset=utf-8")
+    body = build_file(content, path)
+    if body is not None:
+        return body, {".html": "text/html; charset=utf-8", ".json": "application/json; charset=utf-8",
+                      ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8"}[Path(path).suffix]
     img = library_image(path)
     if img is not None:
         with img.file.open("rb") as fh:
@@ -430,11 +456,9 @@ def export_release(release, out: Path | None = None) -> Path:
         shutil.rmtree(tmp)
     shutil.copytree(source_dir(), tmp, ignore=shutil.ignore_patterns(*EXPORT_EXCLUDE))
     content = release.content
-    for page in pages():
-        (tmp / f"{page}.html").write_text(bake_page(page, content), encoding="utf-8", newline="\n")
-    for name in DATA_NAMES:
-        (tmp / "data" / f"{name}.json").write_text(json.dumps(content[name], ensure_ascii=False, indent=1),
-                                                   encoding="utf-8", newline="\n")
+    generated = [f"{page}.html" for page in pages()] + [f"data/{n}.json" for n in DATA_NAMES] + ["assets/js/app.js"]
+    for path in generated:
+        (tmp / path).write_bytes(build_file(content, path))
     used = set(re.findall(r"assets/img/u/\d+\.(?:jpg|png|webp)", json.dumps(content, ensure_ascii=False)))
     if used:
         (tmp / "assets" / "img" / "u").mkdir(parents=True, exist_ok=True)

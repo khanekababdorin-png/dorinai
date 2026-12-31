@@ -17,6 +17,7 @@ from apps.core.jalali import to_fa_digits as fa
 from apps.core.models import AuditLog
 from apps.core.money import format_amount, parse_amount
 from . import services
+from .build import Site
 from .models import SiteImage, SiteRelease
 
 
@@ -37,23 +38,21 @@ def _home():
 
 @owner_required
 def home(request):
-    draft = services.get_draft()
-    pub = services.published_content()
     return render(request, "website/home.html", {
-        "draft": draft, "release": services.latest_release(), "changes": services.describe_changes(pub, draft.content),
-        "stale": services.stale_overrides(draft.content)})
+        "draft": services.get_draft(), "release": services.latest_release(), "changes": services.pending_changes(),
+        "left_out": services.draft_site().left_out})
 
 
 # ------------------------------------------------------------------ menu: names, descriptions, prices
 
 @owner_required
 def menu(request):
-    draft = services.get_draft()
-    items = draft.content["menu"]["items"]
-    labels = {c["id"]: c["label"] for c in draft.content["menu"].get("categories", [])}
+    current = services.draft_site().data["menu"]
+    items = current["items"]
+    labels = {c["id"]: c["label"] for c in current.get("categories", [])}
     errors = []
     if request.method == "POST":
-        new = copy.deepcopy(draft.content["menu"])
+        new = copy.deepcopy(current)
         for it in new["items"]:
             name = request.POST.get(f"name-{it['id']}", "").strip()
             if not name:
@@ -83,10 +82,10 @@ def menu(request):
 
 @owner_required
 def packs(request):
-    draft = services.get_draft()
+    current = services.draft_site().data["packs"]
     errors = []
     if request.method == "POST":
-        new = copy.deepcopy(draft.content["packs"])
+        new = copy.deepcopy(current)
         for p in new["packs"]:
             name = request.POST.get(f"name-{p['id']}", "").strip()
             if not name:
@@ -103,18 +102,18 @@ def packs(request):
             _, changes = services.update_section(request, "packs", new, "پک‌های VIP")
             messages.success(request, f"در پیش‌نویس ذخیره شد ({fa(len(changes))} تغییر).")
             return redirect("website:packs")
-    return render(request, "website/packs.html", {"packs": draft.content["packs"], "errors": errors})
+    return render(request, "website/packs.html", {"packs": current, "errors": errors})
 
 
 @owner_required
 def info(request):
     """Site info (hours, Instagram) and branch details (address, phone, hours)."""
-    draft = services.get_draft()
+    data = services.draft_site().data
     errors = []
     if request.method == "POST":
-        site = copy.deepcopy(draft.content["site"])
+        site = copy.deepcopy(data["site"])
         site["hours"] = request.POST.get("site-hours", "").strip()[:100] or site.get("hours", "")
-        br = copy.deepcopy(draft.content["branches"])
+        br = copy.deepcopy(data["branches"])
         for b in br["branches"]:
             for f in ("name", "address", "phoneDisplay", "hours"):
                 val = request.POST.get(f"{f}-{b['id']}", "").strip()
@@ -130,7 +129,7 @@ def info(request):
             services.update_section(request, "branches", br, "اطلاعات شعب")
             messages.success(request, "در پیش‌نویس ذخیره شد.")
             return redirect("website:info")
-    return render(request, "website/info.html", {"site": draft.content["site"], "branches": draft.content["branches"]["branches"],
+    return render(request, "website/info.html", {"site": data["site"], "branches": data["branches"]["branches"],
                                                  "errors": errors})
 
 
@@ -180,6 +179,7 @@ def texts(request):
 @owner_required
 def images(request):
     draft = services.get_draft()
+    data = services.draft_site().data
     current = draft.content.get("images") or {}
     if request.method == "POST" and request.FILES.get("file"):
         try:
@@ -199,12 +199,12 @@ def images(request):
                 messages.error(request, "تصویر انتخاب‌شده معتبر نیست.")
                 return redirect("website:images")
             if target.startswith("item:"):
-                menu_new = menu_new or copy.deepcopy(draft.content["menu"])
+                menu_new = menu_new or copy.deepcopy(data["menu"])
                 for it in menu_new["items"]:
                     if it["id"] == target[5:] and val != "__source__":
                         it["image"] = val
             elif target.startswith("pack:"):
-                packs_new = packs_new or copy.deepcopy(draft.content["packs"])
+                packs_new = packs_new or copy.deepcopy(data["packs"])
                 for p in packs_new["packs"]:
                     if p["id"] == target[5:] and val != "__source__":
                         p["image"] = val
@@ -231,7 +231,7 @@ def images(request):
             page_groups.append({"label": services.PAGE_LABELS.get(page, page), "slots": slots})
     return render(request, "website/images.html", {
         "library": library, "page_groups": page_groups,
-        "items": [i for i in draft.content["menu"]["items"]], "packs": draft.content["packs"]["packs"]})
+        "items": [i for i in data["menu"]["items"]], "packs": data["packs"]["packs"]})
 
 
 # ------------------------------------------------------------------ preview (draft or a release), publish, discard, history
@@ -297,19 +297,20 @@ def release_preview(request, number, path="index.html"):
 
 @owner_required
 def publish(request):
-    draft = services.get_draft()
-    pub = services.published_content()
-    changes = services.describe_changes(pub, draft.content)
+    if request.method == "POST" and request.POST.get("action") == "drop":
+        n = services.drop_left_out(request)
+        messages.success(request, f"{fa(n)} مقدار بدون جا کنار گذاشته شد. متن آن‌ها در تاریخچه می‌ماند.")
+        return redirect("website:publish")
     if request.method == "POST":
         try:
             release = services.publish(request, request.POST.get("note", ""), request.POST.get("confirm") == "yes")
         except BusinessError as e:
             messages.error(request, str(e))
         else:
-            messages.success(request, f"نسخه‌ی {fa(release.number)} منتشر شد و بسته‌ی سایت آماده است. "
-                                      f"(بارگذاری روی هاست سایت در این مرحله انجام نمی‌شود.)")
+            messages.success(request, f"نسخه‌ی {fa(release.number)} ساخته شد. حالا بسته‌ی آن را دریافت و روی هاست بارگذاری کنید.")
             return redirect("website:history")
-    return render(request, "website/publish.html", {"changes": changes, "stale": services.stale_overrides(draft.content)})
+    return render(request, "website/publish.html", {"changes": services.pending_changes(),
+                                                    "left_out": services.draft_site().left_out})
 
 
 @owner_required
@@ -333,8 +334,8 @@ def history(request):
 @owner_required
 def release_download(request, number):
     release = get_object_or_404(SiteRelease, number=number)
-    zip_path = services.release_dir(release).with_suffix(".zip")
-    if not zip_path.exists():
-        services.export_release(release)
-    return FileResponse(open(zip_path, "rb"), as_attachment=True, filename=f"dorin-site-v{number}.zip",
-                        content_type="application/zip")
+    left_out = Site(release.content).left_out
+    if left_out and request.GET.get("ok") != "1":        # say clearly what is not in the package, then give it
+        return render(request, "website/download_note.html", {"release": release, "left_out": left_out})
+    return FileResponse(open(services.release_zip(release), "rb"), as_attachment=True,
+                        filename=f"dorin-site-v{number}.zip", content_type="application/zip")

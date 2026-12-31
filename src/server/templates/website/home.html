@@ -10,7 +10,7 @@
     {% if changes %}<span class="pill pill--warn">{{ changes|length|fa }} تغییر</span>{% else %}<span class="pill pill--good">پیش‌نویس با سایت منتشرشده یکی است</span>{% endif %}
   </div>
   {% if changes %}<ul class="change-list">{% for c in changes %}<li><bdi>{{ c }}</bdi></li>{% endfor %}</ul>{% endif %}
-  {% if stale %}<div class="msg msg--error">{{ stale|length|fa }} متن یا تصویر به بخشی از صفحه اشاره می‌کند که در منبع سایت تغییر کرده است؛ آن‌ها منتشر نمی‌شوند تا اصلاح شوند.</div>{% endif %}
+  {% include "website/_left_out.html" %}
   <div class="btn-row">
     <a class="btn btn--ghost" href="{% url 'website:preview' %}">پیش‌نمایش سایت با پیش‌نویس</a>
     {% if changes %}<a class="btn btn--primary" href="{% url 'website:publish' %}">انتشار در سایت…</a>

@@ -1,0 +1,4 @@
+{% load fa %}{% if left_out %}<div class="msg msg--warning" role="status">
+  <strong>{{ left_out|length|fa }} مقدار شما جایی روی سایت ندارد،</strong> چون آن بخش سایت عوض یا برداشته شده است. این‌ها روی سایت نمی‌آیند:
+  <ul class="change-list">{% for x in left_out %}<li><bdi>{{ x.where }}</bdi>: «<bdi>{{ x.value|truncatechars:160 }}</bdi>»</li>{% endfor %}</ul>
+</div>{% endif %}

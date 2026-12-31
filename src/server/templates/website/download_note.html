@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}دریافت بسته‌ی سایت{% endblock %}
+{% block content %}
+<div class="page-head"><h1>دریافت بسته‌ی نسخه‌ی {{ release.number|fa }}</h1>{% url 'website:home' as back_url %}{% include "branch/_back.html" with url=back_url %}</div>
+<section class="card">
+  {% include "website/_left_out.html" %}
+  <p>بقیه‌ی متن‌ها، قیمت‌ها و عکس‌های این نسخه در بسته هست.</p>
+  <div class="btn-row"><a class="btn btn--primary" href="{% url 'website:release_download' release.number %}?ok=1">دریافت بسته‌ی سایت</a></div>
+</section>
+{% endblock %}

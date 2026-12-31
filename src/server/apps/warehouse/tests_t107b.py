@@ -114,6 +114,20 @@ class SupplierReturnTests(Base):
         self.assertEqual(CounterpartyEntry.objects.filter(kind="supplier_return").count(), 1)
 
 
+    def test_count_only_for_items_bought_by_count(self):
+        weighed = self.counted(buy_unit="kg")
+        kw = dict(acc=self.acc, kind="supplier_return", entry_date=self.today, amount=None, unit_price=250)
+        with self.assertRaises(BusinessError):
+            parties.save_entry(req(self.cm), stock_item=weighed, count=5, **kw)
+        piece = Item.objects.get(pk=weighed.pk)
+        Item.objects.filter(pk=piece.pk).update(buy_unit="piece")
+        piece.refresh_from_db()
+        with self.assertRaises(BusinessError):
+            parties.save_entry(req(self.cm), stock_item=piece, count=5, weight_kg=D("2"), **kw)
+        e = parties.save_entry(req(self.cm), stock_item=piece, weight_kg=D("2"), **{**kw, "amount": 900})
+        self.assertEqual((e.amount, e.unit_price), (900, None))          # a price per piece is never stored beside kg
+
+
 class BranchReturnTests(Base):
     def post(self, code, **over):
         return self.client.post(reverse("central:return_new", args=[code]), {
@@ -157,6 +171,19 @@ class BranchReturnTests(Base):
         self.assertEqual((ret.amount, ret.unit_price), (900, None))
         self.assertEqual(self.post("fatemi", amount="800", stock_item="", stock_qty="").status_code, 302)
         self.assertEqual(self.post("fatemi", stock_item="", stock_qty="").status_code, 200)
+
+    def test_pencil_never_separates_quantity_and_total(self):
+        ret = central.save_return(req(self.owner), location=self.loc, ret=None, data={
+            "return_date": self.today, "category": "raw", "description": "x", "amount": None, "external_ref": "", "note": "",
+            "stock_item": self.plain, "stock_qty": D("10"), "unit_price": 100})
+        from types import SimpleNamespace
+        from apps.owner import record_edit
+        changed = CentralReturn.objects.get(pk=ret.pk)
+        changed.stock_qty = D("5")
+        with self.assertRaises(BusinessError):
+            record_edit.save_edit(req(self.owner), changed, SimpleNamespace(save=lambda commit=True: changed))
+        ret.refresh_from_db()
+        self.assertEqual((ret.stock_qty, ret.amount), (10, 1_000))
 
     def test_managers_edit_keeps_the_price_of_the_record(self):
         self.sell(self.d[4], 1)

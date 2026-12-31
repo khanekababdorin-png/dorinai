@@ -922,8 +922,10 @@ def _return_amount(item, weight_kg, count, unit_price, amount):
     unit price. A missing price is never zero."""
     from apps.warehouse import returns
     if count is not None:
-        if item is None or not item.is_piece:
-            raise BusinessError("تعداد فقط برای کالای عددی است؛ وزن را بنویسید.")
+        if item is None or not returns.by_count(item):
+            raise BusinessError("تعداد فقط برای کالایی است که عددی خریده می‌شود؛ وزن را بنویسید.")
+        if weight_kg is not None:
+            raise BusinessError("یا وزن را بنویسید یا تعداد را، نه هر دو.")
         if count <= 0 or count != int(count):
             raise BusinessError(f"«{item.name}»: تعداد باید عدد صحیح و بیشتر از صفر باشد.")
     if unit_price is not None and unit_price <= 0:
@@ -977,6 +979,9 @@ def save_entry(request, *, acc, entry=None, kind, entry_date, amount, descriptio
         raise BusinessError("نوع این رویداد عوض نمی‌شود؛ آن را باطل کنید و دوباره ثبت کنید.")
     if kind == CounterpartyEntry.Kind.SUPPLIER_RETURN:
         amount = _return_amount(stock_item, weight_kg, count, unit_price, amount)
+        from apps.warehouse.returns import by_count
+        if stock_item is not None and count is None and by_count(stock_item):
+            unit_price = None                # an old return of a counted item by weight: a price per piece is not «فی» of a kg
     else:
         count = unit_price = None
     if not amount or amount <= 0:

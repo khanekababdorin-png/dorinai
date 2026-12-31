@@ -6,7 +6,7 @@
     {% if sides %}<fieldset class="chips-set"><legend>حساب با</legend><div class="chips">
       <label class="chip"><input type="radio" name="scope" value="central" checked> مرکزی</label>
       <label class="chip"><input type="radio" name="scope" value="branch"> شعبه</label></div></fieldset>{% endif %}
-    <div class="field"><label for="qd-party-name">نام</label><input id="qd-party-name" name="name" maxlength="120" autocomplete="off" required data-qd-name></div>
+    <div class="field"><label for="qd-party-name">نام</label><input type="text" id="qd-party-name" name="name" maxlength="120" autocomplete="off" required data-qd-name></div>
     <div class="qd__similar" data-qd-similar hidden><p class="hint">نام‌های مشابه (برای انتخاب بزنید):</p><ul class="qd__list" data-qd-list></ul></div>
     <p class="hint">افتتاحیه‌ی حساب را بعداً در صفحه‌ی طرف‌حساب ثبت کنید.</p>
     <p class="msg msg--error" data-qd-error hidden></p>

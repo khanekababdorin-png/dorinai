@@ -301,6 +301,10 @@ def save_edit(request, obj, form):
         # would keep its source); it is changed only with its own form on «خرید مرکزی» (central accounts only)
         if (old.kind == "supplier_return") != (new.kind == "supplier_return") or (new.kind == "supplier_return"):
             raise BusinessError("«مرجوعی بار» فقط در «خرید مرکزی» با فرم خودش اصلاح می‌شود و نوع رویداد عوض نمی‌شود.")
+    if (model._meta.label_lower == "central.centralreturn" and old.unit_price is not None        # T-107b (D-127)
+            and (old.stock_qty, old.stock_item_id) != (new.stock_qty, new.stock_item_id)):
+        raise BusinessError("مبلغ این برگشت از مقدار و قیمت حساب شده است؛ کالا یا مقدار را در صفحه‌ی خودش "
+                            "(برگشت کالا به مرکزی) اصلاح کنید تا مبلغ هم درست شود.")
     if model._meta.label_lower == "central.centralinvoice":
         from apps.central.services import check_item_record_edit
         check_item_record_edit(old, new, request.user)      # T-092: after «شروع رسمی» an item invoice's amount never changes here

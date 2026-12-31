@@ -52,6 +52,7 @@ class SiteCase(TestCase):
 
     def copy_source(self):
         """A private copy of the site source that a test may change (= a later change by the website session)."""
+        Path(TMP).mkdir(exist_ok=True)       # T-107b: tests_t108_all cleans the shared folder when it runs first
         d = Path(tempfile.mkdtemp(dir=TMP)) / "website"
         shutil.copytree(services.source_dir(), d, ignore=shutil.ignore_patterns(".shots", "upload-ready", "video"))
         over = override_settings(WEBSITE_SOURCE_DIR=str(d))

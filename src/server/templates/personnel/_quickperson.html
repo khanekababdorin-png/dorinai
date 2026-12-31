@@ -3,12 +3,12 @@
   <form method="dialog" class="qd__form" data-qd-form novalidate>
     <input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf_token }}">
     <h2 id="qd-person-title">تعریف کارمند تازه</h2>
-    <div class="field"><label for="qd-person-first">نام</label><input id="qd-person-first" name="first_name" maxlength="60" autocomplete="off" required data-qd-first></div>
-    <div class="field"><label for="qd-person-name">نام خانوادگی</label><input id="qd-person-name" name="name" maxlength="80" autocomplete="off" required data-qd-name></div>
+    <div class="field"><label for="qd-person-first">نام</label><input type="text" id="qd-person-first" name="first_name" maxlength="60" autocomplete="off" required data-qd-first></div>
+    <div class="field"><label for="qd-person-name">نام خانوادگی</label><input type="text" id="qd-person-name" name="name" maxlength="80" autocomplete="off" required data-qd-name></div>
     <fieldset class="chips-set"><legend>تابعیت</legend><div class="chips">
       <label class="chip"><input type="radio" name="nationality" value="iranian" checked> ایرانی</label>
       <label class="chip"><input type="radio" name="nationality" value="foreign"> اتباع</label></div></fieldset>
-    <div class="field"><label for="qd-person-nid">کد ملی <small class="muted">(فقط ایرانی)</small></label><input id="qd-person-nid" name="national_id" maxlength="20" inputmode="numeric" dir="ltr" autocomplete="off"></div>
+    <div class="field"><label for="qd-person-nid">کد ملی <small class="muted">(فقط ایرانی)</small></label><input type="text" id="qd-person-nid" name="national_id" maxlength="20" inputmode="numeric" dir="ltr" autocomplete="off"></div>
     <div class="qd__similar" data-qd-similar hidden><p class="hint">نام‌های مشابه (برای انتخاب بزنید):</p><ul class="qd__list" data-qd-list></ul></div>
     <p class="hint">بقیه‌ی اطلاعات (حقوق، تاریخ شروع، …) را بعداً در صفحه‌ی کارمند کامل کنید.</p>
     <p class="msg msg--error" data-qd-error hidden></p>

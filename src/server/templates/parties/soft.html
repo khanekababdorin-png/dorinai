@@ -19,7 +19,7 @@
   <form method="post" class="form">{% csrf_token %}
     <input type="hidden" name="client_token" value="{{ token }}"><input type="hidden" name="shown" value="{{ a.balance }}">
     <p>این مانده‌ی بدهی ما بدون پرداخت بسته می‌شود؛ حساب صفر می‌شود و فعال می‌ماند.</p>
-    <div class="field"><label for="id_reason">دلیل</label><input id="id_reason" name="reason" maxlength="300" required autocomplete="off" value="{{ reason }}"></div>
+    <div class="field"><label for="id_reason">دلیل</label><input type="text" id="id_reason" name="reason" maxlength="300" required autocomplete="off" value="{{ reason }}"></div>
     <div class="form__actions"><button type="submit" class="btn btn--primary">تأیید تسویه نرم</button>
       <a class="btn btn--ghost" href="{{ back_url }}">انصراف</a></div>
   </form>{% endif %}

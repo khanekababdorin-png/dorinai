@@ -23,12 +23,13 @@
         .then(function (r) { if (!r.ok) throw new Error(); return r.json(); })
         .then(function (d) {
           if (my !== seq) return;                                    // something was typed meanwhile
-          var c = d.counted && !(weighed !== null && item.value === weighed);
+          var old = weighed !== null && item.value === weighed && !!amount.value.trim();
+          var c = d.counted && !old;
           if (count) { show(count, c); show(weight, !c); }
           from.textContent = d.from; from.hidden = !d.from;
           var again = false;
           if (price && item.value && (price.value.trim() === "" || price.value === auto || (!first && item.value !== lastItem))) {
-            if (!(first && amount.value.trim())) {                    // an old return with only a total keeps it
+            if (!(first && amount.value.trim()) && !(old && d.counted)) {                    // an old return with only a total keeps it
               var next = d.price ? money(d.price) : "";
               again = price.value !== next; price.value = next; auto = next;
               if (again) price.dispatchEvent(new Event("input", { bubbles: true }));

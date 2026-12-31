@@ -216,7 +216,7 @@ same writers / window / void as the purchase invoice: `CENTRAL_WRITE_KINDS`); co
 **Counterparty wording** (T-075, D-094) → `PartyAccount.direction_label` / `direction_choices` («فاطمی به X بدهکار
 است» …, labels only), `parties.services.balance_label(value, acc)`. **No deactivation with an open balance** →
 `parties.services.open_balance_problem` / `_check_can_deactivate` (in `set_active`, `set_account_active`, owner
-included); **owner write-off** → `write_off` / `write_off_and_deactivate` (kinds `writeoff_down` / `writeoff_up`,
+included); **owner write-off** (soft settlement: §17) → `write_off` / `write_off_and_deactivate` (kinds `writeoff_down` / `writeoff_up`,
 `CounterpartyEntry.SIGN`, counted in `account()` as `writeoffs`). **Central purchase invoice** (central manager +
 owner) → ONE record `CounterpartyEntry` kind invoice on a central account via `save_entry`; who: 
 `can_write_central_purchase` / `_check_central_write`; similar warning `similar_purchases` (same supplier + invoice
@@ -613,3 +613,27 @@ editable value), `page()`, `build(path)`, `left_out`, `notes`. Edit view, previe
 **Host cache rule:** the host lets browsers keep `data/` 14 days and `assets/` one year. **A file whose address does not change is seen
 old for days**, even after F5. The export gives every js / css its hash; a photo gets a new file name (uploads: `assets/img/u/<id>`).
 A file replaced under the same name by hand is NOT seen.
+
+## 16. Staff settlement, rounding, one form = one record (T-107a, D-126)
+
+| Rule | Function |
+|---|---|
+| Amount of «تسویه حقوق کامل», shown and saved | `personnel.services.full_settlement` (JSON: `payment_views.full_quote`) |
+| Is it still full after an edit? | `personnel.services._full_after_edit` (called by `link_expense`, every path) |
+| Edit / void page of a staff payment | `personnel/payment_views.py` (split pair = one payment) |
+| Rounding up to 500,000 rial, once | `personnel.services.salary_rounding` inside `month_salary`; `settled_before_rounding` |
+| One form = one record | `core/once.py` (token unique in the DB, checked after the branch lock; `Expense.form_hash`) |
+| Read-only counts | `manage.py staff_settlement_report` |
+
+## 17. Counterparties and central corrections (T-107b, D-127)
+
+| Rule | Function |
+|---|---|
+| Soft settlement: who, limit, direction, save, void | `parties/soft.py` (`may_use`, `refusal`, `settle`, `check_void`, `manager_limit`); entry `soft=True` |
+| Who sees a unit price | `warehouse.returns.sees_unit_price` (same rule as `central.services.line_rows`) |
+| Total of a return | `warehouse.returns.total`; checks: `parties.services._return_amount`, `central.services.return_figures` |
+| Starting price of a return | `warehouse.returns.supplier_price` / `branch_price` |
+| Rows inside the history | `warehouse.returns.history_rows` |
+| Prices side by side | `warehouse.returns.compare` |
+| New plain invoice: owner only | `central.office_views._plain_allowed`, `purchase_amount` |
+| «+ تعریف جدید» | windows `{% quickdef %}`, `{% quickparty %}`, `{% quickperson %}` + `static/js/quickdef.js`; a list joins with `data-quick`, `data-quick-party`, `data-quick-person` or a chip `data-quick-chip`; similar names: `warehouse.quick.rank` |

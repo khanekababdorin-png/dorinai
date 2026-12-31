@@ -248,8 +248,10 @@ def cash_grid(loc, day, post=None, errors=None, window=None) -> CashGrid:
         psum[FULL] = {k: psum[SPLIT[0]].get(k, 0) + psum[SPLIT[1]].get(k, 0) for k in keys}
 
     total = day_total(loc, day, window)                       # T-107c (D-128)
-    if total.file_open:
+    if total.file_open or total.slips_unknown:
         for col, amounts in figs.items():
+            if total.slips_unknown and col != FULL:
+                continue                                      # the shifts keep what was typed on them
             ov = services.current_overrides(closings[col]) if col in closings else ()
             whole = col == FULL and sum_total and total.over_short is not None
             _file_figures(amounts, fields, col, total, ov)
@@ -618,6 +620,12 @@ class DayTotal:
         return self.file_total is not None and not self.typed
 
     @property
+    def slips_unknown(self):
+        """«کل فیش» was typed only on a shift that stands inside «کل شیفت» (so the file is not used) and «کل شیفت» has none:
+        the day has no «کسر و اضافه» — never a surplus as large as the whole sales."""
+        return self.file_total is not None and self.typed and not self.typed_slips
+
+    @property
     def slips_diff(self):
         """Typed «کل فیش» − total of the file, or None when they cannot be compared."""
         return self.slips - self.file_total if self.typed and self.slips and self.file_total is not None and self.complete \
@@ -631,6 +639,8 @@ def _use_file_slips(t, overridden):
     * only for the WHOLE day (complete report): the file has no lunch / dinner split and none is invented
     * کسر و اضافه = کل صندوق − total of the file, once: identical to typing the same figure by hand
     * an owner's «کسر و اضافه» stays; when it covers only one of the two shifts the day cannot be worked out"""
+    if t.slips_unknown and not all(overridden):
+        t.over_short = None
     if not t.file_open:
         return
     if all(overridden):
@@ -770,7 +780,7 @@ def closing_view(closing, calculated_only=False):
     if closing.is_void:
         return amounts, totals
     t = day_total(closing.location, closing.business_date)
-    if t.file_open:
+    if t.file_open or t.slips_unknown and closing.shift == FULL:
         fields = services.closing_fields_for(closing)
         ov = {} if calculated_only else services.current_overrides(closing)
         _file_figures(amounts, fields, closing.shift, t, ov)

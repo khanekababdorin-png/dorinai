@@ -529,7 +529,6 @@ def can_review(user, inv) -> bool:
 ITEMS_ONLY_MSG = "فاکتور کالا فقط با فرم «فروش به شعبه» (کالا، بسته، کیلو) اصلاح می‌شود."
 
 
-@transaction.atomic
 def can_record_plain(user) -> bool:
     """T-107c (owner, D-128) — THE ONE rule of a NEW invoice without goods between central and a branch («فاکتور بدون
     کالا»): the owner only, for exceptions. Branch manager, partner and central manager: refused (button, form, address);
@@ -538,6 +537,7 @@ def can_record_plain(user) -> bool:
     return bool(user.is_active and user.is_owner)
 
 
+@transaction.atomic
 def save_invoice(request, *, location, invoice: CentralInvoice | None, data: dict, fields=INVOICE_FIELDS) -> CentralInvoice:
     """Create / correct an invoice. A NEW one from a page: the owner only (can_record_plain, T-107c — checked by the
     views). Recorded by the central manager or a branch manager (before that) -> «در انتظار تأیید» of the

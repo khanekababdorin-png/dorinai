@@ -60,6 +60,16 @@ class PlainInvoiceTests(Base):
             self.assertEqual(CentralInvoice.objects.get(location=loc).status, S.CONFIRMED)
             self.assertEqual(services.balance(loc).balance, 700_000)
 
+    def test_no_invoice_without_its_audit_row(self):
+        """The save and its audit row are one transaction, on the central page too."""
+        self.login(self.owner)
+        self.client.raise_request_exception = False
+        with mock.patch.object(services.audit, "log", side_effect=RuntimeError("x")):
+            for loc in self.branches:
+                r = self.client.post(f"/central-office/{loc.code}/", {"invoice_date": self.d, "amount": "5,000"})
+                self.assertEqual(r.status_code, 500)
+        self.assertFalse(CentralInvoice.objects.exists())
+
     def test_the_way_to_an_invoice_with_goods(self):
         loc = self.branches[0]
         for on in (True, False):

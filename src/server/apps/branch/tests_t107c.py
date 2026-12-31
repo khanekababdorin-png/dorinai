@@ -146,6 +146,12 @@ class TypedWinsTests(FileSlipsBase):
         self.shift("fatemi", 3, 8_000_000)                                      # the shifts are inside «کل شیفت» now
         t = self.total("fatemi")
         self.assertEqual((t.slips, t.typed, t.from_file), (0, True, False))
+        self.assertIsNone(t.over_short)                                         # not known; never the whole sales as surplus
+        self.assertEqual(self.cells("fatemi", R.OVER_SHORT)[0].value, 1_000_000)      # lunch keeps its typed figures
+        self.assertIsNone(self.cells("fatemi", R.OVER_SHORT)[2].value)
+        full = CashClosing.objects.get(location=self.locs["fatemi"], shift=3)
+        self.assertIsNone(cash.closing_view(full)[1]["over_short"])
+        self.assertContains(self.page("fatemi", self.mgr["fatemi"]), "۲٬۰۰۰٬۰۰۰")
 
     def test_saving_the_page_never_turns_the_file_into_a_typed_figure(self):
         self.file("fatemi")

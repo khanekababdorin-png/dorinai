@@ -1,29 +1,29 @@
 {% extends "base.html" %}
 {% load fa %}
-{% block title %}محتوای سایت{% endblock %}
+{% block title %}سایت{% endblock %}
 {% block content %}
-<div class="page-head"><h1>محتوای سایت عمومی</h1></div>
+<div class="page-head"><h1>سایت</h1></div>
 {% include "website/_tabs.html" %}
+<a class="btn btn--primary btn--block site-big" href="{% url 'website:edit' %}">✎ ویرایش روی خود سایت</a>
+<p class="hint">روی هر نوشته یا عکس بزنید و عوضش کنید.</p>
 <section class="card">
-  <div class="card__head">
-    <h2>تغییرات منتشرنشده (پیش‌نویس)</h2>
-    {% if changes %}<span class="pill pill--warn">{{ changes|length|fa }} تغییر</span>{% else %}<span class="pill pill--good">پیش‌نویس با سایت منتشرشده یکی است</span>{% endif %}
-  </div>
-  {% if changes %}<ul class="change-list">{% for c in changes %}<li><bdi>{{ c }}</bdi></li>{% endfor %}</ul>{% endif %}
-  {% include "website/_left_out.html" %}
+  <h2>{% if changes %}{{ changes|length|fa }} تغییر هنوز روی سایت نیست{% else %}تغییر منتشرنشده‌ای نیست{% endif %}</h2>
+  {% if changes %}{% include "website/_changes.html" %}{% endif %}
+  {% include "website/_left_out.html" %}{% include "website/_notes.html" %}
   <div class="btn-row">
-    <a class="btn btn--ghost" href="{% url 'website:preview' %}">پیش‌نمایش سایت با پیش‌نویس</a>
-    {% if changes %}<a class="btn btn--primary" href="{% url 'website:publish' %}">انتشار در سایت…</a>
-    <form method="post" action="{% url 'website:discard' %}" class="inline">{% csrf_token %}<button type="submit" class="btn btn--ghost link--danger" data-confirm="همه‌ی تغییرات منتشرنشده کنار گذاشته شود؟ سایت منتشرشده دست نمی‌خورد.">لغو پیش‌نویس</button></form>{% endif %}
+    {% if changes %}<a class="btn btn--primary" href="{% url 'website:publish' %}">انتشار</a>{% endif %}
+    <a class="btn btn--ghost" href="{% url 'website:preview' %}">پیش‌نمایش سایت</a>
+    {% if changes %}<form method="post" action="{% url 'website:discard' %}" class="inline">{% csrf_token %}<button type="submit" class="btn btn--ghost link--danger" data-confirm="همه‌ی تغییرات منتشرنشده کنار گذاشته شود؟ سایت دست نمی‌خورد.">لغو همه‌ی این تغییرها</button></form>{% endif %}
   </div>
-  {% if draft.updated_at %}<p class="muted small">آخرین تغییر پیش‌نویس: {{ draft.updated_by.label }} — {{ draft.updated_at|jdatetime }}</p>{% endif %}
+  {% if draft.updated_at %}<p class="muted">آخرین تغییر: {{ draft.updated_by.label }} — {{ draft.updated_at|jdatetime }}</p>{% endif %}
 </section>
-<section class="card">
-  <h2>نسخه‌ی منتشرشده</h2>
-  {% if release %}<p>نسخه‌ی {{ release.number|fa }} — {{ release.created_by.label }} — {{ release.created_at|jdatetime }}{% if release.note %} — <bdi>{{ release.note }}</bdi>{% endif %}</p>
-  <div class="btn-row"><a class="btn btn--ghost btn--sm" href="{% url 'website:release_preview' release.number %}">مشاهده‌ی این نسخه</a>
-    <a class="btn btn--ghost btn--sm" href="{% url 'website:release_download' release.number %}">دریافت بسته‌ی سایت (zip)</a></div>
-  {% else %}<p class="muted">هنوز نسخه‌ای از داشبورد منتشر نشده است؛ سایت فعلی همان نسخه‌ی اولیه است.</p>{% endif %}
-  <p class="hint">«انتشار» یک نسخه‌ی کامل و آماده‌ی سایت می‌سازد. بارگذاری آن روی هاست سایت (khanekababdorin.ir) در این مرحله انجام نمی‌شود و جداگانه تصمیم‌گیری خواهد شد.</p>
+<section class="card" id="package">
+  <h2>بسته‌ی سایت برای هاست</h2>
+  {% if release %}<p>نسخه‌ی {{ release.number|fa }} — {{ release.created_at|jdatetime }}{% if release.note %} — <bdi>{{ release.note }}</bdi>{% endif %}</p>
+  {% if changes %}<p class="msg msg--warning">{{ changes|length|fa }} تغییر تازه در این بسته نیست. اول «انتشار» را بزنید.</p>{% endif %}
+  <a class="btn {% if changes %}btn--ghost{% else %}btn--primary{% endif %} btn--block site-big" href="{% url 'website:release_download' release.number %}">دریافت بسته‌ی نسخه‌ی {{ release.number|fa }}</a>
+  {% include "website/_guide.html" %}
+  <p><a href="{% url 'website:release_preview' release.number %}">دیدن این نسخه</a></p>
+  {% else %}<p class="muted">هنوز نسخه‌ای منتشر نشده است.</p>{% endif %}
 </section>
 {% endblock %}

@@ -13,6 +13,7 @@ urlpatterns = [
     path("publish/", views.publish, name="publish"),
     path("discard/", views.discard, name="discard"),
     path("history/", views.history, name="history"),
+    path("publish/<int:number>/", views.published, name="published"),
     path("field/", views.field, name="field"),
     path("save/", views.save, name="save"),
     path("upload/", views.upload, name="upload"),

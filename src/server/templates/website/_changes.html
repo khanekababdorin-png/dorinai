@@ -1,0 +1,2 @@
+<ul class="site-changes">{% for c in changes %}<li><strong>{{ c.where }}</strong>
+  <span><b>قبلی:</b> <bdi>{{ c.old|truncatechars:300 }}</bdi></span><span class="is-new"><b>تازه:</b> <bdi>{{ c.new|truncatechars:300 }}</bdi></span></li>{% endfor %}</ul>

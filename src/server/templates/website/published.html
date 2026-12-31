@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}نسخه‌ی {{ release.number|fa }} آماده است{% endblock %}
+{% block content %}
+<div class="page-head"><h1>نسخه‌ی {{ release.number|fa }} آماده است</h1>{% url 'website:home' as back_url %}{% include "branch/_back.html" with url=back_url %}</div>
+<section class="card narrow">
+  <p>یک کار مانده است: بسته را روی هاست بگذارید. تا آن وقت، سایت عوض نمی‌شود.</p>
+  {% include "website/_left_out.html" %}
+  <a class="btn btn--primary btn--block site-big" href="{% url 'website:release_download' release.number %}?ok=1">دریافت بسته‌ی نسخه‌ی {{ release.number|fa }}</a>
+  {% include "website/_guide.html" %}
+</section>
+{% endblock %}

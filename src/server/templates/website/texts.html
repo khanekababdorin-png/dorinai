@@ -4,6 +4,7 @@
 {% block content %}
 <div class="page-head"><h1>متن‌های سایت</h1></div>
 {% include "website/_tabs.html" %}
+{% include "website/_not_live.html" %}
 <div class="field"><label for="q">جستجو در متن‌ها</label><input id="q" type="search" data-field-search autocomplete="off"></div>
 <p class="muted" data-field-none hidden>متنی پیدا نشد.</p>
 {% for g in groups %}<section class="card" data-field-group><h2>{{ g.label }}</h2>

@@ -100,7 +100,7 @@ main>section.band{background:transparent}
 .hm-txt{position:relative;width:100%;padding-block:40px 100px}
 .hm-copy{position:relative;isolation:isolate}
 .hm-copy::before{content:"";position:absolute;inset:-14% -10% -14% -18%;z-index:-1;pointer-events:none;background:radial-gradient(closest-side,rgba(36,3,13,.6),rgba(36,3,13,.25) 60%,transparent)}
-.hm-title{font-size:clamp(36px,10.5vw,90px);line-height:1.25;font-weight:850;text-align:right;white-space:nowrap;padding-block:.04em;
+.hm-title{font-size:clamp(36px,10.5vw,90px);line-height:1.25;font-weight:850;text-align:right;padding-block:.04em;
   background:linear-gradient(100deg,#B07D3E 0%,#E9C987 20%,#FFF1C9 32%,#D8B16F 44%,#F2D899 62%,#C99A55 80%,#B07D3E 100%);background-size:240% 100%;background-position:100% 0;
   -webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;
   filter:drop-shadow(0 2px 1px rgba(40,4,14,.6)) drop-shadow(0 0 22px rgba(242,216,153,.2));animation:hmShimmer 10s ease-in-out infinite alternate}

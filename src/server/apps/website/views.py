@@ -40,9 +40,10 @@ def _home():
 
 @owner_required
 def home(request):
+    site = services.draft_site()
     return render(request, "website/home.html", {
         "draft": services.get_draft(), "release": services.latest_release(), "changes": services.pending_changes(),
-        "left_out": services.draft_site().left_out})
+        "left_out": site.left_out, "notes": site.notes})
 
 
 # ------------------------------------------------------------------ forms: menu, packs, branches (many values, one save)
@@ -54,7 +55,7 @@ EDITOR_CSP = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self';
 
 
 def _editor_page(request, template, ctx, status=200):
-    resp = render(request, template, {**ctx, "editor": True}, status=status)
+    resp = render(request, template, {**ctx, "pending": len(services.pending_changes())}, status=status)
     resp["Content-Security-Policy"] = EDITOR_CSP
     return resp
 
@@ -86,7 +87,7 @@ def _form_page(request, template, name, wanted, build):
             error = str(e)
         else:
             n = len(result["changes"])
-            messages.success(request, f"{fa(n)} تغییر ذخیره شد. هنوز روی سایت نیست." if n else "تغییری نبود.")
+            messages.success(request, f"{fa(n)} تغییر ذخیره شد." if n else "تغییری نبود.")
             for w in dict.fromkeys(result["warnings"]):
                 messages.warning(request, w)
             return redirect(f"website:{name}")
@@ -350,10 +351,17 @@ def publish(request):
         except BusinessError as e:
             messages.error(request, str(e))
         else:
-            messages.success(request, f"نسخه‌ی {fa(release.number)} ساخته شد. حالا بسته‌ی آن را دریافت و روی هاست بارگذاری کنید.")
-            return redirect("website:history")
-    return render(request, "website/publish.html", {"changes": services.pending_changes(),
-                                                    "left_out": services.draft_site().left_out})
+            return redirect("website:published", release.number)
+    site = services.draft_site()
+    return render(request, "website/publish.html", {"changes": services.pending_changes(), "left_out": site.left_out,
+                                                    "notes": site.notes})
+
+
+@owner_required
+def published(request, number):
+    """What is left to do after publishing: one big download button and the short guide."""
+    release = get_object_or_404(SiteRelease, number=number)
+    return render(request, "website/published.html", {"release": release, "left_out": Site(release.content).left_out})
 
 
 @owner_required

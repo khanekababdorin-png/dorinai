@@ -5,7 +5,7 @@
 <div class="page-head"><h1>تاریخچه‌ی محتوای سایت</h1></div>
 {% include "website/_tabs.html" %}
 <section class="card"><h2>نسخه‌های منتشرشده</h2>
-  <p class="hint">بسته‌ی انتشار عمداً فایل‌های سمت هاست را ندارد: فرم نظرات (submit.php)، صندوق پیام‌ها (inbox.php)، شمارش بازدید (track.php) و تنظیمات .htaccess؛ پیام‌های ذخیره‌شده‌ی نظرات هم بیرون از پوشه‌ی سایت هستند. هنگام بارگذاری، فقط فایل‌های بسته را روی فایل‌های موجود کپی کنید و هیچ فایل یا پوشه‌ای را روی هاست حذف نکنید.</p>
+  <p class="hint">هر بسته با آخرین طرح سایت و متن‌ها و قیمت‌های همان نسخه ساخته می‌شود. فایل‌های فرم نظرات و تنظیمات هاست در بسته نیستند؛ چیزی را روی هاست پاک نکنید.</p>
   <ul class="file-list">{% for r in releases %}<li class="file-item">
     <span class="file-item__name">نسخه‌ی {{ r.number|fa }}</span>
     <span class="file-item__meta muted">{{ r.created_by.label }} — {{ r.created_at|jdatetime }}{% if r.note %} — <bdi>{{ r.note }}</bdi>{% endif %}</span>

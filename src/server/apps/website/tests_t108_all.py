@@ -373,3 +373,40 @@ class NoOldValuesInThePageTests(SiteCase):
         self.save("dish.soltani.name", "سلطانی آزمایشی")
         got = self.client.get("/owner/website/preview/menu.html").content.decode()
         self.assertEqual(got.replace('\n<script src="__preview__.js"></script>', "", 1), self.edited("menu.html"))
+
+
+class PublishFlowTests(SiteCase):
+    """Part F: the owner always sees what is on the site, what is not, and the next step."""
+
+    def test_save_publish_download(self):
+        self.assertNotContains(self.client.get("/owner/website/menu/"), "هنوز روی سایت نیست")
+        self.save("bar.call", "زنگ آزمایشی")
+        for u in ("", "menu/", "info/", "texts/", "images/", "packs/"):
+            r = self.client.get(f"/owner/website/{u}")
+            self.assertContains(r, "۱ تغییر هنوز روی سایت نیست")
+            self.assertContains(r, "/owner/website/publish/")
+        page = self.client.get("/owner/website/publish/").content.decode()
+        for part in ("همه‌ی صفحه‌ها ← نوار پایین گوشی", "سفارش تلفنی", "زنگ آزمایشی"):    # place, old and new text
+            self.assertIn(part, page)
+        r = self.client.post("/owner/website/publish/", {"confirm": "yes"}, follow=True)
+        self.assertEqual(r.redirect_chain[-1][0], "/owner/website/publish/1/")
+        self.assertContains(r, "/owner/website/releases/1/download/")
+        for step in ("httpdocs", "Overwrite", "هیچ فایلی را پاک نکنید"):
+            self.assertContains(r, step)
+        self.assertNotContains(self.client.get("/owner/website/"), "در این بسته نیست")
+        self.save("bar.call", "زنگ دیگر")
+        self.assertContains(self.client.get("/owner/website/"), "۱ تغییر تازه در این بسته نیست")
+
+    def test_only_the_owner_sees_the_page_after_publishing(self):
+        self.save("bar.call", "زنگ آزمایشی")
+        self.publish()
+        for user in (self.mgr, self.other):
+            self.client.force_login(user)
+            self.assertIn(self.client.get("/owner/website/publish/1/").status_code, (302, 403, 404))
+        self.client.logout()
+        self.assertIn(self.client.get("/owner/website/edit/").status_code, (302, 403, 404))
+
+    def test_no_text_says_that_uploading_is_not_possible(self):
+        self.save("bar.call", "زنگ آزمایشی")
+        for u in ("", "publish/", "history/"):
+            self.assertNotContains(self.client.get(f"/owner/website/{u}"), "انجام نمی‌شود")

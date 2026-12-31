@@ -5,6 +5,7 @@
 {% block content %}
 <div class="page-head"><h1>منو و قیمت‌ها</h1></div>
 {% include "website/_tabs.html" %}
+{% include "website/_not_live.html" %}
 {% if error %}<div class="msg msg--error">{{ error|linebreaksbr }}</div>{% endif %}
 <form method="post" class="form" novalidate{% if error %} data-dirty{% endif %}>
   {% csrf_token %}

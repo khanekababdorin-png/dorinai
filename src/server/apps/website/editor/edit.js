@@ -188,6 +188,10 @@
       if (e.tagName === 'SELECT') Array.prototype.forEach.call(e.options, add);
       for (var n = e; n && n !== document.body; n = n.parentElement) if (n.matches(ATTRS)) add(n);
     });
+    if (!out.length) {        /* the empty part of a menu row or a card: what stands in it */
+      var near = document.elementsFromPoint(x, y).filter(function (e) { var n = e.querySelectorAll(ATTRS).length; return n > 0 && n < 9; })[0];
+      if (near) near.querySelectorAll(ATTRS).forEach(add);
+    }
     return out.sort(function (a, b) { return a.photo - b.photo; });
   }
   function choose(list) {

@@ -11,6 +11,7 @@
   font: 700 16px Vazirmatn, Tahoma, sans-serif; padding: 0 12px; text-decoration: none; display: inline-flex; align-items: center; cursor: pointer; }
 .ed-bar select { flex: 1; min-width: 0; max-width: 260px; }
 .ed-bar__pub { margin-inline-start: auto; background: #d8b16f !important; white-space: nowrap; }
+@media (max-width: 480px) { .ed-bar { gap: 6px; padding-inline: 6px; } .ed-bar a, .ed-bar button { padding: 0 8px; } .ed-bar select { padding: 0 6px; min-width: 104px; } }
 .ed-toast { position: fixed; inset: auto 12px calc(84px + env(safe-area-inset-bottom, 0px)); z-index: 2147483001; margin: auto; max-width: 460px; direction: rtl;
   padding: 12px 16px; border-radius: 14px; background: #fffdf9; color: #23704a; border: 2px solid #23704a; font: 700 16px/1.8 Vazirmatn, Tahoma, sans-serif;
   box-shadow: 0 10px 30px rgba(0, 0, 0, .4); }

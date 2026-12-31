@@ -1,0 +1,2 @@
+{% load fa %}{% if pending %}<div class="site-wait" role="status"><strong>{{ pending|fa }} تغییر هنوز روی سایت نیست.</strong>
+  <a class="btn btn--primary" href="{% url 'website:publish' %}">انتشار</a></div>{% endif %}

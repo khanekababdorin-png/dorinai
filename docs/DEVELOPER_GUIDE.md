@@ -557,12 +557,50 @@ Warnings in stage 1 (place · condition · limit · sentence):
 | «خروج کالا» | quantity far above the usual of the item and place | `qty_times`, `min_history` | «این مقدار (…) خیلی بیشتر از همیشه (…) است؛ شاید بسته به‌جای واحد نوشته شده.» |
 | «خروج کالا» | unusually old day | `old_days` | as above |
 
-Existing own warnings kept as they are (state OWN; to be moved in stage 2, never shown twice): duplicate expense on
-the branch expense page (`branch.views._duplicates`), similar counterparty / item names (`parties/_similar_warning.html`,
-`warehouse.quick.similar`), the purchase 25 % lock (`warehouse.purchases`), dish rows «این مقدار درست است؟»
-(`warehouse.dishes.odd_rows`), the after-save balance message (`finance.services.source_balance_warning`, skipped when
-the window already showed it), T-106 «اصلاح حقوق ماه‌های قبل» (a preview with a token before every save). The count difference stays in the count's last summary (unchanged). Not connected yet:
-BACKLOG «هشدار پیش از ثبت — مرحله ۲».
+(Superseded 1405/10/11 (2027-01-01), T-107d: the older own warnings moved into the same window and nothing is PENDING; stage 2 below.)
+
+### Stage 2 — every writing form (T-107d, D-129, 1405/10/11 (2027-01-01))
+
+How a form is connected: the record is saved inside `transaction.atomic()`, then `prewarn.saved(request, obj, warns, location)`
+looks at the SAVED record; not confirmed = `Held`, everything is rolled back and the one window opens. So the warning reads the
+same calculation as the page and nothing is counted twice. The browser asks first with the header `X-Prewarn-Check: 1`.
+The confirmation is a one-time token: a second tap makes no second record and no second warning.
+Checks live in `finance.prechecks` (money) and `warehouse.prechecks` (goods). Buttons: «اصلاح» / «ثبت با همین مقدار».
+The history summary never holds a figure or a recipe; the full sentence is kept only in the row's `after` data.
+States in the registry: USES (window), OWN (its own preview before saving: names while typing, start pages, salary
+correction), NONE (no typed figure; reason beside it), PENDING (none left).
+
+| More limits (`prewarn.LIMITS`) | Value |
+|---|---|
+| `cash_part` — «کل صندوق» against «کل فیش» | differ by ≥ 1/4 of «کل فیش» |
+| `salary_times` — monthly salary against the one before | ≥ 3 × or ≤ ÷ 3 |
+| `price_times` — price against the last one | ≥ 3 × or ≤ ÷ 3 |
+| `size_times` — package size, yield, skewers per kilo | ≥ 3 × or ≤ ÷ 3 |
+| `name_alike` — similar name | ≥ 0.88 alike |
+| `dish_gram_low` / `dish_gram_high` / `dish_count_high` | under 5 g, over 5000 g, more than 30 pieces |
+| `count_part` / `count_min` / `count_empty_max` | ≥ half of the stock and ≥ 5; written 0 while the stock is above 5 |
+| purchase price (owner's T-094 rule, `pricing.LOCK_PERCENT`) | above 25 % |
+
+| Place | Warned when | Function |
+|---|---|---|
+| Cash report (page and form) | a changed column's «کل صندوق» is far from «کل فیش» (typed or of the file); first report of an old day | `finance.prechecks.cash_report` |
+| Expense page and ✎ | far from usual, duplicate, card balance, old day | `expense` |
+| Exits, supplier payments (page and ✎) | far from usual, card balance, more than the debt, supplier on the wrong side | `partner_exit`, `supplier`, `supplier_side` |
+| Staff payment | what the payment service says about the person's account, far from the salary, old day | `staff` |
+| Salary, new person, adjustments | far from the one before (first one: from colleagues, no figure), a bonus / fine as large as a salary, twice in a day | `salary`, `new_person`, `adjustment` |
+| Central invoice (typed), supplier invoice | far from usual, the same document twice | `central_invoice`, `supplier_invoice` |
+| Payment to central, returns | more than the debt; far from usual | `central_payment`, `central_debt`, `central_return` |
+| Openings, transfer, override | far from the one replaced, debtor changes side | `opening` |
+| «موجودی واقعی» | far from the computed figure | `real_balance` |
+| ✎ of any record | a figure far from the one it replaces; date moved to an old day | `record_edit` |
+| Item, group, dish definitions | similar name; unit or package changed with records; size, price, factor far; sale below purchase; odd dish row | `warehouse.prechecks.item`, `factor`, `dish_rows`, `dish_name`, `group` |
+| «ثبت خرید» | price beyond 25 %, quantity far, packages as units, same document twice | `purchase` |
+| «فروش به شعبه» | quantity far, central's stock, typed total far from the prices, same document twice | `sale` |
+| «شمارش», «ضایعات», «پشت‌چرخی», «قرض کالا», «مرجوعی بار» | far from stock or usual, leaves a negative stock, twice | `counts`, `waste`, `back_waste`, `loan`, `supplier_return` |
+
+Hidden figures: when the user may not see a figure (computed stock for anyone but the owner, central debt, exits, salary of
+others) the same warning comes WITHOUT it. «کل فیش» ≠ file is said by the warning of §18, never again in the window.
+The same item twice in a dish or purchase stays a block, as before.
 
 ## 14. Salary history (T-106, D-124)
 
@@ -648,10 +686,13 @@ A file replaced under the same name by hand is NOT seen.
 | Sending from the phone (read fully, progress, retry, one message per failure) | `static/js/app.js`, block «T-093f / T-107c»; only an answer with the header `X-Dorin-Box` goes into the box |
 | Total of the night file per day, from the update on | `salesfiles.services.night_totals` (`slips_since` = AppSetting `file_slips_since`) |
 | When the file's total is «کل فیش» | `branch.cash._use_file_slips` inside `day_total` (THE ONE rule); pages of one report: `branch.cash.closing_view`; recorded figures: `services.closing_figures` |
+| Typed «کل فیش» ≠ file: warning, exact difference, «عدد فایل را بگذار» (T-107d, D-129) | `branch.cash.DayTotal.slips_diff`, `take_file_slips` (refuses when the figures changed meanwhile); home: `home.services` |
+| Only one of two shifts typed = the file is the day's total (T-107d) | `branch.cash._use_file_slips`, `DayTotal.one_shift` |
 | Shortage alert after a file change | `salesfiles.services._cash_follows` |
 | Older days without «کل فیش» (read only) | `manage.py days_without_slips [--days]` |
 | «دیده شد» | `files.messaging.seen` |
-| New invoice without goods: owner only | `central.services.can_record_plain` (also used by `office_views._plain_allowed`) |
+| New invoice without goods: owner only | `central.services.can_record_plain` (since T-107d also when the item forms are off) |
+| Paid per expense title in a month (T-107d) | `branch.expense_month` → `/home/expense-month/` (owner, partners; read only) |
 
 ## 19. A page without per-row queries (T-109)
 

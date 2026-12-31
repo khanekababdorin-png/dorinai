@@ -1209,3 +1209,13 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   (5) A NEW invoice without goods between central and a branch: the owner only (button, form, address). Branch managers: central
   records it with goods. Partners: the way to «فروش به شعبه» they already had. Old ones: visible, counted, edited, approved,
   refused, voided as before. While the item forms are switched off the central manager keeps the plain form (T-107b).
+* [DONE-REVIEW] (owner, D-129, T-107d, 1405/10/11 (2027-01-01)) **«کل فیش» equals the sales file; one shift; plain invoice; monthly total; warnings everywhere.**
+  (1) The typed «کل فیش» of a day and the total of that night's sales file must be exactly equal. Any difference, even 1 rial, is a
+  mistake: a clear warning with the exact difference for the owner, the partners and that branch's manager (the neutral line of
+  D-128 is Superseded). Never a silent change, never a block; only «عدد فایل را بگذار» puts the file's figure, with history.
+  (2) «کل فیش» typed for only ONE shift, whole day empty: the file's total is the day's (Superseded the D-128 «only one of two
+  shifts the file is not used»). Both shifts or the whole day typed = the typed figure. No file = as before.
+  (3) A NEW «فاکتور بدون کالا»: the owner only, also while the item forms are off (Superseded the last sentence of D-128 (5)).
+  (4) «جمع پرداختی هر هزینه در ماه»: owner and partners, read only, from recorded expenses; void ones never counted; similar titles
+  under each other, never merged.
+  (5) Every writing form warns before saving: one window, warn only, never a figure the user may not see (table: DEVELOPER_GUIDE §13).

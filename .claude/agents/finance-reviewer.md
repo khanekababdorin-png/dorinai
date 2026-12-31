@@ -470,6 +470,13 @@ Check the diff for:
      (s) No money figure is cached between requests: batch results, ledgers, windows, `Reader` and `Book` live for ONE page and
      are never reused after a write in the same request. A module-level cache, lru_cache, session or shared object holding an
      amount, balance, price or stock = BLOCKER.
+   T-107d (D-129, owner 1405/10/11):
+     (t) The typed «کل فیش» and the total of that night's sales file must be equal; a difference is a WARNING with the exact
+     figure, never a silent change and never a block. Only the button writes the file's figure, with history.
+     (u) Only one of two shifts typed and no whole-day figure = the file's total is the day's; both shifts or the whole day = typed.
+     (v) Only the owner records an invoice without goods, with the item forms on or off, by button and by address.
+     (w) A warning before saving never changes a figure, never makes a second record, and never shows (window, JSON, history) a
+     figure or recipe the reader may not see.
 7. Also: money as float (must be integer rial), calculations in views/templates, missing data shown as 0 instead of
    «داده ثبت نشده» / «ناقص», business rules changed without a D-entry, new tests missing for changed behaviour.
 

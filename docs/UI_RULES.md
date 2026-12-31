@@ -29,7 +29,7 @@ of a design change.
 12. Everything already known is filled in automatically.
 12a. (T-104, D-123) Every form that writes data warns BEFORE saving through the one window `core/_prewarn.html`
     (`apps/core/prewarn.py`): all warnings of the form together, one short sentence each with the typed and the usual
-    figure (never a figure the role may not see), «اصلاح می‌کنم» / «درست است، ثبت شود»; nothing when all is normal; an
+    figure (never a figure the role may not see), «اصلاح» / «ثبت با همین مقدار» (words since T-107d); nothing when all is normal; an
     empty optional field is only a «نیاز به تکمیل» mark, never a window. Pilot: warn only.
 
 ## 5. Devices

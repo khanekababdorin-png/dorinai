@@ -134,21 +134,3 @@ def stale_overrides(content: dict):
             if orig != ov.get("orig"):
                 out.append((kind, key))
     return out
-
-
-def bake_page(page: str, content: dict, doc: str | None = None) -> str:
-    """The source page with the content's text and image overrides applied (escaped; never raw HTML)."""
-    doc = doc if doc is not None else source_html(page)
-    edits = []
-    texts, images = content.get("texts") or {}, content.get("images") or {}
-    for s in text_slots(page, doc):
-        ov = texts.get(s.key)
-        if ov and ov.get("orig") == s.text:
-            edits.append((s.span, html.escape(ov["value"], quote=False)))
-    for s in image_slots(page, doc):
-        ov = images.get(s.key)
-        if ov and ov.get("orig") == s.src and valid_image_path(ov["value"]):
-            edits.append((s.span, html.escape(ov["value"])))
-    for (a, b), new in sorted(edits, key=lambda e: e[0][0], reverse=True):
-        doc = doc[:a] + new + doc[b:]
-    return doc

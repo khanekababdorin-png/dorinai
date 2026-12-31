@@ -1,0 +1,4 @@
+<button type="button" class="site-photo" data-field="{{ f.key }}">
+  {% if f.value %}<img src="{% url 'website:preview_path' f.value %}" alt="" loading="lazy"{% if f.fit == 'contain' %} class="is-logo"{% endif %}>{% else %}<span class="site-photo__none">عکس ندارد</span>{% endif %}
+  <span>{{ f.label }}{% if f.changed %} <span class="pill pill--warn">عوض شده</span>{% endif %}</span>
+</button>

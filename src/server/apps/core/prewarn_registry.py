@@ -75,8 +75,8 @@ REGISTRY = {
                     owner:source_toggle owner:warnings personnel:deactivate personnel:document_void
                     personnel:reactivate personnel:resign sales:day_decide sales:day_upload sales:drop sales:files
                     sales:owner_date sales:owner_restore sales:void warehouse:pending warehouse:switches
-                    website:discard website:images website:info website:menu website:packs website:publish
-                    website:texts"""),
+                    website:discard website:info website:menu website:packs website:publish
+                    website:save website:upload"""),
 }
 
 

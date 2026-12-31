@@ -8,6 +8,34 @@
   /* T-108: هاست فایل‌های data را چند روز در مرورگر نگه می‌دارد؛ پس نشانی آن‌ها نسخه دارد و همیشه از هاست پرسیده می‌شود.
      پنل مدیریت هنگام ساخت بسته‌ی سایت، این مقدار را با اثر انگشت خود داده‌ها عوض می‌کند. */
   var DATA_V = /*data-v*/'t108'/*end*/;
+  /* T-108: همه‌ی کلمه‌هایی که این فایل روی صفحه می‌نویسد فقط همین‌جا هستند (JSON خالص) تا مالک بتواند از پنل مدیریت
+     عوضشان کند. متن فارسی تازه را هیچ جای دیگر این فایل ننویسید؛ کلید تازه را این‌جا اضافه کنید. */
+  var W = /*words*/{
+    "daily": "همه‌روزه از ساعت",
+    "call": "تماس برای سفارش",
+    "gmaps": "گوگل‌مپ",
+    "neshan": "نشان",
+    "branch_page": "صفحه شعبه",
+    "menu_prices": "قیمت‌ها به تومان",
+    "menu_photos": "عکس غذاها",
+    "toman": "تومان",
+    "ask_price": "قیمت: تماس بگیرید",
+    "insta_name": "اینستاگرام دُرین",
+    "send": "ارسال پیام",
+    "sending": "در حال ارسال…",
+    "sent": "پیام شما ثبت شد. سپاسگزاریم.",
+    "err_name": "نام حداکثر ۸۰ نویسه باشد.",
+    "err_phone": "شماره تماس معتبر نیست. نمونه: ۰۹۱۲۱۲۳۴۵۶۷ یا ۰۲۱۶۶۵۱۸۴۰۹",
+    "err_empty": "لطفاً پیام خود را بنویسید.",
+    "err_short": "پیام کوتاه است؛ حداقل ۱۰ نویسه بنویسید.",
+    "err_long": "پیام حداکثر ۲۰۰۰ نویسه باشد.",
+    "fail": "ارسال انجام نشد",
+    "fail_server": "خطای سرور",
+    "fail_net": "اتصال برقرار نشد",
+    "fail_again": "دوباره تلاش کنید. پیام شما در کادر باقی مانده است.",
+    "fail_code": "کد"
+  }/*end*/;
+
   var FA = new Intl.NumberFormat('fa-IR');
   var ICON_PIN = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-5.6 7-11a7 7 0 1 0-14 0c0 5.4 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>';
   var ICON_CLOCK = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
@@ -19,7 +47,8 @@
     });
   }
   function all(sel) { return Array.prototype.slice.call(document.querySelectorAll(sel)); }
-  function fill(name, html) { all('[data-render="' + name + '"]').forEach(function (el) { el.innerHTML = html; }); }
+  /* در پیش‌نمایشِ قابل ویرایشِ پنل مدیریت، سرور همین بخش‌ها را پر کرده است */
+  function fill(name, html) { if (window.__DORIN_STATIC__) return; all('[data-render="' + name + '"]').forEach(function (el) { el.innerHTML = html; }); }
 
   function load(name) {
     var inline = window.__DORIN_DATA__ && window.__DORIN_DATA__[name];
@@ -35,8 +64,8 @@
 
   function toman(rial) { return FA.format(Math.round(rial / 10)); }
   function priceHtml(rial) {
-    if (typeof rial !== 'number') return '<span class="price tbd">قیمت: تماس بگیرید</span>';
-    return '<span class="price">' + toman(rial) + '<small>تومان</small></span>';
+    if (typeof rial !== 'number') return '<span class="price tbd">' + esc(W.ask_price) + '</span>';
+    return '<span class="price">' + toman(rial) + '<small>' + esc(W.toman) + '</small></span>';
   }
 
   /* عکس واقعی، یا طرح شبکه‌ی دُرین وقتی عکس ندارد */
@@ -49,7 +78,7 @@
 
   function variantsHtml(item) {
     return '<ul class="prices">' + item.variants.map(function (v) {
-      return '<li><span>' + esc(v.label) + '</span><b>' + toman(v.price_rial) + '<small>تومان</small></b></li>';
+      return '<li><span>' + esc(v.label) + '</span><b>' + toman(v.price_rial) + '<small>' + esc(W.toman) + '</small></b></li>';
     }).join('') + '</ul>';
   }
 
@@ -67,15 +96,16 @@
     var byId = {};
     menu.items.forEach(function (i) { byId[i.id] = i; });
     var list = menu.popular || [];
-    all('[data-render="popular"]').forEach(function (el) {
+    if (!window.__DORIN_STATIC__) all('[data-render="popular"]').forEach(function (el) {
       /* T-022 home page: framed dishes in a 3D carousel (assets/js/home.js adds the motion) */
       el.innerHTML = el.getAttribute('data-layout') === 'carousel' ? list.map(function (p) {
         var it = byId[p.item]; if (!it) return '';
-        var pic = it.image ? '<img src="' + esc(imgSrc(it.image)) + '" alt="' + esc(p.name) + '" loading="lazy" decoding="async">' : '<i class="lat-tile" aria-hidden="true"></i>';
+        var src = p.image || it.image;
+        var pic = src ? '<img src="' + esc(imgSrc(src)) + '" alt="' + esc(p.imageAlt || p.name) + '" loading="lazy" decoding="async">' : '<i class="lat-tile" aria-hidden="true"></i>';
         return '<a class="hm-dish" href="menu.html"><div class="hm-frame"><div class="rf-rim"></div><div class="rf-in">' + pic + '</div></div><h3>' + esc(p.name) + '</h3><span class="hm-dglow"></span></a>';
       }).join('') : list.map(function (p, n) {
         var it = byId[p.item]; if (!it) return '';
-        return '<article class="pcard' + (n < 3 ? ' pbig' : '') + '">' + media({ image: it.image, name: p.name }, 'pmedia', 'arch') + '<h3>' + esc(p.name) + '</h3></article>';
+        return '<article class="pcard' + (n < 3 ? ' pbig' : '') + '">' + media({ image: p.image || it.image, imageAlt: p.imageAlt, name: p.name }, 'pmedia', 'arch') + '<h3>' + esc(p.name) + '</h3></article>';
       }).join('');
     });
     try { document.dispatchEvent(new CustomEvent('dorin:popular')); } catch (e) {}
@@ -171,10 +201,10 @@
         var name = form.elements.name.value.trim();
         var phone = toLatinDigits(form.elements.phone.value).replace(/[\s\-()]/g, '');
         var msg = form.elements.message.value.trim();
-        fieldErr('rf-name', name.length > 80 ? 'نام حداکثر ۸۰ نویسه باشد.' : '');
+        fieldErr('rf-name', name.length > 80 ? W.err_name : '');
         var pOk = !phone || /^(\+98|0098|0)?9\d{9}$/.test(phone) || /^0\d{10}$/.test(phone);
-        fieldErr('rf-phone', pOk ? '' : 'شماره تماس معتبر نیست. نمونه: ۰۹۱۲۱۲۳۴۵۶۷ یا ۰۲۱۶۶۵۱۸۴۰۹');
-        var mErr = !msg ? 'لطفاً پیام خود را بنویسید.' : msg.length < 10 ? 'پیام کوتاه است؛ حداقل ۱۰ نویسه بنویسید.' : msg.length > 2000 ? 'پیام حداکثر ۲۰۰۰ نویسه باشد.' : '';
+        fieldErr('rf-phone', pOk ? '' : W.err_phone);
+        var mErr = !msg ? W.err_empty : msg.length < 10 ? W.err_short : msg.length > 2000 ? W.err_long : '';
         fieldErr('rf-msg', mErr);
         [['rf-name', name.length > 80], ['rf-phone', !pOk], ['rf-msg', !!mErr]].forEach(function (x) {
           if (x[1]) { ok = false; if (!first) first = form.querySelector('#' + x[0]); }
@@ -187,9 +217,9 @@
         if (sending) return;
         status.hidden = true;
         if (!validate()) return;
-        if (form.elements['bot-field'] && form.elements['bot-field'].value) { form.reset(); say('پیام شما ثبت شد. سپاسگزاریم.', 'ok'); return; }
+        if (form.elements['bot-field'] && form.elements['bot-field'].value) { form.reset(); say(W.sent, 'ok'); return; }
         if (window.__DORIN_PREVIEW__) { say('این نسخه پیش‌نمایش است و پیام ارسال نمی‌شود. در سایت نهایی، پیام فقط برای مدیر ارسال می‌شود.', 'info'); return; }
-        sending = true; btn.disabled = true; btn.textContent = 'در حال ارسال…';
+        sending = true; btn.disabled = true; btn.textContent = W.sending;
         var data = new FormData(form);
         data.set('phone', toLatinDigits(form.elements.phone.value).replace(/[\s\-()]/g, ''));
         var ctl = window.AbortController ? new AbortController() : null;
@@ -198,14 +228,14 @@
           .then(function (r) {
             return r.text().then(function (t) {
               if (!r.ok) { var e = new Error('send'); e.code = r.status + ' ' + t.trim().slice(0, 90); throw e; }
-              form.reset(); say('پیام شما ثبت شد. سپاسگزاریم.', 'ok');
+              form.reset(); say(W.sent, 'ok');
             });
           })
           .catch(function (err) {
-            var why = err && err.code ? 'خطای سرور' : 'اتصال برقرار نشد';
-            say('ارسال انجام نشد (' + why + '). دوباره تلاش کنید. پیام شما در کادر باقی مانده است.' + (err && err.code ? ' [کد: ' + err.code + ']' : ''), 'err');
+            var why = err && err.code ? W.fail_server : W.fail_net;
+            say(W.fail + ' (' + why + '). ' + W.fail_again + (err && err.code ? ' [' + W.fail_code + ': ' + err.code + ']' : ''), 'err');
           })
-          .then(function () { clearTimeout(timer); sending = false; btn.disabled = false; btn.textContent = 'ارسال پیام'; });
+          .then(function () { clearTimeout(timer); sending = false; btn.disabled = false; btn.textContent = W.send; });
       });
     });
   }
@@ -213,7 +243,7 @@
   /* منو به سبک منوی چاپی: هر بخش از menu.layout؛ قیمت‌ها از همان items (یک منبع واحد) */
   function renderMenu(menu) {
     var root = document.querySelector('[data-render="menu"]');
-    if (!root) return;
+    if (!root || window.__DORIN_STATIC__) return;
     var byId = {};
     menu.items.forEach(function (i) { byId[i.id] = i; });
     root.innerHTML = menu.layout.map(function (sec) {
@@ -224,16 +254,16 @@
         return '<li><span class="mn">' + esc(r.name || it.name) + (desc ? '<small>' + esc(desc) + '</small>' : '') + '</span><i class="dots" aria-hidden="true"></i><b class="mp">' + toman(v.price_rial) + '</b></li>';
       }).join('');
       return '<section class="mp-sec mp-' + esc(sec.id) + '" aria-labelledby="mp-' + esc(sec.id) + '"><h2 class="mp-title" id="mp-' + esc(sec.id) + '">' + esc(sec.title) + '</h2>' +
-        '<p class="mp-sub">' + (sec.subtitle ? esc(sec.subtitle) + '؛ ' : '') + 'قیمت‌ها به تومان</p>' +
+        '<p class="mp-sub">' + (sec.subtitle ? esc(sec.subtitle) + '؛ ' : '') + esc(W.menu_prices) + '</p>' +
         '<div class="mp-rule" aria-hidden="true"><i></i><b></b><i></i></div><ul class="mp-list">' + rows + '</ul></section>';
     }).join('');
     /* T-046: نوار پرش به بخش‌های منو (از همان menu.layout) + عکس غذاها */
     fill('menu-jump', menu.layout.map(function (sec) {
       return '<a href="#mp-' + esc(sec.id) + '">' + esc(sec.title) + '</a>';
-    }).join('') + '<a href="#gal-h">عکس غذاها</a>');
+    }).join('') + '<a href="#gal-h">' + esc(W.menu_photos) + '</a>');
     /* عکس غذاها فقط برای معرفی، بدون قیمت */
     fill('dish-gallery', menu.items.filter(function (i) { return i.image; }).map(function (i) {
-      return '<figure class="dg"><div class="dg-media arch"><img class="media" src="' + esc(imgSrc(i.image)) + '" alt="' + esc(i.name) + '" loading="lazy" decoding="async"></div><figcaption>' + esc(i.name) + '</figcaption></figure>';
+      return '<figure class="dg"><div class="dg-media arch"><img class="media" src="' + esc(imgSrc(i.image)) + '" alt="' + esc(i.imageAlt || i.name) + '" loading="lazy" decoding="async"></div><figcaption>' + esc(i.caption || i.name) + '</figcaption></figure>';
     }).join(''));
   }
 
@@ -242,8 +272,8 @@
   function logoNeshan() { return '<img class="rlogo" src="' + imgSrc('assets/img/logo-neshan.png') + '" width="28" height="28" alt="" aria-hidden="true">'; }
   function routeButtons(b) {
     var g = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(b.lat + ',' + b.lng);
-    return '<a class="btn btn-ghost btn-route" data-b="' + esc(b.id) + '" href="' + g + '" target="_blank" rel="noopener">' + LOGO_GMAPS + '<span>گوگل‌مپ</span></a>' +
-      (b.neshanUrl ? '<a class="btn btn-ghost btn-route" data-b="' + esc(b.id) + '" href="' + esc(b.neshanUrl) + '" target="_blank" rel="noopener">' + logoNeshan() + '<span>نشان</span></a>' : '');
+    return '<a class="btn btn-ghost btn-route" data-b="' + esc(b.id) + '" href="' + g + '" target="_blank" rel="noopener">' + LOGO_GMAPS + '<span>' + esc(W.gmaps) + '</span></a>' +
+      (b.neshanUrl ? '<a class="btn btn-ghost btn-route" data-b="' + esc(b.id) + '" href="' + esc(b.neshanUrl) + '" target="_blank" rel="noopener">' + logoNeshan() + '<span>' + esc(W.neshan) + '</span></a>' : '');
   }
 
   var PHONE_BR = {};
@@ -256,9 +286,9 @@
       var page = esc(b.id) + '.html';
       return '<article class="br"><h3><a href="' + page + '">' + esc(b.name) + '</a></h3>' +
         '<div class="br-row">' + ICON_PIN + '<span>' + esc(b.address) + '</span></div>' +
-        '<div class="br-row">' + ICON_CLOCK + '<span>همه‌روزه از ساعت ' + esc(b.hours) + '</span></div>' +
+        '<div class="br-row">' + ICON_CLOCK + '<span>' + esc(W.daily) + ' ' + esc(b.hours) + '</span></div>' +
         '<div class="br-row">' + ICON_PHONE + '<a class="tel" href="tel:' + esc(telNo(b.phone)) + '"><bdi dir="ltr">' + esc(b.phoneDisplay) + '</bdi></a></div>' +
-        '<div class="br-actions"><a class="btn btn-primary" href="tel:' + esc(telNo(b.phone)) + '">تماس برای سفارش</a>' + routeButtons(b) + '<a class="btn btn-ghost br-page" href="' + page + '">صفحه شعبه</a></div></article>';
+        '<div class="br-actions"><a class="btn btn-primary" href="tel:' + esc(telNo(b.phone)) + '">' + esc(W.call) + '</a>' + routeButtons(b) + '<a class="btn btn-ghost br-page" href="' + page + '">' + esc(W.branch_page) + '</a></div></article>';
     }).join(''));
     fill('foot-branches', data.branches.map(function (b) {
       return '<li><span class="tn"><a href="' + esc(b.id) + '.html">' + esc(b.name) + '</a></span><a class="tel" href="tel:' + esc(telNo(b.phone)) + '"><bdi dir="ltr">' + esc(b.phoneDisplay) + '</bdi></a></li>';
@@ -267,7 +297,7 @@
 
   function renderPacks(data) {
     var root = document.querySelector('[data-render="packs"]');
-    if (!root) return;
+    if (!root || window.__DORIN_STATIC__) return;
     root.innerHTML = data.packs.map(function (p) {
       return '<article class="vp">' + media(p, 'vp-media', '') +
         '<div class="vp-body"><h3>' + esc(p.name) + '</h3>' +
@@ -278,7 +308,7 @@
   }
 
   function renderSite(site) {
-    fill('foot-social', site.instagram ? '<a class="ig" href="' + esc(site.instagramUrl) + '" target="_blank" rel="noopener" aria-label="اینستاگرام دُرین"><svg width="56" height="56" viewBox="0 0 24 24" aria-hidden="true"><defs><radialGradient id="igg" cx="30%" cy="107%" r="140%"><stop offset="0" stop-color="#FFD76A"/><stop offset=".22" stop-color="#FD9A3C"/><stop offset=".45" stop-color="#F0383E"/><stop offset=".68" stop-color="#C32AA3"/><stop offset="1" stop-color="#5B4FE0"/></radialGradient></defs><rect width="24" height="24" rx="6.2" fill="url(#igg)"/><rect x="5" y="5" width="14" height="14" rx="4.2" fill="none" stroke="#fff" stroke-width="1.6"/><circle cx="12" cy="12" r="3.3" fill="none" stroke="#fff" stroke-width="1.6"/><circle cx="16.1" cy="7.9" r="1" fill="#fff"/></svg><bdi dir="ltr">' + esc(site.instagram) + '</bdi></a>' : '');
+    fill('foot-social', site.instagram ? '<a class="ig" href="' + esc(site.instagramUrl) + '" target="_blank" rel="noopener" aria-label="' + esc(W.insta_name) + '"><svg width="56" height="56" viewBox="0 0 24 24" aria-hidden="true"><defs><radialGradient id="igg" cx="30%" cy="107%" r="140%"><stop offset="0" stop-color="#FFD76A"/><stop offset=".22" stop-color="#FD9A3C"/><stop offset=".45" stop-color="#F0383E"/><stop offset=".68" stop-color="#C32AA3"/><stop offset="1" stop-color="#5B4FE0"/></radialGradient></defs><rect width="24" height="24" rx="6.2" fill="url(#igg)"/><rect x="5" y="5" width="14" height="14" rx="4.2" fill="none" stroke="#fff" stroke-width="1.6"/><circle cx="12" cy="12" r="3.3" fill="none" stroke="#fff" stroke-width="1.6"/><circle cx="16.1" cy="7.9" r="1" fill="#fff"/></svg><bdi dir="ltr">' + esc(site.instagram) + '</bdi></a>' : '');
   }
 
   function initNav() {

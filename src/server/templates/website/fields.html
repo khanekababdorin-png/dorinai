@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block extra_head %}{% include "website/_editor_head.html" %}{% endblock %}
+{% block content %}
+<div class="page-head"><h1>{{ title }}</h1></div>
+{% include "website/_tabs.html" %}
+{% if intro %}<p class="hint">{{ intro }}</p>{% endif %}
+{% if error %}<div class="msg msg--error">{{ error|linebreaksbr }}</div>{% endif %}
+<form method="post" class="form" novalidate{% if error %} data-dirty{% endif %}>
+  {% csrf_token %}
+  {% for s in sections %}<section class="card site-item"><h2>{{ s.title }}</h2>
+    {% for r in s.rows %}{% if r.f.kind == 'photo' %}{% include "website/_photo.html" with f=r.f %}{% else %}{% include "website/_field.html" %}{% endif %}{% endfor %}
+  </section>{% endfor %}
+  <div class="form__actions form__actions--bar"><button type="submit" class="btn btn--primary">ذخیره</button>
+    <a class="btn btn--ghost" href="{% url 'website:edit_path' see|add:'.html' %}">دیدن روی سایت</a></div>
+</form>
+{% endblock %}

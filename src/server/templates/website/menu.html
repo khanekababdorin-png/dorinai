@@ -1,26 +1,25 @@
 {% extends "base.html" %}
 {% load fa %}
 {% block title %}منو و قیمت‌ها{% endblock %}
+{% block extra_head %}{% include "website/_editor_head.html" %}{% endblock %}
 {% block content %}
 <div class="page-head"><h1>منو و قیمت‌ها</h1></div>
 {% include "website/_tabs.html" %}
-{% for e in errors %}<div class="msg msg--error">{{ e }}</div>{% endfor %}
-<form method="post" class="form" novalidate{% if errors %} data-dirty{% endif %}>
+{% if error %}<div class="msg msg--error">{{ error|linebreaksbr }}</div>{% endif %}
+<form method="post" class="form" novalidate{% if error %} data-dirty{% endif %}>
   {% csrf_token %}
-  {% for r in rows %}{% ifchanged r.category %}<h2 class="site-cat">{{ r.category }}</h2>{% endifchanged %}
+  {% for d in dishes %}{% ifchanged d.category %}<h2 class="site-cat">{{ d.category }}</h2>{% endifchanged %}
   <section class="card site-item">
-    <div class="grid-2">
-      <div class="field"><label for="n-{{ r.item.id }}">نام غذا</label><input id="n-{{ r.item.id }}" type="text" name="name-{{ r.item.id }}" value="{{ r.item.name }}" maxlength="120" required></div>
-      <div class="field"><label for="d-{{ r.item.id }}">توضیح (اختیاری)</label><input id="d-{{ r.item.id }}" type="text" name="desc-{{ r.item.id }}" value="{{ r.item.description }}" maxlength="300"></div>
-    </div>
-    <div class="site-prices">
-      {% for v in r.variants %}<div class="field amount-wrap"><label for="p-{{ r.item.id }}-{{ v.k }}">قیمت «{{ v.v.label }}» (ریال)</label>
-        <input id="p-{{ r.item.id }}-{{ v.k }}" type="text" name="price-{{ r.item.id }}-{{ v.k }}" value="{{ v.raw }}" class="amount" dir="ltr" inputmode="numeric" autocomplete="off">
-        <div class="amount-preview" aria-live="polite"></div></div>{% endfor %}
-    </div>
+    <h3>{{ d.name }}{% if d.changed %} <span class="pill pill--warn">عوض شده</span>{% endif %}</h3>
+    <div class="site-prices">{% for r in d.prices %}{% include "website/_field.html" with mark="no" %}{% endfor %}</div>
+    <details class="site-more"{% if error %} open{% endif %}><summary>نام، نوشته‌ها و عکس</summary>
+      <div class="site-more__in">{% include "website/_photo.html" with f=d.photo %}
+        <div>{% for r in d.texts %}{% include "website/_field.html" %}{% endfor %}</div></div>
+    </details>
   </section>
   {% endfor %}
-  <div class="form__actions form__actions--bar"><button type="submit" class="btn btn--primary">ذخیره در پیش‌نویس</button>
-    <a class="btn btn--ghost" href="{% url 'website:preview_path' 'menu.html' %}">پیش‌نمایش منو</a></div>
+  <details class="card site-item"><summary><strong>عنوان بخش‌های منو</strong></summary>{% for r in titles %}{% include "website/_field.html" %}{% endfor %}</details>
+  <div class="form__actions form__actions--bar"><button type="submit" class="btn btn--primary">ذخیره</button>
+    <a class="btn btn--ghost" href="{% url 'website:edit_path' 'menu.html' %}">دیدن روی سایت</a></div>
 </form>
 {% endblock %}

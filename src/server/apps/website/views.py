@@ -1,24 +1,26 @@
 """Owner-only pages for the public website's content. Every view is owner_required (checked on the server), and
 every change goes through apps/website/services.py, which refuses non-owners again."""
-import copy
-import hashlib
+import functools
+import json
+from pathlib import Path
 
 from django.contrib import messages
-from django.http import FileResponse, Http404, HttpResponse
+from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.template.loader import render_to_string
 from django.urls import reverse
 from django.views.decorators.http import require_POST
-
-import functools
 
 from apps.accounts.permissions import owner_required as _owner_required
 from apps.branch.services import BusinessError
 from apps.core.jalali import to_fa_digits as fa
 from apps.core.models import AuditLog
-from apps.core.money import format_amount, parse_amount
+from apps.core.money import format_amount
 from . import services
-from .build import Site
+from .build import HEAD_SECTION, Site
+from .fields import ALL, GROUP_LABELS, show
 from .models import SiteImage, SiteRelease
+from .source import PAGE_LABELS
 
 
 def owner_required(view):
@@ -43,195 +45,197 @@ def home(request):
         "left_out": services.draft_site().left_out})
 
 
-# ------------------------------------------------------------------ menu: names, descriptions, prices
+# ------------------------------------------------------------------ forms: menu, packs, branches (many values, one save)
+
+# The photo box shows a chosen photo before it is sent (blob:); everything else as on every page of the app.
+EDITOR_CSP = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; font-src 'self'; "
+              "connect-src 'self'; manifest-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'self'; "
+              "form-action 'self'")
+
+
+def _editor_page(request, template, ctx, status=200):
+    resp = render(request, template, {**ctx, "editor": True}, status=status)
+    resp["Content-Security-Policy"] = EDITOR_CSP
+    return resp
+
+
+def _rows(f, posted=None):
+    """A field with the text of its input."""
+    if posted is not None and f.key in posted:
+        raw = posted[f.key]
+    elif f.kind == "price":
+        raw = format_amount(f.value) if isinstance(f.value, int) else ""
+    else:
+        raw = "\n".join(f.value) if f.kind == "lines" else f.value
+    return {"f": f, "raw": raw, "help": _help(f), "long": f.kind == "lines" or len(str(raw)) > 60}
+
+
+def _help(f):
+    return {"url": "نشانی کامل، با https://"}.get(f.kind, f.help)
+
+
+def _form_page(request, template, name, wanted, build):
+    """GET: the form. POST: every posted field of the form is checked and saved together, or nothing is."""
+    site, posted, error = services.draft_site(), None, ""
+    fields = [f for f in site.fields.values() if wanted(f)]
+    if request.method == "POST":
+        posted = {f.key: request.POST[f.key][:4000] for f in fields if f.kind != "photo" and f.key in request.POST}
+        try:
+            result = services.save_values(request, posted)
+        except BusinessError as e:
+            error = str(e)
+        else:
+            n = len(result["changes"])
+            messages.success(request, f"{fa(n)} تغییر ذخیره شد. هنوز روی سایت نیست." if n else "تغییری نبود.")
+            for w in dict.fromkeys(result["warnings"]):
+                messages.warning(request, w)
+            return redirect(f"website:{name}")
+    rows = {f.key: _rows(f, posted) for f in fields}
+    return _editor_page(request, template, {**build(site, rows), "error": error})
+
+
+def _sections(rows):
+    out = {}
+    for r in rows:
+        out.setdefault(r["f"].section, []).append(r)
+    return [{"title": t, "rows": x} for t, x in out.items()]
+
 
 @owner_required
 def menu(request):
-    current = services.draft_site().data["menu"]
-    items = current["items"]
-    labels = {c["id"]: c["label"] for c in current.get("categories", [])}
-    errors = []
-    if request.method == "POST":
-        new = copy.deepcopy(current)
-        for it in new["items"]:
-            name = request.POST.get(f"name-{it['id']}", "").strip()
-            if not name:
-                errors.append(f"نام «{it['name']}» خالی است.")
-            else:
-                it["name"] = name[:120]
-            it["description"] = request.POST.get(f"desc-{it['id']}", "").strip()[:300]
-            for k, v in enumerate(it["variants"]):
-                raw = request.POST.get(f"price-{it['id']}-{k}", "")
-                try:
-                    v["price_rial"] = parse_amount(raw, allow_zero=False)
-                except ValueError as e:
-                    errors.append(f"قیمت «{name or it['name']} — {v['label']}»: {e}")
-        if not errors:
-            try:
-                _, changes = services.update_section(request, "menu", new, "منو (نام، توضیح و قیمت غذاها)")
-            except BusinessError as e:
-                errors.append(str(e))
-            else:
-                messages.success(request, f"در پیش‌نویس ذخیره شد ({fa(len(changes))} تغییر). روی سایت اثری ندارد تا منتشر کنید.")
-                return redirect("website:menu")
-    rows = [{"item": it, "category": labels.get(it.get("category"), ""),
-             "variants": [{"k": k, "v": v, "raw": request.POST.get(f"price-{it['id']}-{k}") if errors else format_amount(v["price_rial"])}
-                          for k, v in enumerate(it["variants"])]} for it in items]
-    return render(request, "website/menu.html", {"rows": rows, "errors": errors})
+    """Name and prices of each dish are in sight; its other texts and its photo open on tap."""
+    def build(site, rows):
+        labels = {c["id"]: c["label"] for c in site.data["menu"].get("categories", [])}
+        by_dish = {}
+        for r in rows.values():
+            p = r["f"].key.split(".")
+            if p[0] in ("dish", "row"):
+                by_dish.setdefault(p[1] if p[0] == "dish" else p[2], []).append(r)
+        dishes = []
+        for it in site.data["menu"]["items"]:
+            mine = by_dish[it["id"]]
+            dishes.append({"name": it["name"], "category": labels.get(it.get("category"), ""),
+                           "prices": [r for r in mine if r["f"].kind == "price"],
+                           "photo": next(r["f"] for r in mine if r["f"].kind == "photo"),
+                           "texts": [r for r in mine if r["f"].kind == "text"],
+                           "changed": any(r["f"].changed for r in mine)})
+        return {"dishes": dishes, "titles": [r for r in rows.values() if r["f"].key.startswith("sec.")]}
+    return _form_page(request, "website/menu.html", "menu", lambda f: f.group == "menu-data", build)
 
 
 @owner_required
 def packs(request):
-    current = services.draft_site().data["packs"]
-    errors = []
-    if request.method == "POST":
-        new = copy.deepcopy(current)
-        for p in new["packs"]:
-            name = request.POST.get(f"name-{p['id']}", "").strip()
-            if not name:
-                errors.append(f"نام پک «{p['name']}» خالی است.")
-            else:
-                p["name"] = name[:120]
-            p["contents"] = [l.strip()[:200] for l in request.POST.get(f"contents-{p['id']}", "").splitlines() if l.strip()]
-            try:
-                p["price_rial"] = parse_amount(request.POST.get(f"price-{p['id']}", ""), allow_zero=False)
-            except ValueError as e:
-                errors.append(f"قیمت پک «{name or p['name']}»: {e}")
-        new["common"] = [l.strip()[:200] for l in request.POST.get("common", "").splitlines() if l.strip()]
-        if not errors:
-            _, changes = services.update_section(request, "packs", new, "پک‌های VIP")
-            messages.success(request, f"در پیش‌نویس ذخیره شد ({fa(len(changes))} تغییر).")
-            return redirect("website:packs")
-    return render(request, "website/packs.html", {"packs": current, "errors": errors})
+    return _form_page(request, "website/fields.html", "packs", lambda f: f.group == "packs-data",
+                      lambda site, rows: {"title": "پک‌های VIP", "sections": _sections(rows.values()), "see": "vip"})
 
 
 @owner_required
 def info(request):
-    """Site info (hours, Instagram) and branch details (address, phone, hours)."""
-    data = services.draft_site().data
-    errors = []
-    if request.method == "POST":
-        site = copy.deepcopy(data["site"])
-        site["hours"] = request.POST.get("site-hours", "").strip()[:100] or site.get("hours", "")
-        br = copy.deepcopy(data["branches"])
-        for b in br["branches"]:
-            for f in ("name", "address", "phoneDisplay", "hours"):
-                val = request.POST.get(f"{f}-{b['id']}", "").strip()
-                if not val:
-                    errors.append(f"«{b['name']}»: همه‌ی فیلدها لازم است.")
-                    break
-                b[f] = val[:200]
-            digits = "".join(ch for ch in b.get("phoneDisplay", "") if ch.isdigit())
-            from apps.core.jalali import to_ascii_digits
-            b["phone"] = to_ascii_digits(digits)
-        if not errors:
-            services.update_section(request, "site", site, "اطلاعات سایت")
-            services.update_section(request, "branches", br, "اطلاعات شعب")
-            messages.success(request, "در پیش‌نویس ذخیره شد.")
-            return redirect("website:info")
-    return render(request, "website/info.html", {"site": data["site"], "branches": data["branches"]["branches"],
-                                                 "errors": errors})
+    """Name, address, phone, hours and map of each branch, and Instagram: ONE place, changed everywhere on the site."""
+    return _form_page(request, "website/fields.html", "info", lambda f: f.group == "contact",
+                      lambda site, rows: {"title": "شعبه‌ها و تماس", "sections": _sections(rows.values()), "see": "branches",
+                                          "intro": "هرچه این‌جا عوض شود، در همه‌ی صفحه‌ها، پایین سایت، فرم نظرات و گوگل عوض می‌شود."})
 
 
-# ------------------------------------------------------------------ page texts
+# ------------------------------------------------------------------ lists: texts and photos by page, with search
 
-def _footer_id(text):
-    return "footer-" + hashlib.sha1(text.encode("utf-8")).hexdigest()[:10]
+def _by_page(site, wanted):
+    groups = []
+    for f in site.fields.values():
+        if f.group in ("packs-data", "menu-data", "contact") and f.kind != "photo":
+            continue
+        if wanted(f) and f.group not in [g["id"] for g in groups]:
+            groups.append({"id": f.group, "label": GROUP_LABELS.get(f.group) or PAGE_LABELS.get(f.group)
+                           or site.data_label(f.group), "sections": {}})
+        if wanted(f):
+            next(g for g in groups if g["id"] == f.group)["sections"].setdefault(f.section, []).append(f)
+    order = {g: n for n, g in enumerate(["index", ALL, "menu-data", "packs-data", *PAGE_LABELS])}
+    for g in groups:
+        head = g["sections"].pop(HEAD_SECTION, None)
+        g["sections"] = [{"title": t, "fields": x, "closed": False} for t, x in g["sections"].items()]
+        if head:
+            g["sections"].append({"title": HEAD_SECTION, "fields": head, "closed": True})
+    return sorted(groups, key=lambda g: order.get(g["id"], 99))
 
 
 @owner_required
 def texts(request):
-    draft = services.get_draft()
-    current = draft.content.get("texts") or {}
-    groups, footer = [], {}
-    for page in services.pages():
-        items = []
-        for s in services.text_slots(page):
-            value = current.get(s.key, {}).get("value", s.text) if current.get(s.key, {}).get("orig") == s.text else s.text
-            if s.area == "footer":
-                f = footer.setdefault(_footer_id(s.text), {"id": _footer_id(s.text), "orig": s.text, "value": value, "keys": []})
-                f["keys"].append(s.key)
-                continue
-            items.append({"slot": s, "value": value, "changed": value != s.text})
-        groups.append({"page": page, "label": services.PAGE_LABELS.get(page, page), "items": items})
-    if request.method == "POST":
-        values = {}
-        for g in groups:
-            for i in g["items"]:
-                if f"t-{i['slot'].key}" in request.POST:
-                    values[i["slot"].key] = request.POST[f"t-{i['slot'].key}"][:2000]
-        for f in footer.values():
-            if f"t-{f['id']}" in request.POST:
-                for key in f["keys"]:
-                    values[key] = request.POST[f"t-{f['id']}"][:2000]
-        try:
-            n = services.set_overrides(request, "texts", values, "متن صفحات")
-        except BusinessError as e:
-            messages.error(request, str(e))
-        else:
-            messages.success(request, f"در پیش‌نویس ذخیره شد ({fa(n)} تغییر)." if n else "تغییری نبود.")
-        return redirect("website:texts")
-    return render(request, "website/texts.html", {"groups": groups, "footer": list(footer.values())})
+    site = services.draft_site()
+    photo_texts = {f.alt_key for f in site.fields.values() if f.alt_key} | {f.show_key for f in site.fields.values() if f.show_key}
+    return _editor_page(request, "website/texts.html", {
+        "groups": _by_page(site, lambda f: f.kind != "photo" and f.key not in photo_texts)})
 
-
-# ------------------------------------------------------------------ images
 
 @owner_required
 def images(request):
-    draft = services.get_draft()
-    data = services.draft_site().data
-    current = draft.content.get("images") or {}
-    if request.method == "POST" and request.FILES.get("file"):
+    site = services.draft_site()
+    groups = _by_page(site, lambda f: f.kind == "photo")
+    return _editor_page(request, "website/images.html", {"groups": groups, "library": SiteImage.objects.all()})
+
+
+# ------------------------------------------------------------------ the edit box: one field (JSON)
+
+def _json(view):
+    """Owner only, answers JSON; a refused value is {"ok": false, "error": …}."""
+    @functools.wraps(view)
+    def wrapped(request, *args, **kwargs):
         try:
-            img = services.upload_image(request, request.FILES["file"], request.POST.get("title", ""))
+            return JsonResponse({"ok": True, **view(request, *args, **kwargs)})
         except BusinessError as e:
-            messages.error(request, str(e))
-        else:
-            messages.success(request, f"تصویر «{img.original_name}» به کتابخانه اضافه شد. اکنون می‌توانید آن را به هر جایگاه بدهید.")
-        return redirect("website:images")
-    if request.method == "POST":
-        page_values, menu_new, packs_new = {}, None, None
-        for key, val in request.POST.items():
-            if not key.startswith("img-") or not val:
-                continue
-            target = key[4:]
-            if val != "__source__" and not services.valid_image_path(val):
-                messages.error(request, "تصویر انتخاب‌شده معتبر نیست.")
-                return redirect("website:images")
-            if target.startswith("item:"):
-                menu_new = menu_new or copy.deepcopy(data["menu"])
-                for it in menu_new["items"]:
-                    if it["id"] == target[5:] and val != "__source__":
-                        it["image"] = val
-            elif target.startswith("pack:"):
-                packs_new = packs_new or copy.deepcopy(data["packs"])
-                for p in packs_new["packs"]:
-                    if p["id"] == target[5:] and val != "__source__":
-                        p["image"] = val
-            else:
-                page_values[target] = "" if val == "__source__" else val
-        try:
-            if menu_new is not None:
-                services.update_section(request, "menu", menu_new, "تصویر غذاها")
-            if packs_new is not None:
-                services.update_section(request, "packs", packs_new, "تصویر پک‌ها")
-            if page_values:
-                services.set_overrides(request, "images", page_values, "تصاویر صفحات")
-        except BusinessError as e:
-            messages.error(request, str(e))
-        else:
-            messages.success(request, "تصاویر در پیش‌نویس ذخیره شد.")
-        return redirect("website:images")
-    library = list(SiteImage.objects.all())
-    page_groups = []
-    for page in services.pages():
-        slots = [{"slot": s, "current": current[s.key]["value"] if current.get(s.key, {}).get("orig") == s.src else s.src}
-                 for s in services.image_slots(page)]
-        if slots:
-            page_groups.append({"label": services.PAGE_LABELS.get(page, page), "slots": slots})
-    return render(request, "website/images.html", {
-        "library": library, "page_groups": page_groups,
-        "items": [i for i in data["menu"]["items"]], "packs": data["packs"]["packs"]})
+            return JsonResponse({"ok": False, "error": str(e)}, status=400)
+    return owner_required(wrapped)
+
+
+def _thing(f):
+    """Fields that belong together in the box: a dish with its menu rows, a pack, a branch, a photo with its description."""
+    p = f.key.split(".")
+    return f"dish.{p[2]}" if p[0] == "row" else f.related
+
+
+@_json
+def field(request):
+    site = services.draft_site()
+    f = site.fields.get(request.GET.get("key", ""))
+    if f is None:
+        raise BusinessError("این متن یا عکس در سایت پیدا نشد. صفحه را تازه کنید.")
+    near = [x for x in site.fields.values() if x.key != f.key and (
+        (_thing(f) and _thing(x) == _thing(f)) or x.key in (f.alt_key, f.show_key) or f.key in (x.alt_key, x.show_key)
+        or (f.section == HEAD_SECTION and x.section == HEAD_SECTION and x.group == f.group))]
+    out = {"key": f.key, "kind": f.kind, "label": f.label, "where": f.where, "changed": f.changed, "help": _help(f),
+           "value": _rows(f)["raw"], "original": show(f, f.default), "options": f.options, "ratio": f.ratio or "4/3", "fit": f.fit,
+           "base": len(str(f.default)) if f.kind == "text" else 0, "everywhere": f.group in (ALL, "contact") and f.kind != "photo",
+           "rows": 3 if f.inner or f.kind == "lines" or len(str(f.default)) > 60 else 1,
+           "related": [{"key": x.key, "label": x.label, "shown": x.shown[:80]} for x in near]}
+    if f.inner and "[" in str(f.default):
+        out["help"] = "کلمه‌های داخل [ ] پیوند هستند. می‌توانید نوشته‌ی آن‌ها را عوض کنید، ولی خود [ ] را پاک نکنید."
+    elif f.inner:
+        out["help"] = "هر سطر، روی سایت هم یک سطر جدا است."
+    if f.kind == "photo":
+        out["url"] = reverse("website:preview_path", args=[f.value]) if f.value else ""
+        out["library"] = [{"path": im.site_path, "title": im.title or im.original_name,
+                           "url": reverse("website:preview_path", args=[im.site_path])} for im in SiteImage.objects.all()[:60]]
+    return {"field": out}
+
+
+@require_POST
+@_json
+def save(request):
+    key = request.POST.get("key", "")
+    if request.POST.get("revert") == "1":
+        result = services.save_values(request, {}, revert=[key])
+    else:
+        result = services.save_values(request, {key: request.POST.get("value", "")[:4000]})
+    return {"warning": " ".join(dict.fromkeys(result["warnings"]))}
+
+
+@require_POST
+@_json
+def upload(request):
+    """A photo straight to its place; without a key it only goes to the library."""
+    if not request.FILES.get("file"):
+        raise BusinessError("عکسی انتخاب نشده است.")
+    services.upload_photo(request, request.FILES["file"], request.POST.get("key", ""))
+    return {"warning": ""}
 
 
 # ------------------------------------------------------------------ preview (draft or a release), publish, discard, history
@@ -261,33 +265,71 @@ PREVIEW_BACK = ("document.addEventListener('DOMContentLoaded', function () {{ va
                 " document.body.appendChild(a); }});\n")
 
 
-def preview_script(back_url):
-    import json
-    return PREVIEW_FLAG + PREVIEW_BACK.format(url=json.dumps(back_url)).encode("utf-8")
+PREVIEW_EDIT = ("document.addEventListener('DOMContentLoaded', function () {{ var a = document.createElement('a');"
+                " a.textContent = '✎ ویرایش همین صفحه'; a.href = {base} + (location.pathname.split('/').pop() || 'index.html');"
+                " a.setAttribute('style', 'position:fixed;top:calc(10px + env(safe-area-inset-top, 0px));left:12px;z-index:2147483647;"
+                "display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:999px;background:#4a0f20;"
+                "color:#f7f0e1;border:2px solid #d8b16f;font:700 16px Vazirmatn,Tahoma,sans-serif;text-decoration:none');"
+                " document.body.appendChild(a); }});\n")
+EDITOR_DIR = Path(__file__).parent / "editor"
+EDITOR_FILES = {"edit.js": "text/javascript; charset=utf-8", "edit.css": "text/css; charset=utf-8"}
 
 
-def _serve(content, path):
-    if path == "__preview__.js" or path.endswith("/__preview__.js"):     # T-088: also from a page in a sub-folder
-        resp = HttpResponse(preview_script(reverse("website:home")), content_type="application/javascript; charset=utf-8")
-    else:
-        got = services.render_path(content, path)
-        if got is None:
-            raise Http404
-        body, ctype = got
-        if ctype.startswith("text/html"):
-            # The preview flag runs before the site's own script, so forms never send anything from a preview.
-            body = body.replace(b"<head>", b'<head>\n<script src="__preview__.js"></script>', 1)
-        resp = HttpResponse(body, content_type=ctype)
-    resp["Content-Security-Policy"] = PREVIEW_CSP
+def preview_script(back_url, edit_url=""):
+    out = PREVIEW_FLAG + PREVIEW_BACK.format(url=json.dumps(back_url)).encode("utf-8")
+    return out + (PREVIEW_EDIT.format(base=json.dumps(edit_url)).encode("utf-8") if edit_url else b"")
+
+
+def _secure(resp, csp=PREVIEW_CSP):
+    resp["Content-Security-Policy"] = csp
     resp["X-Robots-Tag"] = "noindex, nofollow"
     resp["X-Frame-Options"] = "SAMEORIGIN"
     return resp
 
 
+def _serve(content, path, edit_url=""):
+    if path == "__preview__.js" or path.endswith("/__preview__.js"):     # T-088: also from a page in a sub-folder
+        return _secure(HttpResponse(preview_script(reverse("website:home"), edit_url),
+                                    content_type="application/javascript; charset=utf-8"))
+    got = services.render_path(content, path)
+    if got is None:
+        raise Http404
+    body, ctype = got
+    if ctype.startswith("text/html"):
+        # The preview flag runs before the site's own script, so forms never send anything from a preview.
+        body = body.replace(b"<head>", b'<head>\n<script src="__preview__.js"></script>', 1)
+    return _secure(HttpResponse(body, content_type=ctype))
+
+
 @owner_required
 def preview(request, path="index.html"):
     """The site built from the DRAFT. Only the owner can open it; nothing here is public."""
-    return _serve(services.get_draft().content, path)
+    return _serve(services.get_draft().content, path, reverse("website:edit"))
+
+
+@owner_required
+def edit(request, path="index.html"):
+    """T-108 «ویرایش روی خود سایت»: the draft with the key of its field on every text and photo, and the edit box.
+    The blocks app.js would fill are already filled by the server (same markup), so the keys stay on them."""
+    site = services.draft_site()
+    if path == "__edit_flag__.js":
+        return _secure(HttpResponse("window.__DORIN_PREVIEW__ = true; window.__DORIN_STATIC__ = true;",
+                                    content_type="text/javascript; charset=utf-8"))
+    stem = path.removesuffix(".html")
+    if not path.endswith(".html") or stem not in site.pages:
+        return _serve(site, path)
+    pages = [[p, PAGE_LABELS.get(p) or site.data_label(p)] for p in site.pages]
+    head = render_to_string("website/_editor_head.html", {"page": stem, "pages": json.dumps(pages, ensure_ascii=False)}, request)
+    body = site.page(stem, edit=True).replace("<head>", '<head>\n<script src="__edit_flag__.js"></script>\n' + head, 1)
+    return _secure(HttpResponse(body), PREVIEW_CSP.replace("img-src 'self' data:", "img-src 'self' data: blob:"))
+
+
+@owner_required
+def editor_file(request, name):
+    """The edit script / style: only for the owner, never a public static file and never in the exported site."""
+    if name not in EDITOR_FILES:
+        raise Http404
+    return HttpResponse((EDITOR_DIR / name).read_bytes(), content_type=EDITOR_FILES[name])
 
 
 @owner_required

@@ -8,8 +8,8 @@ T-108: the site is always built from the CURRENT source (src/website) with the o
 build.Site), so an export never undoes a newer change of the site. Beside each zip lies the fingerprint of the source it
 was built from; a later download rebuilds the package when the source has changed.
 """
+import copy
 import io
-import json
 import mimetypes
 import re
 import shutil
@@ -23,11 +23,13 @@ from django.utils import timezone
 
 from apps.branch.services import BusinessError
 from apps.core import audit
+from apps.core.jalali import to_ascii_digits
 from apps.core.names import named
 from . import merge, source
 from .build import Site
+from .fields import Field, clean, long_text, show
 from .models import SiteDraft, SiteImage, SiteRelease
-from .slots import bake_page, image_slots, library_image, stale_overrides, text_slots, valid_image_path  # noqa: F401
+from .slots import image_slots, library_image, text_slots  # noqa: F401
 from .source import (DATA_NAMES, EXPORT_EXCLUDE, PAGE_LABELS, excluded as _excluded, pages, source_dir,  # noqa: F401
                      source_html, source_json, source_ready)
 
@@ -38,7 +40,7 @@ _MAGIC = {"image/jpeg": (b"\xff\xd8\xff",), "image/png": (b"\x89PNG\r\n\x1a\n",)
 def default_content() -> dict:
     """The site exactly as it is in the source (= the current public site)."""
     c = {name: source_json(name) for name in DATA_NAMES}
-    c["texts"], c["images"] = {}, {}
+    c["texts"], c["images"], c["edits"] = {}, {}, {}
     return c
 
 
@@ -65,15 +67,20 @@ def draft_site() -> Site:
     return Site(get_draft().content)
 
 
-def pending_changes() -> list[str]:
+def changes_between(old: dict, new: dict) -> list[dict]:
+    """What differs between two saved contents, both built on the current source: {where, old, new, key, page}."""
+    a, b = Site(old).fields, Site(new).fields
+    return [{"key": k, "where": f.where, "page": f.page, "kind": f.kind, "old": show(f, a[k].value) if k in a else "خالی",
+             "new": show(f, f.value)} for k, f in b.items() if k not in a or a[k].value != f.value]
+
+
+def pending_changes() -> list[dict]:
     """What the draft would change on the published site, in words."""
     return changes_between(published_content(), get_draft().content)
 
 
-def changes_between(old: dict, new: dict) -> list[str]:
-    a, b = Site(old), Site(new)
-    return describe_changes({**a.data, "texts": old.get("texts"), "images": old.get("images")},
-                            {**b.data, "texts": new.get("texts"), "images": new.get("images")})
+def describe_changes(changes) -> list[str]:
+    return [f"{c['where']}: «{c['old']}» ← «{c['new']}»" for c in changes]
 
 
 def has_unpublished_changes() -> bool:
@@ -91,56 +98,78 @@ def _require_owner(user):
         raise BusinessError(named("مدیریت محتوای سایت فقط با مالک است."))
 
 
-@transaction.atomic
-def update_section(request, name: str, new_value, summary: str):
-    """Replace one data section (menu / packs / branches / site) of the DRAFT."""
-    _require_owner(request.user)
-    if name not in DATA_NAMES:
-        raise BusinessError("بخش نامعتبر است.")
-    draft = SiteDraft.objects.select_for_update().get(pk=get_draft().pk)
-    before = draft.content.get(name)
-    changes = describe_changes({name: Site(draft.content).data[name]}, {name: new_value})
-    if not changes:
-        return draft, []
-    new_value = merge.keep_left_out(name, new_value, before)
-    draft.content[name] = new_value
-    _save_draft(request, draft, "website.draft_update", f"پیش‌نویس سایت: {summary} — {len(changes)} تغییر",
-                before={name: before}, after={name: new_value})
-    return draft, changes
-
-
-@transaction.atomic
-def set_overrides(request, kind: str, values: dict, summary: str):
-    """kind = "texts" | "images". values = {key: new value or "" to go back to the source}."""
-    _require_owner(request.user)
-    page_slots = {}
-    for key in values:
-        page = key.split(".")[0]
-        if page not in page_slots:
-            if page not in pages():
-                raise BusinessError("صفحه نامعتبر است.")
-            slots = text_slots(page) if kind == "texts" else image_slots(page)
-            page_slots[page] = {s.key: s for s in slots}
-    draft = SiteDraft.objects.select_for_update().get(pk=get_draft().pk)
-    current = dict(draft.content.get(kind) or {})
-    before = dict(current)
-    for key, value in values.items():
-        slot = page_slots[key.split(".")[0]].get(key)
-        if slot is None:
-            raise BusinessError("مورد انتخاب‌شده در صفحه پیدا نشد.")
-        orig = slot.text if kind == "texts" else slot.src
-        value = (value or "").strip()
-        if not value or value == orig:
-            current.pop(key, None)
+def _store(content: dict, site: Site, f: Field, value):
+    """Write one value to where it is saved. value None = back to the original."""
+    kind = f.store[0]
+    if kind == "data":
+        _store_data(content, site, f, f.orig if value is None else value)
+        return
+    rows = f.store[1] if kind in ("texts", "images") else [(f.store[1], f.orig)]
+    place = content.setdefault(kind, {})
+    for key, orig in rows:
+        if value is None or value == f.default:
+            place.pop(key, None)
         else:
-            current[key] = {"orig": orig, "value": value}
-    if current == before:
-        return 0
-    draft.content[kind] = current
-    n = sum(1 for k in set(current) | set(before) if current.get(k) != before.get(k))
-    _save_draft(request, draft, "website.draft_update", f"پیش‌نویس سایت: {summary} — {n} تغییر",
-                before={kind: before}, after={kind: current})
-    return n
+            place[key] = {"orig": orig, "value": value}
+
+
+def _store_data(content, site, f, value):
+    _, section, row_id, name, *label = f.store
+    data = content[section]
+    if row_id is None:
+        data[name] = value
+        return
+    rows = data[merge.LIST_OF[section]]
+    row = next((r for r in rows if r.get("id") == row_id), None)
+    if row is None:                                            # a dish the source got after this draft was saved
+        row = copy.deepcopy(next(r for r in site.src[section][merge.LIST_OF[section]] if r["id"] == row_id))
+        rows.append(row)
+    if label:
+        v = next((v for v in row["variants"] if v.get("label") == label[0]), None)
+        if v is None:
+            v = {"label": label[0]}
+            row["variants"].append(v)
+        v[name] = value
+        return
+    row[name] = value
+    if name == "phoneDisplay":                                 # the number of the tel: link
+        row["phone"] = re.sub(r"\D", "", to_ascii_digits(value))
+
+
+@transaction.atomic
+def save_values(request, values: dict, revert=()) -> dict:
+    """The ONE way to change the draft: {field key: typed value}; `revert` = keys that go back to the original.
+    Nothing is saved when one value is wrong. Returns {"changes": […], "warnings": […]}."""
+    _require_owner(request.user)
+    draft = SiteDraft.objects.select_for_update().get(pk=get_draft().pk)
+    before = copy.deepcopy(draft.content)
+    site, errors, warnings = Site(before), [], []
+    content = copy.deepcopy(before)
+    for key, raw in {**values, **{k: None for k in revert}}.items():
+        f = site.fields.get(key)
+        if f is None:
+            raise BusinessError("این متن یا عکس در سایت پیدا نشد. صفحه را تازه کنید.")
+        try:
+            value = None if key in revert else clean(f, raw)
+        except ValueError as e:
+            errors.append(f"{f.where}: {e}")
+            continue
+        if f.kind == "photo" and value is not None and value != f.value and not library_image(value):
+            errors.append(f"{f.where}: عکس انتخاب‌شده معتبر نیست.")
+            continue
+        if value != f.value or value is None:
+            _store(content, site, f, value)
+            if value is not None and long_text(f, value):
+                warnings.append(long_text(f, value))
+    if errors:
+        raise BusinessError("\n".join(errors))
+    changes = changes_between(before, content)
+    if content != before:
+        draft.content = content
+        _save_draft(request, draft, "website.draft_update",
+                    "پیش‌نویس سایت: " + ("؛ ".join(describe_changes(changes)) or "بدون تغییر دیده‌شدنی"),
+                    before={c["key"]: c["old"] for c in changes}, after={c["key"]: c["new"] for c in changes})
+    return {"changes": changes, "warnings": warnings}
 
 
 @transaction.atomic
@@ -149,7 +178,7 @@ def discard_draft(request):
     _require_owner(request.user)
     draft = SiteDraft.objects.select_for_update().get(pk=get_draft().pk)
     pub = published_content()
-    changes = changes_between(pub, draft.content)
+    changes = describe_changes(changes_between(pub, draft.content))
     if draft.content == pub:
         raise BusinessError("پیش‌نویس تغییری ندارد.")
     before = draft.content
@@ -166,7 +195,7 @@ def publish(request, note: str, confirmed: bool):
     if not confirmed:
         raise BusinessError("برای انتشار، تأیید صریح لازم است.")
     draft = SiteDraft.objects.select_for_update().get(pk=get_draft().pk)
-    changes = changes_between(published_content(), draft.content)
+    changes = describe_changes(changes_between(published_content(), draft.content))
     if not changes:
         raise BusinessError("تغییری برای انتشار وجود ندارد.")
     number = (SiteRelease.objects.aggregate(m=Max("number"))["m"] or 0) + 1
@@ -208,7 +237,7 @@ def check_image(f):
     ctype = ALLOWED_IMAGES[ext]
     head = f.read(16)
     f.seek(0)
-    if not any(head.startswith(m) for m in _MAGIC[ctype]):
+    if not any(head.startswith(m) for m in _MAGIC[ctype]) or (ctype == "image/webp" and head[8:12] != b"WEBP"):
         raise BusinessError("محتوای فایل با تصویر هم‌خوانی ندارد.")
     return ctype
 
@@ -249,6 +278,21 @@ def render_path(content, path: str):
     return f.read_bytes(), ctype or "application/octet-stream"
 
 
+@transaction.atomic
+def upload_photo(request, f, key=""):
+    """Upload and, with a key, put it straight in its place of the draft."""
+    title = ""
+    if key:
+        target = draft_site().fields.get(key)
+        if target is None or target.kind != "photo":
+            raise BusinessError("جای این عکس در سایت پیدا نشد. صفحه را تازه کنید.")
+        title = target.where
+    img = upload_image(request, f, title)
+    if key:
+        save_values(request, {key: img.site_path})
+    return img
+
+
 def release_dir(release) -> Path:
     return Path(settings.WEBSITE_EXPORT_DIR) / "releases" / str(release.number)
 
@@ -275,6 +319,8 @@ def export_release(release, out: Path | None = None) -> Path:
     used = set()
     for path in site.generated():
         body = site.build(path)
+        if body is None:                                       # nothing of it is changed: the copy of the source stays
+            continue
         (tmp / path).write_bytes(body)
         used |= set(re.findall(rb"img/(u/\d+\.(?:jpg|png|webp))", body))
     for name in sorted(p.decode() for p in used):
@@ -290,60 +336,9 @@ def export_release(release, out: Path | None = None) -> Path:
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         for f in sorted(out.rglob("*")):
-            if f.is_file():
-                z.write(f, f.relative_to(out).as_posix())
+            if f.is_file():                                    # photos and videos are compressed already
+                packed = f.suffix.lower() in (".webp", ".jpg", ".jpeg", ".png", ".mp4", ".webm", ".woff2")
+                z.write(f, f.relative_to(out).as_posix(), zipfile.ZIP_STORED if packed else zipfile.ZIP_DEFLATED)
     out.with_suffix(".zip").write_bytes(buf.getvalue())
     out.with_suffix(".source").write_text(mark, encoding="ascii")
-    return out
-
-
-# ------------------------------------------------------------------ change summary (for the owner)
-
-def _fmt_price(v):
-    from apps.core.money import format_amount
-    return f"{format_amount(v)} ریال" if isinstance(v, int) else str(v)
-
-
-def describe_changes(old: dict, new: dict) -> list[str]:
-    """Human-readable list of what differs between two content documents (Persian)."""
-    out = []
-    if "menu" in old or "menu" in new:
-        oi = {i["id"]: i for i in (old.get("menu") or {}).get("items", [])}
-        for it in (new.get("menu") or {}).get("items", []):
-            o = oi.get(it["id"])
-            if o is None:
-                out.append(f"غذای جدید: {it['name']}")
-                continue
-            if o.get("name") != it.get("name"):
-                out.append(f"نام غذا: «{o.get('name')}» ← «{it.get('name')}»")
-            if (o.get("description") or "") != (it.get("description") or ""):
-                out.append(f"توضیح «{it['name']}» تغییر کرد")
-            if o.get("image") != it.get("image"):
-                out.append(f"تصویر «{it['name']}» تغییر کرد")
-            for k, v in enumerate(it.get("variants", [])):
-                ov = (o.get("variants") or [])[k] if k < len(o.get("variants") or []) else {}
-                if ov.get("price_rial") != v.get("price_rial"):
-                    out.append(f"قیمت «{it['name']} — {v.get('label')}»: {_fmt_price(ov.get('price_rial'))} ← {_fmt_price(v.get('price_rial'))}")
-                if ov.get("label") != v.get("label"):
-                    out.append(f"عنوان قیمت «{it['name']}»: «{ov.get('label')}» ← «{v.get('label')}»")
-    if "packs" in old or "packs" in new:
-        op = {p["id"]: p for p in (old.get("packs") or {}).get("packs", [])}
-        for p in (new.get("packs") or {}).get("packs", []):
-            o = op.get(p["id"], {})
-            for field, label in (("name", "نام پک"), ("contents", "محتوای پک"), ("image", "تصویر پک")):
-                if o.get(field) != p.get(field):
-                    out.append(f"{label} «{p['name']}» تغییر کرد")
-            if o.get("price_rial") != p.get("price_rial"):
-                out.append(f"قیمت پک «{p['name']}»: {_fmt_price(o.get('price_rial'))} ← {_fmt_price(p.get('price_rial'))}")
-        if (old.get("packs") or {}).get("common") != (new.get("packs") or {}).get("common"):
-            out.append("اقلام مشترک پک‌ها تغییر کرد")
-    for name, label in (("site", "اطلاعات سایت"), ("branches", "اطلاعات شعب")):
-        if (name in old or name in new) and old.get(name) != new.get(name):
-            out.append(f"{label} تغییر کرد")
-    for kind, label in (("texts", "متن"), ("images", "تصویر صفحه")):
-        o, n = old.get(kind) or {}, new.get(kind) or {}
-        for key in sorted(set(o) | set(n)):
-            if o.get(key) != n.get(key):
-                page = key.split(".")[0]
-                out.append(f"{label} در «{PAGE_LABELS.get(page, page)}» تغییر کرد")
     return out

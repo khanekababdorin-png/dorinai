@@ -14,8 +14,10 @@ from apps.branch.services import BusinessError
 from apps.branch.tests import PW, make_users
 from apps.core.models import AuditLog
 from . import services
+from .build import Site
 from .models import SiteDraft, SiteImage, SiteRelease
 
+SOLTANI = "dish.soltani.price.با برنج"
 TMP = tempfile.mkdtemp(prefix="dorin-test-website-")
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
 
@@ -39,16 +41,13 @@ class WebsiteTests(TestCase):
         self.client.logout()
         self.client.post(reverse("accounts:login"), {"username": user.username, "password": PW})
 
-    def menu_post(self, **over):
-        draft = services.get_draft()
-        data = {}
-        for it in draft.content["menu"]["items"]:
-            data[f"name-{it['id']}"] = it["name"]
-            data[f"desc-{it['id']}"] = it["description"]
-            for k, v in enumerate(it["variants"]):
-                data[f"price-{it['id']}-{k}"] = str(v["price_rial"])
-        data.update(over)
-        return self.client.post("/owner/website/menu/", data)
+    def menu_post(self, over=None):
+        """The menu form as the browser sends it: every field, with the changed ones on top."""
+        data = {f.key: f.value for f in services.draft_site().fields.values() if f.group == "menu-data" and f.kind != "photo"}
+        return self.client.post("/owner/website/menu/", {**data, **(over or {})})
+
+    def set(self, key, value):
+        return self.client.post("/owner/website/save/", {"key": key, "value": value})
 
     def publish(self, confirm=True, note="آزمون"):
         with self.captureOnCommitCallbacks(execute=True):
@@ -76,7 +75,8 @@ class WebsiteTests(TestCase):
     def test_only_owner(self):
         urls = ["/owner/website/", "/owner/website/menu/", "/owner/website/texts/", "/owner/website/images/",
                 "/owner/website/packs/", "/owner/website/info/", "/owner/website/history/", "/owner/website/publish/",
-                "/owner/website/preview/", "/owner/website/preview/menu.html"]
+                "/owner/website/preview/", "/owner/website/preview/menu.html", "/owner/website/edit/",
+                "/owner/website/edit/menu.html", "/owner/website/editor/edit.js", "/owner/website/field/?key=nav.menu"]
         cm = User.objects.create_user("t_cm", password=PW, role=Role.CENTRAL_MANAGER)
         for u in (self.mgr, self.other, cm):
             self.login(u)
@@ -85,18 +85,20 @@ class WebsiteTests(TestCase):
                 self.assertEqual(self.client.get(url).status_code, code, (u.username, url))
             self.assertEqual(self.menu_post().status_code, code)
             self.assertEqual(self.client.post("/owner/website/discard/").status_code, code)
+            self.assertEqual(self.set("nav.menu", "x").status_code, code)
+            self.assertEqual(self.client.post("/owner/website/upload/").status_code, code)
         self.client.logout()
         self.assertEqual(self.client.get("/owner/website/preview/").status_code, 302)
         req = self.client.get("/").wsgi_request
         req.user = self.mgr
         with self.assertRaises(BusinessError):
-            services.update_section(req, "menu", {}, "x")
+            services.save_values(req, {"nav.menu": "x"})
         with self.assertRaises(BusinessError):
             services.publish(req, "", True)
 
     # ---------------------------------------------------------------- draft, preview, publish
     def test_price_change_stays_in_draft_until_explicit_publish(self):
-        r = self.menu_post(**{"price-soltani-0": "18,500,000", "name-barg": "کباب برگ ویژه"})
+        r = self.menu_post({SOLTANI: "18,500,000", "dish.barg.name": "کباب برگ ویژه"})
         self.assertEqual(r.status_code, 302)
         draft = services.get_draft().content
         soltani = next(i for i in draft["menu"]["items"] if i["id"] == "soltani")
@@ -126,12 +128,12 @@ class WebsiteTests(TestCase):
         self.assertTrue(AuditLog.objects.filter(action="website.draft_update", actor=self.owner).exists())
 
     def test_invalid_price_rejected(self):
-        r = self.menu_post(**{"price-soltani-0": "abc"})
+        r = self.menu_post({SOLTANI: "abc"})
         self.assertContains(r, "عدد صحیح")
         self.assertFalse(services.has_unpublished_changes())
 
     def test_discard_draft(self):
-        self.menu_post(**{"price-soltani-0": "1"})
+        self.menu_post({SOLTANI: "1"})
         self.client.post("/owner/website/discard/")
         self.assertFalse(services.has_unpublished_changes())
         self.assertTrue(AuditLog.objects.filter(action="website.draft_discard").exists())
@@ -144,8 +146,8 @@ class WebsiteTests(TestCase):
     # ---------------------------------------------------------------- texts
     def test_text_override_baked_escaped_and_published(self):
         slot = services.text_slots("index")[0]                     # hero title
-        r = self.client.post("/owner/website/texts/", {f"t-{slot.key}": "طعم <b>اصیل</b> دُرین"})
-        self.assertEqual(r.status_code, 302)
+        r = self.set(slot.key, "طعم <b>اصیل</b> دُرین")
+        self.assertEqual(r.json(), {"ok": True, "warning": ""})
         html = self.client.get("/owner/website/preview/index.html").content.decode()
         self.assertIn("طعم &lt;b&gt;اصیل&lt;/b&gt; دُرین", html)  # plain text only, never HTML
         self.assertNotIn(slot.text, html.split("<main", 1)[1].split("</main>", 1)[0])
@@ -155,7 +157,7 @@ class WebsiteTests(TestCase):
         self.assertIn("طعم &lt;b&gt;اصیل&lt;/b&gt; دُرین", exported)
         self.assertNotIn("__preview__", exported)
         # going back to the original text removes the override
-        self.client.post("/owner/website/texts/", {f"t-{slot.key}": slot.text})
+        self.set(slot.key, slot.text)
         self.assertEqual(services.get_draft().content["texts"], {})
 
     def test_export_and_preview_leave_out_working_files(self):
@@ -169,7 +171,7 @@ class WebsiteTests(TestCase):
         self.assertFalse(services._excluded(Path("assets/css/theme.css")))
         self.assertIsNone(services.render_path(services.get_draft().content, "CLAUDE.md"))
         slot = services.text_slots("index")[0]
-        self.client.post("/owner/website/texts/", {f"t-{slot.key}": "متن آزمون خروجی"})
+        self.set(slot.key, "متن آزمون خروجی")
         self.publish()
         out = services.release_dir(SiteRelease.objects.get())
         names = {p.relative_to(out).as_posix() for p in out.rglob("*")}
@@ -194,7 +196,7 @@ class WebsiteTests(TestCase):
             html = self.client.get(link_page).content.decode()
             self.assertNotIn('target="_blank" rel="noopener">پیش', html)                     # stays in the app window
         slot = services.text_slots("index")[0]
-        self.client.post("/owner/website/texts/", {f"t-{slot.key}": "متن آزمون بازگشت"})
+        self.set(slot.key, "متن آزمون بازگشت")
         self.publish()
         out = services.release_dir(SiteRelease.objects.get())
         for p in out.rglob("*"):
@@ -220,7 +222,7 @@ class WebsiteTests(TestCase):
         self.assertIsNone(services.render_path(services.get_draft().content, "host-only/SITE-FEED-CONTRACT.md"))
         self.assertEqual(self.client.get("/owner/website/preview/host-only/SITE-FEED-CONTRACT.md").status_code, 404)
         slot = services.text_slots("index")[0]
-        self.client.post("/owner/website/texts/", {f"t-{slot.key}": "متن آزمون host-only"})
+        self.set(slot.key, "متن آزمون host-only")
         self.publish()
         out = services.release_dir(SiteRelease.objects.get())
         names = {p.relative_to(out).as_posix() for p in out.rglob("*")}
@@ -235,28 +237,28 @@ class WebsiteTests(TestCase):
 
     def test_footer_text_applies_to_every_page(self):
         foot = next(s for s in services.text_slots("index") if s.area == "footer" and "۱۱:۳۰" in s.text)
-        import hashlib
-        fid = "footer-" + hashlib.sha1(foot.text.encode("utf-8")).hexdigest()[:10]
-        self.client.post("/owner/website/texts/", {f"t-{fid}": "همه‌روزه ۱۲ تا ۲۴"})
+        self.set(foot.key, "همه‌روزه ۱۲ تا ۲۴")
         texts = services.get_draft().content["texts"]
         pages_with = {k.split(".")[0] for k, v in texts.items() if v["value"] == "همه‌روزه ۱۲ تا ۲۴"}
-        self.assertGreaterEqual(len(pages_with), 5)
+        self.assertEqual(pages_with, set(services.pages()))
 
     def test_stale_override_not_applied(self):
         doc = services.source_html("index")
         slot = services.text_slots("index", doc)[0]
         content = {"texts": {slot.key: {"orig": "متنی که دیگر در صفحه نیست", "value": "جدید"}}, "images": {}}
-        self.assertNotIn("جدید", services.bake_page("index", content, doc))
-        self.assertEqual(services.stale_overrides(content), [("texts", slot.key)])
+        site = Site({**services.default_content(), **content})
+        self.assertNotIn("جدید", site.page("index"))
+        self.assertEqual([x.path for x in site.left_out], [("texts", slot.key)])
 
     # ---------------------------------------------------------------- images
     def test_image_upload_validation_and_assignment(self):
-        r = self.client.post("/owner/website/images/", {"file": SimpleUploadedFile("x.png", b"<svg/>"), "title": ""})
+        r = self.client.post("/owner/website/upload/", {"file": SimpleUploadedFile("x.png", b"<svg/>")})
+        self.assertEqual((r.status_code, r.json()["ok"]), (400, False))
         self.assertEqual(SiteImage.objects.count(), 0)
-        self.client.post("/owner/website/images/", {"file": SimpleUploadedFile("hero.png", PNG), "title": "قهرمان"})
-        img = SiteImage.objects.get()
         slot = services.image_slots("index")[0]
-        self.client.post("/owner/website/images/", {f"img-{slot.key}": img.site_path, "img-item:soltani": img.site_path})
+        self.client.post("/owner/website/upload/", {"file": SimpleUploadedFile("hero.png", PNG), "key": slot.key})
+        img = SiteImage.objects.get()
+        self.set("dish.soltani.image", img.site_path)
         draft = services.get_draft().content
         self.assertEqual(draft["images"][slot.key]["value"], img.site_path)
         self.assertEqual(next(i for i in draft["menu"]["items"] if i["id"] == "soltani")["image"], img.site_path)
@@ -266,12 +268,12 @@ class WebsiteTests(TestCase):
         self.assertEqual((out / img.site_path).read_bytes(), PNG)
         self.assertIn(img.site_path, (out / "index.html").read_text(encoding="utf-8"))
         # an invalid path is refused
-        self.client.post("/owner/website/images/", {f"img-{slot.key}": "../../../etc/passwd"})
+        self.assertEqual(self.set(slot.key, "../../../etc/passwd").status_code, 400)
         self.assertEqual(services.get_draft().content["images"][slot.key]["value"], img.site_path)
 
     # ---------------------------------------------------------------- history and preview safety
     def test_history_and_release_preview(self):
-        self.menu_post(**{"price-soltani-0": "18,000,000"})
+        self.menu_post({SOLTANI: "18,000,000"})
         self.publish(note="نسخه‌ی اول")
         page = self.client.get("/owner/website/history/").content.decode()
         self.assertIn("نسخه‌ی اول", page)
@@ -283,7 +285,7 @@ class WebsiteTests(TestCase):
     def test_package_never_replaces_host_files(self):
         """The reviews form, review inbox, visit counter and host config stay on the host: never in a package."""
         self.assertEqual(list(services.source_dir().glob("*.php")), [])
-        self.menu_post(**{"price-soltani-0": "18,000,000"})
+        self.menu_post({SOLTANI: "18,000,000"})
         self.publish()
         out = services.release_dir(SiteRelease.objects.get())
         names = {p.relative_to(out).as_posix() for p in out.rglob("*")}

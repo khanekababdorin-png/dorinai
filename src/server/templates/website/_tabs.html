@@ -1,11 +1,10 @@
-<nav class="tabs site-tabs" aria-label="بخش‌های محتوای سایت">
+<nav class="tabs site-tabs" aria-label="بخش‌های سایت">
   {% url 'website:home' as u %}<a href="{{ u }}"{% if request.path == u %} class="is-active"{% endif %}>وضعیت</a>
+  <a href="{% url 'website:edit' %}">✎ ویرایش روی سایت</a>
   {% url 'website:menu' as u %}<a href="{{ u }}"{% if request.path == u %} class="is-active"{% endif %}>منو و قیمت‌ها</a>
   {% url 'website:packs' as u %}<a href="{{ u }}"{% if request.path == u %} class="is-active"{% endif %}>پک‌های VIP</a>
-  {% url 'website:texts' as u %}<a href="{{ u }}"{% if request.path == u %} class="is-active"{% endif %}>متن صفحات</a>
-  {% url 'website:images' as u %}<a href="{{ u }}"{% if request.path == u %} class="is-active"{% endif %}>تصاویر</a>
-  {% url 'website:info' as u %}<a href="{{ u }}"{% if request.path == u %} class="is-active"{% endif %}>شعب و ساعات</a>
-  {% url 'website:history' as u %}<a href="{{ u }}"{% if request.path == u %} class="is-active"{% endif %}>تاریخچه</a>
+  {% url 'website:info' as u %}<a href="{{ u }}"{% if request.path == u %} class="is-active"{% endif %}>شعبه‌ها و تماس</a>
+  {% url 'website:texts' as u %}<a href="{{ u }}"{% if request.path == u %} class="is-active"{% endif %}>متن‌ها</a>
+  {% url 'website:images' as u %}<a href="{{ u }}"{% if request.path == u %} class="is-active"{% endif %}>عکس‌ها</a>
+  {% url 'website:history' as u %}<a href="{{ u }}"{% if request.path == u %} class="is-active"{% endif %}>نسخه‌ها</a>
 </nav>
-<p class="muted small">همه‌ی تغییرات اول در <strong>پیش‌نویس</strong> ذخیره می‌شوند و روی سایت عمومی اثری ندارند تا «انتشار در سایت» را بزنید.
-  <a href="{% url 'website:preview' %}">پیش‌نمایش پیش‌نویس</a></p>

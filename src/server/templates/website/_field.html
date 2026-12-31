@@ -1,0 +1,7 @@
+{% load fa %}<div class="field{% if r.f.changed %} is-changed{% endif %}{% if r.f.kind == 'price' %} amount-wrap{% endif %}">
+  <label for="i-{{ r.f.key }}">{{ r.f.label }}{% if r.f.kind == 'price' %} (ریال){% endif %}{% if r.f.changed and mark != 'no' %} <span class="pill pill--warn">عوض شده</span>{% endif %}</label>
+  {% if r.long %}<textarea id="i-{{ r.f.key }}" name="{{ r.f.key }}" rows="{% if r.f.kind == 'lines' %}4{% else %}2{% endif %}">{{ r.raw }}</textarea>
+  {% else %}<input id="i-{{ r.f.key }}" type="text" name="{{ r.f.key }}" value="{{ r.raw }}"{% if r.f.kind == 'price' %} class="amount" dir="ltr" inputmode="numeric" autocomplete="off"{% elif r.f.kind == 'phone' %} dir="ltr" inputmode="tel"{% elif r.f.kind == 'url' or r.f.kind == 'geo' %} dir="ltr"{% endif %}>{% endif %}
+  {% if r.f.kind == 'price' %}<div class="amount-preview" aria-live="polite"></div>{% endif %}
+  {% if r.help %}<div class="field__help">{{ r.help }}</div>{% endif %}
+</div>

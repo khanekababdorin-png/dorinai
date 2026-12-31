@@ -140,6 +140,15 @@ def mark_read(user, message):
     MessageRecipient.objects.filter(message=message, user=user, read_at__isnull=True).update(read_at=timezone.now())
 
 
+def seen(user, message) -> list:
+    """T-107c (owner, D-128) — «دیده شد»: for the SENDER of `message` only, one row per recipient in the order they were
+    chosen: {name, at} (`at` None = not seen yet). Anybody else gets nothing. The time is the recipient's own
+    MessageRecipient.read_at; the owner or a partner reading other people's messages has no such row, so it never counts."""
+    if message.sender_id != user.pk:
+        return []
+    return [{"name": person_label(r.user), "at": r.read_at} for r in sorted(message.recipients.all(), key=lambda r: r.pk)]
+
+
 def conversation(user, message):
     """The messages of the same conversation this user may see, oldest first."""
     root = message.root_id or message.pk

@@ -1,0 +1,2 @@
+{% load fa %}{# T-107c (owner, D-128): «دیده شد» under a message, for its sender only (files.messaging.seen) #}
+{% if seen %}<span class="msg-seen">{% if seen|length == 1 %}{% with s=seen.0 %}{% if s.at %}دیده شد · {{ s.at|jdatetime }}{% else %}هنوز دیده نشده{% endif %}{% endwith %}{% else %}{% for s in seen %}<span class="msg-seen__one"><bdi dir="rtl">{{ s.name }}</bdi>: {% if s.at %}دیده شد · {{ s.at|jdatetime }}{% else %}هنوز دیده نشده{% endif %}</span>{% endfor %}{% endif %}</span>{% endif %}

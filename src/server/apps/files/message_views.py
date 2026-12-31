@@ -17,11 +17,11 @@ from .views import serve_file
 PER_PAGE = 30
 
 
-def _row(m, *, box, unread=False):
+def _row(m, *, box, unread=False, seen=()):
     """One line of a list. Only the sender and the owner see the names of the recipients (a branch manager never learns
     that another branch got the same message)."""
     people = [messaging.person_label(r.user) for r in m.recipients.all()] if box != "inbox" else []
-    return {"m": m, "from": messaging.person_label(m.sender), "to": people, "unread": unread,
+    return {"m": m, "from": messaging.person_label(m.sender), "to": people, "unread": unread, "seen": seen,
             "url": reverse("msgs:detail", args=[m.pk])}
 
 
@@ -42,7 +42,7 @@ def inbox(request):
 @never_cache
 def sent(request):
     page = Paginator(messaging.sent(request.user).select_related("sender__location"), PER_PAGE).get_page(request.GET.get("page"))
-    return _list(request, "sent", "پیام‌های فرستاده‌شده", page, [_row(m, box="sent") for m in page])
+    return _list(request, "sent", "پیام‌های فرستاده‌شده", page, [_row(m, box="sent", seen=messaging.seen(request.user, m)) for m in page])
 
 
 @login_required
@@ -96,6 +96,7 @@ def detail(request, pk):
     for x in talk:
         messaging.mark_read(request.user, x)
         x.mine = x.sender_id == request.user.pk
+        x.seen = messaging.seen(request.user, x)                       # T-107c: «دیده شد», for the sender only
         x.from_label = messaging.person_label(x.sender)
         x.to_labels = ([messaging.person_label(r.user) for r in x.recipients.all()]
                        if x.mine or messaging.sees_all(request.user) else [])

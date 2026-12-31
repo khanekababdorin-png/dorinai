@@ -15,7 +15,7 @@
     <li><a class="msg-row{% if r.unread %} msg-row--new{% endif %}" href="{{ r.url }}">
       <span class="msg-row__who">{% if box != "sent" %}<bdi dir="rtl">{{ r.from }}</bdi>{% endif %}{% if box != "inbox" %} به {% for n in r.to %}<bdi dir="rtl">{{ n }}</bdi>{% if not forloop.last %}، {% endif %}{% endfor %}{% endif %}{% if r.unread %} <span class="pill pill--warn">تازه</span>{% endif %}</span>
       <span class="msg-row__text">{{ r.m.text|truncatechars:70 }}</span>
-      <span class="msg-row__when">{{ r.m.created_at|jdatetime }}</span></a></li>
+      <span class="msg-row__when">{{ r.m.created_at|jdatetime }}</span>{% include "files/_seen.html" with seen=r.seen %}</a></li>
   {% empty %}<li class="muted">پیامی نیست.</li>{% endfor %}
   </ul>
   {% include "files/_pager.html" %}

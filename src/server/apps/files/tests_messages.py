@@ -1,17 +1,21 @@
 """T-093c part C (owner, D-111): messages between people, all three branches. Every pair of roles (allowed and refused),
 also with a forged form and by direct address; who sees a message and its files; replies; the unread mark; the owner's
 «همه‌ی پیام‌ها»; and the OLD messages (T-009), seen only by the owner as before. Invented data only."""
+import re
 import tempfile
 
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import connection
 from django.db.models import ProtectedError
 from django.test import TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from apps.accounts.models import Role, User
 from apps.branch.services import BusinessError
 from apps.branch.tests import PW
 from apps.core.models import AuditLog, Location
+from apps.core.templatetags.fa import jdatetime
 from apps.files import messaging, services
 from apps.files.models import BranchMessage, Message, MessageFile
 
@@ -261,3 +265,71 @@ class OldMessagesTests(MsgBase):
             self.login(self.mgr[c])
             self.assertNotIn("قدیمی", self.client.get(f"/branch/{c}/suggest/?field=message.text&q=قد").content.decode())
             self.assertEqual(self.client.post(f"/branch/{c}/files/messages/new/", {"text": "x"}).status_code, 404)
+
+
+class SeenTests(MsgBase):
+    """T-107c part 3 (owner, D-128): the sender sees «دیده شد» with the time, or «هنوز دیده نشده»."""
+
+    def seen(self, sender, m):
+        """(sent list, conversation) as the sender sees them; both pages say the same."""
+        self.login(sender)
+        cut = lambda page: re.findall(r'(?s)<span class="msg-seen">(.*?)</span>\s*(?:</a>|</li>)', page)
+        a, b = cut(self.body("/messages/sent/")), cut(self.body(f"/messages/{m.pk}/"))
+        self.assertEqual(a, b)
+        self.assertEqual(len(a), 1)
+        return a[0]
+
+    def test_one_recipient_every_role(self):
+        for sender, to in ((self.owner, self.cm), (self.p1, self.mgr["fatemi"]), (self.cm, self.mgr["shahin"]),
+                           (self.mgr["shahrara"], self.cm), (self.acct, self.owner)):
+            m = messaging.send(req(sender), to=[to], text=f"سلام {sender.username}")
+            self.assertEqual(self.seen(sender, m).strip(), "هنوز دیده نشده")
+            self.login(to)
+            page = self.body(f"/messages/{m.pk}/")
+            self.assertNotIn("msg-seen", page)                               # the receiver sees nothing of it
+            at = m.recipients.get().read_at
+            self.assertIn("دیده شد · " + jdatetime(at), self.seen(sender, m))
+            self.login(to)
+            self.body(f"/messages/{m.pk}/")
+            self.assertEqual(m.recipients.get().read_at, at)                  # the first time stays
+
+    def test_several_recipients_by_name(self):
+        m = messaging.send(req(self.cm), to=[self.mgr["shahin"], self.mgr["fatemi"], self.p1], text="به چند نفر")
+        self.login(self.mgr["fatemi"])
+        self.assertNotIn("شاهین", self.body(f"/messages/{m.pk}/").split('class="msg-list"')[1])
+        html = self.seen(self.cm, m)
+        rows = dict(re.findall(r'<bdi dir="rtl">(.*?)</bdi>: (.*?)</span>', html + "</span>"))
+        self.assertEqual(set(rows), {messaging.person_label(u) for u in (self.mgr["shahin"], self.mgr["fatemi"], self.p1)})
+        for u in (self.mgr["shahin"], self.p1):
+            self.assertEqual(rows[messaging.person_label(u)], "هنوز دیده نشده")
+        self.assertIn("دیده شد", rows[messaging.person_label(self.mgr["fatemi"])])
+
+    def test_a_reply_and_reading_by_the_owner_or_a_partner(self):
+        m = messaging.send(req(self.cm), to=[self.mgr["shahin"]], text="سؤال")
+        for u in (self.owner, self.p2):
+            self.login(u)
+            self.body("/messages/all/")
+            self.assertNotIn("msg-seen", self.body(f"/messages/{m.pk}/") + self.body("/messages/all/"))
+        self.assertEqual(self.seen(self.cm, m).strip(), "هنوز دیده نشده")
+        self.login(self.mgr["shahin"])
+        self.client.post(f"/messages/{m.pk}/", {"text": "جواب"})
+        reply = Message.objects.get(text="جواب")
+        page = self.body(f"/messages/{reply.pk}/")
+        self.assertEqual(page.count('class="msg-seen"'), 1)                   # only under my own message
+        self.assertIn("هنوز دیده نشده", page)
+        self.login(self.cm)
+        self.body(f"/messages/{reply.pk}/")
+        self.login(self.mgr["shahin"])
+        self.assertIn("دیده شد ·", self.body(f"/messages/{reply.pk}/"))
+        self.assertEqual(messaging.seen(self.owner, reply), [])
+
+    def test_the_list_needs_no_query_per_row(self):
+        self.login(self.cm)
+        counts = []
+        for n in (1, 8):
+            for i in range(n):
+                messaging.send(req(self.cm), to=[self.mgr["shahin"], self.p1], text=f"x{n}{i}")
+            with CaptureQueriesContext(connection) as q:
+                self.body("/messages/sent/")
+            counts.append(len(q))
+        self.assertEqual(counts[0], counts[1])

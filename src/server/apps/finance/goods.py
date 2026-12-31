@@ -30,7 +30,7 @@ from django.utils import timezone
 
 from apps.accounts.forms import PARTNER_OWN_LETTERS
 from apps.branch.services import BusinessError, check_edit_day
-from apps.core import audit, jalali
+from apps.core import audit, jalali, once
 from apps.core.db import lock_location
 from apps.core.models import Location
 from .models import GoodsExit, SourceExit
@@ -152,10 +152,6 @@ def save(request, *, letter, item, day: date, qty, note="", client_token=None) -
     place = place_for(letter)
     if not can_record(user, letter, place):
         raise BusinessError("ثبت خروج کالا برای این شخص برای شما مجاز نیست.")
-    if client_token:
-        old = GoodsExit.objects.filter(client_token=client_token, created_by=user).first()
-        if old is not None:
-            return old                               # a double submit returns the first record, never a second one
     if item is None or not items().filter(pk=item.pk).exists():
         raise BusinessError("کالا را از فهرست انتخاب کنید.")
     try:
@@ -168,10 +164,17 @@ def save(request, *, letter, item, day: date, qty, note="", client_token=None) -
         raise BusinessError("تاریخ را انتخاب کنید.")
     _check_day(user, place, day)
     lock_location(place)
+    # T-107a part 3 (D-126): AFTER the lock — of two simultaneous submits the second one finds the first record (was: a
+    # unique error, page 500)
+    old = once.first_record(GoodsExit, client_token, user, lambda x: (
+        x.title == letter and x.item_id == item.pk and x.exit_date == day and x.qty == qty
+        and x.note == (note or "").strip()[:300]))
+    if old is not None:
+        return old
     price = unit_price(item, day)
     g = GoodsExit.objects.create(location=place, title=letter, item=item, exit_date=day, unit=item.unit, qty=qty,
                                  unit_price=price, value=value_of(qty, price), note=(note or "").strip()[:300],
-                                 created_by=user, client_token=client_token or None)
+                                 created_by=user, client_token=once.clean(client_token))
     audit.log(request, "goods_exit.create", obj=g, location=place, after=g.snapshot(),
               summary=f"خروج کالا {g.get_title_display()}: {item.name} {qty.normalize():f} — "
                       f"{jalali.format_input(day)} — " + (f"{g.value:,} ریال" if g.priced else NO_PRICE))

@@ -22,7 +22,7 @@ from apps.branch.forms import ExpenseForm, VoidForm
 from apps.branch.models import Expense, PaymentSource, PersonAccount
 from apps.branch.services import BusinessError, can_edit_day
 from apps.central import services as central_services
-from apps.core import audit, jalali, prewarn
+from apps.core import audit, jalali, once, prewarn
 from apps.core.deleted import hide_deleted
 from apps.core.models import AuditLog, Location
 from apps.core.names import OWNER
@@ -177,12 +177,15 @@ def exit_form(request, pk):
         messages.error(request, f"برای منبع «{src.name}» هیچ شخصی مجاز به خروج نیست.")
         return redirect(_sources_url(loc, ex.exit_date if ex else _day(request)))
     form = ExitForm(request.POST or None, initial=initial, titles=titles)
+    used = False
     if request.method == "POST" and form.is_valid():
         d = form.cleaned_data
         try:
             ex = services.save_exit(request, location=loc, source=src, exit_obj=ex, day=d["exit_date"],
-                                    title=d["title"], amount=d["amount"], note=d["note"])
+                                    title=d["title"], amount=d["amount"], note=d["note"],
+                                    client_token=request.POST.get("client_token"))
         except BusinessError as e:
+            used = isinstance(e, once.FormUsed)
             form.add_error(None, str(e))
         else:
             messages.success(request, "خروج ثبت شد و فقط از موجودی همین منبع کم شد.")
@@ -190,7 +193,8 @@ def exit_form(request, pk):
             return redirect(_sources_url(loc, ex.exit_date))
     day = form.cleaned_data.get("exit_date") if form.is_bound and form.is_valid() else initial["exit_date"]
     return render(request, "finance/exit_form.html", {
-        "form": form, "source": src, "exit": ex, "available": services.computed_balance(src, day, ex.pk if ex else None),
+        "form": form, "source": src, "exit": ex,
+        "form_token": (not used and request.POST.get("client_token")) or once.new(), "available": services.computed_balance(src, day, ex.pk if ex else None),
         "history": AuditLog.objects.filter(object_type="SourceExit", object_id=str(ex.pk)).select_related("actor") if ex else [],
         "back_url": _sources_url(loc, ex.exit_date if ex else day)})
 
@@ -485,6 +489,7 @@ def _render_card(request, source, day, post=None, errors=None, open_form="", dup
         "past": cards.past_days(source, day, ledger=ledger, today=today), "can_edit_day": edit_day,
         "exit_titles": services.exit_titles(loc, source=source, user=request.user) if edit_day else [],   # T-074
         **(_staff_context(loc, day) if edit_day and source.is_active else {}),
+        "form_token": (post or {}).get("client_token") or once.new(),              # T-107a part 3 (one form = one record)
         "pay_form": pay_form, "post": post or {}, "errors": errors or {}, "open_form": open_form,
         "real_obj": services.current_real(source, day), "duplicates": duplicates or [], "prewarn": prewarn})
 
@@ -548,13 +553,14 @@ def card_save(request, pk):
             cat = (p.get("category") or "").strip()
             gate = prewarn.Gate(request, prechecks.expense(request.user, loc, source, day, amount, cat),
                                 {"a": action, "d": day, "m": amount, "c": cat, "s": source.pk})
-            if not gate.passed:
+            if not gate.passed and once.find(Expense, p.get("client_token"), request.user) is None:     # T-107a part 3
                 return _render_card(request, source, day, post=p, open_form="expense", prewarn=gate)
             with transaction.atomic():
                 e = cards.create_expense(request, loc, source=source, day=day, amount=amount,
                                          category=p.get("category", ""), description=p.get("description", ""),
-                                         note=p.get("note", ""))
-                gate.record(request, e, loc)
+                                         note=p.get("note", ""), client_token=p.get("client_token"))
+                if not once.is_repeat(e):
+                    gate.record(request, e, loc)
             messages.success(request, f"هزینه‌ی {format_amount(e.amount)} ریال ثبت شد ({e.category}).")
             if not any(w.code == "balance" for w in gate.warns):         # never two warnings for one thing
                 _warn(request, services.expense_balance_warning(e))
@@ -605,7 +611,7 @@ def card_save(request, pk):
                                             "دوباره «ثبت پرداخت پرسنل» را بزنید. چیزی ذخیره نشد.", q)
             parts, msgs = personnel.record_staff_payment(
                 request, location=loc, employee=emp, kind=p["kind"], source=source, day=day, amount=amount,
-                salary_month=month, note=p.get("note", ""), shown=shown)
+                salary_month=month, note=p.get("note", ""), shown=shown, client_token=p.get("client_token"))
             messages.success(request, "؛ ".join(f"{e.description}: {format_amount(e.amount)} ریال" for e in parts) +
                              f" ثبت شد — از «{source.card_label}» کم شد و در حساب حقوق او آمد.")
             for m in msgs:
@@ -621,12 +627,13 @@ def card_save(request, pk):
             services.check_exit_write(request.user, title)               # the existing block first (never a warning)
             gate = prewarn.Gate(request, prechecks.partner_exit(request.user, loc, source, day, amount, title),
                                 {"a": action, "d": day, "m": amount, "t": title, "s": source.pk})
-            if not gate.passed:                                          # T-104 part 3e: warn before saving
-                return _render_card(request, source, day, post=p, open_form="exit", prewarn=gate)
+            if not gate.passed and once.find(SourceExit, p.get("client_token"), request.user) is None:
+                return _render_card(request, source, day, post=p, open_form="exit", prewarn=gate)     # T-104 part 3e
             with transaction.atomic():
                 ex = services.save_exit(request, location=loc, source=source, day=day, title=title, amount=amount,
-                                        note=p.get("note", ""))
-                gate.record(request, ex, loc, texts=False)     # exit figures never kept in the log
+                                        note=p.get("note", ""), client_token=p.get("client_token"))
+                if not once.is_repeat(ex):
+                    gate.record(request, ex, loc, texts=False)     # exit figures never kept in the log
             messages.success(request, "خروج ثبت شد و فقط از موجودی همین کارت کم شد.")
             if not any(w.code == "balance" for w in gate.warns):
                 _warn(request, services.source_balance_warning(source, day, "خروج"))
@@ -647,6 +654,9 @@ def card_save(request, pk):
         if getattr(e, "quote", None) is not None:              # T-107a: the form opens again with the new figure
             from apps.personnel.payment_views import refill
             p = refill(p, e.quote)
+        if isinstance(e, once.FormUsed):                       # T-107a part 3: open again with a fresh token
+            p = p.copy()
+            p["client_token"] = once.new()
         return _render_card(request, source, day, post=p, errors=errors, open_form=action)
     # T-060 (owner, D-073): month-to-date card shortage above its allowance = a warning (never blocks); the owner sees
     # it live on the owner dashboard (replaces the daily card warning of D-066)

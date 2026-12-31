@@ -20,7 +20,8 @@ from django.utils import timezone
 
 from apps.branch import services as branch_services
 from apps.branch.models import Expense, PaymentSource
-from apps.core import audit
+from apps.core import audit, once
+from apps.core.db import lock_location
 from apps.core.money import format_amount
 from apps.core.names import OWNER
 from . import services
@@ -156,14 +157,23 @@ def past_days(source, day, n=PAST_DAYS, ledger=None, today=None):
 # ------------------------------------------------------------------ writing
 
 def create_expense(request, location, *, source, day, amount, category, description, note="", employee=None,
-                   salary_month=None, staff_split=""):
+                   salary_month=None, staff_split="", client_token=None):
     """The same steps as branch.views.expense_create (no new rule): edit window, employee link, audit, owner review.
-    T-037 (owner, D-047): the category is OPTIONAL for now (T-029 made it mandatory); suggestions stay."""
+    T-037 (owner, D-047): the category is OPTIONAL for now (T-029 made it mandatory); suggestions stay.
+    T-107a (D-126): `client_token` = the form's one-time token; call inside a transaction (the branch is locked first)."""
     from apps.branch import review
     from apps.personnel import services as personnel_services
     category, description = category.strip()[:80], description.strip()[:300]
     if not description:
         description = category or f"هزینه از {source.card_label}"
+    if once.clean(client_token):
+        lock_location(location)
+        old = once.first_record(Expense, client_token, request.user, lambda x: (
+            x.location_id == location.pk and x.payment_source_id == source.pk and x.expense_date == day
+            and x.amount == amount and x.category == category
+            and (x.employee_id is not None or x.description == description)))
+        if old is not None:
+            return old
     branch_services.check_edit_day(request.user, location, day)
     if not source.is_active:
         branch_services.soft("این کارت غیرفعال است.")
@@ -173,6 +183,7 @@ def create_expense(request, location, *, source, day, amount, category, descript
                 expense_time=timezone.localtime().time().replace(second=0, microsecond=0),
                 amount=amount, category=category, description=description, payment_source=source,
                 source_note=note.strip()[:150] if source.requires_note else "", created_by=request.user)
+    e.client_token = once.clean(client_token)
     e.staff_split = staff_split    # T-042: the two rows of one split staff payment share this token
     e.employee = employee      # T-039: the «پرسنل» form names the person (also one who left, for the final settlement)
     personnel_services.link_expense(e, salary_month)

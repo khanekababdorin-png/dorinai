@@ -49,7 +49,7 @@ from django.utils import timezone
 from apps.branch.models import Expense
 from apps.branch.services import (BusinessError, soft, can_edit_day, check_future_day, edit_window_message,
                                   future_allowed)
-from apps.core import appsettings, audit, jalali
+from apps.core import appsettings, audit, jalali, once
 from apps.core.db import lock_location
 from apps.core.deleted import hide_deleted
 from apps.core.models import Location
@@ -1211,6 +1211,15 @@ def plan_staff_payment(employee, kind, day, amount, salary_month=None, shown=Non
         f"{format_amount(amount - rem)} ریال «مساعده»ی این ماه ثبت شد (دو ردیف، یک پرداخت)."]
 
 
+def _payment_of(expense, repeat=False):
+    """The live rows of the one payment `expense` is part of, in the order they were saved."""
+    rows = (list(Expense.objects.filter(staff_split=expense.staff_split, location=expense.location_id, is_void=False)
+                 .order_by("pk")) if expense.staff_split else [expense])
+    for r in rows:
+        r.is_repeat = repeat
+    return rows
+
+
 def _checked_quote(employee, day, salary_month, shown):
     q = full_settlement(employee, day, salary_month)
     if shown is not None and shown != q.amount:
@@ -1228,7 +1237,7 @@ def _lower_note(q, amount):
 
 @transaction.atomic
 def record_staff_payment(request, *, location, employee, kind, source, day, amount, salary_month=None, note="",
-                         shown=None):
+                         shown=None, client_token=None):
     """T-039 (owner, D-049) + T-042 (D-051) — THE ONE way to record «مساعده» / «تسویه حقوق» / «تسویه حقوق کامل» from
     the cards page («پرسنل») or from the person's page. Each record is an ordinary expense of `source` named
     «مساعده {نام}» / «تسویه حقوق {نام}» / «تسویه حقوق کامل {نام}», linked to the employee: it lowers the source's
@@ -1247,6 +1256,12 @@ def record_staff_payment(request, *, location, employee, kind, source, day, amou
         raise BusinessError("مبلغ باید بیشتر از صفر باشد.")
     lock_location(location)          # T-107a: two payments at once never both see the same remaining
     employee = Employee.objects.select_for_update().get(pk=employee.pk)
+    # T-107a part 3 (D-126): one form = one PAYMENT; the first row of a split one holds the token
+    old = once.first_record(Expense, client_token, request.user, lambda x: (
+        x.employee_id == employee.pk and x.payment_source_id == source.pk and x.expense_date == day
+        and (amount is None or sum(p.amount for p in _payment_of(x)) == amount)))
+    if old is not None:
+        return _payment_of(old, repeat=True), []
     parts, notes = plan_staff_payment(employee, kind, day, amount, salary_month, shown)
     token = uuid.uuid4().hex if len(parts) > 1 else ""
     out = []
@@ -1255,7 +1270,7 @@ def record_staff_payment(request, *, location, employee, kind, source, day, amou
         e = cards.create_expense(request, location, source=source, day=day, amount=amt, category=STAFF_CATEGORY,
                                  description=f"{prefix} {employee.payee_label}", note=note, employee=employee,
                                  salary_month=sm if emp_kind == Expense.EmployeeKind.SETTLEMENT else None,
-                                 staff_split=token)
+                                 staff_split=token, client_token=client_token if not out else None)
         if e.employee_id != employee.pk or e.employee_kind != emp_kind:     # never a payment that is not on the person
             raise BusinessError("پرداخت به حساب این کارمند وصل نشد؛ نام کارمند را بررسی کنید.")
         out.append(e)

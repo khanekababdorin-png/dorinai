@@ -108,6 +108,8 @@ class Expense(VoidableModel):
     # payment split into «تسویه حقوق» of last month + «مساعده» of this month (shown together in the person's window).
     salary_full = models.BooleanField("تسویه حقوق کامل", default=False)
     staff_split = models.CharField("پرداخت دوبخشی", max_length=32, blank=True, default="")
+    # T-107a part 3 (D-126): one form = one record (apps/core/once.py); of a split staff payment the first row holds it
+    client_token = models.CharField(max_length=64, null=True, blank=True, unique=True, editable=False)
 
     class Meta:
         ordering = ["-expense_date", "-expense_time", "-id"]

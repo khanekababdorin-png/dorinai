@@ -12,7 +12,7 @@ from django.utils import timezone
 
 from apps.accounts.permissions import branch_access, owner_required
 from apps.branch.services import BusinessError, future_allowed as branch_future_allowed
-from apps.core import jalali
+from apps.core import jalali, once
 from apps.core.models import AuditLog
 from apps.core.names import OWNER, named
 from . import documents, services
@@ -397,6 +397,7 @@ def _pay_context(request, e, departed, post=None, error=""):
             "month_default": (post or {}).get("salary_month") or "%d/%02d" % services.default_salary_month(today),
             "left": departed is not None,
             "final_label": services.month_label(*services.month_of(departed.end_date)) if departed else "",
+            "form_token": (post or {}).get("client_token") or once.new(),       # T-107a part 3
             "post": post or {}, "today": today}
 
 
@@ -439,9 +440,14 @@ def employee_pay(request, pk):
             raise BusinessError("منبع پرداخت (کارت / نقد) را انتخاب کنید.")
         parts, msgs = services.record_staff_payment(
             request, location=request.location, employee=e, kind=p.get("kind", ""), source=src, day=day,
-            amount=amount, salary_month=services.parse_month(p.get("salary_month")), note=p.get("note", ""), shown=shown)
+            amount=amount, salary_month=services.parse_month(p.get("salary_month")), note=p.get("note", ""), shown=shown,
+            client_token=p.get("client_token"))
     except services.StaleFigure as err:            # T-107a: nothing saved; the form opens again with the new figure
         return _detail(request, pk, refill(p, err.quote), f"{err} چیزی ذخیره نشد.")
+    except once.FormUsed as err:                   # T-107a part 3: used before with other figures → a fresh token
+        p = p.copy()
+        p["client_token"] = once.new()
+        return _detail(request, pk, p, str(err))
     except BusinessError as err:                   # T-107a: nothing typed is lost
         return _detail(request, pk, p, f"{err} چیزی ذخیره نشد.")
     messages.success(request, "؛ ".join(f"{x.description}: {format_amount(x.amount)} ریال" for x in parts) +

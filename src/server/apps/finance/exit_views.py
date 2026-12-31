@@ -11,7 +11,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from apps.branch.services import BusinessError
-from apps.core import jalali
+from apps.core import jalali, once
 from . import exitshare, goods, shares
 from .forms import GoodsExitForm, ShareOpeningForm
 from .models import GoodsExit, ShareGroup
@@ -63,16 +63,20 @@ def goods_page(request):
                            if goods.can_record(u, d["title"], goods.place_for(d["title"])) else [],
                            {"t": d["title"], "i": getattr(d["item"], "pk", None), "d": d["exit_date"], "q": d["qty"]})
             try:
-                if not gate.passed:
+                if not gate.passed and once.find(GoodsExit, d["client_token"], u) is None:     # T-107a part 3
                     raise _Held
                 from django.db import transaction
                 with transaction.atomic():                               # finance review: save + its mark together
                     g = goods.save(request, letter=d["title"], item=d["item"], day=d["exit_date"], qty=d["qty"],
                                    note=d["note"], client_token=d["client_token"] or None)
-                    gate.record(request, g, g.location, texts=exitshare.real(u))
+                    if not once.is_repeat(g):
+                        gate.record(request, g, g.location, texts=exitshare.real(u))
             except _Held:
                 prewarn_gate = gate
             except BusinessError as e:
+                if isinstance(e, once.FormUsed):
+                    form.data = form.data.copy()
+                    form.data["client_token"] = once.new()
                 form.add_error(None, str(e))
             else:
                 # T-104 (D-123): the real value only for the owner; everyone else ÷ the share

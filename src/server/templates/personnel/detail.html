@@ -19,7 +19,7 @@
     <summary class="act__btn">مساعده / تسویه حقوق</summary>
     <div class="act__body">
   <form method="post" action="{% url 'personnel:pay' request.location.code e.pk %}" class="form form--row" novalidate data-staff-form data-quote-url="{% url 'branch:staff_full_quote' request.location.code %}" data-employee="{{ e.pk }}">
-    {% csrf_token %}
+    {% csrf_token %}<input type="hidden" name="client_token" value="{{ pay.form_token }}">
     {% if pay.error %}<div class="msg msg--error" role="alert">{{ pay.error }}</div>{% endif %}
     {% if pay.left %}
     <div class="field"><label for="pp-kind">نوع</label>

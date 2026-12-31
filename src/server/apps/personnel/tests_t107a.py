@@ -2,6 +2,7 @@
 is edited / voided on one small page. Invented test data only (salary 30,000,000 → a closed month pays 32,000,000)."""
 from datetime import timedelta
 
+from django.test import TransactionTestCase, override_settings
 from django.urls import reverse
 
 from apps.accounts.models import Role, User
@@ -440,3 +441,160 @@ class RoundingTests(T107Base):
         Expense.objects.filter(pk=x.pk).update(amount=1_000)                       # as the old editor left it
         self.assertEqual(lowered_full_payments(), [x])
         self.assertTrue(ps.month_salary(a, *self.prev).settled)                    # nothing is changed by itself
+
+
+class OnceTests(T107Base):
+    """Part 3: one form = one record (apps/core/once.py)."""
+
+    def urls(self, code="fatemi"):
+        return reverse("finance:card_save", args=[code, self.cash(code).pk])
+
+    def forms(self, code="fatemi", token="tok"):
+        """[(url, post, model)] of every form with a token (each with its own token)."""
+        from apps.finance.models import SourceExit
+        e, e2 = self.person(self.locs[code]), self.person(self.locs[code])
+        title = finance.exit_titles(self.locs[code], source=self.cash(code), user=self.owner)[0][0]
+        card = self.urls(code)
+        return [
+            (card, {"action": "expense", "date": self.day, "amount": "1200000", "category": "نان", "client_token": token + "1"}, Expense),
+            (card, {"action": "exit", "date": self.day, "amount": "1300000", "title": title, "client_token": token + "2"}, SourceExit),
+            (card, {"action": "staff", "date": self.day, "employee": e.pk, "kind": "settlement_full", "amount": FULL,
+                    "shown": FULL, "salary_month": self.month(), "client_token": token + "3"}, Expense),
+            (reverse("personnel:pay", args=[code, e2.pk]),
+             {"date": self.day, "kind": "advance", "amount": FULL + 1_000_000, "source": self.cash(code).pk,
+              "client_token": token + "4"}, Expense),                                                   # split: two rows
+            (reverse("branch:expense_create", args=[code]),
+             {"expense_date": self.day, "expense_time": "12:00", "amount": str(1_400_000 + Expense.objects.count()), "description": "آزمون",
+              "payment_source": self.cash(code).pk, "client_token": token + "5"}, Expense)]
+
+    def test_double_tap_one_record_same_message(self):
+        from django.contrib.messages import get_messages
+        for user in (self.mgr["fatemi"], self.owner):
+            self.login(user)
+            for url, post, model in self.forms(token=user.username):
+                if post.get("action") == "exit" and user != self.owner:
+                    continue                                   # this manager may not record an exit (D-093)
+                got = []
+                for _ in range(3):
+                    r = self.client.post(url, post)
+                    self.assertEqual(r.status_code, 302, (url, post, r.content.decode()[:0]))
+                    got.append((model.objects.count(), AuditLog.objects.filter(action__endswith=".create").count(),
+                                [str(m) for m in get_messages(r.wsgi_request)][-1:] and r["Location"]))
+                self.assertEqual(got[0], got[1])
+                self.assertEqual(got[1], got[2])
+        self.assertEqual(Expense.objects.filter(staff_split__gt="").count(), 4)      # 2 people × 2 rows
+
+    @override_settings(PREWARN_ENABLED=True)
+    def test_through_the_warning_window(self):
+        self.login(self.owner)
+        url, post, model = self.forms()[0]
+        self.client.post(url, dict(post, client_token="first"))                      # the same amount, another form
+        held = self.client.post(url, post)
+        self.assertEqual((held.status_code, model.objects.count()), (200, 1))        # today's duplicate warning
+        self.assertContains(held, f'name="client_token" value="{post["client_token"]}"')
+        ok = dict(post, warn_ok=held.context["prewarn"].token)
+        for _ in range(2):
+            self.assertEqual(self.client.post(url, ok).status_code, 302)
+        self.assertEqual(self.client.post(url, post).status_code, 302)               # a late first tap: no second window
+        self.assertEqual(model.objects.count(), 2)                                   # on purpose = two records
+
+    def test_second_waits_for_the_lock_and_finds_the_first(self):
+        """The simultaneous case, step by step: the second request passed every check, then waits for the branch lock;
+        meanwhile the first one is saved. It must return that record."""
+        from unittest import mock
+
+        from apps.core import db
+        self.login(self.owner)
+        real, state = db.lock_location, {"busy": False}
+        for url, post, model in self.forms()[:4]:
+            before = model.objects.count()
+
+            def lock(loc):
+                if not state["busy"]:
+                    state["busy"] = True
+                    self.assertEqual(self.client.post(url, post).status_code, 302)     # the first request, complete
+                return real(loc)
+            state["busy"] = False
+            with mock.patch("apps.finance.cards.lock_location", lock), \
+                    mock.patch("apps.finance.services.lock_location", lock), \
+                    mock.patch("apps.personnel.services.lock_location", lock):
+                self.assertEqual(self.client.post(url, post).status_code, 302, post)
+            self.assertTrue(state["busy"])
+            self.assertEqual(model.objects.count() - before, 2 if post.get("kind") == "advance" else 1)
+
+    def test_goods_exit(self):
+        from unittest import mock
+
+        from apps.core import db
+        from apps.finance import goods
+        from apps.finance.models import GoodsExit
+        item = goods.items().first()
+        letter = next(x for x in ("A", "F", "M") if goods.can_record(self.owner, x, goods.place_for(x)))
+        self.login(self.owner)
+        post = {"title": letter, "item": item.pk, "qty": "1.5", "exit_date": self.day, "client_token": "goods1"}
+        real, state = db.lock_location, {"busy": False}
+
+        def lock(loc):
+            if not state["busy"]:
+                state["busy"] = True
+                goods.save(req(self.owner), letter=letter, item=item, day=self.today, qty="1.5", client_token="goods1")
+            return real(loc)
+        with mock.patch("apps.finance.goods.lock_location", lock):
+            self.assertEqual(self.client.post(reverse("exits:goods"), post).status_code, 302)
+        self.assertEqual(self.client.post(reverse("exits:goods"), post).status_code, 302)
+        self.assertEqual(GoodsExit.objects.count(), 1)
+        r = self.client.post(reverse("exits:goods"), dict(post, qty="2"))            # used before, other figures
+        self.assertContains(r, "قبلاً یک بار ثبت شده")
+        self.assertNotContains(r, 'value="goods1"')
+        self.assertEqual(GoodsExit.objects.count(), 1)
+
+    def test_used_form_with_other_figures_is_not_lost(self):
+        self.login(self.owner)
+        for url, post, model in self.forms():
+            self.client.post(url, post)
+            n = model.objects.count()
+            r = self.client.post(url, dict(post, amount="7700000", shown=""))
+            if post.get("kind") == "settlement_full":
+                continue                                                      # the month is settled: its own message
+            self.assertEqual(r.status_code, 200, post)
+            self.assertContains(r, "قبلاً یک بار ثبت شده")
+            self.assertNotContains(r, f'value="{post["client_token"]}"')
+            self.assertEqual(model.objects.count(), n)
+
+
+class ParallelTests(TransactionTestCase):
+    """Real threads. Needs a database that several connections may write (PostgreSQL, or SQLite in a file)."""
+    serialized_rollback = True
+
+    def test_two_threads_one_record(self):
+        from threading import Barrier, Thread
+
+        from django.db import connection
+        from django.test import Client
+
+        from apps.finance.models import GoodsExit, SourceExit
+        if connection.vendor == "sqlite" and "memory" in str(connection.settings_dict["NAME"]):
+            self.skipTest("in-memory SQLite: one writer only")
+        t = OnceTests("urls")
+        T107Base.setUp(t)
+        from apps.finance import goods
+        forms = t.forms() + [(reverse("exits:goods"), {"title": "A", "item": goods.items().first().pk, "qty": "1",
+                                                       "exit_date": t.day, "client_token": "g"}, GoodsExit)]
+        for url, post, model in forms:
+            clients = [Client(), Client(), Client()]
+            for c in clients:
+                c.force_login(t.owner)
+            before, gate, out = model.objects.count(), Barrier(3), []
+
+            def go(c):
+                gate.wait()
+                try:
+                    out.append(c.post(url, post).status_code)
+                finally:
+                    connection.close()
+            threads = [Thread(target=go, args=(c,)) for c in clients]
+            [x.start() for x in threads]
+            [x.join() for x in threads]
+            self.assertEqual(out, [302] * 3, post)
+            self.assertEqual(model.objects.count() - before, 2 if post.get("kind") == "advance" else 1, post)
+        self.assertEqual(SourceExit.objects.count(), 1)

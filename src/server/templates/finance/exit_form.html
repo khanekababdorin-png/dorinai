@@ -4,7 +4,7 @@
 {% block content %}
 <div class="page-head"><h1>{% if exit %}اصلاح خروج{% else %}ثبت خروج{% endif %} — {{ source.name }}</h1>{% include "branch/_back.html" with url=back_url %}</div>
 <form method="post" class="card form narrow" novalidate{% if form.errors %} data-dirty{% endif %}>
-  {% csrf_token %}
+  {% csrf_token %}{% if not exit %}<input type="hidden" name="client_token" value="{{ form_token }}">{% endif %}
   {% for e in form.non_field_errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
   <p class="hint">موجودی محاسباتی قابل استفاده‌ی «{{ source.name }}»: <strong>{{ available|rial }}</strong> ریال. مبلغ خروج فقط از همین منبع کم می‌شود و در هزینه‌ها حساب نمی‌شود.</p>
   {% for field in form %}{% include "accounts/_field.html" %}{% endfor %}

@@ -10,7 +10,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from apps.accounts.permissions import branch_access
-from apps.core import audit, jalali
+from apps.core import audit, jalali, once
 from apps.core.db import lock_location
 from apps.core.deleted import hide_deleted
 from apps.core.models import AuditLog
@@ -375,11 +375,25 @@ def expense_list(request):
 def expense_create(request):
     loc = request.location
     form = ExpenseForm(request.POST or None, location=loc, initial=_expense_initial())
-    duplicates = []
+    duplicates, token = [], request.POST.get("client_token")
+    done = once.find(Expense, token, request.user)              # T-107a part 3: a second tap = the first record
+    if done is not None and form.is_valid():
+        d = form.cleaned_data
+        if (done.is_void or done.location_id != loc.pk or done.amount != d["amount"]
+                or done.expense_date != d["expense_date"] or done.payment_source != d["payment_source"]):
+            form.add_error(None, "این فرم قبلاً یک بار ثبت شده است و چیز تازه‌ای ذخیره نشد. اگر ثبت دیگری می‌خواهید، "
+                                 "دوباره «ذخیره» را بزنید.")
+            token = None
+        else:
+            messages.success(request, f"هزینه‌ی {format_amount(done.amount)} ریال ثبت شد.")
+            return redirect(f"{_url('branch:expense_list', loc)}?date={jalali.format_input(done.expense_date)}")
     if request.method == "POST" and form.is_valid() and _date_ok(request, form, "expense_date")             and _salary_ok(request, form) and not (duplicates := _duplicates(request, form.cleaned_data)):
         d = form.cleaned_data
         with transaction.atomic():
-            e = Expense(location=loc, expense_date=d["expense_date"], expense_time=d["expense_time"],
+            lock_location(loc)
+            if once.find(Expense, token, request.user) is not None:      # saved while this request waited for the lock
+                return expense_create(request, location_code=loc.code)
+            e = Expense(client_token=once.clean(token), location=loc, expense_date=d["expense_date"], expense_time=d["expense_time"],
                         amount=d["amount"], description=d["description"].strip(),
                         payment_source=d["payment_source"], source_note=d["source_note"].strip(),
                         created_by=request.user)
@@ -396,7 +410,8 @@ def expense_create(request):
         if request.POST.get("next") == "sources":       # tab 2 «خرج‌کردها و موجودی کارت‌ها» (T-007)
             return redirect(f"{_url('finance:sources', loc)}?date={jalali.format_input(e.expense_date)}")
         return redirect(f"{_url('branch:expense_list', loc)}?date={jalali.format_input(e.expense_date)}")
-    return render(request, "branch/expense_form.html", {"form": form, "title": "ثبت هزینه", "duplicates": duplicates})
+    return render(request, "branch/expense_form.html", {"form": form, "title": "ثبت هزینه", "duplicates": duplicates,
+                                                        "form_token": token or once.new()})
 
 
 def _duplicates(request, d):

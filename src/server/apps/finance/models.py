@@ -86,6 +86,8 @@ class SourceExit(VoidableModel):
     note = models.CharField("توضیحات", max_length=300, blank=True)
     updated_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     updated_at = models.DateTimeField(null=True, blank=True)
+    # T-107a part 3 (D-126): one form = one record (apps/core/once.py)
+    client_token = models.CharField(max_length=64, null=True, blank=True, unique=True, editable=False)
 
     class Meta:
         ordering = ["-exit_date", "-id"]

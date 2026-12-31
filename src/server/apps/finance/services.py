@@ -28,7 +28,7 @@ from django.utils import timezone
 from apps.branch.models import CashClosingValue, CashFieldDef, Expense, PaymentSource
 from apps.branch.services import BusinessError, soft, check_edit_day
 from apps.core.db import lock_location, sum_amount
-from apps.core import audit, jalali
+from apps.core import audit, jalali, once
 from apps.core.models import Location
 from apps.core.money import format_amount
 from apps.core.names import LETTERS, OWNER, exit_label, exit_labels, letter_name, named
@@ -749,7 +749,7 @@ def central_expense_exits(day: date, locations):
 
 
 @transaction.atomic
-def save_exit(request, *, location, source, exit_obj=None, day, title, amount, note=""):
+def save_exit(request, *, location, source, exit_obj=None, day, title, amount, note="", client_token=None):
     if source.location_id != location.id:
         raise BusinessError("این منبع متعلق به این شعبه نیست.")
     check_exit_write(request.user, title)                  # T-074 (D-093): hard block, never a pilot warning
@@ -768,13 +768,20 @@ def save_exit(request, *, location, source, exit_obj=None, day, title, amount, n
         raise BusinessError("مبلغ خروج باید بیشتر از صفر باشد.")
     check_edit_day(request.user, location, day)
     lock_location(location)
+    if exit_obj is None:                    # T-107a part 3 (D-126): one form = one record
+        old = once.first_record(SourceExit, client_token, request.user, lambda x: (
+            x.source_id == source.pk and x.exit_date == day and x.title == title and x.amount == amount
+            and x.note == note.strip()[:300]))
+        if old is not None:
+            return old
     if exit_obj is not None:
         if exit_obj.is_void:
             raise BusinessError("این خروج باطل شده است.")
         check_edit_day(request.user, location, exit_obj.exit_date)
     # D-034 (T-016a): an exit above the source balance is saved; the view shows source_balance_warning
     if exit_obj is None:
-        exit_obj = SourceExit(location=location, source=source, created_by=request.user)
+        exit_obj = SourceExit(location=location, source=source, created_by=request.user,
+                              client_token=once.clean(client_token))
         before, action = None, "source_exit.create"
     else:
         before, action = exit_obj.snapshot(), "source_exit.update"

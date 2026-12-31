@@ -1,0 +1,12 @@
+{% load fa %}{# T-110 part C1: neutral; the accountant marks, owner and partners read #}
+{% if show %}<div class="acct-mark">
+  {% if mark.state == "ok" %}<span class="pill pill--good">بررسی شد</span> <small class="muted">{{ mark.check.created_by.label }}، {{ mark.check.created_at|jdatetime }}</small>
+  {% elif mark.state == "changed" %}<span class="pill pill--warn">بعد از بررسی تغییر کرد</span>
+  {% else %}<span class="pill pill--quiet">بررسی نشده</span>{% endif %}
+  {% if may %}<form method="post" action="{% url 'accountant:mark' loc.code %}" data-no-dirty>{% csrf_token %}
+    <input type="hidden" name="date" value="{{ day|jinput }}"><input type="hidden" name="kind" value="{{ kind }}"><input type="hidden" name="next" value="{{ path }}">
+    {% if mark.state != "ok" %}<button class="btn btn--sm btn--primary" name="act" value="mark">{% if mark.state == "changed" %}دوباره بررسی شد{% else %}بررسی شد{% endif %}</button>{% endif %}
+    {% if mark.check %}<button class="btn btn--sm btn--ghost" name="act" value="undo">برداشتن علامت</button>{% endif %}</form>
+  <a class="btn btn--sm btn--ghost" href="{% url 'accountant:ask' %}?on=day&amp;ref={{ loc.code }}/{{ day|jinput|urlencode }}&amp;next={{ path|urlencode }}">سؤال دارم</a>{% endif %}
+  {% if mark.changes %}{% include "accountant/_changes.html" with changes=mark.changes %}{% endif %}
+</div>{% endif %}

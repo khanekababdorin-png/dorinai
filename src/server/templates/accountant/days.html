@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}بررسی روزها — {{ loc.name }}{% endblock %}
+{% block content %}
+{# T-110 part C: the days of one branch that wait for checking; the dashboard counts exactly these rows #}
+<div class="page-head"><h1>بررسی روزهای {{ loc.name }}</h1>{% include "branch/_back.html" with url=back %}</div>
+<nav class="subtabs" aria-label="کدام روزها"><a href="?"{% if not show_all %} class="is-active"{% endif %}>منتظر بررسی</a><a href="?all=1"{% if show_all %} class="is-active"{% endif %}>همه</a></nav>
+<section class="card"><ul class="wh-rows">{% for r in rows %}<li class="acct-day"><strong>{{ r.day|jdate:"weekday" }}</strong>
+  {% for x in r.links %}<a class="chip" href="{{ x.url }}">{{ x.label }} <span class="pill {% if x.state == 'ok' %}pill--good{% elif x.state == 'changed' %}pill--warn{% else %}pill--quiet{% endif %}">{% if x.state == 'ok' %}بررسی شد{% elif x.state == 'changed' %}تغییر کرد{% else %}بررسی نشده{% endif %}</span></a>{% endfor %}</li>
+  {% empty %}<li class="hint">{% if start %}روزی منتظر بررسی نیست.{% else %}اول تاریخ شروع بررسی را در داشبورد بنویسید.{% endif %}</li>{% endfor %}</ul></section>
+{% endblock %}

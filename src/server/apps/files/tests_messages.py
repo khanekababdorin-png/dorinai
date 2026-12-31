@@ -51,7 +51,7 @@ class MsgBase(TestCase):
         if s in ("owner", "partner"):
             return True
         if s == "accountant":
-            return t == "owner"
+            return t in ("owner", "branch_manager", "central_manager")      # T-110 part C (D-130)
         if s == "central_manager":
             return t in ("owner", "partner", "branch_manager")
         return t in ("owner", "partner", "central_manager")

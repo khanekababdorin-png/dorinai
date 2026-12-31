@@ -361,7 +361,8 @@ def central_waiting(user, loc):
 
 def accountant_items():
     """T-077 (owner, D-097): the accountant's menu — view only, but for its own goods invoices (T-110)."""
-    return [(f"داشبورد {ACCOUNTANT}",reverse("accountant:home"), ("accountant:home",)),
+    return [(f"داشبورد {ACCOUNTANT}",reverse("accountant:home"), ("accountant:home", "accountant:browse", "accountant:days", "accountant:ask")),
+            ("سؤال‌ها", reverse("accountant:questions"), ("accountant:question",)),       # T-110 part C
             ("بدهی مرکزی", reverse("accountant:central_debts"), ("accountant:central_debts",)),
             ("فاکتورهای مرکزی", reverse("accountant:invoices"), ("accountant:invoices",)),
             ("فاکتور خرید", reverse("warehouse:bought_home"), ("warehouse:bought",)),       # T-110 (D-130)

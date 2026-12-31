@@ -256,6 +256,8 @@ def _save(request, loc, inv=None):
 def new(request, loc):
     if not svc.can_enter(request.user, loc):
         raise PermissionDenied
+    if request.user.is_accountant:
+        request.session["acct_branch"] = loc.code               # T-110 part C3: first on the dashboard next time
     if request.method != "POST":
         return _form_page(request, loc)
     try:
@@ -268,6 +270,8 @@ def new(request, loc):
         return _form_page(request, loc, error=str(e), error_url=getattr(e, "url", ""), post=request.POST)
     messages.success(request, f"فاکتور «{inv.supplier}» {format_amount(inv.total)} ریال ثبت شد — "
                               f"{svc.STATE_TEXT[svc.state_of(svc.joined(BranchInvoice.objects.filter(pk=inv.pk)).get())]}.")
+    if request.user.is_accountant:                      # a pile of papers: the empty form of the same branch again
+        return redirect("warehouse:bought_new", code=loc.code)
     return redirect(svc.url_of(inv))
 
 

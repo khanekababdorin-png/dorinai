@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load fa %}
+{% load fa acct %}
 {% block title %}هزینه‌ها{% endblock %}
 {% block content %}
 <div class="page-head titlebar">{# T-056 (owner): title right, date left, nothing else #}
@@ -10,6 +10,7 @@
   {% url 'branch:cash' request.location.code as back_url %}{% include "branch/_back.html" with url=back_url %}
   {% if request.can_write %}<a class="btn btn--primary" href="{% url 'branch:expense_create' request.location.code %}">+ ثبت هزینه</a>{% endif %}
 </div>
+{% check_mark request.location day "expenses" %}{# T-110 part C #}
 <section class="card">
   <div class="card__head">
     <h2>{{ day|jdate:"weekday" }}</h2>

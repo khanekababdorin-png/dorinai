@@ -318,7 +318,9 @@ Note on dates (owner decision 1405/09/21: no date is changed or guessed): D-010 
 | W-165 | 1405/10/11 (2027-01-01) | T-107d parts 2–3 | «کل فیش» against the sales file, one shift, plain invoice owner only, monthly total per expense title; finance review: 2 BLOCKER, 1 WARN, 2 NOTE, all fixed (736f909). |
 | W-166 | 1405/10/11 (2027-01-01) | T-107d parts 4–6 | Full check with invented data; dev DB backed up to `backups/pre-T107d` and 16 pending migrations applied; packs field on a phone; 6 unused functions and unused styles removed; version 2.1. Commits 7d7d206, 3a2f7af, afefdb1, 0a18144. |
 | W-167 | 1405/10/11 (2027-01-01) | T-107d closing | Full suite once (`manage.py test --parallel 8`): 1601 run, OK (2 skipped); check: no issues; makemigrations --check: no changes. No migration of its own. Tag `v2.1` local. NOT pushed. |
-| W-168 | 1405/10/11 (2027-01-01) | T-110 part A | Goods invoices of a branch: `warehouse/bought.py`, `bought_views.py`, migration `warehouse/0018` (new empty tables), menus, stock source, guards on made money. NOT pushed. | part A commit | Related tests green; one test fails only on this PC (Windows blocks PowerShell scripts now: `salesfiles.tests_t105` backup pull). |
+| W-168 | 1405/10/11 (2027-01-01) | T-110 part A | Goods invoices of a branch: `warehouse/bought.py`, `bought_views.py`, migration `warehouse/0018` (new empty tables), menus, stock source, guards on made money. NOT pushed. | 3200c97 | Related tests green; one test fails only on this PC (Windows blocks PowerShell scripts now: `salesfiles.tests_t105` backup pull). |
+| W-169 | 1405/10/11 (2027-01-01) | T-110 part B | Missing invoice numbers of a night (`salesfiles/gaps.py`, migration `salesfiles/0007`). NOT pushed. | 6ffcf46 | Related tests green |
+| W-170 | 1405/10/11 (2027-01-01) | T-110 part C | Accountant: «بررسی شد», «سؤال دارم», dashboard (`accountant/checks.py`, `questions.py`, migration `accountant/0001`). NOT pushed. | part C commit | Related tests green |
 
 W-002…W-008 are on `feature/shahin-central-account-files`. Counts W-001…W-007 are as reported at the time, not re-run.
 

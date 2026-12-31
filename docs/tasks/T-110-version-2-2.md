@@ -6,8 +6,8 @@ Status: in progress. Decision D-130, history W-168. NOT pushed (owner says when)
 |---|---|---|
 | A (22, 23) | Goods invoices of a branch: manager, accountant, owner | done |
 | B (25) | Missing invoice numbers | done |
-| C (24) | Accountant's «بررسی شد» | next |
-| D (26) | Sales analysis | open |
+| C (24) | Accountant's «بررسی شد», «سؤال دارم», dashboard | done |
+| D (26) | Sales analysis | next |
 | F (29) | Bags and containers per invoice | open |
 | G (30) | Owner's warehouse comparison | open |
 | H (28) | 3D display of the sales analysis | open |
@@ -38,3 +38,15 @@ Choices made:
 2. The manager answers inside the usual edit window. Partners do not see this line.
 3. After a file gets another date, its answers go with it. An answer counts for one file only.
 4. Up to three dishes per number; more than 20 of one dish asks once before saving.
+
+## Part C — done
+* `accountant/checks.py`, `questions.py`, views, tags; records `Check`, `Question` (migration `accountant/0001`, new empty tables). The
+  old chooser is «دیدن حساب‌ها» (`accountant:browse`). Tests `accountant/tests_t110.py`.
+
+Choices made:
+1. A changed exit is one line without a figure: the difference of two totals would be one exit's amount.
+2. The dashboard compares the last 92 days; an older day is compared when it is opened.
+3. A day waits for checking when it has a cash report or an expense and one of its three sections has no mark. Today is not counted.
+4. A question about a central invoice goes to the central manager, unless the branch recorded that invoice.
+5. No active manager for the record: the question goes to the owner.
+6. The weekly comparison of supplier balances is shown on Saturdays.

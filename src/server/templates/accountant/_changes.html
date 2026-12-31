@@ -1,0 +1,1 @@
+{% load fa %}<ul class="acct-changes">{% for c in changes %}<li><bdi>{{ c.label }}</bdi>{% if not c.plain %}: {% if c.old is None %}—{% else %}{{ c.old|rial }}{% endif %} ← {% if c.new is None %}—{% else %}{{ c.new|rial }}{% endif %}{% endif %}{% if c.at %} <small class="muted">{{ c.by }}، {{ c.at|jdatetime }}</small>{% endif %}</li>{% endfor %}</ul>

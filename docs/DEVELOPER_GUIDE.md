@@ -735,3 +735,9 @@ Pages `bought_views.py`; every URL of another branch is 404. `check_links` reads
 
 `salesfiles/gaps.py`: `find` = the one rule (used by «تحلیل فروش» too), `in_force` = which answers count now (decided on every
 read), `cooked` → added to the sold dishes in `warehouse.use.moves`, `answer` = the only writer, `by_month` = owner's counts.
+
+## 22. The accountant's control (T-110 part C, D-130)
+
+`accountant/checks.py`: `figures_of` (same readers as the pages), `changes`, `mark` / `unmark`, `days` (list = tile), `central_open`.
+`accountant/questions.py`: `resolve`, `receivers`, `ask`, state = `with_state`, `link_for`. Tags `accountant/templatetags/acct.py`
+put both on the existing pages. The one access list stays `accounts.middleware` (`ACCOUNTANT_PAGES`, `ACCOUNTANT_POSTS`).

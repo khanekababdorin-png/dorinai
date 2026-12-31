@@ -18,6 +18,7 @@
 {% if boss %}{% include "home/_flags.html" %}{% endif %}
 {% if bought_wait %}{# T-110 (D-130): goods invoices the accountant recorded; the manager says what happened with the money #}
 <p class="hsec act"><a class="btn-h" href="{% url 'warehouse:bought' locations.0.code %}">فاکتورهای منتظر شما <b>{{ bought_wait|fa }}</b></a></p>{% endif %}
+{% for q in asked %}<p class="hsec act"><a class="btn-h" href="{% url 'msgs:detail' q.message_id %}">سؤالی درباره‌ی {{ q.title }}</a></p>{% endfor %}
 
 {# ---- a) branch sales of the shown day (15:00 rule) ---- #}
 <section class="hsec" aria-labelledby="h-sales">

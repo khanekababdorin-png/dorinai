@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}سؤال دارم{% endblock %}
+{% block content %}
+<div class="page-head"><h1>سؤال دارم</h1>{% include "branch/_back.html" with url=back %}</div>
+<form method="post" class="card form narrow" novalidate>{% csrf_token %}
+  <input type="hidden" name="on" value="{{ on }}"><input type="hidden" name="ref" value="{{ ref }}"><input type="hidden" name="next" value="{{ back }}">
+  <p><strong><bdi>{{ about.title }}</bdi></strong></p><p class="hint">برای {% for n in to %}<bdi>{{ n }}</bdi>{% if not forloop.last %}، {% endif %}{% endfor %} فرستاده می‌شود.</p>
+  {% if error %}<div class="msg msg--error" role="alert">{{ error }}</div>{% endif %}
+  <div class="field"><label for="aq">سؤال (یک جمله)</label><input id="aq" name="text" type="text" maxlength="300" autocomplete="off" value="{{ text }}"></div>
+  <div class="form__actions"><button class="btn btn--primary">فرستادن</button></div></form>
+{% endblock %}

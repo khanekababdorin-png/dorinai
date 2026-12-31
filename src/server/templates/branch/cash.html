@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load fa branch_tags %}
+{% load fa branch_tags acct %}
 {% block title %}گزارش صندوق — شعبه {{ request.location.name }}{% endblock %}
 {% block content %}
 {# T-028 (owner, ui-redesign-v2.md §2.1): ONE box like docs/forms/cash.jpg; every row has its own edit button (also after #}
@@ -9,6 +9,7 @@
 {# owner «سوابق عملیات»). The card-shortage warning on the owner / partner home stays. #}
 {% if not can_edit_day and request.can_write %}<div class="msg msg--warning">این تاریخ خارج از بازه‌ی ویرایش شماست؛ فقط مشاهده.</div>{% endif %}
 
+{% check_mark request.location day "cash" %}{# T-110 part C #}
 <section class="card sheet box" id="cash">
   <div class="sheet__head box__head titlebar">{# T-056 (owner): title right, date left, nothing else #}
     <h2>گزارش صندوق <small class="muted">(ریال)</small></h2>

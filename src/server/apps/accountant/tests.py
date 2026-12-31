@@ -66,7 +66,9 @@ class AllowedPagesTests(AccountantBase):
             page = r.content.decode()
             main = page.split("<main", 1)[1]
             forms = re.findall(r'<form[^>]*method="post"[^>]*>', main, flags=re.I)
-            self.assertEqual(forms, [], url)                                  # no change form at all
+            # no change form but the accountant's own marks and start date (T-110 part C, D-130)
+            self.assertEqual([f for f in forms if 'action="/accountant/' not in f], [], url)
+            main = re.sub(r'href="/warehouse/\w+/invoices/new/"', "", main)      # the accountant's own main button (T-110 part C)
             self.assertIsNone(WRITE_LINK.search(main), (url, WRITE_LINK.search(main) and WRITE_LINK.search(main).group(0)))
             self.assertNotIn("✎", main, url)
             self.assertNotIn("🗑", main, url)

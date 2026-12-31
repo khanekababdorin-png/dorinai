@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load fa %}
+{% load fa acct %}
 {% block title %}فاکتورهای مرکزی به شعب{% endblock %}
 {% block content %}
 <div class="page-head"><h1>فاکتورهای مرکزی به شعب</h1></div>
@@ -8,17 +8,21 @@
   <label for="ci-date">تا تاریخ</label> <input id="ci-date" type="text" name="date" value="{{ day|jinput }}" class="jdate" dir="ltr" readonly autocomplete="off">
   <button type="submit" class="btn btn--ghost btn--sm">نمایش</button>
 </form>
-<p class="muted">از {{ month_start|jdate }} تا {{ day|jdate }}. فقط فاکتورهای «تأییدشده» در حساب شعبه با مرکزی حساب می‌شوند. فقط مشاهده.</p>
+<p class="muted">از {{ month_start|jdate }} تا {{ day|jdate }}. فقط فاکتورهای «تأییدشده» در حساب شعبه با مرکزی حساب می‌شوند.</p>
+<nav class="subtabs" aria-label="کدام فاکتورها">{% for k, l in shows %}<a href="?show={{ k }}{% if loc %}&amp;branch={{ loc.code }}{% endif %}"{% if k == show %} class="is-active" aria-current="page"{% endif %}>{{ l }}</a>{% endfor %}</nav>
 <section class="card">
   <div class="table-wrap"><table class="table table--cards">
-    <thead><tr><th>تاریخ</th><th>شعبه</th><th>شرح</th><th class="num-col">مبلغ (ریال)</th><th>وضعیت</th></tr></thead>
-    <tbody>{% for i in invoices %}<tr{% if i.is_void %} class="is-void"{% endif %}>
+    <thead><tr><th>تاریخ</th><th>شعبه</th><th>شرح</th><th class="num-col">مبلغ (ریال)</th><th>وضعیت</th><th>بررسی</th></tr></thead>
+    <tbody>{% for i in invoices %}<tr id="i{{ i.pk }}"{% if i.is_void %} class="is-void"{% endif %}>
       <td data-label="تاریخ">{{ i.invoice_date|jdate }}</td>
       <td data-label="شعبه">{{ i.location.name }}</td>
       <td data-label="شرح"><bdi>{{ i.description }}</bdi>{% if i.external_ref %} <small class="muted">(<bdi>{{ i.external_ref }}</bdi>)</small>{% endif %}</td>
       <td data-label="مبلغ" class="num-col">{{ i.amount|rial }}</td>
       <td data-label="وضعیت">{% if i.is_void %}<span class="pill pill--bad">باطل‌شده</span>{% elif i.status == "confirmed" %}<span class="pill pill--good">تأییدشده</span>{% elif i.status == "needs_correction" %}<span class="pill pill--warn">نیاز به اصلاح</span>{% else %}<span class="pill pill--muted">{{ i.status_label }}</span>{% endif %}</td>
-    </tr>{% empty %}<tr><td colspan="5" class="empty-row muted">در این بازه فاکتوری نیست.</td></tr>{% endfor %}</tbody>
+      <td data-label="بررسی">{% if i.mark.state == "ok" %}<span class="pill pill--good">بررسی شد</span>{% elif i.mark.state == "changed" %}<span class="pill pill--warn">بعد از بررسی تغییر کرد</span>{% include "accountant/_changes.html" with changes=i.mark.changes %}{% else %}<span class="pill pill--quiet">بررسی نشده</span>{% endif %}
+        {% if user.is_accountant %}<form method="post" action="{% url 'accountant:mark_invoice' i.pk %}" class="acct-mark">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+          {% if i.mark.state != "ok" and not i.is_void %}<button class="btn btn--sm btn--primary" name="act" value="mark">بررسی شد</button>{% endif %}{% if i.mark.check %}<button class="btn btn--sm btn--ghost" name="act" value="undo">برداشتن علامت</button>{% endif %}</form>{% ask_about "invoice" i.pk %}{% endif %}</td>
+    </tr>{% empty %}<tr><td colspan="6" class="empty-row muted">در این بازه فاکتوری نیست.</td></tr>{% endfor %}</tbody>
   </table></div>
 </section>
 {% endblock %}

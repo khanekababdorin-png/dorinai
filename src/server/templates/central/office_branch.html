@@ -1,7 +1,8 @@
 {% extends "base.html" %}
-{% load whquick fa assets %}
+{% load whquick fa assets acct %}
 {% block title %}داشبورد مرکزی — شعبه {{ loc.name }}{% endblock %}
 {% block content %}
+{% asked_me %}{# T-110 part C2: a question to the central manager #}
 {% if office_tabs %}<nav class="nav nav--tabs" aria-label="شعب">{% for t in office_tabs %}<a href="{{ t.url }}"{% if t.active %} class="is-active" aria-current="page"{% endif %}>{{ t.label }}</a>{% endfor %}</nav>{% endif %}
 <div class="page-head"><h1>فاکتورهای مرکزی — شعبه {{ loc.name }}</h1></div>
 {% if user.is_central_manager %}{% include "warehouse/_entry.html" %}{% endif %}{# T-091: the «انبار» window #}

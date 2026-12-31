@@ -150,7 +150,8 @@ REGISTRY = {
     # T-110 (D-130): void with a reason, marks without a figure, a link to an existing record (its figure is not changed),
     # the owner's switch and the accountant's «کامل تا تاریخ»
     **_all(NONE, """warehouse:bought_void warehouse:bought_mark warehouse:bought_paper warehouse:bought_link
-                    warehouse:bought_same warehouse:bought_setting warehouse:bought_upto"""),
+                    warehouse:bought_same warehouse:bought_setting warehouse:bought_upto
+                    accountant:start accountant:mark accountant:mark_invoice accountant:ask accountant:question_close"""),
 }
 
 

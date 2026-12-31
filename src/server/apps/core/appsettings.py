@@ -3,7 +3,8 @@
   settled by payments recorded before it keep their unrounded figure (personnel.services.settled_before_rounding).
 - SOFT_SETTLE_LIMIT (T-107b, D-127): rial; the largest debt a branch manager may close with «تسویه نرم» (parties.soft).
 - FILE_SLIPS_SINCE (T-107c, D-128): ISO date; the first day whose «کل فیش» may be read from the sales file (the day the
-  update ran, written once by a data migration). Earlier days are never filled."""
+  update ran, written once by a data migration). Earlier days are never filled.
+- accountant_check_start (T-110 part C, D-130): ISO date; the accountant's first check day (accountant.checks)."""
 from .models import AppSetting
 
 SALARY_ROUNDING_SINCE = "salary_rounding_since"

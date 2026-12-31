@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}سؤال‌ها{% endblock %}
+{% block content %}
+<div class="page-head"><h1>سؤال‌ها</h1></div>
+<nav class="subtabs" aria-label="وضعیت">{% for k, l in tabs %}<a href="?s={{ k }}{% if code %}&amp;branch={{ code }}{% endif %}"{% if k == shown %} class="is-active" aria-current="page"{% endif %}>{{ l }}</a>{% endfor %}</nav>
+<section class="card"><ul class="wh-rows">{% for q in rows %}<li><a class="sumline" href="{% url 'msgs:detail' q.message_id %}"><span class="sumline__label"><bdi>{{ q.message.text }}</bdi>
+  <small>{{ q.title }} — {{ q.created_at|jdatetime }}</small></span><span class="pill {{ q.state_css }}">{{ q.state_text }}</span></a></li>{% empty %}<li class="hint">سؤالی نیست.</li>{% endfor %}</ul></section>
+{% endblock %}

@@ -1,0 +1,2 @@
+{% if q %}<div class="card acct-q"><p>درباره‌ی {% if url %}<a href="{{ url }}">{{ q.title }}</a>{% else %}<bdi>{{ q.title }}</bdi>{% endif %} <span class="pill {{ q.state_css }}">{{ q.state_text }}</span></p>
+  {% if may_close %}<form method="post" action="{% url 'accountant:question_close' q.pk %}">{% csrf_token %}<button class="btn btn--sm btn--ghost">بسته شد</button></form>{% endif %}</div>{% endif %}

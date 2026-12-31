@@ -128,6 +128,8 @@ def build(user, *, now: datetime | None = None) -> dict:
     if locs and not boss:                               # T-110 (D-130): goods invoices that wait for this manager's answer
         from apps.warehouse.bought import waiting_counts
         ctx["bought_wait"] = waiting_counts(locs).get(locs[0].pk, 0)
+        from apps.accountant.questions import waiting_for
+        ctx["asked"] = waiting_for(user)
     if locs and not boss:                               # T-093c (D-111): a neutral reminder, own branch only
         from apps.salesfiles.services import missing_nights
         ctx["sales_missing"] = len(missing_nights(locs[0], today))
@@ -336,7 +338,9 @@ def _owner_extras(day, locs, windows) -> dict:
         "salary_fix": salary_fix.waiting_count(),     # T-106 (D-124): earlier months to correct, per person
     }
     from apps.warehouse import bought
-    waiting["bought"] = sum(bought.waiting_counts(locs).values())       # T-110 (D-130): branch goods invoices without money
+    waiting["bought"] = bought.old_waiting(locs)         # T-110 (D-130): goods invoices without money for 3 days or more
+    from apps.accountant import questions
+    waiting["questions"] = len(questions.late())         # T-110 part C: no answer for 2 days
     from apps.parties import soft
     waiting["soft"] = soft.unseen().count()           # T-107b (D-127): soft settlements made by others
     waiting["any"] = any(waiting.values())

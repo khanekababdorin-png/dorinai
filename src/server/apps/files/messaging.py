@@ -4,7 +4,7 @@
       branch manager .. owner, each partner, central manager (never another branch: not even listed)
       central manager . owner, each partner, each branch manager
       owner, partner .. everyone
-      accountant ...... owner only
+      accountant ...... owner, each branch manager, central manager (D-130; «owner only» of D-111 is superseded)
 * who sees a message .......... `visible_to(user)` / `can_see(user, message)`: its sender, its recipients, the owner;
                                 the files of a message follow the same rule. T-100 (owner): the partners too — they
                                 see EVERY message (owner, partners, central, branches) with all its replies; reading
@@ -31,7 +31,7 @@ MAX_FILES = 5
 _TO = {Role.BRANCH_MANAGER: (Role.OWNER, Role.PARTNER, Role.CENTRAL_MANAGER),
        Role.CENTRAL_MANAGER: (Role.OWNER, Role.PARTNER, Role.BRANCH_MANAGER),
        Role.OWNER: tuple(Role.values), Role.PARTNER: tuple(Role.values),
-       Role.ACCOUNTANT: (Role.OWNER,)}
+       Role.ACCOUNTANT: (Role.OWNER, Role.BRANCH_MANAGER, Role.CENTRAL_MANAGER)}      # T-110 part C (D-130)
 
 
 def allowed_recipients(user):

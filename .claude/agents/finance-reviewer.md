@@ -481,6 +481,8 @@ Check the diff for:
    T-110 (D-130):
      (x) Missing invoice numbers: only `salesfiles.gaps.find`. An answer counts at most once and only while its number is missing in
      a counted night file; its goods come from the dish analysis and are never shown, returned or logged as an amount.
+     (y) The accountant's marks and questions write only their own tables; the fingerprint is only compared, never calculated with. A
+     changed exit never shows a figure, name, person or time to anybody through a mark. `AccountantGuard` lists stay by name.
 7. Also: money as float (must be integer rial), calculations in views/templates, missing data shown as 0 instead of
    «داده ثبت نشده» / «ناقص», business rules changed without a D-entry, new tests missing for changed behaviour.
 

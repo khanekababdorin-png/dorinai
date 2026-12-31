@@ -27,6 +27,8 @@ ACCOUNTANT_PAGES = frozenset({
     # T-110 (owner, D-130): goods invoices of the branches (its own entries only; the rules are in warehouse.bought)
     "warehouse:bought_home", "warehouse:bought", "warehouse:bought_new", "warehouse:bought_look", "warehouse:bought_one",
     "warehouse:bought_edit", "warehouse:bought_void",
+    # T-110 part C
+    "accountant:browse", "accountant:days", "accountant:ask", "accountant:questions",
 })
 ACCOUNTANT_NAMESPACES = ("accountant",)      # its own view-only pages (central debts, central invoices, picker)
 # The only POSTs: sign out, changing ITS OWN password (account security, not business data) and, since T-093c (D-111),
@@ -37,7 +39,10 @@ ACCOUNTANT_POSTS = frozenset({"accounts:login", "accounts:logout", "accounts:pas
                               # manager's record, «همین است» / «نیاز به اصلاح», «کامل تا تاریخ». Never the money page.
                               "warehouse:bought_new", "warehouse:bought_edit", "warehouse:bought_void",
                               "warehouse:bought_link", "warehouse:bought_mark", "warehouse:bought_paper",
-                              "warehouse:bought_upto"})
+                              "warehouse:bought_upto",
+                              # T-110 part C (D-130): its own marks and questions; they never write to another record
+                              "accountant:start", "accountant:mark", "accountant:mark_invoice", "accountant:ask",
+                              "accountant:question_close"})
 
 
 class AccountantGuard:

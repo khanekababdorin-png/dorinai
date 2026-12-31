@@ -1,8 +1,9 @@
 {% extends "base.html" %}
-{% load fa %}
+{% load fa acct %}
 {% block title %}گفت‌وگو{% endblock %}
 {% block content %}
 <div class="page-head"><h1>گفت‌وگو</h1>{% include "branch/_back.html" with url=back label="پیام‌ها" %}</div>
+{% question_of talk.0 %}{# T-110 part C2 #}
 <ul class="msg-list">
 {% for x in talk %}
   <li class="msg-item{% if x.mine %} msg-item--mine{% endif %}" id="m{{ x.pk }}">

@@ -1,27 +1,23 @@
 {% extends "base.html" %}
 {% load fa %}
-{% block title %}حسابدار{% endblock %}
+{% block title %}داشبورد{% endblock %}
 {% block content %}
-<div class="page-head"><h1>داشبورد حسابدار</h1></div>
-<p class="muted">همه‌ی حساب‌ها فقط برای دیدن است؛ ثبت شما فقط «فاکتور خرید» کالای شعبه‌هاست.</p>
-{% include "warehouse/_entry.html" %}{# T-091 #}
-<form method="get" class="card form form--row acct-pick" aria-label="انتخاب شعبه و تاریخ">
-  <div class="field"><label for="ap-branch">شعبه</label><select id="ap-branch" name="branch">{% for b in branches %}<option value="{{ b.loc.code }}">{{ b.loc.name }}</option>{% endfor %}</select></div>
-  <div class="field"><label for="ap-section">بخش</label><select id="ap-section" name="section">{% for k, label, _ in sections %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select></div>
-  <div class="field"><label for="ap-date">تاریخ</label><input id="ap-date" type="text" name="date" value="{{ day|jinput }}" class="jdate" dir="ltr" readonly autocomplete="off"></div>
-  <button type="submit" class="btn btn--primary">نمایش</button>
-</form>
-<div class="acct-grid">
-{% for b in branches %}
-  <section class="card"><h2>شعبه {{ b.loc.name }}</h2>
-    <ul class="acct-links">{% for label, url in b.links %}<li><a class="btn btn--ghost" href="{{ url }}">{{ label }}</a></li>{% endfor %}</ul>
-  </section>
-{% endfor %}
-  <section class="card"><h2>مرکزی</h2>
-    <ul class="acct-links">
-      <li><a class="btn btn--ghost" href="{% url 'accountant:central_debts' %}?date={{ day|jinput }}">بدهی مرکزی به طرف‌حساب‌ها</a></li>
-      <li><a class="btn btn--ghost" href="{% url 'accountant:invoices' %}?date={{ day|jinput }}">فاکتورهای مرکزی به شعب</a></li>
-    </ul>
-  </section>
-</div>
+{# T-110 part C3: the main button, one tile per branch, central, «امروز». Everything is read live. #}
+<div class="page-head"><h1>داشبورد {{ user.label }}</h1></div>
+{% if not start %}<section class="card acct-start"><h2>از چه روزی بررسی می‌کنید؟</h2><p class="hint">روزهای قبل از این تاریخ عقب‌افتاده حساب نمی‌شوند.</p>
+  {% if user.is_accountant %}<form method="post" action="{% url 'accountant:start' %}" class="wh-fields">{% csrf_token %}<div class="field"><label for="as">اولین روز بررسی</label><input id="as" name="date" type="text" class="jdate" dir="ltr" readonly autocomplete="off" value="{{ today|jinput }}"></div>
+    <div class="field bg-btn"><button class="btn btn--primary">ثبت</button></div></form>{% endif %}</section>{% endif %}
+<section class="acct-new" aria-label="ثبت فاکتور خرید"><h2>ثبت فاکتور خرید</h2><div class="chips">
+  {% for b in enter %}<a class="btn {% if forloop.first %}btn--primary{% else %}btn--ghost{% endif %}" href="{% url 'warehouse:bought_new' b.code %}">{{ b.name }}</a>{% empty %}<span class="hint">ثبت فاکتور کالا الان با شما نیست.</span>{% endfor %}</div></section>
+<div class="acct-grid">{% for t in tiles %}<section class="card acct-tile"><h2>{{ t.loc.name }}</h2><ul class="wh-rows">
+    <li><a class="sumline" href="{% url 'accountant:days' t.loc.code %}"><span class="sumline__label">روز منتظر بررسی</span><b class="sumline__amt">{% if start %}{{ t.days|fa }}{% else %}—{% endif %}</b></a></li>
+    <li><a class="sumline" href="{% url 'warehouse:bought' t.loc.code %}"><span class="sumline__label">فاکتور منتظر پول</span><b class="sumline__amt">{{ t.money|fa }}</b></a></li>
+    <li><a class="sumline" href="{% url 'warehouse:bought_home' %}"><span class="sumline__label">فاکتورها تا</span><b class="sumline__amt">{% if t.upto %}{{ t.upto|jdate }}{% else %}—{% endif %}</b></a></li>
+    <li><a class="sumline" href="{% url 'accountant:questions' %}?branch={{ t.loc.code }}"><span class="sumline__label">سؤال باز</span><b class="sumline__amt">{{ t.questions|fa }}</b></a></li></ul></section>{% endfor %}
+  <section class="card acct-tile"><h2>مرکزی</h2><ul class="wh-rows">
+    <li><a class="sumline" href="{% url 'accountant:central_debts' %}"><span class="sumline__label">بدهی مرکزی به طرف‌حساب‌ها</span><span class="sumline__amt" aria-hidden="true">←</span></a></li>
+    <li><a class="sumline" href="{% url 'accountant:invoices' %}?show=wait"><span class="sumline__label">فاکتور در انتظار تأیید</span><b class="sumline__amt">{{ central.waiting|fa }}</b></a></li>
+    <li><a class="sumline" href="{% url 'accountant:invoices' %}?show=open"><span class="sumline__label">فاکتور بررسی‌نشده</span><b class="sumline__amt">{% if start %}{{ central.open|fa }}{% else %}—{% endif %}</b></a></li></ul></section></div>
+<section class="card" aria-labelledby="ah-today"><h2 id="ah-today">امروز</h2><ul class="wh-rows">{% for x in todo %}<li><a class="sumline" href="{{ x.url }}"><span class="sumline__label">{{ x.label }}</span><span class="sumline__amt" aria-hidden="true">←</span></a></li>{% empty %}<li class="hint">چیزی برای امروز نیست.</li>{% endfor %}</ul></section>
+<p><a class="btn btn--ghost" href="{% url 'accountant:browse' %}">دیدن حساب‌ها با شعبه و تاریخ</a></p>
 {% endblock %}

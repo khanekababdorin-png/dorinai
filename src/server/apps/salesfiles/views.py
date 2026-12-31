@@ -18,6 +18,7 @@ from apps.branch.services import BusinessError
 from apps.core import jalali
 from apps.files.views import serve_file
 from . import analysis, intake, sepidz, services
+from .gaps import by_month as gap_months
 from .models import Kind, SalesFile
 
 XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -373,7 +374,6 @@ def gaps(request):
 @owner_required
 def gaps_owner(request):
     """OWNER ONLY: counts and the trend per branch."""
-    from . import gaps as svc
     return render(request, "salesfiles/gaps_owner.html",
                   {"branches": [{"loc": b, "months": [{**m, "label": sepidz.period_label(Kind.MONTH, m["start"])}
-                                                                   for m in svc.by_month(b)]} for b in services.branches()]})
+                                                                   for m in gap_months(b)]} for b in services.branches()]})

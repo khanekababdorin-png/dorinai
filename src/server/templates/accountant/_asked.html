@@ -1,0 +1,1 @@
+{% for q in asked %}<p><a class="btn btn--ghost" href="{% url 'msgs:detail' q.message_id %}">سؤالی درباره‌ی {{ q.title }}</a></p>{% endfor %}

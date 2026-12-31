@@ -343,6 +343,11 @@ def waiting_counts(locs) -> dict:
                 .values("location").annotate(n=Count("id")).values_list("location", "n"))
 
 
+def old_waiting(locs, days=3) -> int:
+    """T-110 part C3: the owner's line — waiting invoices recorded more than `days` days ago."""
+    return BranchInvoice.objects.filter(waiting_q(), location__in=locs, created_at__lt=timezone.now() - timedelta(days=days)).count()
+
+
 @dataclass
 class Cand:
     """A money record that may be the invoice's. `left` = what it has free for this invoice."""

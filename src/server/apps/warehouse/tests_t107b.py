@@ -171,3 +171,26 @@ class BranchReturnTests(Base):
         self.assertEqual(r.status_code, 302)
         ret.refresh_from_db()
         self.assertEqual((ret.amount, ret.unit_price), (2_100, 700))
+
+
+class HistoryRowsTests(Base):
+    def test_rows_only_for_who_may_see_prices(self):
+        it = self.counted()
+        p = self.buy([R(item_id=self.plain.pk, qty=D("12.5"), price=1_234), R(item_id=it.pk, qty=D("7"), price=4_321)], user=self.owner)
+        e = parties.save_entry(req(self.cm), acc=self.acc, kind="supplier_return", entry_date=self.today, amount=None,
+                               weight_kg=D("1.5"), unit_price=2_222, stock_item=self.plain)
+        self.login(self.owner)
+        page = self.client.get(f"/owner/parties/account/{self.acc.pk}/")
+        for text in ("۱٬۲۳۴", "۴٬۳۲۱", "۱۲٫۵ کیلو", "۷ عدد", "۲٬۲۲۲", "۱٫۵ کیلو", "۳٬۳۳۳"):
+            self.assertContains(page, text)
+        rows = returns.history_rows([p.entry, e], self.owner)
+        self.assertEqual([r["amount"] for r in rows[p.entry_id]], [15_425, 30_247])
+        self.assertEqual(rows[e.pk][0]["amount"], 3_333)
+        for user in (self.acct, self.mgr["fatemi"], self.partner):
+            self.assertEqual(returns.history_rows([p.entry, e], user), {})
+            self.login(user)
+            self.assertIn(self.client.get(f"/owner/parties/account/{self.acc.pk}/").status_code, (403, 404))
+        self.login(self.acct)
+        r = self.client.get(reverse("accountant:central_debts"))
+        for text in ("۱٬۲۳۴", "۴٬۳۲۱", "۲٬۲۲۲"):
+            self.assertNotContains(r, text)

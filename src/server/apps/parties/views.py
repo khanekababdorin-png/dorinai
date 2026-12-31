@@ -96,6 +96,10 @@ def _ledger_page(request, acc, urls):
         loc = next((b for b in branches if b.code == code), None) if acc.is_central else None
         date_from, date_to = form.cleaned_data["date_from"], form.cleaned_data["date_to"]
     led = services.ledger(acc, location=loc, date_from=date_from, date_to=date_to)
+    from apps.warehouse.returns import history_rows
+    goods = history_rows([r.obj for r in led.rows if isinstance(r.obj, CounterpartyEntry)], request.user)      # T-107b part 6
+    for r in led.rows:
+        r.goods = goods.get(r.obj.pk, ()) if isinstance(r.obj, CounterpartyEntry) else ()
     can_write = (request.user.is_owner or (not acc.is_central and request.user.manages_branch(acc.location))) \
         and acc.is_active and acc.counterparty.is_active
     for r in led.rows:

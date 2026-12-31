@@ -50,6 +50,9 @@
         <strong class="tl__amt num">{{ r.amount|rial }}</strong></summary>
       <div class="tl__body">
         <p>{% if r.location %}شعبه {{ r.location.name }}{% else %}مرکزی{% endif %} — <bdi>{{ r.kind_label }}</bdi>{% if r.description %} — <bdi>{{ r.description }}</bdi>{% endif %}</p>
+        {% if r.goods %}{# T-107b part 6 (D-127): the stored rows; empty for a role that may not see a unit price #}
+        <ul class="goods-rows">{% for g in r.goods %}<li><div class="sumline"><span class="sumline__label"><bdi>{{ g.name }}</bdi>{% if g.part %} <small class="muted">(بخشی از ردیف بالا)</small>{% endif %}</span>{% if g.amount is not None %}<span class="sumline__amt">{{ g.amount|rial }}</span>{% endif %}</div>
+          <span class="goods-rows__meta">{% if g.qty is None %}<span class="missing">مقدار ثبت نشده</span>{% else %}{{ g.qty|kg }} {{ g.unit }}{% if g.extra %} + {{ g.extra }}{% endif %}{% endif %}{% if g.price is not None %} × فی {{ g.price|rial }}{% endif %}</span></li>{% endfor %}</ul>{% endif %}
         {% for b in r.barats %}<p><span class="pill pill--good">تسویه مرکزی</span></p>{% endfor %}
         {% if r.is_soft %}<p>این مقدار از بدهی ما بدون پرداخت بسته شد (پرداخت و هزینه نیست).</p>{% elif r.is_writeoff %}<p>{{ r.writeoff_label }} (جدا از جمع پرداخت‌ها و فاکتورها)</p>{% endif %}
         {% if r.is_return %}<p>کم‌شدن بدهی (پرداخت نیست)</p>{% endif %}

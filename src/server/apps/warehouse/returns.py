@@ -78,3 +78,29 @@ def branch_price(item, location, day):
     return (CentralInvoiceLine.live().filter(item=item, unit=item.unit, invoice__location=location, invoice__no_charge=False,
                                              invoice__invoice_date__lte=day, unit_price__gt=0)
             .order_by("-invoice__invoice_date", "-invoice_id", "-id").values_list("unit_price", flat=True).first())
+
+
+# ------------------------------------------------------------------ part 6: the rows inside the history
+
+def history_rows(entries, user) -> dict:
+    """{entry pk: [{name, qty, unit, price, amount}]} of goods purchases and returns, read from the stored rows. {} for a
+    user who may not see unit prices: nothing of it reaches their page."""
+    if not sees_unit_price(user):
+        return {}
+    out = {}
+    invoices = [e.pk for e in entries if e.kind == "invoice"]
+    for l in (PurchaseLine.objects.filter(purchase__entry__in=invoices, superseded_at__isnull=True)
+              .select_related("item", "purchase").order_by("sort_order", "id")):
+        unit = (l.pack_name or "بسته") if l.pack_content else dict(Item.BuyUnit.choices).get(l.buy_unit, l.buy_unit)
+        extra = f"{pricing.jalali.to_fa_digits(format(l.loose.normalize(), 'f'))} تکی" if l.pack_content and l.loose else ""
+        out.setdefault(l.purchase.entry_id, []).append(
+            {"name": l.name, "qty": l.packs if l.pack_content else l.qty, "unit": unit, "extra": extra,
+             "price": None if l.parent_id else l.price, "amount": None if l.parent_id else l.amount,
+             "part": bool(l.parent_id)})
+    for e in entries:
+        if e.kind == "supplier_return" and (e.stock_item_id or e.weight_kg is not None):
+            weighed = e.weight_kg is not None
+            out[e.pk] = [{"name": e.stock_item.name if e.stock_item_id else "بدون کالا", "extra": "", "part": False,
+                          "qty": e.weight_kg if weighed else e.stock_qty,
+                          "unit": "کیلو" if weighed else e.stock_item.unit_word, "price": e.unit_price, "amount": e.amount}]
+    return out

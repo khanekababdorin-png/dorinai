@@ -111,15 +111,18 @@
 
   /* ---------- photos: choose -> made small in the browser -> seen in the shape of its place -> uploaded and set */
   function toBlob(canvas, type) { return new Promise(function (ok) { canvas.toBlob(ok, type, 0.85); }); }
-  function shrink(file) {
+  function shrink(file, jpeg) {
     var url = URL.createObjectURL(file);
     return new Promise(function (ok, no) {        /* <img> turns a phone photo the right way up (EXIF) in every browser */
       var im = new Image(); im.onload = function () { ok(im); }; im.onerror = function () { no(new Error('این فایل عکس نیست یا باز نمی‌شود. عکس jpg، png یا webp انتخاب کنید.')); }; im.src = url;
     }).then(function (im) {
       var k = Math.min(1, MAX / Math.max(im.naturalWidth, im.naturalHeight)), c = el('canvas');
       c.width = Math.max(1, Math.round(im.naturalWidth * k)); c.height = Math.max(1, Math.round(im.naturalHeight * k));
-      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+      var g = c.getContext('2d');
+      if (jpeg) { g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); }
+      g.drawImage(im, 0, 0, c.width, c.height);
       URL.revokeObjectURL(url);
+      if (jpeg) return toBlob(c, 'image/jpeg').then(function (j) { return { blob: j, name: 'photo.jpg' }; });
       return toBlob(c, 'image/webp').then(function (w) {
         if (w && w.type === 'image/webp') return { blob: w, name: 'photo.webp' };
         if (file.type === 'image/png') return toBlob(c, 'image/png').then(function (p) { return { blob: p, name: 'photo.png' }; });   /* keeps a clear background */
@@ -148,7 +151,7 @@
     input.addEventListener('change', function () {
       if (!input.files[0]) return;
       label.textContent = 'در حال آماده کردن…';
-      shrink(input.files[0]).then(function (x) { picked = x; chosen = null; look(URL.createObjectURL(x.blob)); label.textContent = 'عکس دیگر'; },
+      shrink(input.files[0], f.jpeg).then(function (x) { picked = x; chosen = null; look(URL.createObjectURL(x.blob)); label.textContent = 'عکس دیگر'; },
         function (e) { label.textContent = 'انتخاب عکس'; fail(e); });
     });
     if (f.library.length) {

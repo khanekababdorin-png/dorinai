@@ -210,10 +210,12 @@ main{overflow-x:clip}
 @media (min-width:900px){.menu-panel{padding-top:64px;padding-bottom:64px}}
 
 /* inner pages: the owner's tray photo, darkened, behind the title band (same photo as the home hero, already cached) */
+/* one photo for every band; the owner can change it in the app (T-108), so keep the name and this form */
+:root{--band-photo:url("../img/hero-tray-1.webp")}
 .page-hero{isolation:isolate}
 .page-hero::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
-  background:linear-gradient(180deg,rgba(36,3,13,.72) 0%,rgba(59,6,23,.82) 60%,var(--r-night) 100%),url("../img/hero-tray-1.webp") center 40%/cover no-repeat}
-.vip-hero::before{background:linear-gradient(180deg,rgba(36,3,13,.86) 0%,rgba(59,6,23,.9) 55%,var(--r-night) 100%),url("../img/hero-tray-1.webp") center 40%/cover no-repeat}
+  background:linear-gradient(180deg,rgba(36,3,13,.72) 0%,rgba(59,6,23,.82) 60%,var(--r-night) 100%),var(--band-photo) center 40%/cover no-repeat}
+.vip-hero::before{background:linear-gradient(180deg,rgba(36,3,13,.86) 0%,rgba(59,6,23,.9) 55%,var(--r-night) 100%),var(--band-photo) center 40%/cover no-repeat}
 /* branch pages: the address/call card now comes first; keep air before the text under it */
 .br-grid.br-one{margin-bottom:28px}
 /* VIP title: same weight and size as the other page titles */

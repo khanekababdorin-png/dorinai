@@ -11,7 +11,7 @@ from pathlib import Path
 from . import jsonld, merge, slots, source, versions
 from .blocks import Blocks, gmaps_href, js_number, price_key, tel_href
 from .facts import Facts
-from .fields import ALL, FOOT, FORM, SHARED, TAG_LABELS, Field
+from .fields import ALL, FOOT, FORM, LOGOS, SHARED, TAG_LABELS, Field
 from .merge import LeftOut
 from .places import STRIP_RE, LinksChanged, esc, is_rich, scan, to_html, to_text
 
@@ -258,10 +258,10 @@ class Site:
         orig = to_text(p.inner, lambda k: self.fields[k].orig if k in self.fields else "") if not p.attr else html.unescape(p.inner)
         default = to_text(p.inner, self.value_of, fact) if not p.attr else fact(orig)
         shared = SHARED.get(p.key)
-        if p.attr == "alt":
-            group, section, label = page.name, page.section(p.start), "توضیح عکس (برای گوگل و نابینایان)"
-        elif shared:
+        if shared:
             group, (section, label) = ALL, shared
+        elif p.attr == "alt":
+            group, section, label = page.name, page.section(p.start), "توضیح عکس (برای گوگل و نابینایان)"
         else:
             group, section, label = page.name, page.section(p.start), TAG_LABELS.get(p.tag, "متن")
         self._own(p.key, orig, group, section, label, default=default, inner=rich, page=page.name, optional=p.attr == "alt",
@@ -315,6 +315,8 @@ class Site:
             if live is None and mark:          # the logo of the footer = the logo of the site
                 page.photos[s.key] = mark
                 continue
+            if live is None and s.src in ICONS:                   # an icon, not a photo; an old choice still counts
+                continue
             alt = re.search(r'\sdata-edit-alt="([^"]+)"', page.doc[a:b])
             self._add(Field(s.key, "photo", page.name, page.section(a), "عکس", s.src, s.src, live or s.src,
                             ("images", [(s.key, s.src)]), live is not None, page=page.name, alt_key=alt.group(1) if alt else "",
@@ -325,7 +327,7 @@ class Site:
             body = page.doc[start:page.doc.find(f"</{tag}>", start)]
             if tag == "picture":
                 src = re.search(r'<img\b[^>]*?\ssrc="([^"]+)"', body).group(1)
-                self._own(key, src, ALL, "نشان و نام سایت", PHOTO_LABELS.get(key, "عکس"), "photo", page=page.name, fit="contain",
+                self._own(key, src, ALL, LOGOS, PHOTO_LABELS.get(key, "عکس"), "photo", page=page.name, fit="contain",
                           alt_key=key + ".alt", ratio="8/3")
             elif tag == "video":
                 poster = re.search(r'\sposter="([^"]+)"', m.group(0)).group(1)
@@ -431,6 +433,8 @@ class Site:
     def _put_photos(self, page, put, edits, edit):
         doc, page.replaced = page.doc, []
         for s in page.images:
+            if s.key not in page.photos:
+                continue
             f = self.fields[page.photos[s.key]]
             put(*s.span, esc(f.value) if f.value != s.src else s.src)
             a, b = page.tag_at(s.span[0])
@@ -533,13 +537,14 @@ class Site:
         return None
 
 
+ICONS = ("assets/img/logo-neshan.png",)              # not editable on purpose (owner)
 HEAD_SECTION = "متن گوگل و اشتراک‌گذاری"
 _FORM_KEYS = {k for k, (section, _) in SHARED.items() if section == FORM}
 PHOTO_LABELS = {"logo.main": "نشان دُرین", "logo.name": "نام دُرین وسط بالای صفحه"}
 VIDEO_LABELS = {"video.menu": "کاشی منو", "video.branches": "کاشی شعب", "video.about": "کاشی درباره ما", "video.order": "کاشی ثبت سفارش",
                 "video.rice": "کاشی مواد اولیه", "video.prep": "ویدیوی درباره ما"}
 # The shape of the place of a photo, from the class of the element around it (css of the site).
-_RATIOS = (("raw-fig", "16/9"), ("prose-fig", "1/1"), ('class="strip"', "1/1"), ("vid-frame", "4/3"), ("hm-media", "1/1"),
+_RATIOS = (("raw-fig", "16/9"), ("prose-fig", "1/1"), ('class="strip"', "1/1"), ("vid-frame", "4/5"), ("hm-media", "1/1"),
            ("hm-org-art", "1/1"), ("hm-stack", "900/905"), ("hm-photo", "3/4"))
 
 

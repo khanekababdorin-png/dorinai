@@ -211,6 +211,7 @@ def field(request):
     elif f.inner:
         out["help"] = "هر سطر، روی سایت هم یک سطر جدا است."
     if f.kind == "photo":
+        out["jpeg"] = f.key == "share.photo"                   # WhatsApp and Telegram show a jpeg everywhere
         out["url"] = reverse("website:preview_path", args=[f.value]) if f.value else ""
         out["library"] = [{"path": im.site_path, "title": im.title or im.original_name,
                            "url": reverse("website:preview_path", args=[im.site_path])} for im in SiteImage.objects.all()[:60]]

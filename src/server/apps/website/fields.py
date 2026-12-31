@@ -19,8 +19,11 @@ GROUP_LABELS = {ALL: "همه‌ی صفحه‌ها", "menu-data": "منو", "pack
 
 NAV, FOOT, BAR, WORDS, FORM, BUTTONS = ("منوی بالای سایت", "پایین صفحه", "نوار پایین گوشی", "کلمه‌های ثابت کنار شعبه‌ها و قیمت‌ها",
                                         "پیام‌های فرم نظر", "دکمه‌های تکراری")
+LOGOS = "نشان و نام سایت"
 # key -> (section, label) for the values that stand on many pages. A new key without a line here gets a plain label.
 SHARED = {
+    "logo.main.alt": (LOGOS, "توضیح نشان دُرین (برای گوگل و نابینایان)"),
+    "logo.name.alt": (LOGOS, "توضیح نام دُرین (برای گوگل و نابینایان)"),
     "nav.index": (NAV, "نام صفحه‌ی اصلی"), "nav.menu": (NAV, "نام صفحه‌ی منو"), "nav.vip1": (NAV, "نام صفحه‌ی پک‌ها، کلمه‌ی اول"),
     "nav.vip2": (NAV, "نام صفحه‌ی پک‌ها، کلمه‌ی دوم"), "nav.branches": (NAV, "نام صفحه‌ی شعب"),
     "nav.order": (NAV, "نام صفحه‌ی ثبت سفارش"), "nav.rice": (NAV, "نام صفحه‌ی مواد اولیه"),

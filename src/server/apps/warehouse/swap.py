@@ -95,10 +95,6 @@ def link_back_waste(request, group) -> None:
               after={"group": group.pk if group else None}, summary="پیوند «پشت‌چرخی»")
 
 
-def back_waste_group():
-    return next((g for g in groups(active_only=True) if g.takes_back_waste), None)
-
-
 # ------------------------------------------------------------------ the split of the use (read by warehouse.use)
 
 def shares():

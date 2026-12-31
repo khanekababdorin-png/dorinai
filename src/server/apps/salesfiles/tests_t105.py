@@ -6,7 +6,6 @@ import shutil
 import subprocess
 import tempfile
 from contextlib import contextmanager
-from datetime import date, timedelta
 from pathlib import Path
 from unittest import mock
 
@@ -19,7 +18,7 @@ from apps.core import jalali
 from apps.core.models import AuditLog
 from apps.salesfiles import analysis, dating, names, services
 from apps.salesfiles.models import DateSource, Kind, SalesFile
-from apps.salesfiles.tests import BRANCHES, Base, _tehran, inv, invoice_book, items_book, up
+from apps.salesfiles.tests import Base, _tehran, inv, invoice_book, items_book, up
 
 J = jalali.parse
 K, R = CashFieldDef.Kind, CashFieldDef.Role

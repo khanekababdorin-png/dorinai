@@ -826,7 +826,6 @@ def _goods_post(request, purchase=None):
     """Shared POST of «ثبت خرید» (new / edit). Returns (saved purchase or draft, ctx). Actions: save (default),
     send (to the owner, after the 25 % lock refused the save)."""
     from apps.parties import services as parties
-    from apps.parties.models import PartyAccount
     from apps.warehouse import pricing, purchases as wp
     from apps.warehouse.forms import parse_purchase_post
     post = request.POST

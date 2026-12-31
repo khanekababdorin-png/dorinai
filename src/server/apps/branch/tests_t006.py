@@ -12,7 +12,6 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from apps.accounts.models import Role, User
 from apps.branch import services as bs
 from apps.branch.models import CashClosing, Expense, PaymentSource
 from apps.branch.tests import PW, closing_post, make_users

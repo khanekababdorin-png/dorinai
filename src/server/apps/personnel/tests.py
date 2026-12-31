@@ -9,7 +9,7 @@ from apps.accounts.models import Role, User
 from apps.branch.models import Expense, ExpenseReview, PaymentSource
 from apps.branch.services import BusinessError, day_summary
 from apps.branch.tests import PW
-from apps.core import audit, jalali
+from apps.core import jalali
 from apps.core.models import AuditLog, Location
 from apps.personnel import services as ps
 from apps.personnel.models import Employee

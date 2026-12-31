@@ -23,7 +23,7 @@ from django.urls import reverse
 
 from apps.accounts.models import Role, User
 from apps.branch import services as branch_services
-from apps.branch.models import CashFieldDef, Expense, PaymentSource, PersonAccount
+from apps.branch.models import CashFieldDef, Expense, PersonAccount
 from apps.branch.services import BusinessError, PersonLine
 from apps.branch.tests import PW
 from apps.central import services as central

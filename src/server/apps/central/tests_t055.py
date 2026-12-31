@@ -1,7 +1,6 @@
 """T-055 (owner, BACKLOG): the cash-report check «a person's row may not fall below what was paid to central from it»
 sums ONLY the person's rows «بابت حساب مرکزی» (a row on the branch's own supplier account is not a source).
 Central manager sees each branch's debt to central (read only). Invented amounts only."""
-from apps.central import services as central
 from apps.central.models import CentralPayment
 from apps.parties.tests_t013_flow import BRANCHES, D, req
 from apps.parties.tests_t014a import T014aBase

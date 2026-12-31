@@ -190,7 +190,7 @@ class CentralAccountTests(Base):
 
     def test_void_payment_frees_source_and_restores_debt(self):
         self.invoice("1,000,000")
-        c = self.closing(1)
+        self.closing(1)
         e = self.expense(400000)
         key = f"e:{e.pk}"
         self.pay([(key, "400000")])

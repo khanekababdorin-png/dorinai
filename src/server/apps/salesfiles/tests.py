@@ -594,7 +594,7 @@ class DayBoxTests(Base):
             self.assertEqual(self.decide("fatemi", d, "day").status_code, status, u.username)
             if u in (self.mgr["shahin"], self.mgr["shahrara"], self.cm):
                 self.assertEqual(self.client.get(f"/branch/fatemi/sales-files/{s.pk}/download/").status_code, 404)
-                self.assertEqual(self.client.get(f"/branch/fatemi/cash/").status_code, 404)
+                self.assertEqual(self.client.get("/branch/fatemi/cash/").status_code, 404)
         self.login(self.mgr["shahin"])                              # a manager cannot use the owner's draft of fatemi
         self.assertEqual(self.decide("shahin", d, "day").status_code, 404)
         self.assertEqual(SalesFile.objects.count(), 1)
@@ -648,7 +648,7 @@ class StorageTests(Base):
         out = io.StringIO()
         call_command("sales_files_tidy", stdout=out)
         self.assertIn("rehearsal", out.getvalue())
-        self.assertIn(f"-> sales/shahin/1405-10-05.xlsx", out.getvalue())
+        self.assertIn("-> sales/shahin/1405-10-05.xlsx", out.getvalue())
         s.refresh_from_db()
         self.assertEqual((s.file.name, self.stored()), (old, before))
         data = Path(self.root, old).read_bytes()

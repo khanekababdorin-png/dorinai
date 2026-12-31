@@ -189,10 +189,6 @@ def _rial(x: Fraction) -> int:
     return int((x + Fraction(1, 2)).__floor__()) if x >= 0 else -int((-x + Fraction(1, 2)).__floor__())
 
 
-def views_for(user, day):
-    return [view(g, day) for g in groups_for(user)]
-
-
 # ------------------------------------------------------------------ T-104 (owner, D-123): who sees which figure
 
 @dataclass

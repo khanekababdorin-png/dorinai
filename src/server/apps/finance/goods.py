@@ -25,7 +25,6 @@ from datetime import date
 from decimal import Decimal
 
 from django.db import transaction
-from django.db.models import Sum
 from django.utils import timezone
 
 from apps.accounts.forms import PARTNER_OWN_LETTERS
@@ -272,11 +271,3 @@ def void(request, g, reason):
 
 def live(qs=None):
     return (qs if qs is not None else GoodsExit.objects.all()).filter(is_void=False)
-
-
-def priced_sum(qs) -> int:
-    return live(qs).filter(value__isnull=False).aggregate(s=Sum("value"))["s"] or 0
-
-
-def unpriced_count(qs) -> int:
-    return live(qs).filter(value__isnull=True).count()

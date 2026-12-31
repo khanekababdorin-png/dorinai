@@ -16,7 +16,6 @@ from django.utils import timezone
 from apps.accounts.models import Role, User
 from apps.branch.tests import PW, make_users
 from apps.core import dayselect, jalali
-from apps.core.models import Location
 from apps.core.tests_t095_nav import SKIP, _Links
 
 MAX_PAGES = 60

@@ -12,7 +12,7 @@ from apps.core import jalali
 from apps.core.models import Location
 from apps.finance import services as finance
 from apps.parties import services as parties
-from apps.parties.tests_t013_flow import BRANCHES, D, Z, Base, req
+from apps.parties.tests_t013_flow import BRANCHES, D, Base, req
 from apps.personnel import services as ps
 from apps.personnel.models import Employee
 from .tests import data, nid, post_data
@@ -222,7 +222,7 @@ class CashPickerTests(T049Base):
             self.assertIn(f"p_{central_pa.pk}_x", [o["key"] for o in groups["central"].options])
             self.login(self.mgr[code])
             page = self.client.get(f"/branch/{code}/cash/?date={DI}").content.decode()
-            self.assertIn(f'<select id="pl-central" data-pos-pick="central"', page)        # a list, no free text
+            self.assertIn('<select id="pl-central" data-pos-pick="central"', page)        # a list, no free text
             self.assertIn(f'<option value="p_{central_pa.pk}_x"', page)
             self.assertNotIn("<datalist", page)
             debt0 = self.branch_debt(loc)

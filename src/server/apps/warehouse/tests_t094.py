@@ -183,7 +183,7 @@ class CountTests(Base):
         self.assertIn(f'name="k-{self.plain.pk}"', page)
         self.assertNotIn(f'name="k-{self.chicken.pk}"', page)     # a piece item: no bain-marie, no skewers
         self.assertNotIn(f'name="b-{self.chicken.pk}"', page)
-        r = self.client.post(f"/warehouse/fatemi/count/?g=cold", {
+        r = self.client.post("/warehouse/fatemi/count/?g=cold", {
             "day": jalali.format_input(self.today),
             f"p-{self.plain.pk}-0": "1", f"s-{self.plain.pk}-0": "10.000", f"q-{self.plain.pk}": "0",
             f"b-{self.plain.pk}": "1", f"k-{self.plain.pk}": "3"})

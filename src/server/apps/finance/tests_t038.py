@@ -1,14 +1,11 @@
 """T-038 (owner, D-048, all three branches): managers hard-delete only today's / yesterday's expenses (owner any date),
 three shift columns accepted when ناهار + شام = جمع, no «برات» in the UI, no «نمایش» button next to date fields.
 Temporary test database only; invented amounts."""
-import datetime
 from datetime import timedelta
 from unittest import mock
 
-from django.urls import reverse
 
 from apps.branch import cash
-from apps.branch import services as branch_services
 from apps.branch.models import CashClosing, CashFieldDef, Expense
 from apps.core import jalali
 from apps.parties.tests_t013_flow import BRANCHES, D, Base, req

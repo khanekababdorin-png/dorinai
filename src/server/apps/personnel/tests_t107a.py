@@ -7,7 +7,7 @@ from django.urls import reverse
 
 from apps.accounts.models import Role, User
 from apps.branch import services as bs
-from apps.branch.models import Expense, PaymentSource
+from apps.branch.models import Expense
 from apps.branch.tests import PW
 from apps.central import services as central
 from apps.core import jalali
@@ -320,7 +320,7 @@ class EditTests(T107Base):
             self.assertEqual(self.edit(x, **kw).status_code, 200, kw)
             x.refresh_from_db()
             self.assertEqual((x.amount, x.payment_source, x.expense_date), (FULL, self.cash(code), self.today))
-        real = finance.save_real_balance(req(self.owner), source=self.cash(code), day=self.today, amount=5)
+        finance.save_real_balance(req(self.owner), source=self.cash(code), day=self.today, amount=5)
         self.edit(x, 1_000_000)
         self.assertEqual(finance.current_real(self.cash(code), self.today).amount, 5)      # never touched
 

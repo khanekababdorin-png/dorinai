@@ -6,7 +6,6 @@ from django.urls import reverse
 
 from apps.branch.services import BusinessError
 from . import access, parts, pricing, stock, swap
-from .models import Item
 from .models_swap import SwapGroup
 
 

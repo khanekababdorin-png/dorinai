@@ -10,7 +10,7 @@ from apps.branch.models import PaymentSource
 from apps.branch.tests import PW
 from apps.core.models import AuditLog
 from apps.personnel import services as ps
-from apps.personnel.models import Employee, SalaryAdjustment
+from apps.personnel.models import SalaryAdjustment
 from .tests import data, nid, post_data, req
 from .tests_t057 import BRANCHES, T057Base
 

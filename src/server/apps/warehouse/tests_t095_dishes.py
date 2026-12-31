@@ -11,7 +11,7 @@ from apps.core.models import AuditLog
 from . import dishes
 from .dishes import RowIn as R3
 from .models import Item
-from .models_dishes import Dish, DishVersion, KoobidehSize, KoobidehVersion
+from .models_dishes import Dish, DishVersion, KoobidehVersion
 from .tests_t093a import req
 from .tests_t094 import Base
 

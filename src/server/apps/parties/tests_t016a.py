@@ -7,7 +7,6 @@ from apps.branch.models import PaymentSource
 from apps.core import jalali
 from apps.finance import services as finance
 from apps.finance.models import SourceExit
-from apps.parties import services as parties
 from apps.parties.models import CounterpartyEntry
 from .tests_t013_flow import BRANCHES, D, req
 from .tests_t014a import T014aBase

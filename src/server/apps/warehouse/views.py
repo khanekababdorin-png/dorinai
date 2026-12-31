@@ -56,15 +56,6 @@ def _ctx(request, part, place=None, **extra):
     return ctx
 
 
-def _place_tiles(user, place):
-    """The tiles of one place's page, in the same order everywhere."""
-    c = place.code
-    tiles = [("موجودی", reverse("warehouse:stock", args=[c]), "stock"),             # T-093g: every group
-             ("شمارش", reverse("warehouse:count", args=[c]), "count"),
-             ("ضایعات", reverse("warehouse:waste", args=[c]), "waste")]
-    return [{"label": l, "url": u} for l, u, page in tiles if access.can_open(user, page, place)]
-
-
 def _places(user, target):
     return [{"label": access.place_label(p), "url": reverse(target, args=[p.code]), "soon": not parts.is_on("stock", p)}
             for p in access.places_for(user)]

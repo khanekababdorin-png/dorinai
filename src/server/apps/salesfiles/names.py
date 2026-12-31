@@ -101,11 +101,6 @@ def place(loc, journal, *, kind=None, start=None, files=()):
     return todo
 
 
-def is_tidy(s):
-    """True when the record already has its wanted name."""
-    return targets(s.location, files=[s]).get(s.pk) == s.file.name
-
-
 def digest(path):
     with open(path, "rb") as f:
         return hashlib.file_digest(f, "sha256").hexdigest()

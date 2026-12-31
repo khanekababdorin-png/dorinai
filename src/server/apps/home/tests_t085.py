@@ -13,7 +13,6 @@ from apps.core.models import AuditLog
 from apps.home import contest as C
 from apps.home.models import ContestAnnouncement, ContestMonthSales, ContestPeriod
 from apps.home.tests import HomeBase, NAMES
-from apps.parties.tests_t013_flow import req
 
 M = 1_000_000
 DEY = (1405, 10)                 # 30 days

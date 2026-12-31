@@ -427,32 +427,6 @@ def save_koob(request, size: KoobidehSize, *, rows, mode=TODAY) -> KoobidehVersi
     return v
 
 
-def _koob_same(size, rows):
-    today = timezone.localdate()
-    v = _in_force(list(KoobidehVersion.objects.filter(size=size, superseded_at__isnull=True)), today)
-    old = [] if v is None else [(r.item_id, r.unit, Decimal(r.qty)) for r in v.rows.all()]
-    return old == [(r.item.pk, r.unit, Decimal(r.qty)) for r in rows]
-
-
-@transaction.atomic
-def save_koob_all(request, per_size, *, mode=TODAY) -> int:
-    """T-095 (owner): every koobideh size on ONE page with ONE save. `per_size` = {size: [RowIn]}. A size whose rows did
-    not change is left as it is; a size left empty stays empty (not deducted). Returns the number of sizes saved.
-    CONFIDENTIAL as save_koob: the log says only «تغییر کرد»."""
-    _owner(request.user)
-    n = 0
-    for size, rows in per_size.items():
-        rows = list(rows)
-        if _koob_same(size, rows) or (not rows and not KoobidehVersion.objects.filter(
-                size=size, superseded_at__isnull=True).exists()):
-            continue
-        if not rows:
-            raise BusinessError(f"کوبیده {size.name}: ردیف‌ها را پاک نکنید؛ برای تغییر، مقدار تازه را بنویسید.")
-        save_koob(request, size, rows=rows, mode=mode)
-        n += 1
-    return n
-
-
 @transaction.atomic
 def set_dish_info(request, code, *, shown_name_text=None, hidden=None, by_hand_name=None) -> Dish:
     """T-095 (owner): the shown name of a dish, «دیگر فروخته نمی‌شود» (hide / show again; records stay), or a dish added
@@ -508,14 +482,3 @@ def save_factor(request, item, value) -> bool:
               after={"skewers_per_kg": None if value is None else str(value)},
               summary=f"سیخ از هر کیلوی «{item.name}»")
     return True
-
-
-def koob_sizes():
-    """[{size, version, rows}] — owner only (the page checks)."""
-    today = timezone.localdate()
-    out = []
-    for s in KoobidehSize.objects.all():
-        live = list(KoobidehVersion.objects.filter(size=s, superseded_at__isnull=True).prefetch_related("rows__item"))
-        v = _in_force(live, today)
-        out.append({"size": s, "version": v, "rows": list(v.rows.all()) if v is not None else []})
-    return out

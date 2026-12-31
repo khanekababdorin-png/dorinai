@@ -1,7 +1,6 @@
 """T-019 (owner 1405/09/22): merge duplicate supplier identities (data migration parties/0012). Invented data only.
 The test database has no duplicates (they were owner-made rows in the dev DB), so each test first recreates the
 pre-merge state and then runs the migration's forwards / backwards functions."""
-import datetime
 import importlib
 
 from django.apps import apps as django_apps
@@ -10,7 +9,7 @@ from apps.branch.models import CashClosing, CashClosingPersonLine, PersonAccount
 from apps.core.models import AuditLog
 from apps.parties import services as parties
 from apps.parties.models import Counterparty, CounterpartyEntry, CounterpartyOpening, PartyAccount
-from .tests_t013_flow import BRANCHES, D, Base, req
+from .tests_t013_flow import D, Base, req
 
 MIG = importlib.import_module("apps.parties.migrations.0012_merge_duplicate_suppliers")
 M = 1_000_000
@@ -100,7 +99,6 @@ class MergePathsTests(MergeTests):
     def test_central_row_with_barat_moves_with_payment_and_caps_stay(self):
         from apps.central import services as central
         from apps.central.models import CentralPayment
-        from apps.parties.models import Barat
         dcentral = PartyAccount.objects.create(counterparty=self.dup, location=None)
         shahin = self.locs["shahin"]
         dpos_s = PersonAccount.objects.create(location=shahin, name="پوز تکراری", counterparty=self.dup, account=dcentral)

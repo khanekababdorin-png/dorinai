@@ -685,7 +685,7 @@ class EditWindowAndOwnerTests(TestCase):
             before = Expense.objects.count()
             self.client.post("/branch/shahin/expenses/new/", self.expense_post(self.day(n)))
             self.assertEqual(Expense.objects.count() - before, 1 if ok else 0, f"day offset {n}")
-            r = self.client.post("/branch/shahin/closings/new/?shift=1", closing_post(jalali.format_input(self.day(n)), 1))
+            self.client.post("/branch/shahin/closings/new/?shift=1", closing_post(jalali.format_input(self.day(n)), 1))
             self.assertEqual(CashClosing.objects.filter(business_date=self.day(n)).exists(), ok, f"closing offset {n}")
 
     @override_settings(BRANCH_BACKFILL_UNTIL="")   # T-006: one-day rule, backfill period off

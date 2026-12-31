@@ -59,7 +59,7 @@ from apps.core.db import lock_location
 from apps.core.names import named
 from . import access, parts, pricing
 from .models import Item, PurchaseLine, StockCount, StockStart, StockWaste
-from .purchases import _dec_show, _fa
+from .purchases import _dec_show
 
 Q3 = Decimal("0.001")
 ZERO = Decimal(0)
@@ -121,7 +121,7 @@ class Qty:
         for s in sorted(self.packs, reverse=True):
             n = self.packs[s]
             if n:
-                bits.append(f"{_fa(n)} بسته" + (f"ٔ {_dec_show(s)} {unit_word(self.piece).replace('کیلو', 'کیلوی')}ی"
+                bits.append(f"{jalali.to_fa_digits(n)} بسته" + (f"ٔ {_dec_show(s)} {unit_word(self.piece).replace('کیلو', 'کیلوی')}ی"
                                                if len(self.packs) > 1 else ""))
         if self.loose:
             bits.append(amount_text(self.loose, self.piece))
@@ -594,11 +594,6 @@ def stock_items(group=None, include_inactive=False):
     if not include_inactive:
         qs = qs.filter(is_active=True, group__is_active=True)
     return qs.order_by("-is_active", "group__sort_order", "sort_order", "id")
-
-
-def cold_items(include_inactive=False):
-    """The cold-storage items (T-093b name, kept for its callers)."""
-    return stock_items(Item.Group.COLD, include_inactive)
 
 
 def overview(place, day=None, group=None):

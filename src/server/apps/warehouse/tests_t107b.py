@@ -10,7 +10,7 @@ from apps.central.models import CentralInvoice, CentralReturn
 from apps.core import jalali
 from apps.parties import services as parties
 from apps.parties.models import CounterpartyEntry
-from . import returns, stock
+from . import returns
 from .models import Item
 from .tests_t093a import R, req
 from .tests_t093b import Base as StockBase, D

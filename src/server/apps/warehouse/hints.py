@@ -7,7 +7,6 @@ the owner) confirms by sending the normal «فروش به شعبه» form, which
 * `count_matches(branch)` .. at a count, a central SHORTAGE that equals a branch SURPLUS of the same item (counts at
                              most COUNT_DAYS apart) → shown as a probable unrecorded load.
 Shown to the central manager and the owner only (the central page); never to the branch."""
-from datetime import timedelta
 from decimal import Decimal
 
 from . import access, parts, stock

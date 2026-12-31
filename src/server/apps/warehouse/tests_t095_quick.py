@@ -7,7 +7,6 @@ from apps.core.models import AuditLog
 
 from . import quick, services
 from .models import Item, WarehouseSetting
-from .tests_t093a import req
 from .tests_t094 import Base
 
 URL = "/warehouse/items/quick/"

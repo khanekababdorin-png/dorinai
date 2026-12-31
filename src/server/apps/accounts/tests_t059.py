@@ -144,7 +144,7 @@ class WritesAndAuditTests(T059Base):
         inv = CentralInvoice.objects.get(location=self.locs["shahrara"])
         self.assertEqual((inv.created_side, inv.created_by), (CentralInvoice.Side.CENTRAL, self.partner))
         # the partner (also the branch side) may not confirm their own invoice; the branch's manager may
-        r = self.client.post(reverse("central:invoice_confirm", args=["shahrara", inv.pk]))
+        self.client.post(reverse("central:invoice_confirm", args=["shahrara", inv.pk]))
         inv.refresh_from_db()
         self.assertEqual(inv.status, CentralInvoice.Status.PENDING)
         self.login(self.mgr["shahrara"])

@@ -1,7 +1,6 @@
 """T-107b part 5 (owner, D-127): «تسویه کامل نرم». Invented names and amounts only."""
 import uuid
 
-from django.core.exceptions import PermissionDenied
 from django.test import TestCase
 from django.utils import timezone
 
@@ -325,7 +324,6 @@ class SoftSettleTests(SoftBase):
         self.assertIsNotNone(soft.offer_after_payment(self.partner, acc.acc))
 
     def test_pencil_is_no_way_around(self):
-        from apps.owner import record_edit
         acc, m = self.accs["shahin"], self.mgr["shahin"]
         self.owe(acc, 7_000)
         e = self.settle(m, acc)

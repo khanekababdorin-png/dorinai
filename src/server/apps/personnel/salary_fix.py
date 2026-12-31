@@ -20,7 +20,6 @@ from django.db.models import BooleanField, Case, F, When
 from django.db.models.fields.json import KT
 from django.utils import timezone
 
-from apps.branch.models import Expense
 from apps.branch.services import BusinessError
 from apps.core import audit, jalali
 from apps.core.models import AuditLog

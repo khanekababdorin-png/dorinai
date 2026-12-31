@@ -181,7 +181,6 @@ def discard_draft(request):
     changes = describe_changes(changes_between(pub, draft.content))
     if draft.content == pub:
         raise BusinessError("پیش‌نویس تغییری ندارد.")
-    before = draft.content
     draft.content, draft.base_release = pub, latest_release()
     _save_draft(request, draft, "website.draft_discard", f"لغو پیش‌نویس سایت ({len(changes)} تغییر کنار گذاشته شد)",
                 before={"changes": changes}, after=None)

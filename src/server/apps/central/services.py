@@ -1817,7 +1817,6 @@ def proposed_line_rows(change, user):
     """The proposal's lines with the same visibility as line_rows (nothing stored: priced from the stored versions)."""
     if change.lines_json is None:
         return []
-    from apps.warehouse.models import Item
 
     class _L:                                   # the attributes line_rows reads
         def __init__(self, c):

@@ -13,7 +13,7 @@ from apps.branch import services as bs
 from apps.branch.models import CashFieldDef, CashShortageAlert, PaymentSource, ShortageAllowance
 from apps.core import jalali
 from apps.core.models import AuditLog
-from apps.parties.tests_t013_flow import BRANCHES, PW, D, Base, req
+from apps.parties.tests_t013_flow import BRANCHES, PW, Base, req
 from . import services
 from .tests_t037 import field_code, grid_post
 

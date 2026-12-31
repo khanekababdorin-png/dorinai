@@ -37,7 +37,7 @@ from apps.branch.services import BusinessError, soft, check_edit_day, check_futu
 from apps.central import services as central_services
 from apps.central.models import CentralPayment
 from apps.core import audit, jalali
-from apps.core.db import lock_location, sum_amount
+from apps.core.db import lock_location
 from apps.core.deleted import hide_deleted
 from apps.core.models import Location
 from apps.core.money import format_amount

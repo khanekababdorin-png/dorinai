@@ -35,10 +35,6 @@ def all_groups():
     return list(ItemGroup.objects.order_by("sort_order", "id"))
 
 
-def by_code(code):
-    return ItemGroup.objects.filter(code=code).first() if code else None
-
-
 def stock_groups(active_only=True):
     """T-095 part C (owner): the groups that are STOCKED and COUNTED — every group, the additives included (each with its
     own count rhythm), at central and at the branches. Selling to a branch still uses goods_groups (no additive)."""

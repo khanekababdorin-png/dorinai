@@ -22,7 +22,7 @@
 * Additives: names may appear in this form (Central buys them) but never in the entry's description (branch managers
   can read central supplier entries), never in a log.
 """
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from decimal import ROUND_FLOOR, Decimal
 
 from django.core.exceptions import PermissionDenied
@@ -125,10 +125,6 @@ class RowPlan:
     packs: int | None = None
     loose: Decimal | None = None
     unit_price: Decimal | None = None  # exact price per item unit (amount ÷ qty): compared, averaged — never money
-
-
-def _fa(n):
-    return jalali.to_fa_digits(n)
 
 
 def _dec_show(x):
@@ -243,7 +239,7 @@ def count_text(c: Count_) -> str:
         return "—"
     bits = []
     if full:
-        bits.append(f"{_fa(full)} بسته")
+        bits.append(f"{jalali.to_fa_digits(full)} بسته")
     if part:
         bits.append(f"{_dec_show(part)} {'عدد' if c.piece else 'کیلو'}")
     return " + ".join(bits) or "۰"
@@ -281,7 +277,7 @@ def plan(day, inputs, *, user, purchase=None, preview=False):
     old_special = _old_special(purchase)
     kept_items = {l.item_id for l in purchase.current_lines()} if purchase is not None else set()
     for n, ri in enumerate(inputs, start=1):
-        label = f"ردیف {_fa(n)}"
+        label = f"ردیف {jalali.to_fa_digits(n)}"
         item = None
         if ri.item_id:
             item = Item.objects.filter(pk=ri.item_id).select_related("second_output").first()
@@ -398,7 +394,7 @@ def description_of(rows) -> str:
     others = len(rows) - len(names)
     text = "خرید کالا: " + ("، ".join(names) if names else "")
     if others:
-        text += ("، " if names else "") + f"{_fa(others)} قلم دیگر"
+        text += ("، " if names else "") + f"{jalali.to_fa_digits(others)} قلم دیگر"
     return text[:300]
 
 
@@ -500,7 +496,7 @@ def save_purchase(request, *, account, purchase=None, day, rows, external_ref=""
               after={"entry": entry.pk, "amount": total, "lines": _lines_snapshot(purchase)},
               summary=f"{'خرید کالا' if before is None else 'اصلاح خرید کالا'} {format_amount(total)} ریال — "
                       f"{account.counterparty.name} — {jalali.format_date(day)}"
-                      + (f" — {_fa(specials)} قیمت ویژهٔ تأییدشدهٔ مالک" if specials else "")
+                      + (f" — {jalali.to_fa_digits(specials)} قیمت ویژهٔ تأییدشدهٔ مالک" if specials else "")
                       + (" (تأیید درخواست مدیر مرکزی)" if draft is not None else ""))
     return purchase
 

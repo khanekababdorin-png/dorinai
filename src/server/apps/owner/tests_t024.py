@@ -8,7 +8,7 @@ from django.utils import timezone
 from apps.accounts.models import Role, User
 from apps.branch import services
 from apps.branch.models import CashClosing, Expense, PaymentSource
-from apps.branch.tests import PW, closing_post, make_users
+from apps.branch.tests import closing_post, make_users
 from apps.core import jalali
 from apps.core.models import AuditLog
 
@@ -272,8 +272,6 @@ class T024ReviewerTests(TestCase):
             self.assertNotIn(format_amount(2000000), page)
 
     def test_report_with_manual_central_payment_cannot_become_uncounted(self):
-        from apps.branch.models import Expense
-        from apps.central import services as cs
         from apps.central.models import CentralPayment
         self.client.force_login(self.mgr)
         self.client.post("/branch/shahin/closings/new/?shift=1", closing_post(self.d, 1))

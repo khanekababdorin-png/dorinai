@@ -179,12 +179,6 @@ def guess_period(filename):
     return None, None
 
 
-def branch_in_name(filename, locations):
-    """The branch named in the file name (code or Persian name), or None. Only for a warning — never decides the branch."""
-    name = norm(filename).lower()
-    return next((l for l in locations if l.code.lower() in name or norm(l.name) in name), None)
-
-
 def period_label(kind, start: date):
     if kind == Kind.MONTH:
         jy, jm, _ = jalali.to_jalali(start)

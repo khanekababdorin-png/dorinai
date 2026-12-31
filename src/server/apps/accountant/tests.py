@@ -101,7 +101,7 @@ class RefusedTests(AccountantBase):
         urls = ["/owner/", "/owner/central/", "/owner/parties/", "/owner/audit/", "/owner/personnel/",
                 "/owner/messages/", "/owner/files/", "/owner/restart/", "/accounts/users/", "/accounts/users/new/",
                 "/owner/website/", "/central-office/", "/central-office/shahin/", "/central-office/purchases/",
-                "/loans/", f"/loans/shahin/", f"/loans/{self.kitchen.code}/",
+                "/loans/", "/loans/shahin/", f"/loans/{self.kitchen.code}/",
                 f"/branch/{self.kitchen.code}/personnel/", "/branch/shahin/personnel/", "/branch/shahin/files/",
                 "/branch/shahin/central/", "/branch/shahin/sources/", "/branch/shahin/pos-x/",
                 "/branch/shahin/closings/", "/branch/shahin/receivables/", "/branch/shahin/",

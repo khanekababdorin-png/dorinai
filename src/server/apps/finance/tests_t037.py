@@ -5,11 +5,9 @@ from django.urls import reverse
 
 from apps.branch import cash
 from apps.branch import services as branch_services
-from apps.branch.models import CashClosing, CashFieldDef, Expense, ExpenseReview, Receivable, ReceivablePayment
-from apps.central.models import CentralPayment
+from apps.branch.models import CashClosing, CashFieldDef, Expense, Receivable, ReceivablePayment
 from apps.core import jalali
 from apps.core.models import AuditLog
-from apps.finance import services as finance
 from apps.parties import services as parties
 from apps.parties.models import Barat
 from apps.parties.tests_t013_flow import BRANCHES, D, Base, req

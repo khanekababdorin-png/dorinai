@@ -95,23 +95,6 @@ MERGERS = {"site": merge_site, "menu": merge_menu, "branches": merge_branches, "
 LIST_OF = {"menu": "items", "packs": "packs", "branches": "branches"}
 
 
-def keep_left_out(name, new, saved):
-    """`new` (a full section on the current source) + the values of `saved` that have no place now, so saving another
-    field never drops them silently."""
-    new = copy.deepcopy(new)
-    if name not in LIST_OF or not saved:
-        return new
-    rows = new[LIST_OF[name]]
-    have = _by_id(rows)
-    for s in saved.get(LIST_OF[name]) or []:
-        if s.get("id") not in have:
-            rows.append(copy.deepcopy(s))
-        elif name == "menu":
-            labels = {v["label"] for v in have[s["id"]]["variants"]}
-            have[s["id"]]["variants"] += [copy.deepcopy(v) for v in s.get("variants") or [] if v.get("label") not in labels]
-    return new
-
-
 def without(content, paths):
     """A copy of a saved content without the values at `paths` (LeftOut.path)."""
     out = copy.deepcopy(content)

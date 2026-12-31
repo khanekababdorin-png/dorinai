@@ -17,7 +17,7 @@ from apps.parties.models import CounterpartyEntry
 from . import groups, pricing, services, stock
 from .models import Item, ItemGroup, ItemVersion, StockCount
 from .tests_t093a import L, R, req
-from .tests_t093b import Base as Base93b, T1
+from .tests_t093b import Base as Base93b
 
 T = stock.Typed
 SIMPLE = {"price_type": "daily", "purchase_price": 1000, "yield_kg": None, "additives_cost": None, "overhead": 100,

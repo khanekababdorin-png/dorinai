@@ -11,7 +11,6 @@ from apps.central.models import CentralPayment
 from apps.core.deleted import is_deleted
 from apps.core.models import AuditLog, DeletedRecord
 from apps.finance import services as finance
-from apps.finance.models import SourceExit
 from apps.owner import delete as od
 from apps.parties import services as parties
 from apps.parties.models import Barat, CounterpartyEntry, PartyAccount
@@ -189,7 +188,7 @@ class OwnerDeleteTests(Base):
         self.assertTrue(p.is_void and is_deleted(p))
         self.assertEqual(self.snapshot(), before)
         self.login(self.owner)
-        self.assertNotContains(self.client.get(f"/branch/shahrara/central/"), "قسط")
+        self.assertNotContains(self.client.get("/branch/shahrara/central/"), "قسط")
 
     def _di(self):
         from apps.core import jalali

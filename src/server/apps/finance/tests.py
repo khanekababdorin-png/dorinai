@@ -211,7 +211,7 @@ class RealBalanceAndFeeTests(Base):
 class OwnerSourceManagementTests(Base):
     def test_only_owner_manages_sources_server_side(self):
         src = self.src("cash")
-        for url, data in ((f"/owner/sources/shahin/new/", {"name": "x", "kind": "pos", "reason": "r"}),
+        for url, data in (("/owner/sources/shahin/new/", {"name": "x", "kind": "pos", "reason": "r"}),
                           (f"/owner/sources/s/{src.pk}/rename/", {"name": "x", "reason": "r"}),
                           (f"/owner/sources/s/{src.pk}/toggle/", {"reason": "r"}),
                           (f"/owner/sources/s/{src.pk}/delete/", {"reason": "r"}),

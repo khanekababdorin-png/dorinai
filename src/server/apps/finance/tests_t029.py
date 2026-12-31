@@ -8,14 +8,14 @@ from pathlib import Path
 from django.test import override_settings
 from django.urls import reverse
 
-from apps.branch.models import CashClosing, CashClosingPersonLine, Expense, ExpenseReview, PaymentSource, PersonAccount
+from apps.branch.models import CashClosing, CashClosingPersonLine, Expense, ExpenseReview, PaymentSource
 from apps.central import services as central
 from apps.central.models import CentralInvoice, CentralPayment, CentralReturn
 from apps.core import jalali
-from apps.core.models import AuditLog, Location
+from apps.core.models import AuditLog
 from apps.finance import services as finance
 from apps.parties import services as parties
-from apps.parties.models import Barat, Counterparty, CounterpartyEntry, PartyAccount
+from apps.parties.models import Barat, Counterparty, PartyAccount
 from apps.parties.tests_t013_flow import BRANCHES, D, Base, req
 
 DI = jalali.format_input(D)
@@ -223,7 +223,6 @@ class DirectPaymentTests(Base):
         self.assertFalse(CashClosing.objects.filter(location=loc, business_date=D, covered=True).exists())
 
     def test_owner_pencil_keeps_both_sides(self):
-        from apps.owner import record_edit
         loc = self.locs["fatemi"]
         src, _ = self.bank_source(loc)
         p = central.pay_direct(req(self.mgr["fatemi"]), location=loc, day=D, method="card", amount=1_000_000, source=src)
@@ -244,7 +243,6 @@ class DirectPaymentTests(Base):
 
 class CentralPageTests(Base):
     def test_owner_opens_every_central_page_with_every_record_kind_in_the_new_order(self):
-        o = req(self.owner)
         for code in BRANCHES:
             loc = self.locs[code]
             m = req(self.mgr[code])

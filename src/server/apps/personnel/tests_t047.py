@@ -5,7 +5,7 @@ from decimal import Decimal
 
 from apps.core import jalali
 from apps.personnel import services as ps
-from apps.personnel.models import EmploymentPeriod, Half
+from apps.personnel.models import Half
 from apps.personnel.tests import Base, post_data, req
 
 

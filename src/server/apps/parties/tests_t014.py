@@ -143,4 +143,4 @@ class SupplierPaymentTests(Base):
         with self.assertRaises(BusinessError):
             parties.save_entry(req(self.mgr["fatemi"]), acc=self.gc, kind=CounterpartyEntry.Kind.INVOICE, entry_date=D, amount=1)
         self.login(self.cm)
-        self.assertEqual(self.client.get(f"/branch/fatemi/sources/").status_code, 404)
+        self.assertEqual(self.client.get("/branch/fatemi/sources/").status_code, 404)

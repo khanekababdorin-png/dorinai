@@ -1,19 +1,14 @@
 """T-105 (owner, D-122) part B: the owner's dry goods / disposables / drinks list, buying packages whose content may
 change per purchase line, price per item unit, liter items in dish analysis, unit lock, quick-fill list, charcoal.
 INVENTED prices only."""
-import datetime
 import importlib
 from decimal import Decimal
 
 from django.apps import apps as django_apps
-from django.utils import timezone
 
-from apps.accounts.models import Role, User
 from apps.branch.models import CharcoalUsage
 from apps.branch.services import BusinessError
-from apps.branch.tests import PW
 from apps.core.models import Location
-from apps.parties import services as parties
 from apps.parties.models import CounterpartyEntry
 from . import dishes, pricing, purchases as wp, services, stock
 from .models import Item, ItemGroup, PurchaseLine

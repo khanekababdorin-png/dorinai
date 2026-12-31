@@ -366,8 +366,8 @@ class TogetherTests(Base):
         with self.assertRaises(BusinessError):
             parties.void_entry(req(self.owner), e, "x")
         self.login(self.owner)
-        r = self.client.post(reverse("owner:record_edit", args=["party_entry", e.pk]),
-                             {"amount": "1", "entry_date": jalali.format_input(self.today), "kind": "invoice"})
+        self.client.post(reverse("owner:record_edit", args=["party_entry", e.pk]),
+                         {"amount": "1", "entry_date": jalali.format_input(self.today), "kind": "invoice"})
         e.refresh_from_db()
         self.assertEqual(e.amount, 10000)
         self.assertRedirects(self.client.get(reverse("owner:party_entry_edit", args=[e.pk])),

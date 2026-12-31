@@ -15,7 +15,7 @@ from apps.branch.tests import PW, make_users
 from apps.core.models import AuditLog
 from . import services
 from .build import Site
-from .models import SiteDraft, SiteImage, SiteRelease
+from .models import SiteImage, SiteRelease
 
 SOLTANI = "dish.soltani.price.با برنج"
 TMP = tempfile.mkdtemp(prefix="dorin-test-website-")

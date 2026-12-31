@@ -11,7 +11,7 @@ from apps.branch import cash
 from apps.branch.models import Expense, ExpenseReview, PersonAccount
 from apps.core import jalali
 from apps.finance import services as finance
-from apps.finance.models import ExitReview, SourceExit
+from apps.finance.models import ExitReview
 from apps.parties import services as parties
 from apps.parties.tests_t013_flow import BRANCHES, D, Base, req
 
@@ -72,7 +72,7 @@ class CashGroupTests(Base):
                 if c.name:
                     data[c.name] = ""
         data[f"c3_p_{branch_pa.pk}_x"] = "5,000,000"
-        r = self.client.post(f"/branch/fatemi/cash/save/", data)
+        r = self.client.post("/branch/fatemi/cash/save/", data)
         self.assertEqual(r.status_code, 302, r.content.decode()[:800])
         row = next(r for r in cash.cash_grid(loc, D).rows if r.key == f"p_{branch_pa.pk}_x")
         self.assertTrue(row.shown)

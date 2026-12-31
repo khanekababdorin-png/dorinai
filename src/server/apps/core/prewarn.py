@@ -28,6 +28,7 @@ from django.conf import settings
 from django.utils import timezone
 
 from apps.core import audit
+from apps.core.jalali import to_fa_digits
 from apps.core.money import format_amount
 
 # THE one settings place (careful starting values: a manager's normal work gives no warning)
@@ -81,7 +82,7 @@ def far_from_usual(amount, history, *, what="این مبلغ", field="amount", h
         tail = "؛ شاید تومان به‌جای ریال یا یک صفر اضافه" if unit == "ریال" else "؛ شاید بسته به‌جای واحد"
         if hidden:
             return Warn(code, f"{what} خیلی بیشتر از همیشه است{tail}.", field)
-        return Warn(code, f"{what} ({format_amount(amount)} {unit}) حدود {_fa(ratio)} برابر همیشه "
+        return Warn(code, f"{what} ({format_amount(amount)} {unit}) حدود {to_fa_digits(ratio)} برابر همیشه "
                           f"({format_amount(u)} {unit}) است{tail}.", field)
     if amount * t <= u:
         tail = "؛ شاید یک صفر کم است" if unit == "ریال" else "؛ شاید واحد به‌جای بسته"
@@ -95,7 +96,7 @@ def far_from_usual(amount, history, *, what="این مبلغ", field="amount", h
 def old_day(day, *, field="date", today=None):
     today = today or timezone.localdate()
     if day is not None and (today - day).days > LIMITS["old_days"]:
-        return Warn("old_day", f"این تاریخ بیش از {_fa(LIMITS['old_days'])} روز پیش است؛ تاریخ درست است؟", field)
+        return Warn("old_day", f"این تاریخ بیش از {to_fa_digits(LIMITS['old_days'])} روز پیش است؛ تاریخ درست است؟", field)
     return None
 
 
@@ -103,11 +104,6 @@ def changed(old: dict, new: dict, warns):
     """✎: keep only the warnings about a field whose value changed (old / new = {field: value})."""
     moved = {k for k in new if old.get(k) != new.get(k)}
     return [w for w in warns if not w.field or w.field in moved]
-
-
-def _fa(n):
-    from apps.core.jalali import to_fa_digits
-    return to_fa_digits(str(n))
 
 
 # ------------------------------------------------------------------ the gate (confirm once, exactly these figures)
@@ -126,10 +122,6 @@ class Gate:
         sent = request.POST.get("warn_ok", "") if request.method == "POST" else ""
         self.passed = not self.warns or hmac.compare_digest(sent, self.token)
         self.show = bool(self.warns) and not self.passed
-
-    @property
-    def first_field(self):
-        return next((w.field for w in self.warns if w.field), "")
 
     def record(self, request, obj, location=None, texts=True):
         """Saved in spite of warnings: the fact (which, who, when) in the edit log — the row mark and the owner's line

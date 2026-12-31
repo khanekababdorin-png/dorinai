@@ -30,7 +30,7 @@ from apps.branch.services import BusinessError
 from apps.core import appsettings, audit, jalali
 from apps.core.models import Location
 from . import dating, intake, names, sepidz
-from .models import DateSource, Kind, Layout, SalesDraft, SalesFile, SalesRow, SalesUploadRefusal
+from .models import DateSource, Kind, SalesDraft, SalesFile, SalesRow, SalesUploadRefusal
 
 log = logging.getLogger(__name__)
 
@@ -105,24 +105,6 @@ def drop_draft(draft):
 def drop_old_drafts():
     for d in SalesDraft.objects.filter(created_at__lt=timezone.now() - DRAFT_KEEP):
         drop_draft(d)
-
-
-def existing_for(loc, kind, day):
-    """The live file that a new file of this kind and day would replace, or None."""
-    if day is None or kind not in Kind.values:
-        return None
-    start = jalali.month_start(day) if kind == Kind.MONTH else day
-    return live_files(loc).filter(kind=kind, period_start=start).first()
-
-
-def same_file(draft, old=None):
-    """The same file was already given for ANOTHER period of this branch: (saved live file or None, also waiting now?).
-    A warning only — the person decides; without it the same sales could be counted on two nights."""
-    if not draft.sha256:
-        return None, False
-    saved = live_files(draft.location).filter(sha256=draft.sha256).exclude(pk=old.pk if old else None).first()
-    twin = drafts(draft.created_by, draft.location).filter(sha256=draft.sha256).exclude(pk=draft.pk).exists()
-    return saved, twin
 
 
 def _check_period(kind, day):
@@ -617,8 +599,3 @@ def best_names() -> dict:
         if last > newest.get(code, 0):
             out[code], newest[code] = name.strip(), last
     return out
-
-
-def loses_invoices(old, layout) -> bool:
-    """The live file has the invoices and the new one does not: the page says so before the person confirms."""
-    return bool(old and old.layout == Layout.INVOICE and layout == Layout.ITEMS)

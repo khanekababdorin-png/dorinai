@@ -11,7 +11,7 @@ from pathlib import Path
 from . import jsonld, merge, slots, source, versions
 from .blocks import Blocks, gmaps_href, js_number, price_key, tel_href
 from .facts import Facts
-from .fields import ALL, FOOT, FORM, LOGOS, SHARED, TAG_LABELS, Field
+from .fields import ALL, FOOT, FORM, LOGOS, OWN_LABELS, SHARED, TAG_LABELS, Field
 from .merge import LeftOut
 from .places import STRIP_RE, LinksChanged, esc, is_rich, scan, to_html, to_text
 
@@ -169,7 +169,7 @@ class Site:
         g, section = "index", "پرطرفدارها"
         options = [(i, d["name"]) for i, d in dishes.items()]
         for n, p in enumerate(menu.get("popular") or [], 1):
-            k = f"pop.{p['item']}"
+            k, n = f"pop.{p['item']}", "۰۱۲۳۴۵۶۷۸۹"[n % 10]
             p["key"] = p["item"]
             pick = self._own(k + ".dish", p["item"], g, section, f"غذای شماره‌ی {n}", "choice", options=options, page="index")
             p["item"] = pick.value
@@ -263,7 +263,7 @@ class Site:
         elif p.attr == "alt":
             group, section, label = page.name, page.section(p.start), "توضیح عکس (برای گوگل و نابینایان)"
         else:
-            group, section, label = page.name, page.section(p.start), TAG_LABELS.get(p.tag, "متن")
+            group, section, label = page.name, page.section(p.start), OWN_LABELS.get(p.key) or TAG_LABELS.get(p.tag, "متن")
         self._own(p.key, orig, group, section, label, default=default, inner=rich, page=page.name, optional=p.attr == "alt",
                   limit=2000 if p.tag in ("p", "mark") else 300)
 

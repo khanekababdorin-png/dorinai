@@ -200,6 +200,9 @@ class ChangeEverythingTests(SiteCase):
             self.assertNotIn("<video", doc, page)                          # every video was switched to its photo
             for raw in re.findall(r'<script type="application/ld\+json">(.*?)</script>', doc, re.S):
                 self.look_at_jsonld(json.loads(raw), page)
+        form = r'<(?:input|textarea|select|form)\b[^>]*?\sname="[^"]*"|<option value="[^"]*"|<form [^>]*>'
+        self.assertEqual([re.sub(r'\s(?:data-edit[\w-]*|placeholder)="[^"]*"', "", x) for x in re.findall(form, text["reviews.html"])],
+                         [re.sub(r'\s(?:data-edit[\w-]*|placeholder)="[^"]*"', "", x) for x in re.findall(form, services.source_html("reviews"))])
         menu = json.loads(text["data/menu.json"])
         for it in menu["items"]:
             for v in it["variants"]:
@@ -338,3 +341,35 @@ class PhotoTests(SiteCase):
         self.assertEqual(SiteImage.objects.count(), 1)
         self.assertEqual(self.save("index.img1", "assets/img/u/999.png", ok=False)["ok"], False)
         self.assertEqual(self.save("index.img1", "https://example.com/a.png", ok=False)["ok"], False)
+
+
+class NoOldValuesInThePageTests(SiteCase):
+    """Part E: what search engines read in the page source follows the owner's values."""
+
+    def graph(self, page):
+        raw = re.search(r'<script type="application/ld\+json">(.*?)</script>', self.edited(f"{page}.html"), re.S).group(1)
+        return json.loads(raw)["@graph"]
+
+    def test_price_in_the_static_menu_offers_and_price_range(self):
+        old = next(v for i in services.source_json("menu")["items"] if i["id"] == "soltani" for v in i["variants"])
+        self.save("dish.soltani.price.با برنج", "99,990,000")
+        doc = self.edited("menu.html")
+        self.assertIn("۹٬۹۹۹٬۰۰۰", doc)
+        offers = [r["offers"]["price"] for s in self.graph("menu")[0]["hasMenuSection"] for r in s["hasMenuItem"]]
+        self.assertIn(99_990_000, offers)
+        self.assertNotIn(old["price_rial"], offers)
+        for page in ("index", "shahrara", "fatemi", "shahin"):
+            for node in self.graph(page):
+                if node["@type"] == "Restaurant":
+                    self.assertRegex(node["priceRange"], r"^[۰-۹٬]+ تا ۹٬۹۹۹٬۰۰۰ تومان$")
+
+    def test_branch_hours_in_the_search_data(self):
+        self.save("branch.shahin.hours", "۱۲ تا ۲۴")
+        self.assertEqual(self.graph("shahin")[0]["openingHours"], "Mo-Su 12:00-23:59")
+        self.save("branch.shahin.hours", "فقط ناهار")                       # not readable as a time: none is better than a wrong one
+        self.assertNotIn("openingHours", self.graph("shahin")[0])
+
+    def test_preview_shows_the_same_page_as_the_export(self):
+        self.save("dish.soltani.name", "سلطانی آزمایشی")
+        got = self.client.get("/owner/website/preview/menu.html").content.decode()
+        self.assertEqual(got.replace('\n<script src="__preview__.js"></script>', "", 1), self.edited("menu.html"))

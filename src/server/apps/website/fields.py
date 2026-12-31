@@ -43,6 +43,9 @@ SHARED = {
     "word.fail_server": (FORM, "علت: سرور"), "word.fail_net": (FORM, "علت: اینترنت"),
     "word.fail_again": (FORM, "راهنمای تلاش دوباره"), "word.fail_code": (FORM, "کلمه‌ی «کد»"),
 }
+# better words than the tag gives, for a few places
+OWN_LABELS = {"index.hero.title": "شعار سایت", "index.hero.brand": "سطر زیر شعار", "vip.packs.eyebrow": "سطر کوچک بالای عنوان",
+              "vip.call.eyebrow": "سطر کوچک بالای عنوان"}
 TAG_LABELS = {"h1": "عنوان اصلی", "h2": "عنوان", "h3": "عنوان", "p": "متن", "a": "دکمه یا پیوند", "button": "دکمه",
               "label": "نام کادر", "legend": "عنوان", "option": "گزینه", "div": "سطر کوتاه", "span": "نوشته", "bdi": "نوشته",
               "mark": "متن", "": "نمونه‌ی داخل کادر"}

@@ -343,8 +343,6 @@ form.inline { display: inline; margin: 0; }
 .bismillah + .topbar { padding-top: 10px; }
 
 /* ---- حساب با مرکزی ---- */
-.balance-card--branch_owes { border-color: #f0d7a6; }
-.balance-card--settled { border-color: #bfe0cc; }
 .line--pay { grid-template-columns: 1.4fr 1fr 1fr; }
 .pay-total { margin-top: 10px; font-weight: 700; color: var(--burgundy-800); }
 
@@ -591,8 +589,6 @@ input[type=radio] { width: auto; min-height: 0; }
 .dg-open { text-decoration: none; margin-inline-start: 4px; }
 .dg-switch { display: none; gap: 6px; margin-bottom: 8px; }
 .dg-switch .is-active { background: var(--burgundy-800); color: #fff; border-color: var(--burgundy-800); }
-.line--rc { grid-template-columns: .8fr 1.2fr 1fr 1fr; }
-.line--rp { grid-template-columns: .8fr 2fr 1fr; }
 .bcard--link { display: block; text-decoration: none; color: inherit; }
 .bcard--link:hover, .bcard--link:focus { outline: 2px solid var(--burgundy-700); }
 @media (max-width: 720px) {
@@ -605,8 +601,6 @@ input[type=radio] { width: auto; min-height: 0; }
   .daygrid tbody th { width: 52%; font-size: var(--t-min); }
   .daygrid input.dg-in { min-height: 46px; font-size: 1.05rem; }
   .dg-edit { display: block; width: max-content; margin: 4px 0 0; padding: 4px 10px; }
-  .line--rc, .line--rp { grid-template-columns: 1fr 1fr; }
-  .line--rp select[name="rp_receivable"] { grid-column: 1 / -1; }
 }
 
 /* ---- T-029: brand colours (docs/BUSINESS_RULES.md: dark ruby crimson + the logo's gold) separate the boxes ---- */
@@ -695,7 +689,6 @@ input[type=radio] { width: auto; min-height: 0; }
 .pos-pick select { min-width: 0; min-height: 40px; max-width: 100%; font-weight: 400; }
 .dg-remove { display: inline-block; font-size: var(--t-min); margin-inline-start: 6px; color: var(--bad); background: none;
   border: 0; cursor: pointer; padding: 2px 4px; }
-.dup-warn ul { margin: 6px 0; padding-inline-start: 18px; }
 
 /* T-037 (owner): cash report — a column without a saved report stays open for entry; rc / rp entry rows in the table */
 .daygrid tr td.is-open .dg-in, .daygrid tr td.is-open .amount-preview { display: block; }
@@ -1483,8 +1476,6 @@ label, dt, th, .lrow__main, .entry-row__title, .party-list__name { font-weight: 
 .wh-tiles { margin-bottom: 14px; }
 .wh-tiles .party-list__name { font-size: 1.2rem; }
 .wh-tiles > li > a { justify-content: center; }
-.wh-tiles--short { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.wh-tiles--short > li > a { min-height: 4.5rem; }
 .wh-stat { height: 100%; padding: 12px 14px 4px; border: 1px solid var(--line); border-top: 3px solid var(--gold);
   border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); text-align: center; }
 .wh-stat .sumline { text-align: start; }
@@ -1735,11 +1726,9 @@ fieldset.wh-off:disabled input, fieldset.wh-off:disabled select, fieldset.wh-off
 
 /* ---- T-095 (owner): «آنالیز غذاها» / «کوبیده» row editor, chips, compact skewer boxes ---- */
 [data-drow][hidden], [data-dish-row][hidden], [data-rows-box][hidden] { display: none !important; }
-.drows__head, .drow { display: grid; grid-template-columns: minmax(0, 1fr) 7.5rem 6.5rem 2.75rem; gap: 8px; align-items: center; }
-.drows__head { padding: 0 2px 4px; font-weight: 800; color: var(--ink-2); border-bottom: 1px solid var(--line); margin-bottom: 6px; }
+.drow { display: grid; grid-template-columns: minmax(0, 1fr) 7.5rem 6.5rem 2.75rem; gap: 8px; align-items: center; }
 .drows__list { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 8px; }
 .drow input, .drow select { width: 100%; }
-.drow__unit.is-fixed { background: #f3eee4; }
 .drow__del { min-height: var(--tap); border: 1.5px solid var(--line); border-radius: 10px; background: #fff;
   font-size: 1.4rem; line-height: 1; color: var(--ruby-800); cursor: pointer; }
 .drow__del:hover, .drow__del:focus-visible { background: var(--gold-soft); }
@@ -1748,7 +1737,6 @@ fieldset.wh-off:disabled input, fieldset.wh-off:disabled select, fieldset.wh-off
 .pick .suggest small { color: var(--ink-2); font-weight: 600; }
 .suggest__none { padding: 10px 12px; color: var(--ink-2); }
 @media (max-width: 560px) {
-  .drows__head { display: none; }
   .drow { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 2.75rem; padding: 8px; border: 1px solid var(--line);
     border-inline-start: 5px solid var(--gold); border-radius: 12px; background: #fff; }
   .drow__what { grid-column: 1 / -1; }
@@ -1806,7 +1794,7 @@ fieldset.wh-off:disabled input, fieldset.wh-off:disabled select, fieldset.wh-off
 .site-key { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; color: var(--ink-2); }
 .key--we { display: inline-block; width: 14px; height: 14px; border-radius: 3px; background: #b8892b; }
 .site-kinds { grid-column: 1 / -1; color: var(--ink-2); font-weight: 600; }
-.visually-hidden, .sr-only { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* T-095: one global rule (was only in home.css) */
+.visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* T-095: one global rule (was only in home.css) */
 
 /* T-100 (owner): «تراز سهم خروج‌ها» — one card per group, one same-shaped tile per side; the highest = ruby, ivory text */
 .share-month { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -1868,8 +1856,6 @@ fieldset.wh-off:disabled input, fieldset.wh-off:disabled select, fieldset.wh-off
   .drow__what { grid-column: 1 / -1; }
   .drow__amt { grid-column: 1 / 2; }
 }
-.wh-odd ul { margin: 6px 0 10px; padding-inline-start: 20px; }
-.wh-odd .btn { margin-inline-end: 8px; }
 @media (max-width: 560px) {      /* T-099: the short word on a phone (the link text itself stays for screen readers) */
   .nav a[data-short] { font-size: 0; }
   .nav a[data-short]::before { content: attr(data-short); font-size: var(--t-min); }
@@ -2001,3 +1987,6 @@ input.amount--big { font-size: var(--t-big); font-weight: 900; min-height: 58px;
 .em-title > summary.sumline { justify-content: space-between; border-bottom: 0; flex-wrap: wrap; }
 .em-title .sumline__label { min-width: 0; overflow-wrap: anywhere; }
 .em-branches { list-style: none; margin: 0; padding: 0; }
+
+/* T-107d part 4: on a phone the packs with − / + take the whole row (the number was squeezed to a sliver) */
+@media (max-width: 560px) { .wh-line__qty:has(.wh-step) { grid-template-columns: minmax(0, 1fr); } }

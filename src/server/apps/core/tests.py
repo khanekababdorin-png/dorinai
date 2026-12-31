@@ -133,6 +133,7 @@ class SuggestTests(TestCase):
         self.assertEqual(len(self.items("expense.description", "خرید")), suggest.MAX_SUGGESTIONS)
 
     def test_forms_opt_in_and_body_scope(self):
+        from apps.central.tests import before_t107c
         checks = {
             "/branch/shahin/expenses/new/": ['data-suggest="expense.description"', 'data-suggest="expense.source_note"'],
             "/branch/shahin/sources/": ['data-suggest="expense.description"'],   # T-007: expense form on tab 2
@@ -142,7 +143,8 @@ class SuggestTests(TestCase):
             "/branch/shahin/files/": ['data-suggest="file.title"'],
         }
         for url, attrs in checks.items():
-            page = self.client.get(url).content.decode()
+            with before_t107c():
+                page = self.client.get(url).content.decode()
             self.assertIn('data-suggest-branch="/branch/shahin/suggest/"', page, url)
             for a in attrs:
                 self.assertIn(a, page, url)

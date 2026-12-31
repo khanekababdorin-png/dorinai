@@ -530,8 +530,17 @@ ITEMS_ONLY_MSG = "فاکتور کالا فقط با فرم «فروش به شع�
 
 
 @transaction.atomic
+def can_record_plain(user) -> bool:
+    """T-107c (owner, D-128) — THE ONE rule of a NEW invoice without goods between central and a branch («فاکتور بدون
+    کالا»): the owner only, for exceptions. Branch manager, partner and central manager: refused (button, form, address);
+    central records the invoice with its goods («فروش به شعبه»). Invoices already recorded stay visible and counted, and are
+    edited, approved, refused and voided by the same rules as before. (T-107b, D-127 closed it for the central side.)"""
+    return bool(user.is_active and user.is_owner)
+
+
 def save_invoice(request, *, location, invoice: CentralInvoice | None, data: dict, fields=INVOICE_FIELDS) -> CentralInvoice:
-    """Create / correct an invoice. Recorded by the central manager or a branch manager -> «در انتظار تأیید» of the
+    """Create / correct an invoice. A NEW one from a page: the owner only (can_record_plain, T-107c — checked by the
+    views). Recorded by the central manager or a branch manager (before that) -> «در انتظار تأیید» of the
     other side (an edit sends it back to pending, the previous values stay in the audit log); by the owner ->
     confirmed at once. Never deleted. T-092: an ITEM invoice is never changed here (save_item_invoice)."""
     if invoice is not None and invoice.is_items:

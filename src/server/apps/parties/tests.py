@@ -526,9 +526,11 @@ class SupplierPaymentSourceTests(Base):
 class CentralReturnTests(Base):
     def test_return_reduces_debt_without_payment(self):
         from apps.central.models import CentralReturn
+        from apps.central.tests import before_t107c
         d = jalali.format_input(self.today)
-        self.client.post("/branch/shahin/central/invoices/new/", {"invoice_date": d, "category": "cold",
-                                                                  "description": "کباب منجمد", "amount": "2000000"})
+        with before_t107c():
+            self.client.post("/branch/shahin/central/invoices/new/", {"invoice_date": d, "category": "cold",
+                                                                      "description": "کباب منجمد", "amount": "2000000"})
         from apps.central.tests import confirm_all_by_central            # T-012: central confirms branch invoices
         from apps.central.models import CentralInvoice
         confirm_all_by_central(CentralInvoice.objects.all())

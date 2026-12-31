@@ -4,6 +4,7 @@ import uuid
 from datetime import timedelta
 
 from django.contrib import messages
+from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -72,9 +73,17 @@ def home(request):
         "direct_cards": services.direct_cards(loc), "direct_persons": services.direct_pos_persons(loc),
         "token_card": uuid.uuid4().hex, "token_pos": uuid.uuid4().hex,     # T-029a: one-time form tokens
         "shifts": CashClosing.Shift.choices, "today": today,
+        # T-107c (D-128): a new invoice without goods = the owner; a partner gets the way to the item form they already have
+        "plain_ok": services.can_record_plain(request.user), "goods_url": _goods_url(request.user, loc),
         # T-076 (D-096): the 4th title «قرض کالا» (goods only, never money; read from apps.loans, nothing here uses it)
         **loan_views.place_context(request, loc),
     })
+
+
+def _goods_url(user, loc):
+    """T-107c: the existing way of this user to an invoice WITH goods of the branch («فروش به شعبه»), or ""."""
+    from .office_views import sale_on
+    return reverse("office:branch", args=[loc.code]) + "#sale" if (user.is_owner or user.is_partner) and sale_on() else ""
 
 
 # ------------------------------------------------------------------ invoices
@@ -83,6 +92,8 @@ def home(request):
 def invoice_form(request, pk=None):
     loc = request.location
     inv = get_object_or_404(CentralInvoice, pk=pk, location=loc) if pk else None
+    if inv is None and not services.can_record_plain(request.user):          # T-107c (D-128): a NEW one = the owner only
+        raise PermissionDenied
     if inv is not None and inv.is_items:
         # T-092 (D-108): an item invoice is changed only on the central side with its lines («فروش به شعبه»); the
         # branch confirms, asks for a correction, or proposes a void — exactly as for any invoice

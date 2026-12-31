@@ -15,6 +15,7 @@ from apps.core import jalali
 from apps.core.models import AuditLog, Location
 from . import services
 from .models import CentralInvoice, CentralPayment
+from .tests import before_t107c
 
 S = CentralInvoice.Status
 
@@ -126,9 +127,10 @@ class BranchToCentralFlowTests(Base):
     def test_branch_invoice_needs_central_confirmation(self):
         for loc in self.branches:
             self.login(self.mgr[loc.code])
-            self.client.post(f"/branch/{loc.code}/central/invoices/new/", {
-                "invoice_date": self.d, "category": "raw", "description": "گوشت", "amount": "700,000",
-                "note": "", "external_ref": ""})
+            with before_t107c():
+                self.client.post(f"/branch/{loc.code}/central/invoices/new/", {
+                    "invoice_date": self.d, "category": "raw", "description": "گوشت", "amount": "700,000",
+                    "note": "", "external_ref": ""})
             inv = CentralInvoice.objects.get(location=loc)
             self.assertEqual((inv.status, inv.created_side), (S.PENDING, "branch"))
             self.assertEqual(services.balance(loc).balance, 0)
@@ -228,9 +230,10 @@ class AccessAndWindowTests(Base):
         self.assertEqual(self.central_create(loc, day=self.today + datetime.timedelta(days=1)).status_code, 200)
         self.assertEqual(CentralInvoice.objects.count(), 1)
         self.login(self.mgr[loc.code])
-        self.client.post(f"/branch/{loc.code}/central/invoices/new/", {
-            "invoice_date": jalali.format_input(old), "category": "raw", "description": "x", "amount": "5",
-            "note": "", "external_ref": ""})
+        with before_t107c():
+            self.client.post(f"/branch/{loc.code}/central/invoices/new/", {
+                "invoice_date": jalali.format_input(old), "category": "raw", "description": "x", "amount": "5",
+                "note": "", "external_ref": ""})
         self.assertEqual(CentralInvoice.objects.count(), 1)
         # an old central invoice can no longer be edited by the central manager; the owner can
         inv = CentralInvoice.objects.create(location=loc, invoice_date=old, description="x", amount=7,

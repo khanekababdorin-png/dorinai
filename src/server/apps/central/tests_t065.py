@@ -10,6 +10,7 @@ from django.conf import settings
 
 from apps.core import jalali
 from .models import CentralInvoice
+from .tests import before_t107c
 from .tests_t012 import Base
 
 S = CentralInvoice.Status
@@ -51,8 +52,9 @@ class CentralPageTests(Base):
     def test_zero_badge_and_branch_made_pending_read_only(self):
         loc = self.branches[0]
         self.login(self.mgr[loc.code])
-        r = self.client.post(f"/branch/{loc.code}/central/invoices/new/", {
-            "invoice_date": self.d, "amount": "500,000", "category": CentralInvoice.Category.COLD, "description": "اقلام آزمون"})
+        with before_t107c():
+            r = self.client.post(f"/branch/{loc.code}/central/invoices/new/", {
+                "invoice_date": self.d, "amount": "500,000", "category": CentralInvoice.Category.COLD, "description": "اقلام آزمون"})
         self.assertEqual(r.status_code, 302)
         inv = CentralInvoice.objects.get(location=loc)
         self.assertEqual((inv.status, inv.created_side), (S.PENDING, "branch"))     # waits for the central manager

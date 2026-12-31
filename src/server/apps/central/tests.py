@@ -3,6 +3,7 @@ Tests for «حساب با مرکزی», branch files and own-password change (ow
 They run against a temporary test database and a temporary upload folder — never real data.
 """
 import datetime
+from unittest import mock
 import shutil
 import tempfile
 
@@ -38,6 +39,12 @@ def confirm_all_by_central(qs):
         services.confirm_invoice(req, inv)
 
 
+def before_t107c():
+    """T-107c (D-128): a NEW invoice without goods is the owner's only. The older tests need one a branch manager recorded
+    BEFORE that rule: inside this block the page works as it did then (same form, same save)."""
+    return mock.patch.object(services, "can_record_plain", lambda user: True)
+
+
 class Base(TestCase):
     def setUp(self):
         legacy_closings(self)            # these tests cover the pre-T-014 (historic) path
@@ -68,7 +75,8 @@ class Base(TestCase):
                 "amount": amount, "note": "", "external_ref": ""}
         data.update(extra)
         before = set(CentralInvoice.objects.values_list("pk", flat=True))
-        r = self.client.post("/branch/shahin/central/invoices/new/", data)
+        with before_t107c():
+            r = self.client.post("/branch/shahin/central/invoices/new/", data)
         if confirm:
             confirm_all_by_central(CentralInvoice.objects.exclude(pk__in=before))
         return r

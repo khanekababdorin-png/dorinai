@@ -20,10 +20,12 @@
 {# separate received-invoices, payments and returns lists; goods loans stay a separate section below #}
 <section class="card acct-actions" id="invoices">
   {% if request.can_write %}<div class="btn-row">
-    <a class="btn btn--primary btn--sm" href="{% url 'central:invoice_new' request.location.code %}">+ ثبت فاکتور</a>
+    {% if goods_url %}<a class="btn btn--primary btn--sm" href="{{ goods_url }}">+ فاکتور با کالا</a>{% endif %}
     <a class="btn btn--primary btn--sm" href="{% url 'central:payment_new' request.location.code %}">+ ثبت پرداخت</a>
     <a class="btn btn--ghost btn--sm" href="{% url 'central:return_new' request.location.code %}">+ برگشت کالا</a>
-  </div>{% endif %}
+    {% if plain_ok %}<a class="btn btn--ghost btn--sm" href="{% url 'central:invoice_new' request.location.code %}">فاکتور بدون کالا</a>{% endif %}
+  </div>
+  {% if not plain_ok and not goods_url %}<p class="muted">فاکتور را مرکزی با کالاهایش ثبت می‌کند.</p>{% endif %}{% endif %}
   <details class="pending-box" id="awaiting" data-keep-open>
     <summary class="btn btn--ghost pending-box__btn">منتظر تأیید <span class="count-badge{% if not awaiting_count %} count-badge--zero{% endif %}" aria-label="{{ awaiting_count|fa }} مورد منتظر تأیید شما">{{ awaiting_count|fa }}</span></summary>
     <div class="pending-box__body">

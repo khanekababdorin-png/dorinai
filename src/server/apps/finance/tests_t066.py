@@ -11,6 +11,7 @@ from django.utils import timezone
 
 from apps.central import services as central
 from apps.central.models import CentralInvoice, CentralInvoiceChange
+from apps.central.tests import before_t107c
 from apps.central.tests_t012 import Base as CentralBase
 from apps.core import jalali
 from apps.core.models import AuditLog
@@ -170,8 +171,9 @@ class InvoiceChangeTests(CentralBase):
     def test_pending_invoice_still_edited_directly(self):
         loc = self.branches[2]
         self.login(self.mgr[loc.code])
-        self.client.post(f"/branch/{loc.code}/central/invoices/new/", {
-            "invoice_date": self.d, "amount": "400,000", "category": "store", "description": "اقلام آزمون"})
+        with before_t107c():
+            self.client.post(f"/branch/{loc.code}/central/invoices/new/", {
+                "invoice_date": self.d, "amount": "400,000", "category": "store", "description": "اقلام آزمون"})
         inv = CentralInvoice.objects.get(location=loc)
         self.assertEqual(inv.status, "pending")
         self.client.post(f"/branch/{loc.code}/central/invoices/{inv.pk}/edit/", {
@@ -235,8 +237,9 @@ class InvoiceChangeTests(CentralBase):
     def test_pending_invoice_still_voided_directly(self):
         loc = self.branches[1]
         self.login(self.mgr[loc.code])
-        self.client.post(f"/branch/{loc.code}/central/invoices/new/", {
-            "invoice_date": self.d, "amount": "400,000", "category": "store", "description": "اقلام آزمون"})
+        with before_t107c():
+            self.client.post(f"/branch/{loc.code}/central/invoices/new/", {
+                "invoice_date": self.d, "amount": "400,000", "category": "store", "description": "اقلام آزمون"})
         inv = CentralInvoice.objects.get(location=loc)
         self.client.post(f"/branch/{loc.code}/central/invoices/{inv.pk}/void/", {"reason": "اشتباه"})
         inv.refresh_from_db()

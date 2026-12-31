@@ -435,10 +435,10 @@ def _purchase_page(request, template, **ctx):
 
 
 def _plain_allowed(user):
-    """T-107b part 8 (D-127): a NEW «فاکتور بدون کالا» — the owner only (exceptions). The central manager and a partner on
-    the central side: refused. While the item forms of the warehouse are switched off, the plain form is the only one, so
-    it stays. Invoices already recorded stay visible, counted and editable by the same rules as before."""
-    return user.is_owner or not sale_on()
+    """T-107b part 8 (D-127): a NEW «فاکتور بدون کالا» — the owner only (services.can_record_plain). Only while the item
+    forms of the warehouse are switched OFF the central manager keeps the plain form (it is the only one then); a partner
+    never has it (T-107c, D-128). Invoices already recorded stay visible, counted and editable as before."""
+    return services.can_record_plain(user) or (user.is_central_manager and not sale_on())
 
 
 @central_office_required

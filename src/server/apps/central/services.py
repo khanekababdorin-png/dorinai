@@ -180,11 +180,12 @@ def balance(location, as_of: date | None = None) -> Balance:
 def ledger(location, as_of: date | None = None):
     """Invoices and payments in date order with the running balance after each line (void lines listed, not counted)."""
     rows = []
-    inv = hide_deleted(CentralInvoice.objects.filter(location=location)).select_related("created_by")   # T-092
+    # T-109: everything a row shows (describe, location_of, source_label) comes with the row
+    inv = hide_deleted(CentralInvoice.objects.filter(location=location)).select_related("location", "created_by")   # T-092
     # T-090: hide_deleted only drops rows from this LIST; a hidden row is always voided, and `running` below never counts
     # a voided row, so the running balance does not depend on DeletedRecord (balance() never uses hide_deleted)
     pay = hide_deleted(CentralPayment.objects.filter(location=location)).select_related(
-        "created_by", "person", "closing", "expense__payment_source")
+        "location", "created_by", "person", "closing", "expense__payment_source", "barat")
     if as_of:
         inv, pay = inv.filter(invoice_date__lte=as_of), pay.filter(paid_on__lte=as_of)
     for i in inv:
@@ -193,19 +194,19 @@ def ledger(location, as_of: date | None = None):
     for p in pay:
         rows.append({"kind": "payment", "date": p.paid_on, "obj": p, "debit": 0, "credit": p.amount,
                      "order": (p.paid_on, p.created_at, 1, p.pk)})
-    ret = CentralReturn.objects.filter(location=location).select_related("created_by")
+    ret = CentralReturn.objects.filter(location=location).select_related("location", "created_by")
     if as_of:
         ret = ret.filter(return_date__lte=as_of)
     for r in ret:
         rows.append({"kind": "return", "date": r.return_date, "obj": r, "debit": 0, "credit": r.amount,
                      "order": (r.return_date, r.created_at, 2, r.pk)})
-    cex = hide_deleted(central_expense_exits(location)).select_related("source", "created_by")
+    cex = hide_deleted(central_expense_exits(location)).select_related("location", "source", "created_by")
     if as_of:
         cex = cex.filter(exit_date__lte=as_of)
     for x in cex:
         rows.append({"kind": "central_expense", "date": x.exit_date, "obj": x, "debit": 0, "credit": x.amount,
                      "order": (x.exit_date, x.created_at, 3, x.pk)})
-    stf = hide_deleted(central_staff_payments(location)).select_related("payment_source", "employee", "created_by")
+    stf = hide_deleted(central_staff_payments(location)).select_related("location", "payment_source", "employee", "created_by")
     if as_of:
         stf = stf.filter(expense_date__lte=as_of)
     for x in stf:                                    # T-049 (D-058)
@@ -1077,13 +1078,11 @@ def direct_cards(location):
 def direct_pos_persons(location):
     """«پوز X» of the branch whose supplier has an active CENTRAL account: an amount on it in the cash report pays the
     branch's debt to central (automatic barat, T-014 / D-032)."""
-    from apps.parties.services import central_account
-    out = []
-    for p in branch_services.active_persons(location):
-        acc = central_account(p.counterparty) if p.counterparty_id else None
-        if acc is not None and acc.is_active:
-            out.append(p)
-    return out
+    from apps.parties.models import PartyAccount
+    people = branch_services.active_persons(location)
+    central = set(PartyAccount.objects.filter(counterparty__in=[p.counterparty_id for p in people], is_active=True,
+                                              location__isnull=True).values_list("counterparty_id", flat=True))
+    return [p for p in people if p.counterparty_id in central]
 
 
 def _live_closing(location, day, shift):

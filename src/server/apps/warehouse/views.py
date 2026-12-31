@@ -322,7 +322,7 @@ def complete(request):
     from apps.core.money import parse_amount
     from . import pricing, services
     from .models import Item
-    from .stock import has_records
+    from .stock import with_records
     today = timezone.localdate()
     pending = services.need_list(today)
     error, typed = "", {}
@@ -353,10 +353,10 @@ def complete(request):
         else:
             messages.success(request, f"{jalali.to_fa_digits(n)} کالا ذخیره شد." if n else "چیزی تغییر نکرد.")
             return redirect("warehouse:complete")
-    out = []
+    out, locked = [], with_records([it.pk for it, _ in pending])
     for it, what in pending:
         t = typed.get(it.pk, {})
-        out.append({"item": it, "what": what, "locked": has_records(it),
+        out.append({"item": it, "what": what, "locked": it.pk in locked,
                     "unit": t.get("unit", it.unit), "pack": t.get("pack", it.pack_name),
                     "content": t.get("content", _q(it.pack_content)), "grams": t.get("grams", _q(it.grams_per_unit)),
                     "price": t.get("price", ""), "done": t.get("done") == "1", "show_grams": it.unit != Item.Unit.KG})

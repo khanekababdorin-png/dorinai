@@ -463,6 +463,13 @@ Check the diff for:
      button, form and address; approval, refusal, edit and void of old ones unchanged.
      (p) A helper put above a decorated save function must not take its `@transaction.atomic`: record and audit stay together.
      (q) The log of refused uploads never holds content of a file and is read by the owner only.
+   T-109 (speed, owner 1405/10/10):
+     (r) A batch and a single figure come from the SAME calculation: the single function calls the batch (or both call one
+     formula), with the same filters, start dates, order of picks and None / 0 rules. A second formula, or a filter changed on
+     one side only = BLOCKER.
+     (s) No money figure is cached between requests: batch results, ledgers, windows, `Reader` and `Book` live for ONE page and
+     are never reused after a write in the same request. A module-level cache, lru_cache, session or shared object holding an
+     amount, balance, price or stock = BLOCKER.
 7. Also: money as float (must be integer rial), calculations in views/templates, missing data shown as 0 instead of
    «داده ثبت نشده» / «ناقص», business rules changed without a D-entry, new tests missing for changed behaviour.
 

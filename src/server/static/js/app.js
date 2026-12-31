@@ -1796,6 +1796,38 @@
     }, true);
   })();
 
+  // ---- T-109 (owner): a tapped menu item answers at once — it looks pressed and a thin ruby/gold line runs along the
+  // top edge until the next page is there. Only a sign: the link itself is followed by the browser as before, and no page
+  // is ever fetched ahead (pages remember the selected day). Cleared when the page is shown (also the iPhone back
+  // gesture, which brings the page back as it was left), without a connection, when the person goes on using this page
+  // (they chose to stay, or pressed stop) and after 30 seconds at the latest.
+  (function () {
+    var item = null, line = null, timer = 0, since = 0;
+    function clear() {
+      clearTimeout(timer);
+      if (item) { item.classList.remove("is-going"); item.removeAttribute("aria-busy"); item = null; }
+      if (line) { line.remove(); line = null; }
+    }
+    document.addEventListener("click", function (e) {
+      var a = e.target.closest ? e.target.closest(".nav a[href], a.hub__item[href], .wh-rows a.sumline[href]") : null;
+      if (!a || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || a.target) return;
+      clear();
+      item = a;
+      a.classList.add("is-going");
+      a.setAttribute("aria-busy", "true");
+      line = document.createElement("div");
+      line.className = "go-line";
+      line.setAttribute("aria-hidden", "true");
+      document.body.appendChild(line);
+      since = Date.now();
+      timer = setTimeout(clear, 30000);
+    });
+    document.addEventListener("pointerdown", function () { if (item && Date.now() - since > 700) clear(); }, true);
+    window.addEventListener("pageshow", clear);
+    window.addEventListener("offline", clear);
+    window.addEventListener("error", clear);
+  })();
+
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
     // T-088: ask for a new worker on every page open (an installed app may stay open for days); a new release then
     // replaces the old worker and its cache at once (skipWaiting + clients.claim in sw.js)

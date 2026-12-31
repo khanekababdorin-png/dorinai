@@ -77,17 +77,25 @@ def _col_state(closings):
 GROUP_LABELS = {"branch": "پوز طرف‌حساب شعبه", "central": "پوز طرف‌حساب مرکزی"}
 
 
-def _person_group(loc, person, target, stored_lines):
+def _own_accounts(loc, people):
+    """T-109: {person id: the account a new row of this «پوز X» would get} (parties.resolve_account, else the POS's own),
+    read once for all the people of the grid."""
+    from django.db.models import prefetch_related_objects
+    from apps.parties.services import resolve_accounts      # local import: parties imports branch
+    prefetch_related_objects(people, "counterparty", "account")
+    found = resolve_accounts([p.counterparty for p in people if p.counterparty_id], loc)
+    return {p.pk: found.get(p.counterparty_id) or (p.account if p.account_id else None) for p in people}
+
+
+def _person_group(own, person, target, stored_lines):
     """T-036 (owner, display only): which group a «پوز X» row is listed under = the account its amounts go to: the
     chosen one for a supplier with both accounts; else the account the day's stored rows are on (a row keeps its
-    account, T-029a); else the account a new row would get (parties.resolve_account), falling back to the POS's own."""
+    account, T-029a); else the account a new row would get (`own` = _own_accounts)."""
     if target:
         return target
     if stored_lines:
         return _target_of(stored_lines[0])
-    from apps.parties.services import resolve_account      # local import: parties imports branch
-    acc = resolve_account(person.counterparty, loc, "") if person.counterparty_id else None
-    acc = acc or (person.account if person.account_id else None)
+    acc = own[person.pk]
     return "central" if acc is not None and acc.is_central else "branch"
 
 
@@ -284,6 +292,7 @@ def cash_grid(loc, day, post=None, errors=None, window=None) -> CashGrid:
             stored_by_key.setdefault(_line_key(l, both), []).append(l)
     if person_field is not None or any(psum.values()):
         selectable = {p.pk for p in services.active_persons(loc)} if person_field is not None else set()
+        own = _own_accounts(loc, people)
         for p in people:
             targets = ("branch", "central") if p.counterparty_id in both else ("",)
             for t in targets:
@@ -291,7 +300,7 @@ def cash_grid(loc, day, post=None, errors=None, window=None) -> CashGrid:
                 label = p.pos_label + {"branch": " — بابت حساب شعبه", "central": " — بابت حساب مرکزی"}.get(t, "")
                 row = GridRow(kind="person", label=label, role=person_field.role if person_field else R.DEPOSIT,
                               key=f"p_{p.pk}_{t or 'x'}",
-                              group=_person_group(loc, p, t, stored_by_key.get(key, [])),
+                              group=_person_group(own, p, t, stored_by_key.get(key, [])),
                               selectable=p.pk in selectable, counterparty_id=p.counterparty_id or 0)
                 for col in COLS:
                     stored = psum[col].get(key, 0) if col in psum else None
@@ -652,40 +661,63 @@ def _use_file_slips(t, overridden):
         t.over_short = None                  # «داده ثبت نشده», never a surplus as large as the whole sales
 
 
-class CashWindow:
-    """T-071 (owner, speed): the live cash reports of one branch for the days first..last, read ONCE (reports, active
-    fields, values, receivable / payment / «اشخاص» sums, owner overrides: 7 queries for the whole window instead of
-    ≈ 7 per report per day). Figures come from the SAME formula (services.figures_from), so they cannot differ from
-    closing_figures. Nothing is stored: built fresh for each page, so it always shows the current records."""
+class _WindowRead:
+    """The records behind the CashWindows of one page. `spans` = [(branch, first day, last day)]; the reports are kept per
+    branch and only inside its own days, everything else by the report's id."""
 
-    def __init__(self, loc, first, last):
+    def __init__(self, spans):
         from collections import defaultdict
         from django.db.models import Sum
-        from .models import CashClosingPersonLine, CashClosingValue, ClosingOverride, Receivable, ReceivablePayment
-        self.first, self.last = first, last
-        rng = {"closing__location": loc, "closing__business_date__gte": first,
-               "closing__business_date__lte": last, "closing__is_void": False}
-        self._days = defaultdict(dict)
-        for c in CashClosing.objects.filter(location=loc, business_date__gte=first, business_date__lte=last,
+        from apps.salesfiles.services import nights_totals        # local import: salesfiles imports branch
+        from .models import (CashClosingPersonLine, CashClosingValue, CashFieldDef, ClosingOverride, Receivable,
+                             ReceivablePayment)
+        span = {loc.pk: (first, last) for loc, first, last in spans}
+        low, high = min(f for f, _ in span.values()), max(t for _, t in span.values())
+        rng = {"closing__location__in": span, "closing__business_date__gte": low,
+               "closing__business_date__lte": high, "closing__is_void": False}
+        self.days = {pk: defaultdict(dict) for pk in span}
+        for c in CashClosing.objects.filter(location__in=span, business_date__gte=low, business_date__lte=high,
                                             is_void=False):
-            self._days[c.business_date][c.shift] = c
-        self._active = services.closing_fields(loc.pk)
-        self._values = defaultdict(list)
+            first, last = span[c.location_id]
+            if first <= c.business_date <= last:
+                self.days[c.location_id][c.business_date][c.shift] = c
+        self.active, self.values, self.ov = defaultdict(list), defaultdict(list), defaultdict(dict)
+        for f in CashFieldDef.objects.filter(location__in=span, is_active=True):          # = services.closing_fields
+            self.active[f.location_id].append(f)
         for v in CashClosingValue.objects.filter(**rng).select_related("field"):
-            self._values[v.closing_id].append(v)
+            self.values[v.closing_id].append(v)
+        for o in ClosingOverride.objects.filter(superseded_at__isnull=True, **rng).select_related("field"):
+            self.ov[o.closing_id][o.field.code] = o       # same pick as current_overrides (dict over the default order)
 
         def sums(qs):
             return dict(qs.filter(**rng).order_by().values("closing_id").annotate(s=Sum("amount"))
                         .values_list("closing_id", "s"))
-        self._created = sums(Receivable.objects.filter(is_void=False))
-        self._paid = sums(ReceivablePayment.objects.filter(is_void=False))
-        self._persons = sums(CashClosingPersonLine.objects.filter(superseded_at__isnull=True))
-        self._ov = defaultdict(dict)       # same pick as current_overrides (dict over the default order)
-        for o in ClosingOverride.objects.filter(superseded_at__isnull=True, **rng).select_related("field"):
-            self._ov[o.closing_id][o.field.code] = o
-        self._figs = {}
-        from apps.salesfiles.services import night_totals        # local import: salesfiles imports branch
-        self._files = night_totals(loc, first, last)             # T-107c: {day: total of the counted night file}
+        self.created = sums(Receivable.objects.filter(is_void=False))
+        self.paid = sums(ReceivablePayment.objects.filter(is_void=False))
+        self.persons = sums(CashClosingPersonLine.objects.filter(superseded_at__isnull=True))
+        self.files = nights_totals(spans)                 # T-107c: {day: total of the counted night file} per branch
+
+
+def cash_windows(spans) -> dict:
+    """T-109: {branch id: CashWindow} for [(branch, first day, last day)], read together."""
+    spans = list(spans)
+    read = _WindowRead(spans) if spans else None
+    return {loc.pk: CashWindow(loc, first, last, read) for loc, first, last in spans}
+
+
+class CashWindow:
+    """T-071 (owner, speed): the live cash reports of one branch for the days first..last, read ONCE (reports, active
+    fields, values, receivable / payment / «اشخاص» sums, owner overrides: 7 queries for the whole window instead of
+    ≈ 7 per report per day). Figures come from the SAME formula (services.figures_from), so they cannot differ from
+    closing_figures. Nothing is stored: built fresh for each page, so it always shows the current records.
+    T-109: the windows of several branches are read together (cash_windows): the same queries for one or for all."""
+
+    def __init__(self, loc, first, last, _read=None):
+        r = _read or _WindowRead([(loc, first, last)])
+        self.first, self.last = first, last
+        self._days, self._active, self._files = r.days[loc.pk], r.active.get(loc.pk, []), r.files.get(loc.pk, {})
+        self._values, self._ov, self._figs = r.values, r.ov, {}               # by report id
+        self._created, self._paid, self._persons = r.created, r.paid, r.persons
 
     def file_total(self, day):
         return self._files.get(day)

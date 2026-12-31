@@ -2017,3 +2017,14 @@ input.amount--big { font-size: var(--t-big); font-weight: 900; min-height: 58px;
 .pill:empty { display: none; }
 .msg-seen { display: block; grid-column: 1 / -1; color: var(--ink-2); font-weight: 600; }
 .msg-seen__one { display: block; }
+
+/* ---- T-109 (owner): a tapped menu item looks pressed at once + a thin line at the top until the next page is there.
+   Colours and a fixed line only: nothing on the page moves. ---- */
+.nav a, .hub__item, .wh-rows a.sumline { -webkit-tap-highlight-color: transparent; }
+.nav a:active, .nav a.is-going { background: var(--burgundy-600); color: #fff; }
+.hub__item:active, .hub__item.is-going, .wh-rows a.sumline:active, .wh-rows a.sumline.is-going { background: var(--gold-100); }
+.go-line { position: fixed; top: 0; inset-inline: 0; height: 3px; z-index: 998; pointer-events: none; transform-origin: 100% 50%;
+  background: linear-gradient(270deg, var(--burgundy-600), var(--gold-500) 70%, var(--gold-300));
+  animation: go-line 8s cubic-bezier(.08, .7, .2, 1) forwards; }
+@keyframes go-line { from { transform: scaleX(.04); } to { transform: scaleX(.94); } }
+@media (prefers-reduced-motion: reduce) { .go-line { animation: none; } }

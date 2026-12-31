@@ -63,10 +63,10 @@ def build(user, *, now: datetime | None = None) -> dict:
       report_day  (the 15:00 rule): branch sales, contest / target, charts, the monthly shortage / surplus with its card
                   warnings and the daily expenses in «سایر».
     `now` exists for tests only (default: the real time)."""
-    from apps.branch.cash import STRIP_DAYS, CashWindow, day_total, past_days
+    from apps.branch.cash import STRIP_DAYS, cash_windows, day_total, past_days
     from apps.central.services import branches_debt
     from apps.finance.services import home_exits
-    from apps.parties.services import branch_supplier_debts, central_supplier_debts, largest_debt_first
+    from apps.parties.services import branches_supplier_debts, central_supplier_debts, largest_debt_first
 
     day = report_day(now)
     today = timezone.localtime(now).date()
@@ -79,10 +79,13 @@ def build(user, *, now: datetime | None = None) -> dict:
     # one cash window per branch: the sales history, and (owner / partner) the month strip of the card warnings
     # T-085: for the owner / partner the same window also covers the contest, the charts and the targets' history
     rng = _part2_range(user, locs, day, today)
-    windows = {loc.pk: (CashWindow(loc, min(day - timedelta(days=STRIP_DAYS), rng["first"].get(loc.pk, day)), day) if boss
-                        else CashWindow(loc, min(day - timedelta(days=HISTORY_DAYS - 1), rng["first"].get(loc.pk, day)),
-                                        max(day, rng["last"])))
-               for loc in locs}
+    # T-109: a manager's target also needs the other branches' days (rng["all_locs"]): every window is read together
+    spans = [(loc, min(day - timedelta(days=STRIP_DAYS if boss else HISTORY_DAYS - 1), rng["first"].get(loc.pk, day)),
+              day if boss else max(day, rng["last"])) for loc in locs]
+    mine = {loc.pk for loc in locs}
+    spans += [(loc, rng["first"][loc.pk], rng["last"]) for loc in rng["all_locs"]
+              if loc.pk not in mine and rng["first"][loc.pk] <= rng["last"]]
+    windows = cash_windows(spans)
     sales = [SalesTile(loc, day_total(loc, day, windows[loc.pk]), past_days(loc, day, HISTORY_DAYS, windows[loc.pk]))
              for loc in locs]
     accounts = branches_debt(locs, debt_day).rows                  # [(Location, Balance)] as of debt_day (T-092)
@@ -91,9 +94,9 @@ def build(user, *, now: datetime | None = None) -> dict:
     if boss:
         lists.append(PartyList("central", "مرکزی", largest_debt_first(central_supplier_debts(today).rows),
                                statement=user.is_owner))
+    debts = branches_supplier_debts(locs, with_inactive_balances=user.is_owner)
     for loc in locs:
-        lists.append(PartyList(loc.code, loc.name, largest_debt_first(
-            branch_supplier_debts(loc, with_inactive_balances=user.is_owner).rows)))
+        lists.append(PartyList(loc.code, loc.name, largest_debt_first(debts[loc.pk].rows)))
     if not boss and locs:
         # T-092b (owner): a branch manager — central's debt to ONLY the counterparties the owner ticked (name + debt)
         from apps.parties.services import manager_central_debts
@@ -110,8 +113,8 @@ def build(user, *, now: datetime | None = None) -> dict:
     if user.sees_shortage_alerts and locs:              # owner + partners only (D-084a / D-085); managers never
         from apps.finance.cards import card_sources
         from apps.finance.services import card_mtd_alerts, ledgers_for, month_to_date
-        ledgers = {loc.pk: ledgers_for(card_sources(loc)) for loc in locs}
-        ctx["mtd_rows"] = [(loc, month_to_date(loc, day, ledgers[loc.pk], windows[loc.pk])) for loc in locs]
+        ledgers = ledgers_for([s for loc in locs for s in card_sources(loc)])        # T-109: every card in one read
+        ctx["mtd_rows"] = [(loc, month_to_date(loc, day, ledgers, windows[loc.pk])) for loc in locs]
         ctx["card_alerts"] = card_mtd_alerts(ctx["mtd_rows"])
 
     if boss:                                            # T-087 (D-102): owner + partners only; managers never

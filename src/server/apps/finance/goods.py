@@ -47,21 +47,31 @@ def letters():
     return [c for c, _ in SourceExit.Title.choices if c not in SourceExit.CENTRAL_EXPENSE_TITLES]
 
 
+def places() -> dict:
+    """T-109: {letter: the place this person takes goods from, or None (no such place configured)}, in two queries."""
+    central, out = central_place(), {}
+    branches = list(Location.objects.filter(kind=Location.Kind.BRANCH, is_active=True, branch_ops_enabled=True)
+                    .order_by("sort_order", "id"))
+    for c in letters():
+        out[c] = central if c in PARTNER_OWN_LETTERS else next((b for b in branches if c in (b.exit_titles or "")), None)
+    return out
+
+
 def place_for(letter):
-    """The place this person takes goods from, or None (no such place configured)."""
-    if letter in PARTNER_OWN_LETTERS:
-        return central_place()
-    if letter not in letters():
-        return None
-    return (Location.objects.filter(kind=Location.Kind.BRANCH, is_active=True, branch_ops_enabled=True,
-                                    exit_titles__contains=letter).order_by("sort_order", "id").first())
+    """The place this person takes goods from, or None: `places` for one letter."""
+    return places().get(letter)
 
 
 def can_record(user, letter, place) -> bool:
+    return place is not None and _can_record(user, letter, place, place_for(letter))
+
+
+def _can_record(user, letter, place, home) -> bool:
+    """`home` = the letter's own place (place_for)."""
     from .services import can_see_exit
     if user is None or not user.is_authenticated or not user.is_active or place is None:
         return False
-    if place_for(letter) is None or place_for(letter).pk != place.pk:
+    if home is None or home.pk != place.pk:
         return False
     if place.kind == Location.Kind.KITCHEN:
         # T-104 part 3b (owner, D-123, replaces that part of D-117): the central manager too — only A, F, M (place_for
@@ -83,12 +93,7 @@ def shows_value(user) -> bool:
 
 def choices_for(user):
     """[(letter, place)] this user may record, in the order A, F, M, O, H."""
-    out = []
-    for c in letters():
-        p = place_for(c)
-        if p is not None and can_record(user, c, p):
-            out.append((c, p))
-    return out
+    return [(c, p) for c, p in places().items() if p is not None and _can_record(user, c, p, p)]
 
 
 def visible(user, qs):

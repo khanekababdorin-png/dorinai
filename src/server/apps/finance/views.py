@@ -442,7 +442,8 @@ def owner_central_opening(request, location_code):
 @owner_required
 def owner_persons(request):
     return render(request, "finance/owner_persons.html", {"branches": [
-        {"location": loc, "people": PersonAccount.objects.filter(location=loc).order_by("-is_active", "sort_order", "id")}
+        {"location": loc, "people": PersonAccount.objects.filter(location=loc).select_related("counterparty")
+         .order_by("-is_active", "sort_order", "id")}
         for loc in _branches()]})
 
 

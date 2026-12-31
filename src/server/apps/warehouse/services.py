@@ -314,25 +314,34 @@ def add_version(request, item: Item, *, effective_date, data: dict, note="", add
 # ------------------------------------------------------------------ T-105 (owner, D-122): packages, «نیاز به تکمیل»
 
 def needs(item, day=None) -> list:
+    """`needs_many` for one item."""
+    return needs_many([item], day)[item.pk]
+
+
+def needs_many(items, day=None) -> dict:
+    """{item id: [what is missing]}, read together (T-109)."""
+    goods = [i for i in items if not (i.is_cold or i.is_additive)]
+    prices = pricing.reference_prices(goods, day or timezone.localdate())
+    return {i.pk: _needs(i, prices.get(i.pk)) for i in items}
+
+
+def _needs(item, price) -> list:
     """What the owner still has to fill for a goods item (OWNER ONLY): his own note (`todo`, set by the T-105 load for
     «؟» / uncertain sizes) and a missing price (no purchase and no starting price). Cold storage has its own pages."""
     if item.is_cold or item.is_additive:
         return []
     out = [item.todo] if item.todo else []
-    if pricing.reference_price(item, day or timezone.localdate()) is None:
+    if price is None:
         out.append("قیمت ثبت نشده")
     return out
 
 
 def need_list(day=None):
     """[(item, [what is missing])] — active goods items with something to fill, by group."""
-    out = []
-    for it in (Item.objects.filter(is_active=True).exclude(group__in=(ItemGroup.COLD, ItemGroup.ADDITIVE))
-               .select_related("group").order_by("group__sort_order", "sort_order", "id")):
-        n = needs(it, day)
-        if n:
-            out.append((it, n))
-    return out
+    items = list(Item.objects.filter(is_active=True).exclude(group__in=(ItemGroup.COLD, ItemGroup.ADDITIVE))
+                 .select_related("group").order_by("group__sort_order", "sort_order", "id"))
+    missing = needs_many(items, day)
+    return [(it, missing[it.pk]) for it in items if missing[it.pk]]
 
 
 def _positive(value, label):

@@ -14,6 +14,7 @@ for another unit); an implausible amount needs «بله، درست است». The
 import re
 
 from django.contrib import messages
+from django.db.models import prefetch_related_objects
 from django.http import Http404
 from django.shortcuts import redirect, render
 from django.urls import reverse
@@ -222,6 +223,7 @@ def dishes(request, ctx):
     book = svc.Book()
     rows = svc.dish_list(book)
     best = svc.best_names()
+    prefetch_related_objects([x for r in rows for x in r["rows"]], "item", "koob", "sub")          # T-109
     for r in rows:      # T-099: a koobideh dish never shows its rows in a list (owner page, still confidential)
         r["text"] = "" if r["secret"] else (svc.describe_rows(r["rows"], best) if r["rows"] else "")
     q = (request.GET.get("q") or "").strip()

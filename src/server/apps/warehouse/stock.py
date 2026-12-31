@@ -1107,20 +1107,24 @@ def check_restore(obj):
 
 
 def has_records(item) -> bool:
-    """The item was already bought, returned, counted, started or wasted: its unit (kg / piece) no longer changes
+    """`with_records` for one item."""
+    return item.pk in with_records([item.pk])
+
+
+def with_records(item_ids) -> set:
+    """T-109: the ids of these items that have records (one query per table, whatever their number). The item was already bought, returned, counted, started or wasted: its unit (kg / piece) no longer changes
     (warehouse.services.save_item), so old amounts are never read in another unit. T-105 (owner, D-122): also after
     its first SALE to a branch (item invoice line) or its first row in «آنالیز غذاها»."""
     from apps.central.models import CentralInvoiceLine, CentralReturn
     from apps.parties.models import CounterpartyEntry
-    from .models_dishes import DishRow, KoobidehRow
-    return (PurchaseLine.objects.filter(item=item).exists() or CounterpartyEntry.objects.filter(stock_item=item).exists()
-            or CentralReturn.objects.filter(stock_item=item).exists()
-            or StockCount.objects.filter(item=item).exists() or StockStart.objects.filter(item=item).exists()
-            or StockWaste.objects.filter(item=item).exists() or _has_goods_exits(item)
-            or CentralInvoiceLine.objects.filter(item=item).exists() or DishRow.objects.filter(item=item).exists()
-            or KoobidehRow.objects.filter(item=item).exists())
-
-
-def _has_goods_exits(item):
     from apps.finance.models import GoodsExit          # T-100
-    return GoodsExit.objects.filter(item=item).exists()
+    from .models_dishes import DishRow, KoobidehRow
+    left, found = set(item_ids), set()
+    for model, field in ((PurchaseLine, "item"), (CounterpartyEntry, "stock_item"), (CentralReturn, "stock_item"),
+                         (StockCount, "item"), (StockStart, "item"), (StockWaste, "item"), (GoodsExit, "item"),
+                         (CentralInvoiceLine, "item"), (DishRow, "item"), (KoobidehRow, "item")):
+        if left:
+            hit = set(model.objects.filter(**{f"{field}__in": left}).order_by().values_list(field, flat=True).distinct())
+            found |= hit
+            left -= hit
+    return found

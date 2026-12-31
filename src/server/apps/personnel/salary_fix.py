@@ -16,6 +16,8 @@ from dataclasses import dataclass, field
 from datetime import date
 
 from django.db import transaction
+from django.db.models import BooleanField, Case, F, When
+from django.db.models.fields.json import KT
 from django.utils import timezone
 
 from apps.branch.models import Expense
@@ -45,21 +47,23 @@ class LogChange:
         return "از ابتدا" if self.key is None else ps.month_label(*ps.month_of(self.key))
 
 
-def _salary_in(blob):
-    if not isinstance(blob, dict) or "monthly_salary" not in blob:
-        return MISSING
-    v = blob["monthly_salary"]
-    return None if v in (None, "") else int(v)
+def _salary(v):
+    return None if v in (None, "", "null") else int(v)        # SQLite gives a stored JSON null as the text «null»
 
 
 def _logs_by_employee(employee_ids=None):
-    qs = AuditLog.objects.filter(object_type="Employee", action__in=LOG_ACTIONS)
+    """{employee id (text): [(log id, time, salary before, salary after, who)]} oldest first. T-109: the database gives
+    only the rows whose `after` holds a salary that differs from `before`, and only that one field of them (the edit log
+    is long and never shortened); log_changes keeps the exact rule."""
+    qs = AuditLog.objects.filter(object_type="Employee", action__in=LOG_ACTIONS, after__has_key="monthly_salary")
     if employee_ids is not None:
         qs = qs.filter(object_id__in=[str(i) for i in employee_ids])
+    qs = qs.annotate(old_salary=KT("before__monthly_salary"), new_salary=KT("after__monthly_salary")).annotate(
+        same=Case(When(old_salary=F("new_salary"), then=True), default=False, output_field=BooleanField())).filter(same=False)
     out = {}
-    for row in qs.order_by("created_at", "id").values_list("id", "object_id", "created_at", "before", "after",
-                                                             "actor_username"):
-        out.setdefault(row[1], []).append(row)
+    for pk, oid, at, old, new, who in qs.order_by("created_at", "id").values_list(
+            "id", "object_id", "created_at", "old_salary", "new_salary", "actor_username"):
+        out.setdefault(oid, []).append((pk, at, _salary(old), _salary(new), who))
     return out
 
 
@@ -68,12 +72,7 @@ def log_changes(employee, rows=None) -> list[LogChange]:
     if rows is None:
         rows = _logs_by_employee([employee.pk]).get(str(employee.pk), [])
     out, seen_amount = [], False
-    for log_id, _oid, at, before, after, who in rows:
-        new = _salary_in(after)
-        if new is MISSING:
-            continue
-        old = _salary_in(before)
-        old = None if old is MISSING else old
+    for log_id, at, old, new, who in rows:
         if old == new:
             continue
         local = timezone.localtime(at)

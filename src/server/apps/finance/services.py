@@ -291,25 +291,27 @@ class SourceStatus:
         return -self.new_diff if self.new_diff is not None and self.new_diff < 0 else 0
 
 
-def source_status(source, day: date) -> SourceStatus:
-    op = current_opening(source)
+def source_status(source, day: date, ledger=None) -> SourceStatus:
+    """T-109: read from the card's ledger (SourceLedger, the same rule as source_totals / computed_balance); a page
+    with several cards passes each its own (ledgers_for)."""
+    ledger = ledger or SourceLedger(source)
+    op = ledger.opening_obj
     st = SourceStatus(source=source, day=day, opening=op.amount if op else 0, start_date=op.start_date if op else None)
     if not (st.start_date and day < st.start_date):
-        st.inflow, st.expenses, st.exits, st.supplier = source_totals(source, day, st.start_date)
+        st.inflow, st.expenses, st.exits, st.supplier = ledger.totals(day)
         st.computed = st.opening + st.inflow - st.expenses - st.exits - st.supplier
     st.has_history = bool(op or st.inflow or st.expenses or st.exits or st.supplier or has_history(source))
-    real = current_real(source, day)
-    if real is None:
+    st.real = ledger.real(day)
+    if st.real is None:
         return st
-    st.real = real.amount
     st.diff = st.real - st.computed
     # Difference that appeared since the last earlier day with a recorded real balance (T-089, D-105: the same chain
     # for every kind — the day's real balance − (last real balance + entries since then)).
-    prev = (source.real_balances.filter(superseded_at__isnull=True, day__lt=day)
-            .exclude(day__lt=st.start_date or date.min).order_by("-day").first())
+    prev = ledger.last_real(day - timedelta(days=1))
     if prev:
-        prev_diff = prev.amount - computed_balance(source, prev.day)
-        days = (day - prev.day).days
+        prev_day, prev_amount = prev
+        prev_diff = prev_amount - ledger.computed(prev_day)
+        days = (day - prev_day).days
     else:
         prev_diff = 0
         days = (day - st.start_date).days + 1 if st.start_date else 1
@@ -390,7 +392,9 @@ class BranchSources:
 
 def branch_sources(location, day: date | None = None) -> BranchSources:
     day = day or timezone.localdate()
-    return BranchSources(location, day, [source_status(s, day) for s in sources_of(location)])
+    sources = sources_of(location)
+    ledgers = ledgers_for(sources)
+    return BranchSources(location, day, [source_status(s, day, ledgers[s.pk]) for s in sources])
 
 
 # ------------------------------------------------------------------ exits

@@ -217,18 +217,42 @@ def current_overrides(closing):
             .select_related("field")}
 
 
+def figures_many(closings, calculated_only=False) -> dict:
+    """T-109: {closing id: (amounts by field code, totals)} of several reports, read together (six queries, whatever their
+    number). closing_figures is this for one report; figures_from holds the formula."""
+    from .models import CashClosingPersonLine, CashClosingValue, ClosingOverride, Receivable, ReceivablePayment
+    closings = list(closings)
+    if not closings:
+        return {}
+    of = {"closing__in": [c.pk for c in closings]}
+    active, values, ov = {}, {}, {}
+    for f in CashFieldDef.objects.filter(location__in={c.location_id for c in closings}, is_active=True):
+        active.setdefault(f.location_id, []).append(f)
+    for v in CashClosingValue.objects.filter(**of).select_related("field"):
+        values.setdefault(v.closing_id, []).append(v)
+    if not calculated_only:
+        for o in ClosingOverride.objects.filter(superseded_at__isnull=True, **of).select_related("field"):
+            ov.setdefault(o.closing_id, {})[o.field.code] = o
+
+    def sums(qs):
+        return dict(qs.filter(**of).order_by().values("closing_id").annotate(s=Sum("amount")).values_list("closing_id", "s"))
+    created = sums(Receivable.objects.filter(is_void=False))
+    paid = sums(ReceivablePayment.objects.filter(is_void=False))
+    persons = sums(CashClosingPersonLine.objects.filter(superseded_at__isnull=True))
+    out = {}
+    for c in closings:
+        vals = values.get(c.pk, [])
+        out[c.pk] = figures_from(closing_fields_for(c, active=active.get(c.location_id, []), values=vals), vals,
+                                 created.get(c.pk) or 0, paid.get(c.pk) or 0, persons.get(c.pk) or 0, ov.get(c.pk, {}))
+    return out
+
+
 def closing_figures(closing: CashClosing, calculated_only=False):
     """(amounts by field code including calculated fields, totals dict).
     T-024 (2): the owner's overrides replace calculated values (the chain below follows: کل صندوق → صندوق بعد از
     مرجوعی (= فروش), and کل صندوق → کسر و اضافه (T-037, D-047), unless that figure is overridden itself).
     calculated_only=True ignores them."""
-    values = list(closing.values.select_related("field"))
-    fields = closing_fields_for(closing, values=values)
-    created = closing.receivables_created.filter(is_void=False).aggregate(s=Sum("amount"))["s"] or 0
-    paid = closing.receivable_payments.filter(is_void=False).aggregate(s=Sum("amount"))["s"] or 0
-    persons = closing.person_lines.filter(superseded_at__isnull=True).aggregate(s=Sum("amount"))["s"] or 0
-    ov = {} if calculated_only else current_overrides(closing)
-    return figures_from(fields, values, created, paid, persons, ov)
+    return figures_many([closing], calculated_only)[closing.pk]
 
 
 def figures_from(fields, values, created, paid, persons, ov):
@@ -275,12 +299,13 @@ def closing_sales(closing: CashClosing):
 
 def sales_rows(closings):
     """One row per day (newest first): each shift's sales and the day's sales (= the daily-sales rule above, read
-    from closing_sales). Shared by «گزارش‌های صندوق» and the month list of tab «گزارش صندوق» (T-007/T-008)."""
+    from the closings' figures). Shared by «گزارش‌های صندوق» and the month list of tab «گزارش صندوق» (T-007/T-008)."""
     days = {}
-    for c in closings:
-        if c.is_void:                 # T-024: a soft-deleted report counts nowhere
-            continue
-        days.setdefault(c.business_date, {})[c.shift] = {"closing": c, "sales": closing_sales(c), "auto": c.auto_created}
+    live = [c for c in closings if not c.is_void]          # T-024: a soft-deleted report counts nowhere
+    figures = figures_many(live)
+    for c in live:
+        days.setdefault(c.business_date, {})[c.shift] = {"closing": c, "sales": figures[c.pk][1]["sales"],
+                                                        "auto": c.auto_created}
     rows = []
     for day, by_shift in sorted(days.items(), reverse=True):
         full = by_shift.get(FULL)

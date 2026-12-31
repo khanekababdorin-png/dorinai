@@ -1299,11 +1299,23 @@ def sync_closing_barats(request, closing):
 def supplier_accounts(counterparty, location):
     """T-014a (D-033): (own account of `location` with the supplier, its central account) — each None when missing or
     inactive. One supplier may have both; the manager then chooses «بابت حساب شعبه» (default) or «بابت حساب مرکزی»."""
-    if counterparty is None or not counterparty.is_active:
-        return None, None
-    accs = {a.location_id: a for a in PartyAccount.objects.filter(counterparty=counterparty, is_active=True)
-            .filter(Q(location=location) | Q(location__isnull=True))}
-    return accs.get(location.pk), accs.get(None)
+    return (None, None) if counterparty is None else suppliers_accounts([counterparty], location)[counterparty.pk]
+
+
+def suppliers_accounts(counterparties, location) -> dict:
+    """T-109: {counterparty id: (own account of `location`, central account)} of several suppliers, in one query."""
+    accs = {}
+    ids = [cp.pk for cp in counterparties if cp.is_active]
+    for a in (PartyAccount.objects.filter(counterparty__in=ids, is_active=True)
+              .filter(Q(location=location) | Q(location__isnull=True)) if ids else ()):
+        accs[a.counterparty_id, a.location_id] = a
+    return {cp.pk: (accs.get((cp.pk, location.pk)), accs.get((cp.pk, None))) for cp in counterparties}
+
+
+def resolve_accounts(counterparties, location) -> dict:
+    """T-109: {counterparty id: resolve_account(…) without a choice} of several suppliers, in one query."""
+    return {pk: branch_acc or central_acc
+            for pk, (branch_acc, central_acc) in suppliers_accounts(counterparties, location).items()}
 
 
 def resolve_account(counterparty, location, target=""):
@@ -1609,11 +1621,19 @@ def branch_supplier_debts(location, *, with_inactive_balances=False) -> Supplier
     (today's balance, the same figure as the branch's «طرف‌حساب‌ها» page). Active accounts; with
     `with_inactive_balances` (owner) also inactive ones that still have a non-zero balance — the same rule as
     central_supplier_debts. Read only."""
-    accs = [a for a in branch_accounts(location).order_by("counterparty__name")
+    return branches_supplier_debts([location], with_inactive_balances=with_inactive_balances)[location.pk]
+
+
+def branches_supplier_debts(locations, *, with_inactive_balances=False) -> dict:
+    """T-109: {branch id: SupplierDebts} of several branches, read together (the rule of branch_supplier_debts)."""
+    accs = [a for a in PartyAccount.objects.filter(location__in=[l.pk for l in locations])
+            .select_related("counterparty", "location").order_by("counterparty__name")
             if with_inactive_balances or (a.is_active and a.counterparty.is_active)]
-    figures = accounts(accs)
-    return SupplierDebts([figures[a.pk] for a in accs
-                          if (a.is_active and a.counterparty.is_active) or figures[a.pk].balance])
+    figures, rows = accounts(accs), {l.pk: [] for l in locations}
+    for a in accs:
+        if (a.is_active and a.counterparty.is_active) or figures[a.pk].balance:
+            rows[a.location_id].append(figures[a.pk])
+    return {pk: SupplierDebts(r) for pk, r in rows.items()}
 
 
 def largest_debt_first(rows):

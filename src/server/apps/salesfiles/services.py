@@ -535,11 +535,22 @@ def night_totals(loc, first: date, last: date) -> dict:
     """T-107c (owner, D-128) — THE ONE figure the cash report reads from the sales files: {day: total in rial} of the
     counted NIGHT files with money (never a held, replaced, voided, month or short-layout file), only from the day of
     the update on. Read live by branch.cash (never copied); who types «کل فیش» wins there."""
-    since = slips_since()
-    if since is None or last < since:
-        return {}
-    rows = live_files(loc).filter(kind=Kind.DAY, period_start__range=(max(first, since), last), total__gt=0)
-    return {d: t for d, layout, t in rows.values_list("period_start", "layout", "total") if sepidz.has_money(layout)}
+    return nights_totals([(loc, first, last)])[loc.pk]
+
+
+def nights_totals(spans) -> dict:
+    """T-109: {branch id: night_totals} for [(branch, first day, last day)], in two queries."""
+    since, out = slips_since(), {loc.pk: {} for loc, _, _ in spans}
+    wanted = {loc.pk: (max(first, since), last) for loc, first, last in spans if last >= since} if since else {}
+    if not wanted:
+        return out
+    rows = live_files().filter(location__in=wanted, kind=Kind.DAY, total__gt=0, period_start__range=(
+        min(f for f, _ in wanted.values()), max(t for _, t in wanted.values())))
+    for pk, d, layout, t in rows.values_list("location_id", "period_start", "layout", "total"):
+        first, last = wanted[pk]
+        if first <= d <= last and sepidz.has_money(layout):
+            out[pk][d] = t
+    return out
 
 
 def _cash_follows(loc, *days):

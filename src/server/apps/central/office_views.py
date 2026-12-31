@@ -211,14 +211,15 @@ def branch(request, code):
 
 def _branch_page(request, loc, form, sale_ctx):
     from apps.core.deleted import hide_deleted      # T-092: an owner-deleted item invoice leaves every list
-    own = hide_deleted(CentralInvoice.objects.filter(location=loc, created_side=CentralInvoice.Side.CENTRAL)).select_related("created_by")[:50]
+    own = hide_deleted(CentralInvoice.objects.filter(location=loc, created_side=CentralInvoice.Side.CENTRAL)).select_related("location", "created_by")[:50]
     for i in own:
         i.can_edit = services.can_modify(request.user, i) and i.status != CentralInvoice.Status.CONFIRMED
         i.can_propose = services.can_propose(request.user, i)               # T-066 (D-084)
         i.can_void = services.can_modify(request.user, i) and (request.user.is_owner or i.status != CentralInvoice.Status.CONFIRMED)
     # T-066 (D-084): confirmed invoices the BRANCH recorded — central may propose an edit too
     branch_made = list(CentralInvoice.objects.filter(location=loc, created_side=CentralInvoice.Side.BRANCH,
-                                                     is_void=False, status=CentralInvoice.Status.CONFIRMED)[:30])
+                                                     is_void=False, status=CentralInvoice.Status.CONFIRMED)
+                       .select_related("location")[:30])
     for i in branch_made:
         i.can_propose = services.can_propose(request.user, i)
     mine = services.awaiting_changes(request.user, loc)

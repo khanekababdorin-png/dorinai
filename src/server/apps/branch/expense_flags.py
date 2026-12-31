@@ -24,7 +24,7 @@ from datetime import date, datetime, time, timedelta
 from difflib import SequenceMatcher
 from statistics import median
 
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
 
 from apps.core import jalali
@@ -96,24 +96,25 @@ def _last_event(r) -> date:
 
 
 def candidates_and_history(locations, start: date, end: date):
-    """Two reads: the week's candidates and the 90-day baseline before the week (plain values, no objects)."""
+    """Two reads: the week's candidates and the 90-day baseline before the week (plain values, no objects). T-109: the
+    baseline only with the columns the rules use, without the staff payments the database can tell already."""
     from apps.central.models import CentralPayment
     from .models import Expense
-    fields = ("id", "location_id", "expense_date", "amount", "description", "category", "created_at", "updated_at",
-              "employee_id", "employee_kind", "created_by__role", "updated_by__role")
-    live = Expense.objects.filter(is_void=False, location__in=locations, location__kind="branch")
+    base = ("id", "location_id", "expense_date", "amount", "description", "category", "employee_id", "employee_kind")
+    live = (Expense.objects.filter(is_void=False, location__in=locations, location__kind="branch")
+            .annotate(to_central=Exists(CentralPayment.objects.filter(expense_id=OuterRef("pk")))))
     tz = timezone.get_current_timezone()
     start_dt = datetime.combine(start, time.min, tz)
     end_dt = datetime.combine(end + timedelta(days=1), time.min, tz)
     week = list(live.filter(Q(expense_date__range=(start, end)) | Q(created_at__gte=start_dt, created_at__lt=end_dt)
-                            | Q(updated_at__gte=start_dt, updated_at__lt=end_dt)).values(*fields))
+                            | Q(updated_at__gte=start_dt, updated_at__lt=end_dt))
+                .values(*base, "to_central", "created_at", "updated_at", "created_by__role", "updated_by__role"))
     week = [r for r in week if start <= _last_event(r) <= end]
-    history = list(live.filter(expense_date__gte=start - timedelta(days=HISTORY_DAYS), expense_date__lt=start)
-                   .exclude(pk__in=[r["id"] for r in week]).values(*fields))
-    ids = [r["id"] for r in week] + [r["id"] for r in history]
-    central = set(CentralPayment.objects.filter(expense_id__in=ids).values_list("expense_id", flat=True))
-    keep = lambda r: r["id"] not in central and not _is_salary(r)
-    return [r for r in week if keep(r)], [r for r in history if keep(r)]
+    in_week = {r["id"] for r in week}
+    history = [r for r in live.filter(expense_date__gte=start - timedelta(days=HISTORY_DAYS), expense_date__lt=start,
+                                      to_central=False, employee_id__isnull=True).values(*base) if r["id"] not in in_week]
+    return ([r for r in week if not r["to_central"] and not _is_salary(r)],
+            [r for r in history if not _is_salary(r)])
 
 
 def score_expenses(week: list, history: list) -> list[Flag]:

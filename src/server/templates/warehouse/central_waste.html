@@ -10,7 +10,7 @@
   <a class="chip{% if kind == 'back' %} is-on{% endif %}" href="{{ request.path }}?kind=back"{% if kind == 'back' %} aria-current="page"{% endif %}>پشت‌چرخی</a>
 </nav>{% endif %}
 {% if kind == "back" %}
-{% if enter %}<form method="post" class="card form narrow" novalidate{% if back_form.errors %} data-dirty{% endif %}>
+{% if enter %}<form data-pw method="post" class="card form narrow" novalidate{% if back_form.errors %} data-dirty{% endif %}>
   <h2>پشت‌چرخی</h2>{% csrf_token %}<input type="hidden" name="kind" value="back"><input type="hidden" name="act" value="back">
   {% for e in back_form.non_field_errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
   {% for field in back_form.hidden_fields %}{{ field }}{% endfor %}
@@ -42,7 +42,7 @@
 <p class="hint">{% if kind == 'return' %}از موجودی و از حساب تأمین‌کننده کم می‌شود.{% else %}فقط از موجودی کم می‌شود. افتِ معمولِ آماده‌سازی که در خرید حساب شده، دوباره ثبت نشود.{% endif %}</p>
 {% endif %}
 {% if kind == 'return' %}
-<form method="post" class="card form narrow" novalidate{% if ret_form.errors %} data-dirty{% endif %}>
+<form data-pw method="post" class="card form narrow" novalidate{% if ret_form.errors %} data-dirty{% endif %}>
   <h2>برگشت به تأمین‌کننده</h2>{% csrf_token %}<input type="hidden" name="kind" value="return">
   {% for e in ret_form.non_field_errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
   {% for field in ret_form.hidden_fields %}{{ field }}{% endfor %}
@@ -51,7 +51,7 @@
 </form>
 {% else %}
 {# T-099 (owner): pick the item (tiles), one box, the reason with one tap; the day «امروز / دیروز» (another day folded) #}
-<form method="post" class="card form wh-wform" novalidate{% if form.errors %} data-dirty{% endif %} data-wh-waste>
+<form data-pw method="post" class="card form wh-wform" novalidate{% if form.errors %} data-dirty{% endif %} data-wh-waste>
   <h2>{% if can_return %}ضایعات جزئی{% else %}ثبت ضایعات{% endif %}</h2>{% csrf_token %}<input type="hidden" name="kind" value="waste">
   {% for e in form.non_field_errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
   {% for field in form.hidden_fields %}{{ field }}{% endfor %}

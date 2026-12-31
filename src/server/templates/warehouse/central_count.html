@@ -11,7 +11,7 @@
 <div class="wh-dayline">{% include "branch/_datechip.html" %}<span class="hint">موجودی پایان همین روز · {{ group.get_count_method_display }}</span></div>
 {% include "warehouse/_remind.html" %}
 {% if error %}<div class="msg msg--error" role="alert">{{ error }}</div>{% endif %}
-{% if any_open %}<form method="post" action="{{ request.path }}?g={{ group.code }}" novalidate data-stock-count{% if error %} data-dirty{% endif %}>{% csrf_token %}<input type="hidden" name="day" value="{{ day|jinput }}">{% endif %}
+{% if any_open %}<form data-pw method="post" action="{{ request.path }}?g={{ group.code }}" novalidate data-stock-count{% if error %} data-dirty{% endif %}>{% csrf_token %}<input type="hidden" name="day" value="{{ day|jinput }}">{% endif %}
 <ul class="wh-items wh-count">
 {% for r in rows %}
   <li class="wh-item" data-computed="{{ r.computed }}" data-unit="{% if r.item.is_piece %}عدد{% else %}کیلو{% endif %}" data-name="{{ r.item.name }}"{% if r.fields %} data-pack="{{ r.fields.0.plain|kg }}"{% endif %}>

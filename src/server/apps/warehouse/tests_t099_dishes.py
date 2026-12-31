@@ -7,6 +7,7 @@ from types import SimpleNamespace
 
 from django.apps import apps as live_apps
 from django.db import connection
+from django.test import override_settings
 
 from apps.branch.services import BusinessError
 from apps.core.models import AuditLog
@@ -89,12 +90,14 @@ class PageRulesTests(Base):
         data.update(rows)
         return self.client.post(f"/warehouse/dishes/{code}/", data)
 
+    @override_settings(PREWARN_ENABLED=True)
     def test_an_implausible_amount_asks_first(self):
         r = self.post("9601", **{"r-0-what": f"i{self.loin.pk}", "r-0-unit": "gram", "r-0-qty": "1"})
         self.assertEqual(r.status_code, 200)
-        self.assertIn("این مقدار درست است؟", r.content.decode())
+        self.assertIn("مقدار درست است؟", r.content.decode())                 # T-107d: the shared window
         self.assertFalse(Dish.objects.filter(code="9601", versions__isnull=False).exists())
-        r = self.post("9601", **{"r-0-what": f"i{self.loin.pk}", "r-0-unit": "gram", "r-0-qty": "1", "sure": "1"})
+        r = self.post("9601", **{"r-0-what": f"i{self.loin.pk}", "r-0-unit": "gram", "r-0-qty": "1",
+                                 "warn_ok": r.prewarn_gate.token})
         self.assertEqual(r.status_code, 302)
         self.assertEqual(dishes.Book().on("9601", self.today).items, {self.loin.pk: D("0.001")})
 

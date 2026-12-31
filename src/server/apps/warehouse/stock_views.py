@@ -6,16 +6,17 @@ import uuid
 
 from django import forms
 from django.contrib import messages
+from django.db import transaction
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 
 from apps.branch.services import BusinessError
-from apps.core import jalali
+from apps.core import jalali, prewarn
 from apps.core.fields import JalaliDateField
 from apps.core.models import AuditLog
-from . import groups, pricing, stock as svc
+from . import groups, prechecks, pricing, stock as svc
 from .forms import QtyField
 from .models import Item, StockWaste
 
@@ -169,7 +170,10 @@ def count(request, place, ctx):
             # a count the owner recorded is shown read only to the central manager: never taken from the form
             typed = {i: t for i, t in typed.items()
                      if not (r := next(x for x in rows if x["item"] == i))["count"] or svc.can_write(user, place, r["count"])}
-            done = svc.save_counts(request, place, day, typed)
+            with transaction.atomic():
+                done = svc.save_counts(request, place, day, typed)
+                if done:                                                                     # T-107d (D-129)
+                    prewarn.saved(request, done[0], prechecks.counts(user, place, day, done), place)
         except BusinessError as e:
             error = str(e)
         else:
@@ -233,8 +237,16 @@ class WasteForm(forms.Form):
 def _save_waste(request, place, form, waste=None):
     d = form.cleaned_data
     try:
-        return svc.save_waste(request, place, waste=waste, item=d["item"], day=d["day"], qty=d["qty"], reason=d["reason"],
-                              client_token=d.get("client_token"))
+        key = lambda w: {"qty": (w.item_id, w.qty), "day": w.day}                             # noqa: E731
+        old = key(waste) if waste is not None else None
+        repeat = waste is None and bool(d.get("client_token")) and StockWaste.objects.filter(
+            client_token=d["client_token"]).exists()
+        with transaction.atomic():                                                           # T-107d (D-129)
+            w = svc.save_waste(request, place, waste=waste, item=d["item"], day=d["day"], qty=d["qty"], reason=d["reason"],
+                               client_token=d.get("client_token"))
+            warns = prechecks.waste(request.user, w)
+            prewarn.saved(request, w, prewarn.changed(old, key(w), warns) if old else warns, place, repeat=repeat)
+        return w
     except BusinessError as e:
         form.add_error(None, str(e))
         return None
@@ -261,8 +273,12 @@ def back_waste(request, place, ctx):
         act = request.POST.get("act")
         try:
             if act == "back" and form.is_valid():
-                swap.save_back_waste(request, place, day=form.cleaned_data["day"], kg=form.cleaned_data["kg"],
-                                     client_token=form.cleaned_data.get("client_token") or None)
+                token = form.cleaned_data.get("client_token") or None
+                repeat = bool(token) and BackWaste.objects.filter(client_token=token).exists()
+                with transaction.atomic():                                                   # T-107d (D-129)
+                    w = swap.save_back_waste(request, place, day=form.cleaned_data["day"], kg=form.cleaned_data["kg"],
+                                             client_token=token)
+                    prewarn.saved(request, w, prechecks.back_waste(w), place, repeat=repeat)
                 messages.success(request, "پشت‌چرخی ثبت شد.")
                 return redirect(f"{request.path}?kind=back")
             if act in ("void", "restore"):

@@ -3,7 +3,7 @@
 {% block title %}اصلاح ضایعات — {{ place_name }}{% endblock %}
 {% block content %}
 {% include "warehouse/_head.html" with title="اصلاح ضایعات" sub=place_name %}
-<form method="post" class="card form narrow" novalidate{% if form.errors %} data-dirty{% endif %}>{% csrf_token %}
+<form data-pw method="post" class="card form narrow" novalidate{% if form.errors %} data-dirty{% endif %}>{% csrf_token %}
   {% for e in form.non_field_errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
   {% for field in form.visible_fields %}{% include "accounts/_field.html" %}{% endfor %}
   <div class="form__actions"><button type="submit" class="btn btn--primary">ذخیره</button><a class="btn btn--ghost" href="{{ back }}">انصراف</a></div>

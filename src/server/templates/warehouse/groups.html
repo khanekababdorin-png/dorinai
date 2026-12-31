@@ -13,7 +13,7 @@
     <span class="sumline__amt">{{ g.n|fa }}</span></a></li>{% endfor %}</ul>
 </section>
 
-<form method="post" class="card form" novalidate{% if form.errors %} data-dirty{% endif %}>
+<form data-pw method="post" class="card form" novalidate{% if form.errors %} data-dirty{% endif %}>
   <h2>گروه تازه</h2>{% csrf_token %}
   {% for e in form.non_field_errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
   {% include "accounts/_field.html" with field=form.name %}

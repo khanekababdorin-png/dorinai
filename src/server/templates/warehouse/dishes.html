@@ -16,7 +16,7 @@
 </form>
 <div class="wh-dishbar">
   <details class="wh-dishadd"><summary class="btn btn--ghost">+ غذای تازه</summary>
-    <form method="post" class="card wh-dishnew">{% csrf_token %}<input type="hidden" name="action" value="new">
+    <form data-pw method="post" class="card wh-dishnew">{% csrf_token %}<input type="hidden" name="action" value="new">
       <div class="wh-fields"><div class="field"><label for="dn-code">کد</label><input id="dn-code" name="code" type="text" inputmode="numeric" dir="ltr" autocomplete="off" required></div>
         <div class="field"><label for="dn-name">نام</label><input id="dn-name" name="name" type="text" maxlength="200" autocomplete="off" required></div></div>
       <button type="submit" class="btn btn--primary">افزودن</button>
@@ -39,7 +39,7 @@
 {% if not count and not koob_only %}<p class="card muted">چیزی پیدا نشد.</p>{% endif %}
 <section class="card" aria-labelledby="wh-factors-h" id="wh-factors">
   <div class="card__head"><h2 id="wh-factors-h">سیخ از هر کیلو <small class="muted">(فقط برای شمردن سیخ در یخچال)</small></h2></div>
-  <form method="post" class="wh-factors">{% csrf_token %}<input type="hidden" name="action" value="factors">
+  <form data-pw method="post" class="wh-factors">{% csrf_token %}<input type="hidden" name="action" value="factors">
     <ul class="fgrid">{% for x in factors %}<li class="fbox"><label for="f-{{ x.item.pk }}"><bdi>{{ x.item.name }}</bdi></label><input id="f-{{ x.item.pk }}" name="f-{{ x.item.pk }}" value="{{ x.value }}" type="text" inputmode="decimal" dir="ltr" autocomplete="off"></li>{% endfor %}</ul>
     {% if factors_rest %}<details class="wh-frest"><summary>بقیهٔ کالاها ({{ factors_rest|length|fa }})</summary>
       <ul class="fgrid">{% for x in factors_rest %}<li class="fbox"><label for="f-{{ x.item.pk }}"><bdi>{{ x.item.name }}</bdi></label><input id="f-{{ x.item.pk }}" name="f-{{ x.item.pk }}" value="{{ x.value }}" type="text" inputmode="decimal" dir="ltr" autocomplete="off"></li>{% endfor %}</ul>

@@ -33,6 +33,7 @@ from django.utils import timezone
 
 from apps.branch.services import BusinessError
 from apps.core import audit
+from apps.core.prewarn import LIMITS
 from .models import Item
 from .models_dishes import Dish, DishRow, DishVersion, KoobidehRow, KoobidehSize, KoobidehVersion, Unit3
 
@@ -258,7 +259,8 @@ def describe_rows(rows, best=None):
 
 
 # T-099 (owner): an amount that is very probably a typing mistake needs one more «بله، درست است»
-ODD_GRAM_LOW, ODD_GRAM_HIGH, ODD_COUNT_HIGH = Decimal(5), Decimal(5000), Decimal(30)
+ODD_GRAM_LOW, ODD_GRAM_HIGH, ODD_COUNT_HIGH = (Decimal(LIMITS[k]) for k in ("dish_gram_low", "dish_gram_high",
+                                                                                "dish_count_high"))
 
 
 def odd_rows(rows):

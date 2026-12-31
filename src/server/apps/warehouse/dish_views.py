@@ -14,15 +14,17 @@ for another unit); an implausible amount needs «بله، درست است». The
 import re
 
 from django.contrib import messages
+from django.db import transaction
 from django.db.models import prefetch_related_objects
 from django.http import Http404
 from django.shortcuts import redirect, render
 from django.urls import reverse
 
 from apps.branch.services import BusinessError
+from apps.core import prewarn
 from apps.core.jalali import to_fa_digits
 from apps.core.models import AuditLog
-from . import dishes as svc, pricing
+from . import dishes as svc, prechecks, pricing
 from .models import Item
 from .models_dishes import Dish, DishRow, KoobidehSize, Unit3
 
@@ -189,22 +191,32 @@ def _number(values, blank_unit=""):
     return values
 
 
+@transaction.atomic
+def _save_factors(request) -> int:
+    """«سیخ از هر کیلوی آماده» of every item of the form, all or nothing; asked before the commit (T-107d, D-129)."""
+    done, warns = [], []
+    for it in _items():
+        key, before = f"f-{it.pk}", it.skewers_per_kg
+        if it.is_piece or key not in request.POST:
+            continue
+        try:
+            value = pricing.parse_qty(request.POST.get(key))
+        except pricing.LineError as e:
+            raise BusinessError(f"«{it.name}»: {e}")
+        if svc.save_factor(request, it, value):
+            it.refresh_from_db()
+            done.append(it)
+            warns += prechecks.factor(it, before)
+    if done:
+        prewarn.saved(request, done[0], warns)
+    return len(done)
+
+
 def dishes(request, ctx):
     """The list: one table for every branch, by dish code; the «سیخ از هر کیلوی آماده» of each item."""
     if request.method == "POST" and request.POST.get("action") == "factors":
-        changed = 0
         try:
-            for it in _items():
-                if it.is_piece:
-                    continue
-                key = f"f-{it.pk}"
-                if key not in request.POST:
-                    continue
-                try:
-                    value = pricing.parse_qty(request.POST.get(key))
-                except pricing.LineError as e:
-                    raise BusinessError(f"«{it.name}»: {e}")
-                changed += svc.save_factor(request, it, value)
+            changed = _save_factors(request)
         except BusinessError as e:
             messages.error(request, str(e))
         else:
@@ -214,7 +226,9 @@ def dishes(request, ctx):
     if request.method == "POST" and request.POST.get("action") == "new":
         code = (request.POST.get("code") or "").strip()
         try:
-            svc.set_dish_info(request, code, by_hand_name=request.POST.get("name") or "")
+            with transaction.atomic():
+                d = svc.set_dish_info(request, code, by_hand_name=request.POST.get("name") or "")
+                prewarn.saved(request, d, prechecks.dish_name(code, request.POST.get("name") or ""))      # T-107d
         except BusinessError as e:
             messages.error(request, str(e))
             return redirect("warehouse:dishes")
@@ -271,7 +285,7 @@ def dish(request, code, ctx):
     opts = _options(exclude_code=code, keep=keep)
     labels = {o["v"]: o["l"] for o in opts}
     units = {o["v"]: o["u"] for o in opts}
-    error, odd = None, []
+    error = None
     action = request.POST.get("action") if request.method == "POST" else None
     if action in ("name", "hide", "show"):
         try:
@@ -297,16 +311,15 @@ def dish(request, code, ctx):
         try:
             rows = parse_rows(request.POST)
             no_stock = request.POST.get("no_stock") == "1"
-            odd = [] if (no_stock or request.POST.get("sure") == "1") else svc.odd_rows(rows)
-            if not odd:
-                svc.save_dish(request, code, name=names.get(code, ""), rows=rows, no_stock=no_stock,
-                              mode=request.POST.get("mode", svc.TODAY))
+            with transaction.atomic():
+                v = svc.save_dish(request, code, name=names.get(code, ""), rows=rows, no_stock=no_stock,
+                                  mode=request.POST.get("mode", svc.TODAY))
+                prewarn.saved(request, v, [] if no_stock else prechecks.dish_rows(rows))      # T-107d (D-129)
         except BusinessError as e:
             error = str(e)
         else:
-            if not odd:
-                messages.success(request, f"آنالیز {entry['name']} ذخیره شد.")
-                return redirect(reverse("warehouse:dishes") + (f"?f={KOOB}" if d_secret(code) else ""))
+            messages.success(request, f"آنالیز {entry['name']} ذخیره شد.")
+            return redirect(reverse("warehouse:dishes") + (f"?f={KOOB}" if d_secret(code) else ""))
         values = _posted_rows(request.POST, labels, units=units)
     else:
         values = _row_values(entry["rows"], labels)
@@ -315,7 +328,7 @@ def dish(request, code, ctx):
     d = entry.get("dish")
     return render(request, "warehouse/dish.html", {
         **ctx, "code": code, "name": entry["name"], "entry": entry, "dish_obj": d,
-        "values": _number(values), "options": opts, "units": Unit3.choices, "odd": odd,
+        "values": _number(values), "options": opts, "units": Unit3.choices,
         "secret": bool(d is not None and d.secret),
         "modes": svc.MODES, "first_fill": first_fill, "error": error, "log": log,
         "no_stock": (request.POST.get("no_stock") == "1") if request.method == "POST" else bool(

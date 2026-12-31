@@ -5,7 +5,7 @@
 {# T-093g (owner only): one group — rename, order, on / off (never for «سردخانه» / «افزودنی‌ها»), how and when it is #}
 {# counted (a change applies to later counts only), delete only when it has no item. #}
 {% include "warehouse/_head.html" with title=g.name live=True %}
-<form method="post" class="card form" novalidate{% if form.errors %} data-dirty{% endif %}>
+<form data-pw method="post" class="card form" novalidate{% if form.errors %} data-dirty{% endif %}>
   {% csrf_token %}
   {% for e in form.non_field_errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
   {% include "accounts/_field.html" with field=form.name %}

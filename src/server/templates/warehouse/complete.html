@@ -7,7 +7,7 @@
 {% include "warehouse/_head.html" with title="نیاز به تکمیل" live=True %}
 {% if error %}<div class="msg msg--error" role="alert">{{ error }}</div>{% endif %}
 {% if rows %}
-<form method="post" class="form" novalidate>
+<form data-pw method="post" class="form" novalidate>
   {% csrf_token %}
   <p class="hint">{{ rows|length|fa }} کالا. هر خانه‌ای را که می‌دانید پر کنید؛ بقیه خالی بماند. قیمت = قیمت خرید هر واحد (کیلو، عدد یا لیتر).</p>
   <ol class="wh-fill">

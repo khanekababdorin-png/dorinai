@@ -9,16 +9,17 @@ from functools import wraps
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
+from django.db import transaction
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 
 from apps.branch.services import BusinessError
-from apps.core import jalali
+from apps.core import jalali, prewarn
 from apps.core.models import AuditLog
 from apps.core.names import named
-from . import access, parts, stock_views
+from . import access, parts, prechecks, stock_views
 
 SAFE = ("GET", "HEAD", "OPTIONS")
 POST_PAGES = frozenset({"items", "item", "pending", "count", "waste", "waste_edit", "start", "groups", "group",
@@ -107,17 +108,21 @@ def cm_items(request):
                 item = get_object_or_404(Item.objects.exclude(group=Item.Group.ADDITIVE), pk=request.POST.get("item") or 0)
                 pack = QtyField(whole=item.is_piece).clean(request.POST.get("pack"))
                 price = AmountField(required=False).clean(request.POST.get("price")) if request.POST.get("price") else None
-                v = services.pilot_version(request, item, pack=pack, purchase_price=price)
+                old = prechecks.item_state(item)
+                with transaction.atomic():
+                    v = services.pilot_version(request, item, pack=pack, purchase_price=price)
+                    if v:                                                                    # T-107d (D-129)
+                        prewarn.saved(request, item, prechecks.item(request.user, item, old, v))
                 messages.success(request, f"«{item.name}» از امروز ذخیره شد." if v else f"«{item.name}»: تغییری نبود.")
                 return redirect("warehouse:cm_items")
             if act == "new" and form.is_valid():
                 d = form.cleaned_data
-                from django.db import transaction
                 with transaction.atomic():
                     it = services.save_item(request, None, name=d["name"], unit=d["unit"], group=d["group"],
                                             buy_unit=d["buy_unit"], pilot=True)
-                    services.pilot_version(request, it, pack=d.get("pack"), purchase_price=d.get("price"),
-                                           price_type=d["price_type"], new=True)
+                    v = services.pilot_version(request, it, pack=d.get("pack"), purchase_price=d.get("price"),
+                                               price_type=d["price_type"], new=True)
+                    prewarn.saved(request, it, prechecks.item(request.user, it, None, v))              # T-107d
                 messages.success(request, named(f"کالای تازه «{it.name}» ثبت شد؛ مالک آن را می‌بیند."))
                 return redirect("warehouse:cm_items")
         except (BusinessError, dj_forms.ValidationError) as e:
@@ -338,7 +343,16 @@ def complete(request):
                                              pack_content=Decimal(content) if content is not None else None,
                                              grams=Decimal(grams) if grams is not None else None, price=price,
                                              done=g("done") == "1"))
-            n = services.quick_fill(request, rows)
+            before = {r.item.pk: prechecks.item_state(r.item) for r in rows}
+            with transaction.atomic():
+                n = services.quick_fill(request, rows)
+                warns = []
+                for r in rows:                                                               # T-107d (D-129)
+                    it = Item.objects.select_related("group").get(pk=r.item.pk)
+                    v = pricing.version_for(it, today) if r.price is not None else None
+                    warns += prechecks.item(request.user, it, before[it.pk], v)
+                if rows:
+                    prewarn.saved(request, rows[0].item, warns)
         except BusinessError as e:
             error = str(e)
         else:
@@ -370,8 +384,10 @@ def groups_page(request):
     if request.method == "POST" and form.is_valid():
         d = form.cleaned_data
         try:
-            g = groups.save_group(request, None, name=d["name"], count_method=d["count_method"],
-                                  count_rhythm=d["count_rhythm"])
+            with transaction.atomic():
+                g = groups.save_group(request, None, name=d["name"], count_method=d["count_method"],
+                                      count_rhythm=d["count_rhythm"])
+                prewarn.saved(request, g, prechecks.group(g))                                # T-107d (D-129)
         except BusinessError as e:
             form.add_error(None, str(e))
         else:
@@ -403,8 +419,11 @@ def group_page(request, pk):
     if request.method == "POST" and form.is_valid():
         d = form.cleaned_data
         try:
-            groups.save_group(request, g, name=d["name"], sort_order=d.get("sort_order"), is_active=d["is_active"],
-                              count_method=d["count_method"], count_rhythm=d["count_rhythm"])
+            old_name = g.name
+            with transaction.atomic():
+                g = groups.save_group(request, g, name=d["name"], sort_order=d.get("sort_order"), is_active=d["is_active"],
+                                      count_method=d["count_method"], count_rhythm=d["count_rhythm"])
+                prewarn.saved(request, g, prechecks.group(g) if g.name != old_name else [])  # T-107d (D-129)
         except BusinessError as e:
             form.add_error(None, str(e))
         else:
@@ -456,11 +475,14 @@ def item(request, pk=None):
         try:
             content = pricing.parse_qty(request.POST.get("pack_content"))
             grams = pricing.parse_qty(request.POST.get("grams_per_unit"))
-            services.save_package(request, obj, pack_name=request.POST.get("pack_name", ""),
-                                  pack_content=Decimal(content) if content is not None else None,
-                                  grams_per_unit=Decimal(grams) if grams is not None else (
-                                      obj.grams_per_unit if "grams_per_unit" not in request.POST else None),
-                                  done=request.POST.get("done") == "1")
+            old = prechecks.item_state(obj)
+            with transaction.atomic():
+                kept = services.save_package(request, obj, pack_name=request.POST.get("pack_name", ""),
+                                             pack_content=Decimal(content) if content is not None else None,
+                                             grams_per_unit=Decimal(grams) if grams is not None else (
+                                                 obj.grams_per_unit if "grams_per_unit" not in request.POST else None),
+                                             done=request.POST.get("done") == "1")
+                prewarn.saved(request, kept, prechecks.item(request.user, kept, old))         # T-107d (D-129)
         except (BusinessError, pricing.LineError) as e:
             messages.error(request, str(e))
         else:
@@ -497,8 +519,8 @@ def item(request, pk=None):
         elif kind == "goods":  # T-093g: a simple group — no yield, no additives, no usual piece weight
             for f in ("yield_kg", "additives_cost", "piece_kg"):
                 data[f] = None
+        old = prechecks.item_state(obj)
         try:
-            from django.db import transaction
             with transaction.atomic():
                 g = chosen
                 if chosen == ItemForm.NEW_GROUP:          # created together with the item (undone if the item fails)
@@ -508,6 +530,7 @@ def item(request, pk=None):
                                            second_output=d.get("second_output") if kind == Item.Group.COLD else None)
                 v = services.add_version(request, saved, effective_date=d["effective_date"], data=data,
                                          note=d.get("note", ""), additive_rows=None if additive else rows_post)
+                prewarn.saved(request, saved, prechecks.item(request.user, saved, old, v))    # T-107d (D-129)
         except BusinessError as e:
             form.add_error(None, str(e))
         else:
@@ -599,7 +622,11 @@ def item_yield(request, pk):
     try:
         day = jalali.parse((request.POST.get("effective_date") or "").strip())
         value = pricing.parse_qty(request.POST.get("yield_kg"))
-        v = purchases.use_yield(request, obj, value, day)
+        old = prechecks.item_state(obj)
+        with transaction.atomic():
+            v = purchases.use_yield(request, obj, value, day)
+            if v is not None:
+                prewarn.saved(request, obj, prechecks.item(request.user, obj, old, v))        # T-107d (D-129)
     except (ValueError, pricing.LineError, BusinessError) as e:
         messages.error(request, str(e) or "تاریخ یا بازده نامعتبر است.")
     else:

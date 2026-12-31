@@ -7,7 +7,7 @@
 {% include "warehouse/_head.html" with title="کالا و قیمت خرید" sub="از امروز به بعد" %}
 <section class="card wh-list" aria-label="کالاها">
   <ul class="wh-rows">{% for r in rows %}<li>
-    <form method="post" class="wh-cmrow" novalidate>{% csrf_token %}<input type="hidden" name="act" value="row"><input type="hidden" name="item" value="{{ r.item.pk }}">
+    <form data-pw method="post" class="wh-cmrow" novalidate>{% csrf_token %}<input type="hidden" name="act" value="row"><input type="hidden" name="item" value="{{ r.item.pk }}">
       <p class="wh-cmrow__name"><bdi>{{ r.item.name }}</bdi> <small class="muted">{{ r.item.group.name }} · {{ r.item.get_unit_display }}</small></p>
       <div class="wh-fields">
         <div class="field"><label for="pk-{{ r.item.pk }}">بسته ({% if r.item.is_piece %}تعداد{% else %}کیلو{% endif %})</label><input id="pk-{{ r.item.pk }}" name="pack" value="{% if r.pack %}{{ r.pack|kg }}{% endif %}" type="text" inputmode="decimal" dir="ltr" autocomplete="off"></div>
@@ -19,7 +19,7 @@
 </section>
 <section class="card" aria-labelledby="cm-new">
   <details{% if form.errors %} open{% endif %}><summary class="card__head"><h2 id="cm-new">کالای تازه</h2></summary>
-  <form method="post" class="form" novalidate>{% csrf_token %}<input type="hidden" name="act" value="new">
+  <form data-pw method="post" class="form" novalidate>{% csrf_token %}<input type="hidden" name="act" value="new">
     {% if form.non_field_errors %}<div class="msg msg--error" role="alert">{{ form.non_field_errors.0 }}</div>{% endif %}
     <div class="wh-fields">{% for f in form %}<div class="field"><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{% for e in f.errors %}<p class="field__error">{{ e }}</p>{% endfor %}</div>{% endfor %}</div>
     <div class="form__actions"><button type="submit" class="btn btn--primary">ثبت کالا</button></div>

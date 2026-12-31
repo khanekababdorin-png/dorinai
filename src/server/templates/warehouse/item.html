@@ -10,7 +10,7 @@
 {# ignores the fields a group does not use (warehouse.views.item), whatever the page sent. #}
 {% include "warehouse/_head.html" with title=item_name live=True %}
 {{ group_kinds|json_script:"wh-groups" }}
-<form method="post" class="form" novalidate data-wh-price{% if form.errors %} data-dirty{% endif %}>
+<form data-pw method="post" class="form" novalidate data-wh-price{% if form.errors %} data-dirty{% endif %}>
   {% csrf_token %}
   {% for e in form.non_field_errors %}<div class="msg msg--error" role="alert">{{ e }}</div>{% endfor %}
   <section class="card wh-groupfield">
@@ -108,7 +108,7 @@
 <section class="card" aria-labelledby="wh-pack-h">
   <h2 id="wh-pack-h">بستهٔ خرید</h2>
   {% if item.todo %}<p class="wh-fill__todo">نیاز به تکمیل: {{ item.todo }}</p>{% endif %}
-  <form method="post" class="form wh-fill__grid" novalidate>
+  <form data-pw method="post" class="form wh-fill__grid" novalidate>
     {% csrf_token %}<input type="hidden" name="form" value="package">
     <div class="field"><label for="wh-pn">نام بسته</label><input id="wh-pn" name="pack_name" type="text" maxlength="20" autocomplete="off" placeholder="کارتون، بسته، حلب…" value="{{ item.pack_name }}"></div>
     <div class="field"><label for="wh-pc">هر بسته چند {{ item.get_unit_display }}؟</label><input id="wh-pc" name="pack_content" type="text" inputmode="decimal" dir="ltr" autocomplete="off" value="{% if item.pack_content %}{{ item.pack_content.normalize }}{% endif %}"></div>
@@ -124,7 +124,7 @@
 <section class="card" aria-labelledby="wh-yield-h">
   <h2 id="wh-yield-h">بازده واقعی</h2>
   <p class="sumline"><span class="sumline__label">میانگین از {{ yield_stat.n|fa }} شمارش اصلاح‌شده <small class="wh-unitnote">بازده فعلی: {{ current.yield_kg|kg|default:"—" }}</small></span><span class="sumline__amt">{{ yield_stat.avg|kg }}</span></p>
-  <form method="post" action="{% url 'warehouse:item_yield' item.pk %}" class="form wh-fields" novalidate>
+  <form data-pw method="post" action="{% url 'warehouse:item_yield' item.pk %}" class="form wh-fields" novalidate>
     {% csrf_token %}<input type="hidden" name="yield_kg" value="{{ yield_stat.avg }}">
     <div class="field"><label for="wh-yield-date">از تاریخ</label><input id="wh-yield-date" name="effective_date" type="text" class="jdate" dir="ltr" autocomplete="off" readonly value="{{ today_input }}"></div>
     <div class="form__actions"><button type="submit" class="btn btn--primary">این عدد بازده شود</button></div>

@@ -17,11 +17,7 @@
 {% if secret %}<p class="msg msg--warning wh-secret">محرمانه — فقط شما این ردیف‌ها را می‌بینید. هر غذایی که این کوبیده را دارد، آن را با تعداد برمی‌دارد.</p>{% endif %}
 {% if error %}<div class="msg msg--error" role="alert">{{ error }}</div>{% endif %}
 {{ options|json_script:"dish-opts" }}
-<form method="post" class="card wh-dishform" novalidate>{% csrf_token %}
-  {% if odd %}<div class="msg msg--warning wh-odd" role="alert"><strong>این مقدار درست است؟</strong>
-    <ul>{% for n, t in odd %}<li>ردیف {{ n|fa }}: {{ t }}</li>{% endfor %}</ul>
-    <button type="submit" name="sure" value="1" class="btn btn--primary">بله، درست است — ذخیره</button>
-    <span class="hint">یا مقدار را اصلاح کنید و «ذخیره» را بزنید.</span></div>{% endif %}
+<form data-pw method="post" class="card wh-dishform" novalidate>{% csrf_token %}
   <div class="chips" role="radiogroup" aria-label="نوع غذا">
     <label class="chip"><input type="radio" name="no_stock" value="0"{% if not no_stock %} checked{% endif %} data-nostock> کم می‌کند</label>
     <label class="chip"><input type="radio" name="no_stock" value="1"{% if no_stock %} checked{% endif %} data-nostock> از انبار کم نمی‌کند</label>

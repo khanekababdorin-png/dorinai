@@ -1232,3 +1232,8 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   (4) Never twice: same branch + supplier + number = refused, also against the supplier's account. Same amount or same goods
   within 3 days = one warning. «همین است» = the paper of a recorded invoice arrived.
   (5) «فاکتورها تا تاریخ … کامل است» (accountant): counts after it say «هنوز نهایی نیست»; no figure changes.
+* [DONE-REVIEW] (owner, D-116 / D-130, T-110 part B, 1405/10/11 (2027-01-01)) **Missing invoice numbers of a night's sales file.**
+  One rule (`salesfiles.gaps.find`): the numbers between the first and last of a counted night file. Not whole, or a jump over 200
+  = «شماره‌ها پیوسته نیست», not listed. That branch's manager (and the owner) sees one neutral line; never a block. «ثبت اشتباه
+  بود» = no effect; «پخته و برگشت خورد» (dish + count) = goods used that night through the dish analysis, once, inside the
+  night's one total. An answer counts only while its number is still missing. Counts and trend: owner only.

@@ -116,7 +116,7 @@ REGISTRY = {
                     warehouse:cm_items warehouse:complete warehouse:count warehouse:dish
                     warehouse:dish_new warehouse:dishes warehouse:group warehouse:groups
                     warehouse:item warehouse:item_new warehouse:item_yield warehouse:waste
-                    warehouse:waste_edit warehouse:bought_new warehouse:bought_edit warehouse:bought_money"""),
+                    warehouse:waste_edit sales:gaps warehouse:bought_new warehouse:bought_edit warehouse:bought_money"""),
     # the small «+ تعریف جدید» windows and «تأمین‌کننده‌ی تازه» show the similar names while the name is typed;
     # «شروع از این موجودی» and «مانده‌ی شروع» show the old and the new figure of every line and save only on «تأیید»;
     # the salary correction shows its whole effect first (T-106)

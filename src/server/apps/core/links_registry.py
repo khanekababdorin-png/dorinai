@@ -74,6 +74,8 @@ LINKS = {
     "salesfiles.salesrow": (LIVE, "stock use and dish figures read the live file"),
     # ---- warehouse
     "warehouse.backwaste": (LIVE, "central stock reads it"),
+    "salesfiles.gapanswer": (LIVE, "T-110 part B: counts only while its number is missing in a counted night file (salesfiles.gaps.in_force)"),
+    "salesfiles.gapdish": (LIVE, "«پخته و برگشت خورد»: read with the night's sold dishes (warehouse.use.moves)"),
     "warehouse.branchinvoice": (LIVE, "T-110 (D-130): that branch's stock reads its rows; money it MADE (expense / supplier entry) "
                                       "is one document with it (warehouse.bought._follow_money / _void_made), LINKED money is only read"),
     "warehouse.branchinvoiceline": (LIVE, "the branch stock reads the live rows (warehouse.stock._bought_moves)"),

@@ -17,6 +17,7 @@ from django.db.models import Sum
 from django.utils import timezone
 
 from apps.salesfiles import services as sales
+from apps.salesfiles.gaps import cooked
 from apps.salesfiles.services import night_rows
 
 Q3 = Decimal("0.001")
@@ -54,7 +55,8 @@ def moves(place, first, last, ids, *, book=None, shares=None):
     open_days = set()
     shares = swap.shares() if shares is None else shares       # T-095: members of complete interchangeable groups
     wanted = ids | (set(shares) if shares and ids & set(shares) else set())
-    for day, code, qty in sold(place, first, last):
+    # T-110 part B: «پخته و برگشت خورد» of a missing invoice number — the same dish analysis, in the night's one total
+    for day, code, qty in [*sold(place, first, last), *cooked(place, first, last)]:
         u = book.on(code, day)
         if u is None or u.koob_missing or u.sub_missing:
             # a sold dish without analysis, or koobideh not filled yet: we cannot know which items it took, so the

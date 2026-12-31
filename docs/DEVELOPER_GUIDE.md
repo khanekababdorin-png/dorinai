@@ -730,3 +730,8 @@ request, never in a module, session or `lru_cache`; (4) `.order_by()` only where
 | «هنوز نهایی نیست» | `final_of` |
 
 Pages `bought_views.py`; every URL of another branch is 404. `check_links` reads `bought.problems`.
+
+## 21. Missing invoice numbers (T-110 part B)
+
+`salesfiles/gaps.py`: `find` = the one rule (used by «تحلیل فروش» too), `in_force` = which answers count now (decided on every
+read), `cooked` → added to the sold dishes in `warehouse.use.moves`, `answer` = the only writer, `by_month` = owner's counts.

@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}شماره‌های فایل فروش{% endblock %}
+{% block content %}
+{# T-110 part B: OWNER ONLY — how many invoice numbers were missing, per branch and month #}
+<div class="page-head"><h1>شماره‌های کم در فایل فروش</h1></div>
+{% for b in branches %}<section class="card" aria-labelledby="go-{{ b.loc.code }}"><div class="card__head"><h2 id="go-{{ b.loc.code }}">{{ b.loc.name }}</h2><a href="{% url 'sales:gaps' b.loc.code %}">شب‌ها</a></div>
+  <ul class="wh-rows">{% for m in b.months %}<li class="sumline"><span class="sumline__label">{{ m.label }}
+    <small>{% if not m.nights %}داده ثبت نشده{% else %}{{ m.nights|fa }} شب — ثبت اشتباه {{ m.wrong|fa }}، پخته و برگشت {{ m.cooked|fa }}، بی‌جواب {{ m.open|fa }}{% if m.broken %}، {{ m.broken|fa }} شب شماره‌ها پیوسته نیست{% endif %}{% endif %}</small></span>
+    <span class="sumline__amt">{% if m.nights %}{{ m.missing|fa }}{% else %}—{% endif %}</span></li>{% endfor %}</ul></section>{% endfor %}
+{% endblock %}

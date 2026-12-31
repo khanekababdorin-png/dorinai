@@ -5,8 +5,8 @@ Status: in progress. Decision D-130, history W-168. NOT pushed (owner says when)
 | Part | What | State |
 |---|---|---|
 | A (22, 23) | Goods invoices of a branch: manager, accountant, owner | done |
-| B (25) | Missing invoice numbers | next |
-| C (24) | Accountant's «بررسی شد» | open |
+| B (25) | Missing invoice numbers | done |
+| C (24) | Accountant's «بررسی شد» | next |
 | D (26) | Sales analysis | open |
 | F (29) | Bags and containers per invoice | open |
 | G (30) | Owner's warehouse comparison | open |
@@ -28,3 +28,13 @@ Choices made (safest option, for the owner's report):
 7. An expense may cover several invoices up to its amount; the first linked one may differ and the difference is shown.
 8. The date «کامل تا تاریخ» only drives the label «هنوز نهایی نیست»; no figure reads it.
 9. A counterparty with a goods invoice (also a voided one) cannot be deleted completely, only made inactive.
+
+## Part B — done
+* Rules `salesfiles/gaps.py`; page «برای کامل شدن حساب انبار» (`sales:gaps`), owner page `sales:gaps_owner`; line in the sales box of
+  «گزارش صندوق». Records `GapAnswer`, `GapDish` (migration `salesfiles/0007`, new empty tables). Tests `warehouse/tests_t110b.py`.
+
+Choices made:
+1. The cooked dish joins that night's one total «مصرف فروش»; a row of its own would show the recipe to the manager.
+2. The manager answers inside the usual edit window. Partners do not see this line.
+3. After a file gets another date, its answers go with it. An answer counts for one file only.
+4. Up to three dishes per number; more than 20 of one dish asks once before saving.

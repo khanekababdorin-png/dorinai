@@ -271,6 +271,7 @@ def owner_groups(section=None, cache=None, here=None):
         ("پرسنل و فایل‌ها", [("پرسنل شعب", reverse("owner:personnel"), ("owner:personnel",)),
                              ("فایل‌ها", reverse("owner:files"), ("owner:files", "files:"))]),
         ("تحلیل فروش", [("تحلیل فروش", reverse("sales:analysis"), ("sales:analysis",)),      # T-093c (D-111)
+                        ("شماره‌های کم فایل فروش", reverse("sales:gaps_owner"), ("sales:gaps_owner",)),     # T-110 part B
                         *[(f"فایل فروش {loc.name}", reverse("sales:files", args=[loc.code]), ("sales:",)) for loc in live]]),
         ("مسابقه", [("مسابقه",reverse("home:contest"), ("home:contest",))]),          # T-085 (D-100)
         ("تنظیمات", [("کاربران و آنلاین‌ها", reverse("accounts:user_list"), ("accounts:user",)),

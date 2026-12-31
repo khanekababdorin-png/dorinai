@@ -478,6 +478,9 @@ Check the diff for:
      (v) Only the owner records an invoice without goods, with the item forms on or off, by button and by address.
      (w) A warning before saving never changes a figure, never makes a second record, and never shows (window, JSON, history) a
      figure or recipe the reader may not see.
+   T-110 (D-130):
+     (x) Missing invoice numbers: only `salesfiles.gaps.find`. An answer counts at most once and only while its number is missing in
+     a counted night file; its goods come from the dish analysis and are never shown, returned or logged as an amount.
 7. Also: money as float (must be integer rial), calculations in views/templates, missing data shown as 0 instead of
    «داده ثبت نشده» / «ناقص», business rules changed without a D-entry, new tests missing for changed behaviour.
 

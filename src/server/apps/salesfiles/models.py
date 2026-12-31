@@ -168,3 +168,43 @@ class SalesRow(models.Model):
     class Meta:
         ordering = ["file", "line"]
         indexes = [models.Index(fields=["file", "code"])]
+
+
+# ------------------------------------------------------------------ T-110 part B (D-130): missing invoice numbers
+
+class GapAnswer(models.Model):
+    """What a missing invoice number of a night was. Never edited or deleted: a new answer voids the one before it.
+    Which file it counts for is decided on every read (salesfiles.gaps.in_force)."""
+    class What(models.TextChoices):
+        WRONG = "wrong", "ثبت اشتباه بود"
+        COOKED = "cooked", "پخته و برگشت خورد"
+
+    file = models.ForeignKey(SalesFile, on_delete=models.PROTECT, related_name="gap_answers")
+    day = models.DateField("شب", db_index=True)                # the night of the file when it was answered
+    number = models.PositiveBigIntegerField("شماره فاکتور")
+    what = models.CharField("جواب", max_length=8, choices=What.choices)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    is_void = models.BooleanField(default=False, db_index=True)
+    voided_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    voided_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["day", "number", "id"]
+        constraints = [models.UniqueConstraint(fields=["file", "number"], condition=models.Q(is_void=False),
+                                               name="sales_gap_one_live_answer")]
+
+    def snapshot(self):
+        return {"file": self.file_id, "day": self.day.isoformat(), "number": self.number, "what": self.what,
+                "dishes": [[d.code, str(d.qty)] for d in self.dishes.all()], "is_void": self.is_void}
+
+
+class GapDish(models.Model):
+    """A dish of a «پخته و برگشت خورد» number: only code and count; its goods are read through the dish analysis."""
+    answer = models.ForeignKey(GapAnswer, on_delete=models.PROTECT, related_name="dishes")
+    code = models.CharField("کد غذا", max_length=40)
+    qty = models.DecimalField("تعداد", max_digits=8, decimal_places=2)
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [models.CheckConstraint(name="sales_gap_qty_positive", condition=models.Q(qty__gt=0))]

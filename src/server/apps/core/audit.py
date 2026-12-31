@@ -123,6 +123,8 @@ ACTION_LABELS = {
     "expense_review.reset": "بررسی دوباره‌ی خرج (تغییر شرح)",
     "standing_approval.grant": "تأیید موقت شرح خرج",
     "standing_approval.revoke": "لغو تأیید موقت شرح خرج",
+    "sales.gap_answer": "شماره‌ی کم فایل فروش",                  # T-110 part B
+    "sales.gap_clear": "برداشتن جواب شماره‌ی کم فایل فروش",
     "branch_invoice.create": "ثبت فاکتور خرید شعبه",             # T-110 (D-130)
     "branch_invoice.update": "اصلاح فاکتور خرید شعبه",
     "branch_invoice.void": "ابطال فاکتور خرید شعبه",

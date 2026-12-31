@@ -5,13 +5,14 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from apps.accounts.permissions import branch_access
+from apps.accounts.permissions import branch_access, owner_required
 from apps.branch.forms import VoidForm
 from apps.branch.services import BusinessError
 from apps.core import jalali
@@ -145,10 +146,12 @@ def can_see_box(user, loc) -> bool:
 def day_box(request, loc, day, *, error="", note="", other=None, **_old):
     """The context of salesfiles/_day_box.html for ONE day. A missing file never blocks anything. T-105: no date
     question and no warning for the manager — the app finds the date of an uploaded file itself."""
+    from .gaps import night
     today = timezone.localdate()
     f = services.night_file(loc, day)
     return {"sfd": {
         "day": day, "file": f, "error": error, "note": note, "other": other, "max_mb": settings.UPLOAD_MAX_MB, "page_url": f"{reverse('branch:cash', args=[loc.code])}?date={jalali.format_input(day)}",
+        "gap": night(loc, day) if f and services.can_upload(request.user, loc) else None,     # T-110 part B: neutral, one line
         "no_staff": services.no_staff_meal(f),        # T-094: a neutral reminder only
         "may_upload": services.can_upload(request.user, loc) and day <= today,
         "col": request.POST.get("show_col") or request.GET.get("col") or ""}}
@@ -315,3 +318,62 @@ def analysis_page(request):
     return render(request, "salesfiles/analysis.html", {
         **data, "period": period, "periods": analysis.PERIODS, "day": day, "label": label,
         "prev": first - timedelta(days=1), "next": last + timedelta(days=1) if last < today else None})
+
+
+# ------------------------------------------------------------------ T-110 part B: missing invoice numbers (salesfiles.gaps)
+
+GAP_NIGHTS, GAP_ROWS, GAP_DISHES = 14, 40, 3
+
+
+@branch_access()
+def gaps(request):
+    """The nights with a missing invoice number: that branch's manager and the owner (nobody else). No figure of the dish
+    analysis is read or shown here; the answer says only that it was saved."""
+    from apps.core import prewarn
+    from . import gaps as svc
+    loc, u = request.location, request.user
+    if not services.can_upload(u, loc):
+        raise Http404
+    error, error_number, error_day = "", None, None
+    if request.method == "POST":
+        p, day = request.POST, _posted_day(request, "day")
+        error_day, error_number = day, int(p["number"]) if p.get("number", "").isascii() and p.get("number", "").isdigit() else 0
+        try:
+            if day is None:
+                raise BusinessError("شب نامعتبر است.")
+            rows = [(c, svc.parse_count(q)) for c, q in zip(p.getlist("dish"), p.getlist("qty")) if c or q.strip()] \
+                if p.get("what") == "cooked" else []
+            with transaction.atomic():
+                done = svc.answer(request, loc, day, error_number, p.get("what", ""), rows)
+                warns = [prewarn.Warn("qty_far", "تعداد این غذا زیاد است؛ درست نوشته شده؟", "qty")] if any(q > 20 for _, q in rows) else []
+                prewarn.saved(request, done, warns, loc)
+            messages.success(request, "ثبت شد.")
+            return redirect(f"{reverse('sales:gaps', args=[loc.code])}?date={jalali.format_input(day)}")
+        except (BusinessError, ValueError) as e:
+            error = str(e)
+    try:
+        day = error_day or jalali.parse(request.GET.get("date", ""))
+    except ValueError:
+        day = None
+    today = timezone.localdate()
+    found = svc.nights(loc, day, day) if day else svc.nights(loc, today - timedelta(days=GAP_NIGHTS), today)
+    dishes = svc.dish_choices(loc) if found else []
+    names = dict(dishes)
+    for n in found:
+        n.may = svc.can_answer(u, loc, n.file.period_start)
+        n.rows = [{"number": k, "answer": n.answers.get(k), "dishes": [{"name": names.get(d.code, d.code), "qty": analysis.fmt_qty(d.qty)}
+                                                                      for d in n.answers[k].dishes.all()] if k in n.answers else []}
+                  for k in n.gaps.missing[:GAP_ROWS]]
+        n.more = max(0, len(n.gaps.missing) - GAP_ROWS)
+    return render(request, "salesfiles/gaps.html", {
+        "nights": found, "dishes": dishes, "lines": range(1, GAP_DISHES + 1), "error": error, "error_number": error_number,
+        "error_day": error_day, "back": _cash_back(loc, day or today)})
+
+
+@owner_required
+def gaps_owner(request):
+    """OWNER ONLY: counts and the trend per branch."""
+    from . import gaps as svc
+    return render(request, "salesfiles/gaps_owner.html",
+                  {"branches": [{"loc": b, "months": [{**m, "label": sepidz.period_label(Kind.MONTH, m["start"])}
+                                                                   for m in svc.by_month(b)]} for b in services.branches()]})

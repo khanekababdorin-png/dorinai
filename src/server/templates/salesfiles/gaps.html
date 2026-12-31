@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}برای کامل شدن حساب انبار{% endblock %}
+{% block content %}
+{# T-110 part B: the missing invoice numbers of the nights; neutral, never blocks, may stay empty #}
+<div class="page-head"><h1>برای کامل شدن حساب انبار</h1>{% include "branch/_back.html" with url=back %}</div>
+<p class="hint">این شماره‌ها در فایل فروش نیستند. اگر می‌دانید چه بوده، بنویسید؛ خالی ماندنش هم اشکالی ندارد.</p>
+{% for n in nights %}<section class="card" aria-labelledby="g-{{ n.file.pk }}" id="d{{ n.file.period_start|date:'Ymd' }}">
+  <h2 id="g-{{ n.file.pk }}">{{ n.file.period_start|jdate:"weekday" }}</h2>
+  {% if n.gaps.broken %}<p class="hint">شماره‌ها پیوسته نیست.</p>{% endif %}
+  <ul class="wh-rows">{% for r in n.rows %}<li><details class="fold"{% if r.number == error_number and n.file.period_start == error_day %} open{% endif %}>
+    <summary>شماره {{ r.number|fa }}{% if r.answer %} <span class="pill pill--quiet">{{ r.answer.get_what_display }}{% for d in r.dishes %}{% if forloop.first %}: {% else %}، {% endif %}<bdi>{{ d.name }}</bdi> × {{ d.qty }}{% endfor %}</span>{% endif %}</summary>
+    {% if n.may %}<form method="post" class="form" novalidate>{% csrf_token %}
+      <input type="hidden" name="day" value="{{ n.file.period_start|jinput }}"><input type="hidden" name="number" value="{{ r.number }}">
+      {% if error and r.number == error_number and n.file.period_start == error_day %}<p class="msg msg--error" role="alert">{{ error }}</p>{% endif %}
+      <div class="chips"><button type="submit" name="what" value="wrong" class="btn btn--ghost">ثبت اشتباه بود</button>
+        {% if r.answer %}<button type="submit" name="what" value="" class="btn btn--ghost">برداشتن جواب</button>{% endif %}</div>
+      <p class="hint">یا پخته و برگشت خورد:</p>
+      {% for i in lines %}<div class="wh-fields"{% if forloop.counter > 1 %} data-more{% endif %}>
+        <div class="field"><label for="d-{{ n.file.pk }}-{{ r.number }}-{{ i }}">غذا</label><select id="d-{{ n.file.pk }}-{{ r.number }}-{{ i }}" name="dish" data-no-choice><option value="">— انتخاب غذا —</option>{% for c, name in dishes %}<option value="{{ c }}">{{ name }}</option>{% endfor %}</select></div>
+        <div class="field"><label for="q-{{ n.file.pk }}-{{ r.number }}-{{ i }}">تعداد</label><input id="q-{{ n.file.pk }}-{{ r.number }}-{{ i }}" name="qty" type="text" inputmode="decimal" dir="ltr" autocomplete="off"></div></div>{% endfor %}
+      <button type="submit" name="what" value="cooked" class="btn btn--primary">پخته و برگشت خورد</button></form>{% endif %}
+  </details></li>{% endfor %}</ul>
+  {% if n.more %}<p class="hint">و {{ n.more|fa }} شماره‌ی دیگر.</p>{% endif %}
+</section>{% empty %}<p class="card">چیزی برای کامل کردن نیست.</p>{% endfor %}
+{% endblock %}

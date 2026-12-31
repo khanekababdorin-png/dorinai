@@ -307,6 +307,11 @@ Note on dates (owner decision 1405/09/21: no date is changed or guessed): D-010 
 | W-156 | 1405/10/10 (2026-12-31) | T-107c part 4 | Visits chart: numbers and dates 16px, wider columns, scrolls sideways. Commit 3f5f772. |
 | W-157 | 1405/10/10 (2026-12-31) | T-107c part 5 | D-128. `central.services.can_record_plain`. Commit a31e668. |
 | W-158 | 1405/10/10 (2026-12-31) | T-107c closing | Finance review of parts 2 and 5: one BLOCKER (invoice save had lost its transaction) and the false surplus fixed (ee7b304), docs. Full suite: 1534 run, OK (2 skipped). NOT pushed. |
+| W-159 | 1405/10/10 (2026-12-31) | T-109 part 1 | Debts and balances read once per page (`parties.services.accounts`, `central.services.balances`, card allowances, restart list, a person's months). Commit b8ffcc6. |
+| W-160 | 1405/10/10 (2026-12-31) | T-109 part 2 | Warehouse: `stock.Reader`, `pricing.priced_many`, one `Book` per page. Commit f5733f7. |
+| W-161 | 1405/10/10 (2026-12-31) | T-109 part 3 | Central, home, cards, cash reports; database filters for expense flags and «اصلاح حقوق»; menu tap feedback; `core/tests_t109.py`. Commit 75cfd77. |
+| W-162 | 1405/10/10 (2026-12-31) | T-109 part 4 | Cleanup without behaviour change (list in the task file). Commit 75b31e4. |
+| W-163 | 1405/10/10 (2026-12-31) | T-109 closing | Finance review PASS (one WARN fixed), two reviewer rules, docs. 1633 pages compared: 0 different. 1551 run, OK (2 skipped); check: no issues; makemigrations --check: no changes. No migration. NOT pushed. |
 
 W-002…W-008 are on `feature/shahin-central-account-files`. Counts W-001…W-007 are as reported at the time, not re-run.
 

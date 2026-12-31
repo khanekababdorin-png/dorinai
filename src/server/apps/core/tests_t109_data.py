@@ -234,8 +234,9 @@ def _warehouse(x, o, cm, days, token):
     group = swap.save_group(o, name="گروه آزمون", members=[(plain, D(60)), (breast, D(40))])
     swap.link_back_waste(o, group)
     x.swap = group
-    for i, (code, n) in enumerate((("drinks", 2), ("packaging", 3))):                             # not counted yet
-        some = Item.objects.filter(group__code=code, unit="piece", is_active=True).order_by("sort_order", "id")[:n]
+    for i, n in enumerate((2, 3)):                                                                # not counted yet
+        some = [ws.save_item(o, None, name=f"کالای گروه {i + 2} شماره {k + 1}", unit="kg", group=plain.group, buy_unit="kg")
+                for k in range(n)]
         swap.save_group(o, name=f"گروه آزمون {i + 2}", members=[(it, None) for it in some])
     for code, it, kg in (("9001", plain, "0.300"), ("9002", thigh, "0.250"), ("9003", loin, "0.200"), ("9004", wing, "0.400")):
         dishes.save_dish(o, code, name=f"غذای آزمون {code}", rows=[dishes.RowIn(item=it, unit="gram", qty=D(kg) * 1000)])

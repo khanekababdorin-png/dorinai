@@ -32,6 +32,8 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [x] 1405/10/10 (2026-12-31, T-107c, D-128: no, the owner only) **owner** — T-107b: decide whether a branch manager / partner may still record a plain invoice («فاکتور بدون کالا») from the branch's own page «حساب با مرکزی» (today: yes, counted after central confirms).
 
 ## 2. Owner checks (phone 390px / desktop)
+- [ ] T-109: after the next update, on the server and a real iPhone: home, warehouse and central open faster; tap a menu item (pressed + thin line), go back with the swipe: the line is gone.
+- [ ] **proposed** — T-109: staff lists read about 10 queries per person who left (`month_salary`); a batch over months is salary code: own task + finance-reviewer.
 - [ ] T-107c (D-128): real iPhone (Safari) and Android (Chrome) — send the sales Excel from a messenger and from «Files» (also a renamed one, and one still in the cloud), slow internet and «تلاش دوباره»; «کل فیش» «از فایل فروش» in «گزارش صندوق»; «دیده شد»; the visits chart; owner: list of refused files on «فایل فروش».
 - [ ] **owner** — T-107c: when only ONE of two shifts has a typed «کل فیش», the typed figure wins for the whole day (your rule) and the other shift counts as without «کل فیش». Keep it, or use the file for such a day?
 - [ ] **proposed** — T-107c review: check `can_record_plain` also inside `central.services.save_invoice` (today every page checks it; no open address found).
@@ -143,7 +145,7 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [x] 1405/10/03 (2026-12-24) T-083 step 2 (D-103) — version 1.6 («نسخه ۱.۶», no «آزمایشی»; pilot rules unchanged), tag `v1.6`; T-087 answers (rejected «خروج مرکزی» stays counted, manager label stays, «late only» ranked last); migrations rehearsed on a dev copy. Was: **next (owner)** — version 1.6.
 - [ ] **owner** — v1.6: run `dorin-update` on the server, then the read-only checks in docs/tasks/T-083-version-1-6.md.
 - [ ] **owner** — T-086: phone + desktop check of the decluttered pages and menus (local app; before / after pictures in data/dev/t086-compare/index.html).
-- [ ] **proposed** — T-086: owner home speed — batch `parties.services.account` for the home counterparty lists (money code: own task + finance-reviewer).
+- [x] 1405/10/10 (2026-12-31, T-109) **proposed** — T-086: owner home speed — batch `parties.services.account` for the home counterparty lists (money code: own task + finance-reviewer).
 - [ ] **owner** — (1405/10/02, T-086: the 16 choices are APPROVED by the owner; still open: start the contest + phone/desktop check) T-085: confirm or change the 16 choices in docs/tasks/T-085-dashboard-home-part2.md §7; start the contest («مسابقه») and enter Mehr / Aban / Azar 1405 for the 3 branches; phone + desktop check of the contest, targets, charts, central-expenses window.
 - [ ] **proposed** — T-085 (finance-reviewer WARN): extend `apps.home.tests_t085.DailyExpensesTests` with plain central payments, central-staff expenses, own-supplier «اشخاص» / bank PAYMENT rows and a covered report.
 - [x] 1405/10/02 (2026-12-23) T-086 — done: `/owner/old-dashboard/` removed, its tests read the new home. (was: **proposed** — T-085: remove `/owner/old-dashboard/` (17 older tests read it; move their checks to the new page first).)
@@ -169,7 +171,7 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [x] (T-094, D-115: stage 3 built — branch stock, count, waste, sales file; still open: «مقایسهٔ شعبه‌ها» (1405/10/07 T-099: replaced by «کسری و اضافه», D-118) and the branch proposing item-line edits) **proposed** — T-092 (D-108): warehouse stage 2 (central purchase «خرید کالا» + central stock) and stage 3 (branch stock, weekly count, waste, sales file); both read `CentralInvoiceLine.live()`. Open question for later: may the BRANCH propose an edit of item lines (now: central edits, branch confirms / sends back / proposes a void).
 - [x] 1405/10/01 (2026-12-22) T-071 — T-067 speed fixes done (D-090): cards past days / month strip / guess read once (card page ≈ 750 → ≈ 50 ms), cash report window (≈ 500–1000 → ≈ 80 ms), owner dashboard shares one read per branch (≈ 2.8 s → ≈ 0.2 s; measured on invented data), owner menu once per page, WebP logo, cache-first for versioned static files; every figure proven identical (task file §8). Was: **proposed** — T-067 speed fixes (task file §10, need approval): (1) cards past-days box computed once per window (≈800 → <100 ms), (2) cash report window prefetch, (3) owner dashboard month strip, (4) owner menu computed once per request, (5) smaller logo + service worker cache-first for hashed static files.
 - [ ] **owner** — T-071 check on phone + desktop: card, cash and owner dashboard pages faster, logo looks the same; optional on the server after the update: `manage.py check_balances` (read only) must end with «0 different».
-- [ ] **proposed** — T-071 leftovers (not done): owner dashboard still ≈ 250 queries from the debt cards (`central_supplier_debts`, `branches_debt`), `day_summary` and the per-card allowance lookups; a further read-once pass is possible later.
+- [x] 1405/10/10 (2026-12-31, T-109) **proposed** — T-071 leftovers (not done): owner dashboard still ≈ 250 queries from the debt cards (`central_supplier_debts`, `branches_debt`), `day_summary` and the per-card allowance lookups; a further read-once pass is possible later.
 - [x] 1405/10/01 (2026-12-22) T-072 — login page simplified, header (name + version + branch, no clock, date without year), «مصرف ذغال» in kg or حلب (stored in kg), menus keep the chosen day (D-091).
 - [ ] **owner** — T-072 check on phone + desktop: login page, header, «مصرف ذغال» with «حلب», moving between cash report / cards / branches keeps the day (phone width not checked in a browser).
 - [ ] **queued, not approved** — T-015 cleanup item 3 (R2): expense create/void logic into branch services.
@@ -177,7 +179,7 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 
 ## 5. Technical follow-ups (proposed, need approval)
 - [ ] **proposed** — T-108: upload of NEW videos for the website (home tiles, «درباره ما»); today a photo can be shown instead of a video.
-- [ ] **proposed** — T-106 finance-reviewer WARN (speed only): «منتظر شما» → «اصلاح حقوق ماه‌های قبل» scans every Employee edit-log row on each owner home load; cache or limit when it matters on the server.
+- [x] 1405/10/10 (2026-12-31, T-109) **proposed** — T-106 finance-reviewer WARN (speed only): «منتظر شما» → «اصلاح حقوق ماه‌های قبل» scans every Employee edit-log row on each owner home load; cache or limit when it matters on the server.
 - [ ] **proposed** — T-093g finance-reviewer WARN (older behaviour): refuse a price version dated on or before the item's latest purchase day when it changes the rule (group move / yield), so editing an old purchase never recounts it.
 
 - [ ] **proposed** — T-036 finance-reviewer WARNs: tests for `removable=False` and the stored-lines branch of `_person_group`; optional `select_related` in `current_person_lines`.

@@ -403,7 +403,7 @@ openings. Refused in production and for any DB outside `data/dev/`. Take a backu
 | Central debt shown to a branch manager — only the central counterparties the owner ticked, name + current debt, own branch; the «more than the debt» note (T-092b, D-109) | `parties.services.manager_central_debts` / `central_debt_text` / `central_debt_overpaid`; ticks `accounts.views._save_debt_ticks` (`User.central_debt_accounts`) |
 | Shown names of people and exits (T-093c, D-111). In Python use `named(...)` / `OWNER` / `exit_label`, in templates write the plain word — the loader converts it; never hard-code a person's name | `core.names`; exit names `finance.services.set_exit_names`; crawler test `core/tests_t093c_names.py` |
 | Messages: who may write to whom, who sees a message and its files, reply, unread (T-093c) | `files.messaging.allowed_recipients` / `visible_to` / `can_see` / `send` / `reply` / `unread_count` |
-| Sales files: upload, confirm + replace, void, missing nights (T-093c) | `salesfiles.services.can_upload` / `add_draft` / `confirm` / `void` / `missing_nights` / `same_file` |
+| Sales files: upload, confirm + replace, void, missing nights (T-093c) | `salesfiles.services.can_upload` / `add_draft` / `confirm` / `void` / `missing_nights` |
 | T-105 (D-121): upload WITHOUT a date (page and box), duplicates, held files | `salesfiles.services.upload` (→ `dating.decide`), `duplicate_of`; counted = `live_files` (`held=False`) |
 | T-105: the sales date of a file (main proof «کل فیش», collected money, time until 12:00, invoice numbers) | `salesfiles.dating.decide` (one function, all branches); cash side read only `dating.cash_days` |
 | T-105: recheck after a cash report is entered / edited; owner list; owner confirm / restore | `salesfiles.services.recheck` (from `branch.services.refresh_day`, on_commit), `owner_waiting`, `set_date`, `restore` |
@@ -425,7 +425,7 @@ openings. Refused in production and for any DB outside `data/dev/`. Take a backu
 | Sales use of a branch from the night files (T-094) | `warehouse.use.moves` (reads `salesfiles.services.night_rows`), dish analysis `warehouse.dishes.Book.on` / `amount_in_unit` |
 | «دسترسی باز پایلوت» (T-094): 25 % lock warning, central manager's item changes | `warehouse.purchases.pilot_open` / `plan` / `lock_warnings`; `warehouse.services.set_pilot_open` / `pilot_version` |
 | Switching branch keeps the page; the owner's heading stays (T-095, D-116) | `core.navstate.same_page` / `remember_group`; `core.context_processors._owner_active_group`, `place_switch` |
-| Dish inside dish, loops refused (T-095) | `warehouse.dishes.Book.on` (recursion), `check_loop`; shown name / hide / by hand `set_dish_info`; koobideh one save `save_koob_all` |
+| Dish inside dish, loops refused (T-095) | `warehouse.dishes.Book.on` (recursion), `check_loop`; shown name / hide / by hand `set_dish_info`; one koobideh size `save_koob` |
 | Additives stocked and counted (T-095) | `warehouse.groups.stock_groups`, `warehouse.stock.stock_items` |
 | Interchangeable items, «پشت‌چرخی» (T-095) | `warehouse.swap.shares` / `split_nights` / `group_report` / `save_back_waste`; `stock.diff_view` («شمرده شد») |
 | «+ تعریف جدید» in place (T-095) | `warehouse.quick.can_define` / `endpoint` (→ `services.save_item`) |
@@ -652,3 +652,25 @@ A file replaced under the same name by hand is NOT seen.
 | Older days without «کل فیش» (read only) | `manage.py days_without_slips [--days]` |
 | «دیده شد» | `files.messaging.seen` |
 | New invoice without goods: owner only | `central.services.can_record_plain` (also used by `office_views._plain_allowed`) |
+
+## 19. A page without per-row queries (T-109)
+
+Rule: a page reads each thing ONCE, in batches; nothing with a figure lives longer than the page. The batch holds the formula,
+the single function calls it, never a second formula.
+
+| Need for a list | Batch | Single |
+|---|---|---|
+| Supplier accounts on a date | `parties.services.accounts` / `overviews` / `branches_supplier_debts` | `account` / `overview` / `branch_supplier_debts` |
+| Branch ↔ central balance | `central.services.balances` | `balance` |
+| Figures of saved cash reports | `branch.services.figures_many` | `closing_figures` |
+| Many days of cash reports | `branch.cash.cash_windows` | `CashWindow` |
+| Card balances | `finance.services.ledgers_for` → `source_status(s, day, ledger)` | `SourceLedger` |
+| Prices of goods | `warehouse.pricing.priced_many` / `versions_for` / `reference_prices`; `finance.goods.unit_prices` | `priced` / `version_for` / `reference_price` / `unit_price` |
+| Stock of several places | one `warehouse.stock.Reader(items, day)`, passed on as `reader=` | `stock.load` |
+| Goods with records / still incomplete | `stock.with_records` / `warehouse.services.needs_many` | `has_records` / `needs` |
+| Night file totals | `salesfiles.services.nights_totals` | `night_totals` |
+
+New page: (1) list first, then ONE batch call, then loop over the dict; (2) `select_related` for all a row's text reads (`describe`,
+`location_of`, the owner's pencil read `location`, `barat`, `created_by`); (3) never keep a batch result after a write in the same
+request, never in a module, session or `lru_cache`; (4) `.order_by()` only where no caller reads the order; (5) add the page to
+`PAGES` in `core/tests_t109.py` (ceiling + no growth).

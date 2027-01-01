@@ -9,7 +9,9 @@ import sys
 
 from django.db import migrations
 from django.db.migrations.loader import MigrationLoader
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, TestCase
+
+from apps.core.testing import data_editor
 
 OLDER_EXEMPT = {
     ("accounts", "0005_t074_exit_access"),
@@ -27,6 +29,22 @@ OLDER_EXEMPT = {
     ("warehouse", "0009_t094_pilot_open"),
 }
 MARK = "SET CONSTRAINTS ALL IMMEDIATE"
+
+
+class DataEditorTests(TestCase):
+    """T-111: the editor the tests hand to a data migration works like the real one, also where PostgreSQL is asked for."""
+    def test_execute_is_there_and_runs(self):
+        data_editor().execute("SELECT 1")
+
+    def test_the_two_data_migrations_on_postgresql(self):
+        from importlib import import_module
+        from types import SimpleNamespace
+        from django.apps import apps
+        for name, fn in (("0010_t095_dishes", "starting_values"), ("0014_t099_dish_convert", "convert")):
+            said = []
+            editor = SimpleNamespace(connection=SimpleNamespace(vendor="postgresql"), execute=said.append)
+            getattr(import_module(f"apps.warehouse.migrations.{name}"), fn)(apps, editor)
+            self.assertEqual(said, [MARK], name)
 
 
 class MixedMigrationPostgresTests(SimpleTestCase):

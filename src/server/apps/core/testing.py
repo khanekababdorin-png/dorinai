@@ -2,6 +2,18 @@
 REAL_HASH = ["django.contrib.auth.hashers.PBKDF2PasswordHasher"]        # the app's own setting (the runner puts a fast one first)
 
 
+def data_editor():
+    """T-111: a schema editor for calling the function of a DATA migration again inside a test. Like the real one it can
+    `execute` (the migrations end with SET CONSTRAINTS ALL IMMEDIATE on PostgreSQL), on the test's own connection."""
+    from types import SimpleNamespace
+    from django.db import connection
+
+    def execute(sql, params=None):
+        with connection.cursor() as c:
+            c.execute(sql, params)
+    return SimpleNamespace(connection=connection, execute=execute)
+
+
 def window(response):
     """The sentences of the warning window in `response` (core.prewarn), or [] when the form was saved without one."""
     gate = getattr(response, "prewarn_gate", None)

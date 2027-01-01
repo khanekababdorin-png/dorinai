@@ -3,14 +3,13 @@
 کرد»), a dish never contains itself. Every item, name and amount here is INVENTED (no recipe, no koobideh content)."""
 from decimal import Decimal as D
 from importlib import import_module
-from types import SimpleNamespace
 
 from django.apps import apps as live_apps
-from django.db import connection
 from django.test import override_settings
 
 from apps.branch.services import BusinessError
 from apps.core.models import AuditLog
+from apps.core.testing import data_editor
 
 from . import dishes
 from .dish_views import _options
@@ -137,7 +136,7 @@ class ConversionTests(Base):
         return v
 
     def run_mig(self):
-        MIG.convert(live_apps, SimpleNamespace(connection=connection))
+        MIG.convert(live_apps, data_editor())
 
     def test_skewers_become_grams_with_the_same_stock(self):
         k110 = KoobidehSize.objects.get(code="k110")

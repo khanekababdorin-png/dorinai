@@ -105,6 +105,19 @@ class Use(Base):
         self.assertEqual(self.used()["small"], 4)            # 3 from its own analysis + 1 for the loose skewer
         self.assertEqual(self.used()["big"], 0)
 
+    def test_side_container_is_not_the_kebabs_own_and_the_unit_is_locked(self):
+        self.rules()
+        basil = Item.objects.create(key="f-basil", name="ظرف ریحان", unit=Item.Unit.PIECE, group=self.small.group)
+        dishes.save_dish(self.req(self.owner), "1", rows=[dishes.RowIn(basil, None, dishes.Unit3.PIECE, D(1))], mode="all")
+        dishes.save_dish(self.req(self.owner), "2", rows=[dishes.RowIn(self.big, None, dishes.Unit3.PIECE, D(1))], mode="all")
+        self.file(self.fa, self.n1, [(1, "1", P, 2)])
+        self.assertEqual(self.used()["small"], 1)
+        self.assertEqual(packs.skipped(dishes.Book(), packs.Rules(), self.today), ["2"])
+        fresh = Item.objects.create(key="f-new", name="کیسه تازه", unit=Item.Unit.PIECE, group=self.small.group)
+        self.assertFalse(stock.has_records(fresh))
+        self.rule("bag", (fresh, 1))
+        self.assertTrue(stock.has_records(fresh))
+
     def test_two_versions(self):
         self.rule("bag", (self.bag, 10))
         self.rule("bag", (self.bag, 30), mode="today")

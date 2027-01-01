@@ -5,9 +5,10 @@ from unittest import mock
 
 from django.urls import reverse
 
-from apps.warehouse import compare, dishes, stock, swap
+from apps.warehouse import compare, dishes, packs, stock, swap
 from apps.warehouse.models import Item, ItemGroup, PlaceSwitch, StockCount, StockWaste
 from apps.warehouse.models_bought import BranchInvoiceSetting
+from apps.warehouse.models_packs import PackRow
 from apps.warehouse.tests_t110d import Base as Data
 
 P, PRICE = 1_000_000, 1000
@@ -135,6 +136,28 @@ class Figures(Base):
         self.count(self.fa, self.meat, self.start + timedelta(days=3), 68)       # 69
         self.count(self.fa, self.meat, self.n1, 57)                              # 58
         self.assertEqual([x.name for x in self.build()[0][0].streaks], ["گوشت آ"])
+
+    def test_month_keeps_its_complete_periods(self):
+        self.branch(self.fa, waste=0, meat=57)
+        middle = self.start + timedelta(days=2)
+        self.count(self.fa, self.meat, middle, 78)                      # 2 short of 80 after two nights; then 58 expected, 57 counted
+        BranchInvoiceSetting.objects.filter(location=self.fa).update(complete_upto=middle)
+        days = {middle, self.n1}
+        if len({compare.jalali.month_start(d) for d in (*days, self.today)}) == 1:
+            x = self.build(compare.MONTH)[0][0].lines[0]
+            self.assertEqual((x.net, x.use, x.gap, x.why), (-2, 20, "هنوز نهایی نیست", ""))
+            self.assertContains(self.get(m="month"), "بعضی شمارش‌های این ماه")
+        self.assertEqual(self.build()[0][0].lines[0].why, "هنوز نهایی نیست")
+
+    def test_bags_are_marked_as_an_estimate(self):
+        self.branch(self.fa)
+        packs.save(self.req(self.owner), "bag", [PackRow(item=self.fish, qty=D(1000))], "all")
+        self.count(self.fa, self.fish, self.start, 20)
+        self.count(self.fa, self.fish, self.n1, 15)                     # four receipts: 16 expected
+        (b,), _, _ = self.build()
+        fish = next(x for x in b.lines if x.name == "ماهی آ")
+        self.assertEqual((fish.net, fish.use, fish.estimate, b.estimate), (-1, 4, True, True))
+        self.assertContains(self.get(), "تخمینی")
 
     def test_interchangeable_group_is_one_line(self):
         g = swap.save_group(self.req(self.owner), name="گروه آ", members=[(self.meat, D(50)), (self.fish, D(50))])

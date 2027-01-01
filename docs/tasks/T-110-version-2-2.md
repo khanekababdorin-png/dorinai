@@ -98,4 +98,9 @@ Choices made:
 4. «مصرف فروش» only: charcoal (cash report) has no percentage.
 5. Bars of shortage and waste are drawn against the largest branch (at least 10 %), the yield against 100 %.
 
-Next: finance review of F and G, then part H.
+## Finance review of F and G (1405/10/11) — no blocker, 8 warnings
+1. An old copy of the container calculation (never reached) removed. 2. The unit of an item used in these rules is locked.
+3. «ظرف ریحان / زیتون / ماست / سوپ» is not the kebab's own container; the page names the dishes that are not counted.
+4. «این ماه» keeps its complete periods; an incomplete one is left out and marked. 5. D-111 names the exception of the estimated items.
+6. WORKLOG gets the other parts at closing. 7. Accepted: nights are read from the first count on, as the sales use already was; the
+history and the usual range need them. 8. Test for «تخمینی» on the comparison page.

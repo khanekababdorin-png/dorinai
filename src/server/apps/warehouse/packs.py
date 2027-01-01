@@ -28,7 +28,8 @@ from .models_packs import PackRow, PackVersion
 BAG, BOX, DISH = PackVersion.Part.BAG, PackVersion.Part.BOX, PackVersion.Part.DISH
 SUGGESTED = (*map(str, range(1, 15)), "30", "36", "512", "513")          # one skewer each, until the owner confirms
 MAX_PARTS = 50
-_BOX_NAME = re.compile("ظرف(?!شو)|آملون|دیس|پک")
+# the small containers of a side dish are not the kebab's own container (finance review)
+_BOX_NAME = re.compile(r"ظرف(?!شو|\s*(?:ریحان|زیتون|ماست|سوپ))|آملون|دیس|پک")
 
 
 def unit_of(item):
@@ -78,6 +79,12 @@ def own_container(use, steps, items):
     """Does the dish's own analysis already hold a container?"""
     mine = {r.item_id for r in steps}
     return use is not None and any(i in mine or (i in items and _BOX_NAME.search(items[i].name)) for i in use.items)
+
+
+def skipped(book, rules, day):
+    """The codes of «سیخ هر کباب فله» that are not counted because their own analysis holds a container (shown on the page)."""
+    steps = rules.on(BOX, day)
+    return [r.code for r in rules.on(DISH, day) if own_container(book.on(r.code, day), steps, book.items)]
 
 
 def nights(place, first, last, ids, book, rules):
@@ -143,54 +150,6 @@ def nights(place, first, last, ids, book, rules):
             for (day, n), times in sizes.items():
                 for item, q in pack(steps, n).items():
                     take(item, day, q * times)
-    return out, soft
-    rows = night_rows(place, first, last).order_by()
-    days = {}
-    for day, layout in rows.values_list("file__period_start", "file__layout").distinct():
-        days[day] = layout == Layout.INVOICE
-    sold = rows.filter(is_free=False, quantity__gt=0, file__layout=Layout.INVOICE)
-    bags = {d: rules.on(BAG, d) for d in days}
-    boxes = {d: (rules.on(BOX, d), {r.code: r.qty for r in rules.on(DISH, d)}) for d in days}
-    for day, readable in days.items():
-        steps, dishes = boxes[day]
-        if not readable:
-            soft |= {(r.item_id, day) for r in [*bags[day], *(steps if dishes else [])] if r.item_id in ids}
-
-    def take(item, day, qty):
-        if item.pk in ids:
-            amount = amount_in_unit(item, unit_of(item), qty)
-            if amount is None:
-                soft.add((item.pk, day))
-            else:
-                out[(item.pk, day)] += amount
-
-    if any(r.item_id in ids for rs in bags.values() for r in rs):
-        for day, n in sold.values_list("file__period_start").annotate(n=Count("invoice_no", distinct=True)):
-            for r in bags[day]:
-                take(r.item, day, r.qty * n)
-    if any(r.item_id in ids for rs, _ in boxes.values() for r in rs):
-        codes = {c for _, d in boxes.values() for c in d}
-        receipts = defaultdict(list)
-        loose_rows, key = sold.filter(code__in=codes), ("file__period_start", "invoice_no", "code", "note")
-        # a note belongs to its own row («تقسیم بر ۲» of two rows = two packings), so rows with a note are not added up
-        for day, no, code, note, q in [*loose_rows.filter(note="").values_list(*key).annotate(q=Sum("quantity")),
-                                       *loose_rows.exclude(note="").values_list(*key, "quantity")]:
-            steps, dishes = boxes[day]
-            if steps and code in dishes and not own_container(book.on(code, day), steps, book.items):
-                receipts[(day, no)].append((dishes[code] * q, note))
-        for (day, _), lines in receipts.items():
-            steps, loose = boxes[day][0], Decimal(0)
-            for skewers, note in lines:
-                own, parts = note_of(note) if note else (False, 1)
-                if own:
-                    continue
-                if parts == 1:
-                    loose += skewers
-                    continue
-                for item, q in pack(steps, skewers / parts).items():
-                    take(item, day, q * parts)
-            for item, q in pack(steps, loose).items():
-                take(item, day, q)
     return out, soft
 
 

@@ -8,6 +8,8 @@
 {% for b in boxes %}<form data-pw method="post" class="card wh-pack" id="pack-{{ b.part }}" novalidate>{% csrf_token %}<input type="hidden" name="part" value="{{ b.part }}">
   <div class="card__head"><h2>{{ b.title }}</h2>{% if not b.filled %}<span class="pill pill--muted">هنوز پر نشده</span>{% endif %}</div>
   <p class="hint">{{ b.hint }}</p>
+  {% if b.part == "dish" and own %}<p class="hint">ظرف این‌ها در آنالیز خودشان هست و اینجا حساب نمی‌شود: {{ own|join:"، " }}</p>{% endif %}
+  {% if b.part == "bag" %}<p class="hint">اگر کیسه در آنالیز یک غذا هم نوشته شده باشد، دو بار کم می‌شود؛ فقط یک جا بنویسید.</p>{% endif %}
   {% if b.error %}<div class="msg msg--error" role="alert">{{ b.error }}</div>{% endif %}
   {% for r in b.rows %}<div class="wh-pack__row wh-pack__row--{{ b.part }}">
     {% if b.part == "box" %}<label>از چند سیخ<input name="first" value="{{ r.first|default_if_none:'' }}" inputmode="numeric" autocomplete="off"></label>

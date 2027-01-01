@@ -1159,11 +1159,12 @@ def with_records(item_ids) -> set:
     from apps.finance.models import GoodsExit          # T-100
     from .models_bought import BranchInvoiceLine
     from .models_dishes import DishRow, KoobidehRow
+    from .models_packs import PackRow                  # its amounts are read in the item's unit, as in DishRow
     left, found = set(item_ids), set()
     for model, field in ((PurchaseLine, "item"), (CounterpartyEntry, "stock_item"), (CentralReturn, "stock_item"),
                          (StockCount, "item"), (StockStart, "item"), (StockWaste, "item"), (GoodsExit, "item"),
                          (CentralInvoiceLine, "item"), (DishRow, "item"), (KoobidehRow, "item"),
-                         (BranchInvoiceLine, "item")):                     # T-110
+                         (BranchInvoiceLine, "item"), (PackRow, "item")):                     # T-110
         if left:
             hit = set(model.objects.filter(**{f"{field}__in": left}).order_by().values_list(field, flat=True).distinct())
             found |= hit

@@ -16,10 +16,11 @@
   {% if x.b.values.over %}<p class="sumline"><span class="sumline__label">اضافه</span><span class="sumline__amt is-good">{{ x.b.values.over|rial }} ریال</span></p>{% endif %}
   {% if x.b.estimate %}<p><small class="pill pill--quiet">تخمینی</small></p>{% endif %}
   {% if x.b.incomplete %}<p class="hint"><span class="pill pill--muted">ناقص</span> {{ x.b.incomplete|length|fa }} کالا در این عددها نیست: {{ x.b.reasons|join:"، " }}.</p>{% endif %}
+  {% if x.b.partly %}<p class="hint"><span class="pill pill--muted">ناقص</span> بعضی شمارش‌های این ماه کامل نیست و حساب نشده: {{ x.b.partly.0.gap }}.</p>{% endif %}
   {% if x.b.unpriced %}<p class="hint">{{ x.b.unpriced|length|fa }} کالا قیمت ندارد و در نوارها نیست.</p>{% endif %}
   {% if x.b.streaks %}<p class="hint">سه شمارش پشت سر هم کسری: {% for s in x.b.streaks %}{{ s.name }}{% if s.estimate %} (تخمینی){% endif %}{% if not forloop.last %}، {% endif %}{% endfor %}</p>{% endif %}
   {% if x.rows %}<details class="wh-cmp__all"><summary>همهٔ کالاها</summary><ul class="wh-rows">{% for r in x.rows %}<li><details><summary class="sumline"><span class="sumline__label"><bdi>{{ r.x.name }}</bdi>{% if r.x.estimate %} <small class="pill pill--quiet">تخمینی</small>{% endif %}</span><span class="sumline__amt">{% if r.x.why %}<span class="muted">ناقص</span>{% elif r.over %}<span class="is-good">اضافه</span>{% else %}کسری {{ r.short }}{% endif %}</span></summary>
-    {% if r.x.why %}<p>{{ r.x.why }}</p>{% else %}<p>مصرف {{ r.use_text }} · {% if r.diff_text %}{% if r.over %}اضافه{% else %}کسری{% endif %} {{ r.diff_text }}{% else %}بدون کسری{% endif %} · ضایعات {{ r.waste_text }} ({{ r.waste }}) · بازدهی {{ r.yield }}</p>{% endif %}</details></li>{% endfor %}</ul></details>{% endif %}
+    {% if r.x.gap %}<p>ناقص: {{ r.x.gap }}</p>{% endif %}{% if r.x.why %}<p>{{ r.x.why }}</p>{% else %}<p>مصرف {{ r.use_text }} · {% if r.diff_text %}{% if r.over %}اضافه{% else %}کسری{% endif %} {{ r.diff_text }}{% else %}بدون کسری{% endif %} · ضایعات {{ r.waste_text }} ({{ r.waste }}) · بازدهی {{ r.yield }}</p>{% endif %}</details></li>{% endfor %}</ul></details>{% endif %}
 </section>{% endfor %}</div>
 {% if boxes %}<p class="hint">نوار کسری و ضایعات نسبت به بزرگ‌ترین عدد شعبه‌ها کشیده می‌شود. با زدن هر ردیف، مقدار را می‌بینید.</p>{% endif %}
 {% if boxes|length > 1 %}<section class="card" aria-labelledby="wh-gap"><div class="card__head"><h2 id="wh-gap">بیشترین تفاوت بین شعبه‌ها</h2></div>

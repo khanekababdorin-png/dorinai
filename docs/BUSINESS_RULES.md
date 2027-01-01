@@ -794,7 +794,7 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   corrects the following days on read. «شروع رسمی» untouched. Version label stays 1.8.
 * [DONE-REVIEW] (owner 1405/10/05 (2026-12-26), D-111, T-093c) **Shortages, names, messages, sales files.**
   (A) The till must never be short: every shortage, however small, is shown as it is, in red, for every role that sees
-  it. No text, tolerance or learned range calls it normal or acceptable or hides it; the guess (D-083) is removed. The
+  it. No text, tolerance or learned range calls it normal or acceptable or hides it; the guess (D-083) is removed. (Superseded 1405/10/11 (2027-01-01) for the estimated bags / containers of T-110 part F only, D-130.) The
   alert limits (D-074, now called «حد هشدار کسری») and all calculations are unchanged. Counterparties and their POS
   («پوزهای X»): add and edit OWNER ONLY, also by direct address; managers keep payments and the cash report.
   (B) The owner sets a display name for every person and for the exit letters A, F, M, O, H; it shows in the whole app,

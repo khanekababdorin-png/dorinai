@@ -484,7 +484,8 @@ Check the diff for:
      (y) The accountant's marks and questions write only their own tables; the fingerprint is only compared, never calculated with. A
      changed exit never shows a figure, name, person or time to anybody through a mark. `AccountantGuard` lists stay by name.
      (z) Bags and containers of receipts: only `warehouse.packs`, joined once in `use.moves`; never central; an empty rule takes nothing;
-     a staff row never counts; versions are never edited.
+     a staff row never counts; versions are never edited. Only for these estimated items a usual range may stand beside a
+     shortage and take its colour away (owner, T-110 part F; every other item stays red).
      (aa) The comparison of the branches reads `stock.ItemStock.diff` and the same moves; no second shortage formula; an incomplete
      period has no percentage; a surplus never lowers a shortage; owner only.
 7. Also: money as float (must be integer rial), calculations in views/templates, missing data shown as 0 instead of

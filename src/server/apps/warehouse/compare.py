@@ -57,7 +57,8 @@ class Line:
     periods: list
     items: list                                        # the item, or the members of the group
     # of the chosen periods:
-    why: str = ""
+    why: str = ""                                      # «ناقص»: no complete period at all
+    gap: str = ""                                      # some periods of the month are not complete and were left out
     net: Decimal = ZERO
     use: Decimal = ZERO
     waste: Decimal = ZERO
@@ -150,14 +151,16 @@ def _price(line, period, prices):
 
 
 def choose(line, days, prices):
-    """Add the periods of the chosen count days up; one that is not complete makes the line «ناقص»."""
+    """Add the complete periods of the chosen count days up; one that is not complete stays out and is marked."""
     from apps.finance.goods import value_of
     mine = [p for p in line.periods if p.day in days]
     if not mine:
         return False
-    line.why = next((p.why for p in mine if p.diff is None), "")
-    if line.why:
+    reason, mine = next((p.why for p in mine if p.diff is None), ""), [p for p in mine if p.diff is not None]
+    if not mine:
+        line.why = reason
         return True
+    line.gap = reason
     line.net, line.use, line.waste = (sum((getattr(p, f) for p in mine), ZERO) for f in ("diff", "use", "waste"))
     found = [(p, _price(line, p, prices)) for p in mine]
     if all(price is not None for _, price in found):
@@ -181,6 +184,10 @@ class Branch:
     @property
     def reasons(self):
         return list(dict.fromkeys(x.why for x in self.incomplete))
+
+    @property
+    def partly(self):
+        return [x for x in self.lines if x.gap]
 
     @property
     def unpriced(self):

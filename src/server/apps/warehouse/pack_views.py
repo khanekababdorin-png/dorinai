@@ -10,7 +10,7 @@ from django.utils import timezone
 from apps.branch.services import BusinessError
 from apps.core import jalali, prewarn
 from . import packs as svc, prechecks
-from .dishes import FROM_START, TODAY, best_names
+from .dishes import Book, FROM_START, TODAY, best_names
 from .models import Item
 from .models_packs import PackRow
 
@@ -86,4 +86,5 @@ def packs(request, ctx):
     for i in items:
         groups.setdefault(i.group, []).append({"id": str(i.pk), "name": i.name, "unit": "عدد" if i.is_piece else "گرم"})
     order = sorted(groups.items(), key=lambda g: g[0].code != "packaging")
-    return render(request, "warehouse/packs.html", {**ctx, "boxes": boxes, "groups": order, "modes": MODES, "back": reverse("warehouse:home")})
+    own = [f"{names.get(c) or c} (کد {jalali.to_fa_digits(c)})" for c in svc.skipped(Book(), rules, today)]
+    return render(request, "warehouse/packs.html", {**ctx, "own": own, "boxes": boxes, "groups": order, "modes": MODES, "back": reverse("warehouse:home")})

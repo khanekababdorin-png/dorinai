@@ -21,7 +21,7 @@
     <span>{{ r.place }}</span>{% if r.card %}<span>{{ r.card }}</span>{% endif %}
     {% if r.day %}<span>روز {{ r.day|jdate:"weekday" }}</span>{% elif r.unsure %}<span>روز: آن زمان ثبت نشده</span>{% endif %}
   </p>
-  <p class="wn__who">{% if r.was_edit %}اصلاح{% else %}ثبت{% endif %}: <b>{{ r.who }}</b>، {{ r.when|jdatetime }}{% if r.first %}<br>ثبت اول: <b>{{ r.first }}</b>، {{ r.first_at|jdatetime }}{% endif %}</p>
+  <p class="wn__who">{% if r.was_edit %}اصلاح{% else %}ثبت{% endif %}: <b><bdi>{{ r.who }}</bdi></b>، {{ r.when|jdatetime }}{% if r.first %}<br>ثبت اول: <b><bdi>{{ r.first }}</bdi></b>، {{ r.first_at|jdatetime }}{% endif %}</p>
   {% for w in r.warnings %}<section class="wn__warn">
     <h3>{{ w.text }}</h3>
     {% if w.facts %}<dl>{% for f in w.facts %}<div><dt>{{ f.0 }}</dt><dd>{{ f.1 }}</dd></div>{% endfor %}</dl>

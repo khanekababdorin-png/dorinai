@@ -349,13 +349,18 @@ def _later(log, obj, rec, edits) -> list:
     if not proposal and end is None:
         if edits or not _same(rec, now):
             last = edits[-1] if edits else None
-            text = "بعداً اصلاح شد" + (f"، {last.actor.label if last.actor else last.actor_username}، {_when(last.created_at)}" if last else "")
+            text = "بعداً اصلاح شد" + (f"، {_iso(last.actor.label if last.actor else last.actor_username)}، {_when(last.created_at)}" if last else "")
             out.append({"css": "is-edit", "text": text + ".", "now": "" if _same(rec, now) else _money_line(now)})
     if end is not None:
         what, who, when, reason = end
-        out.append({"css": "is-off", "text": f"بعداً {what}" + (f"، {who}" if who else "") + (f"، {_when(when)}" if when else "")
+        out.append({"css": "is-off", "text": f"بعداً {what}" + (f"، {_iso(who)}" if who else "") + (f"، {_when(when)}" if when else "")
                     + (f". دلیل: {reason}" if reason else "") + "."})
     return out
+
+
+def _iso(name) -> str:
+    """A name inside a Persian sentence: a Latin username must not pull the date after it to its other side."""
+    return f"\u2068{name}\u2069"
 
 
 def _when(dt):

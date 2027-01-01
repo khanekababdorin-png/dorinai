@@ -537,3 +537,4 @@ from .models_dishes import (Dish, DishRow, DishVersion, KoobidehRow, KoobidehSiz
                             KoobidehVersion, Unit3)
 from .models_swap import BackWaste, SwapGroup, SwapMember  # noqa: E402,F401  T-095 part D
 from .models_bought import BranchInvoice, BranchInvoiceLine, BranchInvoiceSetting  # noqa: E402,F401  T-110 part A
+from .models_packs import PackRow, PackVersion  # noqa: E402,F401  T-110 part F

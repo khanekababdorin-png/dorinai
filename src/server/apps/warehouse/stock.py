@@ -230,6 +230,7 @@ class ItemStock:
     current_size: Decimal | None = None
     nights: set | None = None                           # T-094: a branch — the days that have a live night file
     final: object = None                                # T-110: bought.Final of a branch («هنوز نهایی نیست»)
+    estimate: bool = False                              # T-110 part F: bags / containers, «تخمینی»
     in_swap: bool = False                               # T-095: in an interchangeable group (judged on the group total)
 
     @property
@@ -548,6 +549,11 @@ class Reader:
         from .dishes import Book
         return Book()
 
+    @cached_property
+    def packs(self):
+        from .packs import Rules                         # T-110 part F
+        return Rules()
+
     def load(self, place) -> dict:
         """{item pk: ItemStock} of `place` (read once)."""
         if place.pk not in self._places:
@@ -590,13 +596,14 @@ def _load(place, reader) -> dict:
         nights = use.night_days(place)
         if firsts:
             for item_id, m in use.moves(place, min(firsts) + timedelta(days=1), max(day, timezone.localdate()), ids,
-                                         book=reader.book, shares=reader.shares):
+                                         book=reader.book, shares=reader.shares, packs=reader.packs):
                 moves[item_id].append(m)
     from .bought import final_of
     final = None if central else final_of(place)
     # judged on the group total only when the group's shares are complete (finance review); else per item as before
     return {i.pk: ItemStock(i, starts.get(i.pk), counts[i.pk], moves[i.pk], reader.sizes[i.pk], nights,
-                            in_swap=i.pk in reader.shares, final=final) for i in items}
+                            in_swap=i.pk in reader.shares, final=final,
+                            estimate=not central and i.pk in reader.packs.item_ids) for i in items}
 
 
 def stock_items(group=None, include_inactive=False):
@@ -640,8 +647,26 @@ def diff_view(s, count):
         return {"note": "شمارش اول" if first else INCOMPLETE}
     if d == 0:
         return {"text": "درست", "css": "is-good", "zero": True}
-    return {"text": amount_text(abs(d), s.piece), "word": "کسری" if d < 0 else "اضافه",
-            "css": "is-bad" if d < 0 else "is-good", "open": bool(s.final and s.final.open(count.day))}
+    out = {"text": amount_text(abs(d), s.piece), "word": "کسری" if d < 0 else "اضافه",
+           "css": "is-bad" if d < 0 else "is-good", "open": bool(s.final and s.final.open(count.day))}
+    if s.estimate:
+        out.update(estimate=True, **_usual(s, count, d))
+    return out
+
+
+USUAL_COUNTS = 4
+
+
+def _usual(s, count, d) -> dict:
+    """T-110 part F: with at least 4 counts, the range of the earlier differences of an estimated item; only a difference
+    outside it keeps its colour."""
+    days = sorted(x for x in s.counts if x <= count.day)
+    past = [x for x in (s.diff(s.counts[day]) for day in days[:-1]) if x is not None] if len(days) >= USUAL_COUNTS else []
+    if len(past) < 2:
+        return {}
+    low, high = min(past), max(past)
+    said = lambda v: "برابر" if not v else f"{amount_text(abs(v), s.piece)} {'کسری' if v < 0 else 'اضافه'}"      # noqa: E731
+    return {"usual": said(low) if low == high else f"{said(low)} تا {said(high)}", **({"css": ""} if low <= d <= high else {"outside": True})}
 
 
 def count_reminder(place, today=None, group=None):

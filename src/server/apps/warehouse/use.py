@@ -41,7 +41,7 @@ def sold(place, first, last):
     return [(r["file__period_start"], r["code"], r["q"]) for r in rows]
 
 
-def moves(place, first, last, ids, *, book=None, shares=None):
+def moves(place, first, last, ids, *, book=None, shares=None, packs=None):
     """[(item id, stock.Move)] — one «مصرف فروش» per item and night (first..last). `book` / `shares`: already read by the
     page (stock.Reader)."""
     from . import dishes
@@ -76,6 +76,12 @@ def moves(place, first, last, ids, *, book=None, shares=None):
             per[(item_id, day)][1] = True
     if shares and ids & set(shares):
         per = swap.split_nights(per, shares)
+    # T-110 part F: bags and containers of the receipts (an estimate), in the same one «مصرف فروش» of the night
+    from .packs import Rules, nights
+    amounts, unknown = nights(place, first, last, ids, book, packs or Rules())
+    for key in set(amounts) | unknown:
+        cell = per[key] if key in per else per.setdefault(key, [Decimal(0), False])
+        cell[0], cell[1] = cell[0] + amounts.get(key, 0), cell[1] or key in unknown
     out = []
     for (item_id, day), (amount, soft) in sorted(per.items(), key=lambda kv: (kv[0][1], kv[0][0])):
         if item_id not in ids:

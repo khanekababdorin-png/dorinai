@@ -1254,3 +1254,10 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   toman). A missing file is «داده ثبت نشده», never 0; a comparison uses only nights that exist on both sides; a month file and night
   files are never added. Each section has an on / off switch (owner only, also valid for partners): off = not shown, not calculated,
   404 by address. Only the NUMBER of koobideh skewers leaves the dish analysis. Sales files still touch no account.
+* [DONE-REVIEW] (owner, D-130, T-110 part F, 1405/10/11 (2027-01-01)) **Bags and containers of every receipt** (owner page «کیسه و
+  ظرف هر فاکتور», one table for all branches; central is never touched). Bag: so many per receipt. Container: by the number of loose
+  skewers of the receipt, in steps; above the last step the steps repeat. An empty part takes nothing («هنوز پر نشده»); containers
+  need the steps AND the confirmed skewers of the dishes. «ظرف مشتری» = no container for that row; «تقسیم بر N» = that row in N
+  packings; staff rows and staff-only receipts = nothing. A dish whose own analysis has a container is not counted again. Inside the
+  night's one «مصرف فروش», read live. A night file without receipts = «ناقص» for these items only. Their shortage / surplus is
+  «تخمینی»; with 4 counts the usual range is shown and only a difference outside it is coloured.

@@ -23,6 +23,7 @@ urlpatterns = [
     path("compare/", v.compare, name="compare"),                 # owner only
     path("swaps/", v.swaps, name="swaps"),
     path("items/quick/", quick.endpoint, name="quick_item"),      # T-095: «+ تعریف جدید» (owner; central manager in pilot)                       # owner only (T-095: interchangeable items)
+    path("packs/", v.packs, name="packs"),                       # owner only (T-110 part F)
     path("dishes/", v.dishes, name="dishes"),                    # owner only
     path("dishes/new/", v.dish, name="dish_new"),                # owner only (T-094)
     path("dishes/koobideh/", v.koobideh, name="koobideh"),       # owner only (T-094, confidential)

@@ -17,7 +17,7 @@ from apps.core.models import Location
 from . import parts
 
 OWNER_PAGES = frozenset({"items", "item", "changed", "compare", "dishes", "dish", "koobideh", "pending", "groups",
-                         "group", "switches", "swaps", "settings",
+                         "group", "switches", "swaps", "settings", "packs",           # T-110 part F: packs
                          "complete"})    # T-093g: groups; T-094: dishes, koobideh, place switches; T-105: «نیاز به تکمیل»;
 #                                                            T-095: interchangeable items (owner only)
 PLACE_PAGES = frozenset({"place", "stock", "stock_item", "count", "waste"})

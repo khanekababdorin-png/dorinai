@@ -23,7 +23,7 @@ from . import access, parts, prechecks, stock_views
 
 SAFE = ("GET", "HEAD", "OPTIONS")
 POST_PAGES = frozenset({"items", "item", "pending", "count", "waste", "waste_edit", "start", "groups", "group",
-                        "switches", "dishes", "dish", "koobideh", "cm_items", "swaps", "complete"})   # every other page: GET only
+                        "switches", "dishes", "dish", "koobideh", "cm_items", "swaps", "complete", "packs"})   # every other page: GET only
 
 
 def warehouse_view(page, part):
@@ -589,6 +589,13 @@ def compare(request):
     branches = [p for p in access.all_places() if not access.is_central(p)]
     return render(request, "warehouse/compare.html", _ctx(request, "compare", branches=branches,
                                                           back=reverse("warehouse:home")))
+
+
+@warehouse_view("packs", "dishes")
+def packs(request):
+    """T-110 part F (owner only): «کیسه و ظرف هر فاکتور»."""
+    from . import pack_views
+    return pack_views.packs(request, _ctx(request, "dishes"))
 
 
 @warehouse_view("dishes", "dishes")

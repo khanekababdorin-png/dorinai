@@ -85,6 +85,8 @@ LINKS = {
     "warehouse.branchinvoiceline": (LIVE, "the branch stock reads the live rows (warehouse.stock._bought_moves)"),
     "warehouse.branchinvoicesetting": (FIXED, "«فاکتورها تا تاریخ … کامل است»: a date said by the accountant; only a label reads it"),
     "warehouse.dishrow": (FIXED, "dish analysis «از امروز به بعد»: earlier days keep the earlier analysis"),
+    "warehouse.packversion": (FIXED, "T-110 part F: «از امروز به بعد» keeps the earlier days; «از اول» is read again live (warehouse.packs)"),
+    "warehouse.packrow": (FIXED, "T-110 part F: the same"),
     "warehouse.dishversion": (FIXED, "dish analysis «از امروز به بعد»: earlier days keep the earlier analysis"),
     "warehouse.item": (LIVE, "read where counted"),
     "warehouse.itemversion": (FIXED, "a price version from its date; earlier invoice lines keep their price"),

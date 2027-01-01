@@ -74,3 +74,18 @@ Choices made:
 5. A dish with an inner dish without analysis is listed under «بدون آنالیز» too; its known skewers are counted.
 6. Price before = the item's own last night in the 28 nights before the period.
 7. The analysis.build of T-093c is removed; its figures are in the sections.
+
+## Part F — done
+* `warehouse/packs.py`, `models_packs.py`, `pack_views.py`; page `warehouse:packs`; migration `warehouse/0019` (new empty tables). Tests
+  `warehouse/tests_t110f.py`.
+* Times, invented data, 77 items, counts 30 nights old: with empty rules as before; with filled rules about 0.17 s more per branch.
+
+Choices made:
+1. Containers start only after the owner also saves the skewers of the dishes (the 1s are a suggestion).
+2. An item in kg (نایلکس) is written in grams a receipt.
+3. Part of a skewer counts as a whole one. «تقسیم بر» is worked out for its own row, each packing by the steps.
+4. «از امروز به بعد» can be chosen on the first save too.
+5. «پخته و برگشت خورد» of a missing invoice takes no bag or container.
+6. The usual range is the lowest and highest earlier difference of that item at that branch.
+
+Next: part G.

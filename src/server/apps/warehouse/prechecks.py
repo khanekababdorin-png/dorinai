@@ -320,6 +320,17 @@ def dish_rows(rows):
             for n, t in dishes.odd_rows(rows)]
 
 
+def pack_rows(rows):
+    """T-110 part F: an amount that is hardly right for ONE receipt (many pieces, 1 gram or kilos, many skewers of one portion)."""
+    def odd(r):
+        if r.item is None:
+            return r.qty > 10
+        return r.qty > 20 if r.item.is_piece else not 2 <= r.qty <= 500
+    return [Warn("pack_row", f"ردیف {jalali.to_fa_digits(n)}: {jalali.to_fa_digits(f'{r.qty.normalize():f}')} "
+                 f"{'سیخ' if r.item is None else 'عدد' if r.item.is_piece else 'گرم'} برای یک بار؛ درست است؟", "qty")
+            for n, r in enumerate(rows, 1) if odd(r)]
+
+
 def dish_name(code, name):
     from . import dishes
     names = [r["name"] for r in dishes.dish_list() if r["code"] != code and r["name"]]

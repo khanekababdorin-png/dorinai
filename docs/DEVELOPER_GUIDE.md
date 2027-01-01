@@ -593,7 +593,7 @@ correction), NONE (no typed figure; reason beside it), PENDING (none left).
 | Openings, transfer, override | far from the one replaced, debtor changes side | `opening` |
 | «موجودی واقعی» | far from the computed figure | `real_balance` |
 | ✎ of any record | a figure far from the one it replaces; date moved to an old day | `record_edit` |
-| Item, group, dish definitions | similar name; unit or package changed with records; size, price, factor far; sale below purchase; odd dish row | `warehouse.prechecks.item`, `factor`, `dish_rows`, `dish_name`, `group` |
+| Item, group, dish definitions | similar name; unit or package changed with records; size, price, factor far; sale below purchase; odd dish row | `warehouse.prechecks.item`, `factor`, `dish_rows`, `pack_rows` (bags and containers), `dish_name`, `group` |
 | «ثبت خرید» | price beyond 25 %, quantity far, packages as units, same document twice | `purchase` |
 | «فروش به شعبه» | quantity far, central's stock, typed total far from the prices, same document twice | `sale` |
 | «شمارش», «ضایعات», «پشت‌چرخی», «قرض کالا», «مرجوعی بار» | far from stock or usual, leaves a negative stock, twice | `counts`, `waste`, `back_waste`, `loan`, `supplier_return` |
@@ -759,3 +759,14 @@ put both on the existing pages. The one access list stays `accounts.middleware` 
 
 A new section = one function returning `blocks.Section` + one line in `ALL`; it is on by itself. A file whose `summed` is False is
 worked out from its rows, so a missing sum never changes a figure.
+
+## 24. Bags and containers of a receipt (T-110 part F, D-130)
+
+| Rule | The one function |
+|---|---|
+| containers of n skewers (steps, repeat above the last) | `warehouse/packs.pack` |
+| what a row's note means | `packs.note_of` |
+| use of the nights (joined in `use.moves`) | `packs.nights`; live versions: `packs.Rules` |
+| dish that already has its container | `packs.own_container` |
+| new version, «از امروز به بعد» / «از اول» | `packs.save` (rows are never edited) |
+| «تخمینی» and the usual range | `stock.ItemStock.estimate`, `stock._usual` |

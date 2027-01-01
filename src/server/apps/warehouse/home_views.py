@@ -62,6 +62,7 @@ def owner_home(request, ctx):
     less = [{"label": "فاکتورهای خرید شعبه‌ها", "url": reverse("warehouse:bought_home")},          # T-110 (D-130)
             {"label": "گروه‌ها", "url": reverse("warehouse:groups")},
             {"label": "کالاهای جایگزین", "url": reverse("warehouse:swaps")},
+            {"label": "کیسه و ظرف هر فاکتور", "url": reverse("warehouse:packs")},                # T-110 part F
             {"label": "کباب کوبیده", "url": reverse("warehouse:dishes") + "?f=koob", "lock": True},
             {"label": "شمارش، ضایعات و موجودی هر مکان", "url": reverse("warehouse:places")},
             {"label": "تنظیمات انبار", "url": reverse("warehouse:settings")}]
@@ -186,7 +187,7 @@ def diffs(request, ctx):
         rows, total_value, unpriced = [], 0, 0
         for it in items:
             s = data[it.pk]
-            net, notes, value, priced, still = None, set(), 0, True, False
+            net, notes, value, priced, still, view = None, set(), 0, True, False, {}
             for d in days:
                 c = s.counts.get(d)
                 if c is None:
@@ -211,7 +212,9 @@ def diffs(request, ctx):
                 row["equal"] = True
             else:
                 row.update({"text": svc.amount_text(abs(net), s.piece), "word": "کسری" if net < 0 else "اضافه",
-                            "bad": net < 0, "open": still})
+                            "bad": net < 0, "open": still, "estimate": s.estimate})
+                if s.estimate and len(days) == 1:          # T-110 part F: inside its usual range = no colour
+                    row.update({"usual": view.get("usual", ""), "calm": view.get("css") == ""})
                 if money:
                     row["value"] = abs(value) if priced else None
                     if priced:

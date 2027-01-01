@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}کیسه و ظرف هر فاکتور{% endblock %}
+{% block content %}
+{# T-110 part F (owner only): bags and containers a receipt takes, one table for all branches. A change is a new version. #}
+{% include "warehouse/_head.html" with title="کیسه و ظرف هر فاکتور" live=True %}
+<p class="hint">یک جدول برای همهٔ شعبه‌ها. این مصرف تخمینی است. ظرف وقتی حساب می‌شود که پله‌ها و سیخ غذاها هر دو ذخیره شده باشند.</p>
+{% for b in boxes %}<form data-pw method="post" class="card wh-pack" id="pack-{{ b.part }}" novalidate>{% csrf_token %}<input type="hidden" name="part" value="{{ b.part }}">
+  <div class="card__head"><h2>{{ b.title }}</h2>{% if not b.filled %}<span class="pill pill--muted">هنوز پر نشده</span>{% endif %}</div>
+  <p class="hint">{{ b.hint }}</p>
+  {% if b.error %}<div class="msg msg--error" role="alert">{{ b.error }}</div>{% endif %}
+  {% for r in b.rows %}<div class="wh-pack__row wh-pack__row--{{ b.part }}">
+    {% if b.part == "box" %}<label>از چند سیخ<input name="first" value="{{ r.first|default_if_none:'' }}" inputmode="numeric" autocomplete="off"></label>
+    <label>تا چند سیخ<input name="last" value="{{ r.last|default_if_none:'' }}" inputmode="numeric" autocomplete="off"></label>{% endif %}
+    {% if b.part == "dish" %}<label>کد غذا<input name="code" value="{{ r.code }}" inputmode="numeric" autocomplete="off"></label><span class="wh-pack__name">{{ r.name }}</span>
+    {% else %}<label>{% if b.part == "bag" %}کیسه{% else %}ظرف{% endif %}<select name="item"><option value="">—</option>{% for g, list in groups %}<optgroup label="{{ g.name }}">{% for i in list %}<option value="{{ i.id }}"{% if i.id == r.item %} selected{% endif %}>{{ i.name }} ({{ i.unit }})</option>{% endfor %}</optgroup>{% endfor %}</select></label>{% endif %}
+    <label>{% if b.part == "dish" %}سیخ{% else %}چند تا (یا گرم){% endif %}<input name="qty" value="{{ r.qty }}" inputmode="decimal" autocomplete="off"></label>
+  </div>{% endfor %}
+  <fieldset class="chips-set"><legend>از کی حساب شود؟</legend><div class="chips">{% for c, l in modes %}<label class="chip"><input type="radio" name="mode" value="{{ c }}"{% if c == b.mode %} checked{% endif %}> {{ l }}</label>{% endfor %}</div></fieldset>
+  <div class="form__actions"><button type="submit" class="btn btn--primary">ذخیره</button></div>
+  {% if b.versions %}<details><summary>نسخه‌ها</summary><ul>{% for v in b.versions %}<li>{% if v.from %}از {{ v.from|jdate }}{% else %}از اول{% endif %} · ثبت {{ v.at|jdatetime }}</li>{% endfor %}</ul></details>{% endif %}
+</form>{% endfor %}
+{% endblock %}

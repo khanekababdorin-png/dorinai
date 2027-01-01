@@ -2030,3 +2030,11 @@ input.amount--big { font-size: var(--t-big); font-weight: 900; min-height: 58px;
 .key--g5, .chart__bar--g5 { background: #4f8a5b; fill: #4f8a5b; }
 .key--g6, .chart__bar--g6 { background: #8b78b8; fill: #8b78b8; }
 .key--g0, .chart__bar--g0 { background: #b5aca8; fill: #b5aca8; }
+
+/* T-110 part F: «کیسه و ظرف هر فاکتور» */
+.wh-pack__row{display:grid;gap:8px;align-items:end;margin-block:8px;grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
+.wh-pack__row--box{grid-template-columns:repeat(2,minmax(0,1fr)) minmax(0,2fr) minmax(0,1fr)}
+.wh-pack__row--dish{grid-template-columns:minmax(0,1fr) minmax(0,2fr) minmax(0,1fr)}
+.wh-pack__row input,.wh-pack__row select{width:100%;min-width:0}
+.wh-pack__name{align-self:center;overflow-wrap:anywhere}
+@media (max-width:600px){.wh-pack__row--box{grid-template-columns:1fr 1fr;padding-block-end:8px;border-block-end:1px solid var(--line,#ddd)}}

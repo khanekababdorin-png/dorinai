@@ -114,7 +114,7 @@ REGISTRY = {
                     owner:closing_override owner:party_detail owner:record_edit owner:source_opening
                     personnel:adjustments personnel:edit personnel:new personnel:pay record_edit
                     warehouse:cm_items warehouse:complete warehouse:count warehouse:dish
-                    warehouse:dish_new warehouse:dishes warehouse:group warehouse:groups
+                    warehouse:dish_new warehouse:packs warehouse:dishes warehouse:group warehouse:groups
                     warehouse:item warehouse:item_new warehouse:item_yield warehouse:waste
                     warehouse:waste_edit sales:gaps warehouse:bought_new warehouse:bought_edit warehouse:bought_money"""),
     # the small «+ تعریف جدید» windows and «تأمین‌کننده‌ی تازه» show the similar names while the name is typed;

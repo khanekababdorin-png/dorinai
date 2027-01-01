@@ -770,3 +770,8 @@ worked out from its rows, so a missing sum never changes a figure.
 | dish that already has its container | `packs.own_container` |
 | new version, «از امروز به بعد» / «از اول» | `packs.save` (rows are never edited) |
 | «تخمینی» and the usual range | `stock.ItemStock.estimate`, `stock._usual` |
+
+## 25. «مقایسهٔ شعبه‌ها» (T-110 part G, D-130)
+
+`warehouse/compare.py`: `ready_places` (who takes part), `rates` (THE three percentages), `item_periods` / `group_periods` (read
+`ItemStock.diff` / `swap.group_report`, never an own shortage), `choose` (adds the periods up, rial value), `differences`, `build`.

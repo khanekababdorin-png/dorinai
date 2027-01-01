@@ -18,7 +18,7 @@ from . import access, parts
 PW = "Dorin-Test-Pass-91!"
 OWNER_ONLY = ["/warehouse/items/", "/warehouse/items/new/", "/warehouse/items/changed/", "/warehouse/compare/",
               "/warehouse/dishes/"]
-LIVE = ("/warehouse/items/", "/warehouse/fatemi/", "/warehouse/dishes/")   # T-092, T-094: pages of a part that is ON
+LIVE = ("/warehouse/items/", "/warehouse/fatemi/", "/warehouse/dishes/", "/warehouse/compare/")   # T-092, T-094: pages of a part that is ON
 INPUT = re.compile(r"<(input|select|textarea|button)\b", re.I)
 DIGITS = re.compile(r"[0-9۰-۹]")
 
@@ -58,15 +58,15 @@ class Base(TestCase):
 class SwitchTests(Base):
     def test_every_part_is_off_and_nobody_may_enter(self):
         self.assertTrue(parts.PARTS)
-        self.assertEqual({k for k, v in parts.PARTS.items() if v is True}, {"items", "sale", "purchase", "dishes"})   # T-092, T-093b, T-094
+        self.assertEqual({k for k, v in parts.PARTS.items() if v is True}, {"items", "sale", "purchase", "dishes", "compare"})   # T-092, T-093b, T-094
         self.assertEqual({k for k, v in parts.PARTS.items() if v == parts.PLACE}, {"stock", "count", "waste"})       # T-094
         off = [self.br["shahrara"], self.br["shahin"]]
-        self.assertFalse(any(parts.is_on(p, b) for p in ("stock", "count", "waste", "compare") for b in [None, *off]))
+        self.assertFalse(any(parts.is_on(p, b) for p in ("stock", "count", "waste") for b in [None, *off]))
         self.assertTrue(all(parts.is_on(p, b) for p in ("stock", "count", "waste") for b in (self.kitchen, self.br["fatemi"])))
         for u in (self.owner, self.partner, self.central, self.acct, *self.mgr.values()):
             for part in parts.PARTS:
                 for place in [None, self.kitchen, *self.br.values()]:
-                    allowed = (part in ("items", "dishes") and u is self.owner) or (
+                    allowed = (part in ("items", "dishes", "compare") and u is self.owner) or (
                         part in ("sale", "purchase", "stock", "count", "waste") and place == self.kitchen and u in (self.owner, self.central)) or (
                         part in ("stock", "count", "waste") and place == self.br["fatemi"] and u in (self.owner, self.mgr["fatemi"]))
                     self.assertEqual(access.can_enter(u, part, place), allowed, (u.username, part, place))

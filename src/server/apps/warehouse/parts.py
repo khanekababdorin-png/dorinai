@@ -20,7 +20,7 @@ PARTS = {
     "stock": PLACE,      # موجودی + each item's history — T-094: per place (owner switch); T-093b: central only
     "count": PLACE,      # شمارش — the same
     "waste": PLACE,      # ضایعات — the same
-    "compare": False,    # مقایسه‌ی شعبه‌ها (owner only)
+    "compare": True,     # مقایسه‌ی شعبه‌ها (owner only) — T-110 part G: ON
     "dishes": True,      # آنالیز غذاها (owner only) — T-094: ON
     "purchase": True,    # central shortcut «خرید کالا» → the central purchase page (office:purchases) — ON in T-093b
     "sale": True,        # central shortcut «فروش به شعبه» → the existing branch invoice page (office:branch) — T-092: ON

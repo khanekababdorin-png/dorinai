@@ -586,9 +586,9 @@ def changed(request):
 
 @warehouse_view("compare", "compare")
 def compare(request):
-    branches = [p for p in access.all_places() if not access.is_central(p)]
-    return render(request, "warehouse/compare.html", _ctx(request, "compare", branches=branches,
-                                                          back=reverse("warehouse:home")))
+    """T-110 part G (owner only): warehouse.compare."""
+    from .compare import page
+    return page(request, _ctx(request, "compare"))
 
 
 @warehouse_view("packs", "dishes")

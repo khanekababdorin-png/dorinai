@@ -60,6 +60,7 @@ def owner_home(request, ctx):
              "state": f"{jalali.to_fa_digits(len(rows))} غذا · {jalali.to_fa_digits(part)} ناقص · "
                       f"{jalali.to_fa_digits(empty)} بدون آنالیز", "due": bool(part or empty)}]
     less = [{"label": "فاکتورهای خرید شعبه‌ها", "url": reverse("warehouse:bought_home")},          # T-110 (D-130)
+            {"label": "مقایسهٔ شعبه‌ها", "url": reverse("warehouse:compare")},                     # T-110 part G
             {"label": "گروه‌ها", "url": reverse("warehouse:groups")},
             {"label": "کالاهای جایگزین", "url": reverse("warehouse:swaps")},
             {"label": "کیسه و ظرف هر فاکتور", "url": reverse("warehouse:packs")},                # T-110 part F

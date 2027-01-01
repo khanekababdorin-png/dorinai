@@ -2038,3 +2038,12 @@ input.amount--big { font-size: var(--t-big); font-weight: 900; min-height: 58px;
 .wh-pack__row input,.wh-pack__row select{width:100%;min-width:0}
 .wh-pack__name{align-self:center;overflow-wrap:anywhere}
 @media (max-width:600px){.wh-pack__row--box{grid-template-columns:1fr 1fr;padding-block-end:8px;border-block-end:1px solid var(--line,#ddd)}}
+
+/* T-110 part G: «مقایسهٔ شعبه‌ها» */
+.wh-cmp{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));align-items:start}
+.wh-cmp__bar summary{display:grid;grid-template-columns:4.5em minmax(0,1fr) 4em;gap:8px;align-items:center;min-height:44px;cursor:pointer}
+.wh-cmp__bar svg{width:100%;height:12px;border-radius:6px}
+.wh-cmp__bar strong{text-align:end}
+.wh-cmp__bg{fill:var(--line)}
+.wh-cmp__short{fill:#b3261e}.wh-cmp__waste{fill:var(--gold)}.wh-cmp__yield{fill:#2e7d4f}
+.wh-cmp__all>summary,.wh-cmp__gap>summary,.wh-cmp .wh-rows summary{min-height:44px;cursor:pointer}

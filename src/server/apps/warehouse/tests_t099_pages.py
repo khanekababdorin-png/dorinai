@@ -60,7 +60,8 @@ class OwnerHomeTests(Base):
         page = self.client.get("/warehouse/").content.decode()
         for t in ("موجودی همه‌جا", "کسری و اضافه", "کالاها و قیمت‌ها", "آنالیز غذاها", "تنظیمات انبار", "کباب کوبیده"):
             self.assertIn(t, page)
-        self.assertNotIn("مقایسهٔ شعبه‌ها", page)
+        self.assertEqual(page.count("wh-job__name"), 4)
+        self.assertIn("مقایسهٔ شعبه‌ها", page.split("wh-less", 1)[1])            # T-110 part G: built, among «کمتر لازم»
 
     def test_settings_owner_only_and_switch_returns_there(self):
         for u in (self.cm, self.partner, self.acct, self.mf):

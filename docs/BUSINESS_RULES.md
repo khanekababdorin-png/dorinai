@@ -1261,3 +1261,8 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   packings; staff rows and staff-only receipts = nothing. A dish whose own analysis has a container is not counted again. Inside the
   night's one «مصرف فروش», read live. A night file without receipts = «ناقص» for these items only. Their shortage / surplus is
   «تخمینی»; with 4 counts the usual range is shown and only a difference outside it is coloured.
+* [DONE-REVIEW] (owner, D-130, T-110 part G, 1405/10/11 (2027-01-01)) **«مقایسهٔ شعبه‌ها»** (owner only, in percent, amounts on tap).
+  Only branches whose warehouse is on and that have counts on two days; the others are named without a number. From one count to
+  the next: کسری = shortage ÷ sales use; ضایعات = waste ÷ (use + waste); بازدهی = use ÷ (use + waste + shortage). No use = no
+  percentage. A surplus never lowers another item's shortage. The bars add up by rial value at the central-to-branch price of the count
+  day. «ناقص» and «هنوز نهایی نیست» are marked and not compared. Same figures as «کسری و اضافه»; an interchangeable group is one line.

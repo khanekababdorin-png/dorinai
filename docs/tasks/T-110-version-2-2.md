@@ -88,4 +88,14 @@ Choices made:
 5. «پخته و برگشت خورد» of a missing invoice takes no bag or container.
 6. The usual range is the lowest and highest earlier difference of that item at that branch.
 
-Next: part G.
+## Part G — done
+* `warehouse/compare.py`, page `warehouse:compare` (part «compare» is on). No migration. Tests `warehouse/tests_t110g.py`.
+
+Choices made:
+1. An incomplete item is left out of the bars and counted beside them with its reason; the other items of the branch stay.
+2. While an accountant is active and «فاکتورها تا تاریخ …» is not set, a branch is «هنوز نهایی نیست» and has no percentage.
+3. An interchangeable group is one line; its «پشت‌چرخی» is waste; its price is the members' prices weighted by their use.
+4. «مصرف فروش» only: charcoal (cash report) has no percentage.
+5. Bars of shortage and waste are drawn against the largest branch (at least 10 %), the yield against 100 %.
+
+Next: finance review of F and G, then part H.

@@ -36,7 +36,8 @@ class WindowsOpenTests(HomeBase):
         for u in self.users():
             html = self.page(u)
             wanted, have = sheet_targets(html)
-            self.assertTrue(wanted, (label, u.username))
+            if u in (self.owner, self.partner):          # T-110 part H: the sales have no sheet any more; a manager may have none
+                self.assertTrue(wanted, (label, u.username))
             self.assertEqual(wanted - have, set(), (label, u.username))
 
     def test_without_contest(self):

@@ -123,6 +123,8 @@ def build(user, *, now: datetime | None = None) -> dict:
         from apps.branch.expense_flags import week_flags
         ctx["expense_flags"] = week_flags(locs, today, user)
 
+    from .stage import build as stage                   # T-110 part H: the 3D display, the same figures as the tiles
+    ctx["stage"] = stage(day, day == today, locs, windows, boss)
     ctx.update(_part2(user, locs, day, today, windows, rng))           # T-085: contest / targets, charts, central expenses
 
     if locs and not boss:                               # T-110 (D-130): goods invoices that wait for this manager's answer

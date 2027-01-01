@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>نمایش سه‌بعدی فروش شعبه‌ها</title>
+<meta name="claude:search" content="Clickable Persian, right-to-left design sample of a restaurant group's nightly sales, with invented numbers. Three lacquered 3D towers carry a small model of each branch, and a gold ring marks the same weekday last week. Tapping a tower opens that branch's last seven nights; a switch shows the owner's view and each branch manager's own view. Dark ruby and gold sales dashboard.">
+<meta name="theme-color" content="#24030d">
+<style>
+@font-face{font-family:Vazirmatn;src:url("vazirmatn.woff2") format("woff2");font-weight:100 900;font-display:swap}
+:root{--night:#24030d;--wine:#4e0a1f;--crimson:#6a0e2a;--g:#d8b16f;--g-hi:#f6dfa4;--g-soft:#f3dcc0;--ivory:#fffaf0;--ink:#2a1017;--up:#9fe0b6;--down:#ffb0a3;--f:Vazirmatn,Tahoma,"Segoe UI",sans-serif}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;overflow-x:clip}html{background:var(--night)}body{min-height:100vh}
+body{color-scheme:dark;background:linear-gradient(#4e0a1fe6,#24030df0 900px),url("boteh.webp") 0 0/220px,var(--night);color:var(--ivory);font:16px/1.6 var(--f);-webkit-text-size-adjust:100%}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0;-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:3px solid var(--g-hi);outline-offset:2px}
+h1,h2,p{margin:0}[hidden]{display:none!important}
+.demo{background:var(--ivory);color:var(--ink);padding:8px 16px 12px}
+.demo p{max-width:1128px;margin:0 auto 6px;font-weight:600}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;padding:3px;border-radius:13px}
+.seg button{min-height:44px;border-radius:10px;font-weight:700}
+.demo .seg{max-width:1128px;margin:auto;background:#eadbbd}
+.seg [aria-pressed=true]{background:linear-gradient(#a52450,#6a0e2a);color:#fff;box-shadow:0 2px 0 #330512}
+header{display:grid;place-items:center;padding:12px 16px 0}
+header img{height:clamp(44px,12vw,64px);width:auto}
+main{max-width:1160px;margin:auto;padding:0 16px 48px}
+
+.win{--face:#6f1030;--edge:#d8b16f;--edge2:#7d5120;position:relative;margin:38px 0 12px;border-radius:22px;padding:14px 0 12px;
+ background:radial-gradient(70% 42% at 50% 60%,#b52a5470,#0000),linear-gradient(var(--face),#2c0411 78%,#1f020b);
+ box-shadow:0 2px 0 var(--edge),0 5px 0 var(--edge),0 9px 0 var(--edge2),0 24px 26px -8px #000b}
+.tab{position:absolute;bottom:calc(100% - 4px);inset-inline-start:34px;height:31px;padding:3px 14px 0;border-radius:15px 15px 0 0;background:var(--face);color:var(--g-hi);font-weight:700;line-height:24px;white-space:nowrap}
+.info{padding:0 16px}
+.info .seg{background:#1a020acc}
+.info .seg button{color:var(--g-soft)}
+.info .seg [aria-pressed=true]{background:linear-gradient(#f6dfa4,#d8b16f 60%,#c08f40);color:#3a1d04;box-shadow:0 2px 0 #7d5120}
+.line{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;min-height:44px}
+h1{font-size:20px;font-weight:800;line-height:1.35;color:var(--g-hi)}
+#back{min-height:44px;padding:0 14px;border-radius:12px;background:#1a020a99;box-shadow:inset 0 0 0 1px #d8b16f66;color:var(--g-hi);font-weight:700;white-space:nowrap}
+#sum{display:block;width:100%;text-align:start}
+#sum b{font-size:clamp(38px,12vw,56px);font-weight:900;line-height:1.15;letter-spacing:-.02em}
+#sum span{font-size:18px;font-weight:600;color:var(--g-soft);margin-inline-start:6px}
+#exact{display:block;min-height:26px;color:var(--g-soft)}
+.d{font-weight:800;white-space:nowrap}.d.u{color:var(--up)}.d.w{color:var(--down)}.d.z{color:var(--g-soft)}
+#delta{font-size:18px;min-height:29px}
+
+#stage{position:relative;height:400px;touch-action:pan-y;overflow:clip;user-select:none;-webkit-user-select:none;cursor:grab}
+#stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;-webkit-mask:linear-gradient(#000 86%,#0000);mask:linear-gradient(#000 86%,#0000)}
+.col{position:absolute;top:0;bottom:0;border-radius:14px;text-align:center}
+.col:focus-visible{outline-offset:-3px}
+.col .v{position:absolute;left:50%;top:0;white-space:nowrap;font-weight:900;font-size:var(--vs,30px);line-height:1;color:#fff;text-shadow:0 2px 0 #24030d,0 0 12px #24030d}
+.col .c{position:absolute;inset:auto 0 6px;display:grid;line-height:1.45}
+.col .c b{font-size:var(--cs,19px);font-weight:800;color:var(--g-hi);white-space:nowrap}
+.many .col .c b{color:var(--g-soft);font-weight:600}.many .col[aria-pressed=true] .c b{color:var(--g-hi);font-weight:900}
+.many .col .v{color:#ecd9c8;font-weight:700}.many .col[aria-pressed=true] .v{color:#fff;font-weight:900}
+.flat{position:absolute;border-radius:5px 5px 0 0;transform:translateX(-50%);box-shadow:inset -10px 0 0 #0004,inset 0 4px 0 #f6dfa4}
+.ring{position:absolute;height:4px;border-radius:2px;background:#ffe9b0;transform:translateX(-50%)}
+.key{display:flex;align-items:center;justify-content:center;gap:8px;padding:6px 16px 2px;color:var(--g-soft)}
+.key i{width:26px;height:10px;border:3px solid #f0cb74;border-radius:50%;flex:none}
+@media(min-width:860px){
+ .win{display:grid;grid-template-columns:350px minmax(0,1fr);grid-template-rows:auto 1fr;padding:22px 0}
+ .info{padding:8px 28px}#stage{grid-column:2;grid-row:1/3;height:520px}.key{align-self:end;justify-content:start;padding:0 28px 12px}.line{margin-top:28px}
+}
+</style>
+</head>
+<body>
+<div class="demo"><p>نمونه، عددها فرضی. داشبورد مالک یا مدیر شعبه:</p><div class="seg" id="roles"></div></div>
+<header><img src="logo.webp" alt="خانه کباب درین" width="546" height="215"></header>
+<main><article class="win">
+  <span class="tab" id="tab"></span>
+  <div class="info">
+    <div class="seg" id="per"></div>
+    <div class="line"><h1 id="h"></h1><button id="back" hidden>هر سه شعبه</button></div>
+    <button id="sum" aria-describedby="exact"><b id="big"></b><span id="unit"></span></button>
+    <span id="exact" aria-live="polite"></span>
+    <p id="delta" class="d"></p>
+  </div>
+  <div id="stage"><canvas aria-hidden="true"></canvas><div id="cols"></div></div>
+  <p class="key" id="key"><i></i><span></span></p>
+</article></main>
+<script src="stage.js"></script>
+<script>
+{
+/* ---------- invented numbers (rial), 1 Azar = index 0, 9 Dey = index 38 ---------- */
+const $=s=>document.querySelector(s), fa=(n,o)=>n.toLocaleString('fa-IR',o);
+const WD=['شنبه','یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه'],WS=['شنبه','یک','دو','سه','چهار','پنج','جمعه'];
+const LAST=38,wd=i=>(i+1)%7,dn=i=>i<30?`${fa(i+1)} آذر`:`${fa(i-29)} دی`,full=i=>`${WD[wd(i)]} ${dn(i)}`;
+let seed=11;const rnd=()=>(seed=seed*16807%2147483647)/2147483647,r4=x=>Math.round(x/1e4)*1e4;
+const W=[.93,.88,.86,.91,.97,1.2,1.3];
+const BR={fatemi:{n:'فاطمی',c:'#930f37',fl:1,b:3.32e9,q:1.071},shahin:{n:'شاهین',c:'#0f5560',fl:1,b:2.44e9,q:.958},shahrara:{n:'شهرآرا',c:'#b47a14',fl:1,b:1.93e9,q:1.104}};
+const K=Object.keys(BR);
+for(const k of K){const b=BR[k];b.s=Array.from({length:39},(_,i)=>r4(b.b*W[wd(i)]*(.94+rnd()*.12)*(i<30?1:1.03)));b.s[38]=r4(b.s[31]*b.q)}
+const sum=(k,a,z)=>BR[k].s.slice(a,z+1).reduce((p,c)=>p+c,0);
+/* first night of the shown period and of the one it is compared with */
+const PER={night:{t:'دیشب',a:38,p:31,pz:31,vs:'چهارشنبهٔ قبل'},week:{t:'این هفته',a:34,p:27,pz:31,vs:'همین روزهای هفتهٔ قبل'},month:{t:'این ماه',a:30,p:0,pz:8,vs:'همین روزهای آذر'}};
+const S={role:'owner',per:'night',br:null,sel:LAST,ex:false};
+const boss=()=>S.role==='owner';
+
+/* ---------- words ---------- */
+const unitOf=m=>m>=1e10?['میلیارد',1e10,2]:['میلیون',1e7,0];
+const short=(v,u)=>fa(v/u[1],{minimumFractionDigits:u[2],maximumFractionDigits:u[2]});
+const pc=(v,p)=>{const x=Math.round((v/p-1)*100);return x?`<span class="d ${x>0?'u':'w'}">${x>0?'▲':'▼'} ${fa(Math.abs(x))}٪</span>`:'<span class="d z">برابر</span>'};
+/* the owner reads a percentage; a manager only an amount (no growth percentage during the contest) */
+const delta=(v,p,vs)=>{const x=v-p,w=x>0?'بیشتر از':'کمتر از',u=unitOf(Math.abs(x));if(Math.abs(x)<1e7)return['z',`برابر با ${vs}`];
+ return[x>0?'u':'w',`${x>0?'▲':'▼'} ${boss()?fa(Math.abs(Math.round((v/p-1)*100)))+'٪':short(Math.abs(x),u)+' '+u[0]} ${w} ${vs}`]};
+
+const seg=(el,list,on,fn)=>{$(el).innerHTML=list.map(([k,t])=>`<button id="${el.slice(1)}-${k}" data-k="${k}" aria-pressed="${k===on}">${t}</button>`).join('');$(el).onclick=e=>{const b=e.target.closest('button');if(b){fn(b.dataset.k);const n=document.getElementById(b.id);n&&n.focus({preventScroll:true})}}};
+
+const show=()=>{
+ const P=PER[S.per],k=boss()?S.br:S.role;let cols,v,p,h,vs=P.vs;
+ seg('#roles',[['owner','مالک'],...K.map(x=>[x,BR[x].n])],S.role,x=>{Object.assign(S,{role:x,br:null,ex:false,sel:S.per==='night'?LAST:null});show()});
+ seg('#per',Object.entries(PER).map(([a,b])=>[a,b.t]),S.per,x=>{Object.assign(S,{per:x,ex:false,sel:x==='night'?LAST:null});show()});
+ $('#tab').textContent=S.per==='night'?full(LAST):S.per==='week'?`${dn(34)} تا ${dn(38)}`:`۱ تا ${dn(38)}`;
+ if(!k){
+  cols=K.map(x=>{const a=sum(x,P.a,LAST),b=sum(x,P.p,P.pz);return{id:x,v:a,p:b,c:BR[x].c,fl:BR[x].fl,name:BR[x].n,on:1}});
+  v=cols.reduce((a,c)=>a+c.v,0);p=cols.reduce((a,c)=>a+c.p,0);h=`فروش ${P.t}، هر سه شعبه`;
+  const u=unitOf(Math.max(...cols.map(c=>c.v)));cols.forEach(c=>{c.t=short(c.v,u);c.sub=pc(c.v,c.p);c.al=`شعبه ${c.name}، ${c.t} ${u[0]} تومان، ${c.sub.replace(/<[^>]*>/g,'')}`});
+ }else{
+  const from=S.per==='night'?LAST-6:P.a,s=BR[k].s,n=LAST-from+1,best=s.indexOf(Math.max(...s.slice(from)),from);
+  cols=Array.from({length:n},(_,j)=>{const i=from+j;return{id:i,v:s[i],p:S.per==='month'?0:s[i-7],c:BR[k].c,fl:0,name:n>7?fa(i-29):WS[wd(i)],on:S.sel==null||S.sel===i,sel:S.sel===i,
+   t:n>7&&i!==best&&S.sel!==i?'':short(s[i],unitOf(s[i])),al:`${full(i)}، ${short(s[i],unitOf(s[i]))} میلیون تومان`}});
+  const who=boss()?` ${BR[k].n}`:' شما';
+  if(S.sel!=null){v=s[S.sel];p=s[S.sel-7];vs=WD[wd(S.sel)]+'ٔ قبل';if(wd(S.sel)===6)vs='جمعهٔ قبل';h=S.sel===LAST?`فروش دیشب${who}`:`${full(S.sel)}`}
+  else{v=sum(k,P.a,LAST);p=sum(k,P.p,P.pz);h=`فروش ${P.t}${who}`;
+   if(!boss()&&S.per==='month')p=null}              /* month beside last month = the hidden growth figure */
+  if(p==null)vs=`بهترین شب: ${full(best)}`;
+ }
+ $('#h').textContent=h;$('#back').hidden=!(boss()&&S.br);
+ const u=unitOf(v);$('#big').textContent=short(v,u);$('#unit').textContent=u[0]+' تومان';
+ $('#exact').textContent=S.ex?`${fa(v)} ریال`:'برای مبلغ دقیق، روی عدد بزنید';
+ const d=p==null?['z',vs]:delta(v,p,vs);$('#delta').className='d '+d[0];$('#delta').textContent=d[1];
+ $('#key').style.visibility=k&&S.per==='month'?'hidden':'';
+ $('#key span').textContent=k||S.per!=='month'?(k||S.per==='night'?'حلقهٔ طلایی: همین روز در هفتهٔ قبل':'حلقهٔ طلایی: همین روزهای هفتهٔ قبل'):'حلقهٔ طلایی: همین روزهای ماه قبل';
+ Stage.show(cols,{many:!!k,key:(k||'all')+S.per});
+};
+$('#sum').onclick=()=>{S.ex=!S.ex;show()};
+$('#back').onclick=()=>{S.br=null;S.ex=false;S.sel=S.per==='night'?LAST:null;show()};
+Stage.init($('#stage'),id=>{
+ if(boss()&&!S.br){S.br=id;S.sel=S.per==='night'?LAST:null;S.ex=false}
+ else S.sel=S.sel===+id&&S.per!=='night'?null:+id;
+ show()});
+show();
+}
+</script>
+</body>
+</html>

@@ -409,6 +409,7 @@ class SeparationTests(Base):
         # the cash figures: T-107c, see "branch/cash.py" below
         # T-094 (owner): the warehouse reads the night QUANTITIES (night_rows) and the dish codes (codes_seen), never an amount
         allowed = {"home/services.py", "branch/views.py", "warehouse/use.py", "warehouse/dishes.py",
+                   "warehouse/packs.py",         # T-110 part F (D-130): receipts, notes and quantities for bags / containers, never an amount
                    "core/links_registry.py",     # T-101 (D-119): only NAMES the models (LIVE / SYNC / FIXED), reads nothing
                    "branch/cash.py",             # T-107c (D-128): the total of a night file as «کل فیش» when none is typed
                    "branch/services.py"}         # T-105 (D-121): asks the sales files to check their date again (read only)

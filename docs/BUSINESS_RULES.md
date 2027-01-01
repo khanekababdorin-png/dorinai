@@ -1266,3 +1266,8 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   the next: کسری = shortage ÷ sales use; ضایعات = waste ÷ (use + waste); بازدهی = use ÷ (use + waste + shortage). No use = no
   percentage. A surplus never lowers another item's shortage. The bars add up by rial value at the central-to-branch price of the count
   day. «ناقص» and «هنوز نهایی نیست» are marked and not compared. Same figures as «کسری و اضافه»; an interchangeable group is one line.
+* [DONE-REVIEW] (owner, D-130, T-110 part H, 1405/10/11 (2027-01-01)) **3D sales display on the home page** in the place of the sales
+  tiles and their sheet: the same figures of the cash reports (`branch.cash.day_total`). Night / week (from Saturday) / month; gold ring
+  = the same weekday a week before (month: the same days of last month). A missing or incomplete report is never zero: it is named, and a
+  comparison uses only nights complete on both sides. Owner and partners: all branches, percentages. A manager: only the own branch, only
+  amounts against the same weekday last week; no percentage and nothing of last month is sent. Without WebGL or scripts: the tiles.

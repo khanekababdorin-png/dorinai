@@ -1,0 +1,21 @@
+{# T-110 part H (owner, D-130): the 3D sales display. Hidden until static/js/salestage.js finds WebGL; the tiles stay otherwise. Data: home/stage.py #}
+{{ stage|json_script:"s3-data" }}
+<article class="win s3" data-s3 hidden>
+  <span class="win__tab" data-s3-tab></span>
+  <div class="s3-info">
+    <div class="s3-seg" data-s3-per role="group" aria-label="بازه"></div>
+    <div class="s3-line"><h3 data-s3-title></h3><button type="button" class="s3-btn" data-s3-back hidden>{% if locations|length == 3 %}هر سه شعبه{% else %}همهٔ شعبه‌ها{% endif %}</button></div>
+    <p class="s3-state" data-s3-state hidden></p>
+    <button type="button" class="s3-sum" data-s3-sum><b data-s3-big></b> <span data-s3-unit></span></button>
+    <span class="s3-exact" data-s3-exact aria-live="polite"></span>
+    <p class="s3-d" data-s3-delta></p>
+    <p class="s3-note" data-s3-note hidden></p>
+    <button type="button" class="s3-btn" data-s3-total hidden>جمع این بازه</button>
+  </div>
+  <div class="s3-stage" data-s3-stage><canvas aria-hidden="true"></canvas><div data-s3-cols></div></div>
+  <div class="s3-under">
+    <div class="s3-pages" data-s3-pages hidden><button type="button" class="s3-btn" data-s3-prev>شب‌های قبل</button><button type="button" class="s3-btn" data-s3-next>شب‌های بعد</button></div>
+    <p class="s3-key" data-s3-key><span><i></i><span data-s3-ring></span></span><small data-s3-units></small></p>
+    <div data-s3-foot></div>
+  </div>
+</article>

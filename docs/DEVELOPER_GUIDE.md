@@ -775,3 +775,9 @@ worked out from its rows, so a missing sum never changes a figure.
 
 `warehouse/compare.py`: `ready_places` (who takes part), `rates` (THE three percentages), `item_periods` / `group_periods` (read
 `ItemStock.diff` / `swap.group_report`, never an own shortage), `choose` (adds the periods up, rial value), `differences`, `build`.
+
+## 26. 3D sales display of the home page (T-110 part H, D-130)
+
+`home/stage.py` builds every figure, rounding and comparison (`compared` = percentage or amount by role, `total` = nights complete on both
+sides); `templates/home/_stage.html` is its frame; `static/js/salestage.js` only draws (own WebGL, no library, nothing while at rest) and
+leaves the tiles when WebGL is missing or lost. Sample: `docs/design/sales-3d-sample/`. New branch: a colour in `stage.COLOURS`.

@@ -104,3 +104,15 @@ Choices made:
 4. «این ماه» keeps its complete periods; an incomplete one is left out and marked. 5. D-111 names the exception of the estimated items.
 6. WORKLOG gets the other parts at closing. 7. Accepted: nights are read from the first count on, as the sales use already was; the
 history and the usual range need them. 8. Test for «تخمینی» on the comparison page.
+
+## Part H — done
+* `home/stage.py`, `_stage.html`, `salestage.js`, `home.css`. No migration. Tests `home/tests_t110h.py`. Seen at 390, 820 and 1280 px, with reduced
+  motion, without WebGL and without scripts (headless browser on this PC, not a real phone).
+
+Choices made:
+1. The list of 30 nights behind a tile is gone; the nights are in the display, each with the way to its cash report.
+2. A month of one branch is shown in parts of 10 nights, so that a tower stays wide enough for a finger.
+3. The gold ring is hidden when not every night could be compared; the percentage then says «فقط شب‌های کامل».
+4. The first look of the week starts on Saturday, as in the sample.
+
+Next: part I.

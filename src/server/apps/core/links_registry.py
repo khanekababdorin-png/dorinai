@@ -76,6 +76,8 @@ LINKS = {
     "warehouse.backwaste": (LIVE, "central stock reads it"),
     "accountant.check": (FIXED, "T-110 part C (D-130): a mark with a fingerprint; compared with the live figures, nothing calculates with it"),
     "accountant.question": (LIVE, "a message about a record; the state is read from the conversation"),
+    "salesfiles.salesitemsum": (LIVE, "T-110 part D5: sums of a file whose rows never change; written with them (salesfiles.sums), checked by sales_sums"),
+    "salesfiles.salesreceiptsum": (LIVE, "T-110 part D5: the same, per receipt"),
     "salesfiles.gapanswer": (LIVE, "T-110 part B: counts only while its number is missing in a counted night file (salesfiles.gaps.in_force)"),
     "salesfiles.gapdish": (LIVE, "«پخته و برگشت خورد»: read with the night's sold dishes (warehouse.use.moves)"),
     "warehouse.branchinvoice": (LIVE, "T-110 (D-130): that branch's stock reads its rows; money it MADE (expense / supplier entry) "

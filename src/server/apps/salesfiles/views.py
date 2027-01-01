@@ -1,5 +1,6 @@
 """T-093c part D: the pages of the sales files. Rules: salesfiles.services (upload) and salesfiles.analysis (numbers)."""
 from datetime import timedelta
+from urllib.parse import urlencode
 
 from django.conf import settings
 from django.contrib import messages
@@ -71,6 +72,9 @@ def files(request):
             res = services.upload(request, location=loc, files=chosen)      # T-105: the app finds the date itself
             errors = res.errors
             _upload_messages(request, res)
+            new = [x.period_start for x in res.saved if x.counted and x.kind == Kind.DAY]
+            if new and request.user.is_owner:                 # T-110 part D5: «دیدن تحلیل این شب», once
+                request.session["sales_new_night"] = jalali.format_input(max(new))
             if not errors and not _boxed(request):
                 return redirect(_files_url(loc))
         if _boxed(request):                       # T-107c: the page reloads itself; the sentences wait there
@@ -93,7 +97,7 @@ def files(request):
     return render(request, "salesfiles/files.html", {
         "may_upload": may, "errors": errors, "max_mb": settings.UPLOAD_MAX_MB, "max_files": services.MAX_FILES,
         "refusals": list(services.refusals(request.user)[:200]),
-        "page": page, "missing": services.missing_nights(loc),
+        "page": page, "missing": services.missing_nights(loc), "new_night": request.session.pop("sales_new_night", None),
         "months": [(k, sepidz.period_label(Kind.MONTH, v)) for k, v in months.items()], "month": month,
         "other_branches": [b for b in services.branches() if b.pk != loc.pk and request.user.can_view_location(b)]
         if not request.user.is_branch_manager else []})
@@ -298,27 +302,76 @@ def void(request, pk):
         "back_url": reverse("sales:detail", args=[s.location.code, s.pk])})
 
 
-@login_required
-def analysis_page(request):
-    """«تحلیل فروش»: owner and partners only; everyone else 404."""
+def _analysis_ctx(request):
+    """The period, date and branch of «تحلیل فروش» (owner and partners only; everyone else 404). Returns (report.Data, context)."""
+    from . import report
     if not services.can_analyse(request.user):
         raise Http404
-    locs, today = services.branches(), timezone.localdate()
+    every, today = list(services.branches()), timezone.localdate()
+    code = request.GET.get("branch", "")
+    locs = [b for b in every if b.code == code] or every
+    code = code if len(locs) == 1 and locs[0].code == code else ""
     period = request.GET.get("period")
     if period not in dict(analysis.PERIODS):
-        period = analysis.DAY
+        period = analysis.WEEK
     try:
         day = min(jalali.parse(request.GET.get("date", "")), today)
     except ValueError:
         day = analysis.latest_night(locs, today)
-    data = analysis.build(locs, period, day, today)
-    first, last = data["first"], data["last"]
+    d = report.Data(locs, period, day, today)
+    first, last = d.first, d.last
     label = {analysis.DAY: jalali.format_date(first, with_weekday=True),
              analysis.WEEK: f"{jalali.format_date(first)} تا {jalali.format_date(last)}",
              analysis.MONTH: sepidz.period_label(Kind.MONTH, first)}[period]
+    step = last + timedelta(days=7 if period == analysis.WEEK else 1)
+    return d, {"period": period, "periods": analysis.PERIODS, "day": day, "label": label, "code": code, "all_branches": every,
+               "qs": urlencode({"period": period, "date": jalali.format_input(day), "branch": code}), "here": request.path,
+               "prev": first - timedelta(days=1), "next": min(step, today) if last < today else None}
+
+
+@login_required
+def analysis_page(request):
+    """«تحلیل فروش»: the first sections; every other one is a closed row with its own address (T-110 part D)."""
+    from . import report, sections_more as more
+    d, ctx = _analysis_ctx(request)
+    off = report.off_keys()
     return render(request, "salesfiles/analysis.html", {
-        **data, "period": period, "periods": analysis.PERIODS, "day": day, "label": label,
-        "prev": first - timedelta(days=1), "next": last + timedelta(days=1) if last < today else None})
+        **ctx, "shown": [(k, t, fn(d)) for k, t, fn in more.ALL[:more.OPEN] if k not in off],
+        "closed": [(k, t) for k, t, _ in more.ALL[more.OPEN:] if k not in off]})
+
+
+@login_required
+def analysis_part(request, key):
+    """One section: only its part for the page's own script, else a page of its own. Off or unknown = 404."""
+    from . import report, sections_more as more
+    d, ctx = _analysis_ctx(request)
+    fn = more.work_of(key, report.off_keys())
+    if fn is None:
+        raise Http404
+    s = fn(d, request.GET.get("sort", ""))
+    if request.headers.get("X-Part"):
+        return render(request, "salesfiles/_section.html", {**ctx, "s": s})
+    return render(request, "salesfiles/analysis.html", {**ctx, "shown": [(key, s.title, s)], "closed": [], "only": True})
+
+
+@owner_required
+def analysis_settings(request):
+    """OWNER ONLY: a switch per section and the limit of a big order (toman on the page, rial stored)."""
+    from . import report, sections_more as more
+    off, error, raw = report.off_keys(), "", str(report.big_limit() // 10)
+    if request.method == "POST":
+        raw = request.POST.get("limit", "")
+        on = set(request.POST.getlist("on"))
+        off = {k for k, _, _ in more.ALL if k not in on}
+        digits = jalali.to_ascii_digits(raw).replace(",", "").replace("٬", "").strip()
+        if not digits.isdigit() or not 0 < int(digits) < 10 ** 12:
+            error = "مبلغ را درست بنویسید."
+        else:
+            report.save_settings(request, off, int(digits) * 10)
+            messages.success(request, "ذخیره شد.")
+            return redirect("sales:analysis_settings")
+    return render(request, "salesfiles/analysis_settings.html", {
+        "rows": [(k, t, k not in off) for k, t, _ in more.ALL], "raw": raw, "error": error})
 
 
 # ------------------------------------------------------------------ T-110 part B: missing invoice numbers (salesfiles.gaps)

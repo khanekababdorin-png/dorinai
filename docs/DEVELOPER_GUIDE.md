@@ -741,3 +741,21 @@ read), `cooked` → added to the sold dishes in `warehouse.use.moves`, `answer` 
 `accountant/checks.py`: `figures_of` (same readers as the pages), `changes`, `mark` / `unmark`, `days` (list = tile), `central_open`.
 `accountant/questions.py`: `resolve`, `receivers`, `ask`, state = `with_state`, `link_for`. Tags `accountant/templatetags/acct.py`
 put both on the existing pages. The one access list stays `accounts.middleware` (`ACCOUNTANT_PAGES`, `ACCOUNTANT_POSTS`).
+
+## 23. «تحلیل فروش» (T-110 part D, D-130)
+
+| Rule | The one function |
+|---|---|
+| what a sale is (rows and receipts) | `salesfiles/sums.work_out` |
+| stored small sums per file (one writer, with the rows) | `sums.write`; check: `manage.py sales_sums`, fill: `--write` |
+| which files count, a month without double counting | `services.live_files`, `analysis.sources` |
+| period, nights, nights on both sides, prices, big receipts | `report.Data` |
+| median, half up, most frequent price, drinks / sides by code | `report.median`, `half_up`, `common`, `is_drink`, `is_side` |
+| big-order limit, sections that are off | `report.big_limit`, `off_keys`, `save_settings` (`core.AppSetting`) |
+| missing invoice numbers | `gaps.find` |
+| skewers of one dish (numbers only) | `warehouse/skewers.py`, asked through `WarehouseConfig.skewers()` |
+| the 16 sections and their order | `sections_more.ALL` (1–8 in `sections.py`) |
+| drawings | `plots.py`; page parts `_section.html`, `_blocks.html`, `_row.html`, `static/js/salesparts.js` |
+
+A new section = one function returning `blocks.Section` + one line in `ALL`; it is on by itself. A file whose `summed` is False is
+worked out from its rows, so a missing sum never changes a figure.

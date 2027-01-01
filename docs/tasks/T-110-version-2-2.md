@@ -7,7 +7,7 @@ Status: in progress. Decision D-130, history W-168. NOT pushed (owner says when)
 | A (22, 23) | Goods invoices of a branch: manager, accountant, owner | done |
 | B (25) | Missing invoice numbers | done |
 | C (24) | Accountant's «بررسی شد», «سؤال دارم», dashboard | done |
-| D (26) | Sales analysis | next |
+| D (26) | Sales analysis | done |
 | F (29) | Bags and containers per invoice | open |
 | G (30) | Owner's warehouse comparison | open |
 | H (28) | 3D display of the sales analysis | open |
@@ -59,3 +59,18 @@ Choices made:
 5. Card marks read a day before the card's start directly, as the card page does.
 6. The unit of an item bought with a branch invoice is locked. 7. Tile and list of the dashboard use one condition.
 8. A corrected invoice number waits for the manager too. 9. Restore locks the branch first.
+
+## Part D — done
+* `salesfiles/report.py`, `sections.py`, `sections_more.py`, `blocks.py`, `plots.py`, `sums.py`, `warehouse/skewers.py`. Migrations
+  `salesfiles/0008` (sums), `0009` (fills them for old files). Tests `warehouse/tests_t110d.py`.
+* Times on invented data (120 nights x 3 branches x 700 rows, this PC): first view 7 nights 200 ms; a month: every section 50–390 ms,
+  slowest «نیاز به نگاه» 387 ms. First view of a whole month (four sections at once) 490–600 ms. Query count does not grow with nights.
+
+Choices made:
+1. Without stored sums nine sections missed 400 ms, so small sums per file are stored (allowed in D5).
+2. «شب» is compared with the same weekday a week earlier; «ماه» with the same days of the month before.
+3. Drinks = codes 300–399, side items = 200–299, everything else = main dish. To be confirmed by the owner.
+4. Two big orders are «alike» when each has at most one dish the other has not (counts are not compared).
+5. A dish with an inner dish without analysis is listed under «بدون آنالیز» too; its known skewers are counted.
+6. Price before = the item's own last night in the 28 nights before the period.
+7. The analysis.build of T-093c is removed; its figures are in the sections.

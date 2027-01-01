@@ -2006,3 +2006,27 @@ input.amount--big { font-size: var(--t-big); font-weight: 900; min-height: 58px;
 .acct-day { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 2px; border-bottom: 1px dashed var(--line); }
 .acct-day strong { flex: 1 1 10rem; }
 .acct-new { margin: 0 0 16px; }
+/* ---- T-110 part D: «تحلیل فروش» */
+.sa-say { font-weight: 700; margin: 4px 0 8px; }
+.sa-h { margin: 14px 0 4px; font-size: 1rem; }
+.sa-tap > summary { cursor: pointer; min-height: var(--tap); display: flex; align-items: center; font-weight: 700; }
+.sa-tap { border-top: 1px solid var(--line); }
+.sa-row { padding: 6px 0; border-bottom: 1px solid var(--line); }
+.sa-row p { margin: 4px 0 0; }
+.sa-stack { display: block; width: 100%; height: 18px; border-radius: 6px; }
+.sa-mark { stroke: #2a1016; stroke-width: 2; }
+.sa-avg { fill: #2a1016; }
+.sa-squares { display: block; width: 100%; max-width: 460px; height: auto; }
+.sa-sq { stroke: var(--ink-2); stroke-width: .6; }
+.sa-sq--none { fill: var(--surface); } .sa-sq--wait { fill: var(--gold-soft); }
+.sa-sign { font: 700 16px inherit; fill: #2a1016; }
+.sa-switch { display: flex; align-items: center; gap: 10px; min-height: var(--tap); }
+.sa-sec[aria-busy], [data-sa-body][aria-busy] { opacity: .6; }
+.sa-sec .table td, .sa-sec .table th { font-size: 1rem; overflow-wrap: anywhere; }
+.key--g1, .chart__bar--g1 { background: #7a1f35; fill: #7a1f35; }
+.key--g2, .chart__bar--g2 { background: #d19a2a; fill: #d19a2a; }
+.key--g3, .chart__bar--g3 { background: #2f6f8f; fill: #2f6f8f; }
+.key--g4, .chart__bar--g4 { background: #e08e79; fill: #e08e79; }
+.key--g5, .chart__bar--g5 { background: #4f8a5b; fill: #4f8a5b; }
+.key--g6, .chart__bar--g6 { background: #8b78b8; fill: #8b78b8; }
+.key--g0, .chart__bar--g0 { background: #b5aca8; fill: #b5aca8; }

@@ -1,0 +1,23 @@
+{% load fa sales_tags %}{# T-110 part D: the blocks of one section (blocks.Block). Drawings are decoration for the eye; the figures are in the texts and the tables. #}
+{% for b in blocks %}
+{% if b.kind == "note" %}<p class="muted">{{ b.title }}</p>
+{% elif b.kind == "tap" %}<details class="sa-tap"><summary>{{ b.title }}</summary>{% include "salesfiles/_blocks.html" with blocks=b.blocks %}</details>
+{% elif b.kind == "lazy" %}<details class="sa-tap" data-sa-lazy="{% url 'sales:analysis_part' b.data %}?{{ qs }}"><summary>{{ b.title }}</summary><p data-sa-body><a href="{% url 'sales:analysis_part' b.data %}?{{ qs }}">باز کردن</a></p></details>
+{% else %}
+{% if b.title %}<h3 class="sa-h">{{ b.title }}</h3>{% endif %}
+{% if b.key %}<ul class="chart__key" aria-label="رنگ‌ها">{% for css, l in b.key %}<li><i class="key key--{{ css }}" aria-hidden="true"></i>{{ l }}</li>{% endfor %}</ul>{% endif %}
+{% if b.kind == "columns" %}{% with ch=b.data %}<svg class="chart" viewBox="0 0 {{ ch.w }} {{ ch.h }}" role="img" aria-label="{{ ch.title }}" focusable="false">
+  <text class="chart__unit" x="{{ ch.unit_x }}" y="20" text-anchor="middle">{{ ch.unit }}</text>
+  {% for y, l in ch.ticks %}<line class="chart__grid" x1="{{ ch.plot_l }}" x2="{{ ch.plot_r }}" y1="{{ y }}" y2="{{ y }}"/><text class="chart__tick" x="{{ ch.axis_x }}" y="{{ y }}" dy="6" text-anchor="middle">{{ l }}</text>{% endfor %}
+  {% for css, x, y, w, h, t in ch.bars %}<rect class="chart__bar chart__bar--{{ css }}" x="{{ x }}" y="{{ y }}" width="{{ w }}" height="{{ h }}"><title>{{ t }}</title></rect>{% endfor %}
+  {% for a, z, y in ch.marks %}<line class="sa-mark" x1="{{ a }}" x2="{{ z }}" y1="{{ y }}" y2="{{ y }}"/>{% endfor %}
+  <line class="chart__base" x1="{{ ch.plot_l }}" x2="{{ ch.plot_r }}" y1="{{ ch.base_y }}" y2="{{ ch.base_y }}"/>
+  {% for x, y, l in ch.xlabels %}<text class="chart__x" x="{{ x }}" y="{{ y }}" text-anchor="middle">{{ l }}</text>{% endfor %}</svg>{% endwith %}
+{% elif b.kind == "stack" %}{% for name, parts, text in b.rows %}<div class="sa-row">{% if name %}<strong>{{ name }}</strong>{% endif %}
+  <svg class="sa-stack" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true" focusable="false">{% for css, x, w, t in parts %}<rect class="chart__bar--{{ css }}" x="{{ x }}" y="0" width="{{ w }}" height="6"><title>{{ t }}</title></rect>{% endfor %}</svg><p>{{ text }}</p></div>{% endfor %}
+{% elif b.kind == "ranges" %}{% for head, r in b.rows %}<div class="sa-row"><div class="sumline"><span class="sumline__label">{{ head.0 }}</span><span class="sumline__amt">{{ head.1 }}</span></div>
+  <svg class="sf-bar" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="chart__bar--{{ r.css }}" x="{{ r.x }}" y="1" width="{{ r.w }}" height="2"/><rect class="sa-avg" x="{{ r.avg }}" y="0" width="1" height="4"/></svg></div>{% endfor %}
+{% elif b.kind == "squares" %}<svg class="sa-squares" viewBox="0 0 360 {{ b.data.h }}" role="img" aria-label="{{ b.title }}" focusable="false">{% for st, x, y, w, tx, ty, sign, t in b.data.cells %}<rect class="sa-sq sa-sq--{{ st }}{% if st == 'in' %} chart__bar--{{ b.data.css }}{% endif %}" x="{{ x }}" y="{{ y }}" width="{{ w }}" height="{{ w }}"><title>{{ t }}</title></rect><text class="sa-sign{% if st == 'in' %} sa-sign--in{% endif %}" x="{{ tx }}" y="{{ ty }}" dy="6" text-anchor="middle">{{ sign }}</text>{% endfor %}</svg>
+{% else %}{% for r in b.head %}{% include "salesfiles/_row.html" %}{% empty %}<p class="muted">موردی نیست.</p>{% endfor %}
+  {% if b.rest %}<details class="sa-tap"><summary>بقیه ({{ b.rest|length|fa }})</summary>{% for r in b.rest %}{% include "salesfiles/_row.html" %}{% endfor %}</details>{% endif %}
+{% endif %}{% endif %}{% endfor %}

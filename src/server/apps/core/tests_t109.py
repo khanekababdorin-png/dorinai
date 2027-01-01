@@ -302,6 +302,7 @@ class NextPageShowsIt(TestCase):
 
 
 PAGES = (                                    # (who, address, the most queries it may need)
+    ("acct", "/accountant/", 90), ("owner", "/sales-analysis/", 45), ("partner", "/sales-analysis/part/look/", 45),      # T-110
     ("owner", "/owner/", 150), ("owner", "/warehouse/", 100), ("owner", "/central-office/fatemi/", 95),
     ("owner", "/warehouse/items/", 40), ("owner", "/owner/parties/", 40), ("owner", "/owner/sources/", 60),
     ("partner", "/home/", 115), ("fatemi", "/home/", 75), ("fatemi", "/branch/fatemi/cash/", 85),

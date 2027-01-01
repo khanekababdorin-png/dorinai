@@ -320,7 +320,8 @@ Note on dates (owner decision 1405/09/21: no date is changed or guessed): D-010 
 | W-167 | 1405/10/11 (2027-01-01) | T-107d closing | Full suite once (`manage.py test --parallel 8`): 1601 run, OK (2 skipped); check: no issues; makemigrations --check: no changes. No migration of its own. Tag `v2.1` local. NOT pushed. |
 | W-168 | 1405/10/11 (2027-01-01) | T-110 part A | Goods invoices of a branch: `warehouse/bought.py`, `bought_views.py`, migration `warehouse/0018` (new empty tables), menus, stock source, guards on made money. NOT pushed. | 3200c97 | Related tests green; one test fails only on this PC (Windows blocks PowerShell scripts now: `salesfiles.tests_t105` backup pull). |
 | W-169 | 1405/10/11 (2027-01-01) | T-110 part B | Missing invoice numbers of a night (`salesfiles/gaps.py`, migration `salesfiles/0007`). NOT pushed. | 6ffcf46 | Related tests green |
-| W-170 | 1405/10/11 (2027-01-01) | T-110 part C | Accountant: «بررسی شد», «سؤال دارم», dashboard (`accountant/checks.py`, `questions.py`, migration `accountant/0001`). NOT pushed. | part C commit | Related tests green |
+| W-170 | 1405/10/11 (2027-01-01) | T-110 part C | Accountant: «بررسی شد», «سؤال دارم», dashboard (`accountant/checks.py`, `questions.py`, migration `accountant/0001`). NOT pushed. | 6ff9860, review 98bb99d | Related tests green |
+| W-171 | 1405/10/11 (2027-01-01) | T-110 part D | «تحلیل فروش»: 16 sections, switches, sums per file (migrations `salesfiles/0008`, `0009`). NOT pushed. | part D commit | Related tests green |
 
 W-002…W-008 are on `feature/shahin-central-account-files`. Counts W-001…W-007 are as reported at the time, not re-run.
 

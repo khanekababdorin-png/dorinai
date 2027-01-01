@@ -1,0 +1,7 @@
+{% load fa sales_tags %}{# T-110 part D: one section: sentence, chart, exact figures on tap #}
+<div class="sa-sec" data-sa-part>{% if s.switch %}<nav class="subtabs" aria-label="مرتب بر اساس">{% for k, l, on in s.switch %}<a href="{% url 'sales:analysis_part' s.key %}?{{ qs }}{% if k %}&amp;sort={{ k }}{% endif %}" data-sa-go{% if on %} class="is-active" aria-current="true"{% endif %}>{{ l }}</a>{% endfor %}</nav>{% endif %}
+  <p class="sa-say">{{ s.sentence }}</p>
+  {% include "salesfiles/_blocks.html" with blocks=s.blocks %}
+  {% if s.tables %}<details class="sa-tap"><summary>عددهای دقیق</summary>{% for t in s.tables %}{% if t.rows %}<h3 class="sa-h">{{ t.title }}</h3>
+    <div class="table-wrap"><table class="table table--cards"><thead><tr>{% for h in t.head %}<th>{{ h }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for row in t.rows %}<tr>{% for h, v in row|under:t.head %}<td data-label="{{ h }}">{{ v }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>{% endif %}{% endfor %}</details>{% endif %}</div>

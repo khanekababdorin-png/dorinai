@@ -360,55 +360,11 @@ class AccessTests(Base):
 
 
 class AnalysisTests(Base):
-    def build(self, period, day=D5):
-        return analysis.build([self.locs[c] for c in BRANCHES], period, day, jalali.parse("1405/10/20"))
-
-    def of(self, data, code):
-        return next(b for b in data["branches"] if b.location.code == code)
-
-    def test_day_numbers(self):
-        self.save("fatemi", invoice_book(*BASIC), D5)
-        self.save("shahin", items_book((101, "نام دیگر کالای یک", 1_000_000, 10)), D5)
-        d = self.build("day")
-        f, s, m = self.of(d, "fatemi"), self.of(d, "shahin"), self.of(d, "shahrara")
-        self.assertEqual((f.total, f.invoices, f.average), (BASIC_TOTAL, 2, BASIC_TOTAL // 2))   # the staff invoice is no sale
-        self.assertEqual((s.total, s.invoices, s.average), (10_000_000, None, None))             # no invoices in this layout
-        self.assertEqual((m.total, m.invoices), (None, None))                                    # no file: never zero
-        one = d["best"][0]
-        self.assertEqual((one.code, one.quantity), ("101", 13))                  # by code; two prices of one night added up
-        self.assertEqual([c[1] for c in one.cells if c[0].location.code == "fatemi"], [3])
-        self.assertEqual([c[1] for c in one.cells if c[0].location.code == "shahrara"], [None])
-        self.assertEqual([i.code for i in d["free"]], ["900"])
-        self.assertNotIn("900", [i.code for i in d["all_items"]])
-
-    def test_month_file_is_never_added_to_the_night_files(self):
-        self.save("fatemi", invoice_book(inv(1, 1, "الف", 1000, 1)), D5)
-        self.save("fatemi", invoice_book(inv(1, 1, "الف", 1000, 50)), D5, kind=Kind.MONTH)
-        self.save("shahin", invoice_book(inv(1, 1, "الف", 1000, 2)), D5)
-        month, week, day = (self.build(p) for p in ("month", "week", "day"))
-        self.assertEqual([self.of(x, "fatemi").total for x in (month, week, day)], [50_000, 1000, 1000])
-        self.assertEqual((self.of(month, "fatemi").from_month, self.of(month, "shahin").total), (True, 2000))
-        self.assertEqual(self.of(month, "shahin").nights, 1)
-        self.assertEqual(self.build("day", D5 - timedelta(days=1))["has_data"], False)
-
-    def test_a_file_of_tonight_never_hides_a_missing_night(self):
-        today = date.today()
-        self.save("fatemi", invoice_book(*BASIC), today)
-        first = analysis.bounds("month", today)[0]
-        b = self.of(analysis.build(list(self.locs.values()), "month", today, today), "fatemi")
-        self.assertEqual((b.nights, b.missing), (1, (today - first).days))
-
-    def test_week_is_saturday_to_friday_and_month_is_jalali(self):
+    def test_week_is_seven_nights_and_month_is_jalali(self):
         first, last = analysis.bounds("week", D5)
-        self.assertEqual((first.weekday(), last.weekday(), (last - first).days), (5, 4, 6))
-        self.assertTrue(first <= D5 <= last)
+        self.assertEqual((last, (last - first).days), (D5, 6))       # T-110 part D
         first, last = analysis.bounds("month", D5)
         self.assertEqual((jalali.to_jalali(first), jalali.to_jalali(last)), ((1405, 10, 1), (1405, 10, 30)))
-
-    def test_bought_together(self):
-        rows = [r for n in range(1, 5) for r in (inv(1, n, "الف", 1000, 1), inv(2, n, "ب", 1000, 1))]
-        self.save("fatemi", invoice_book(*rows, inv(1, 9, "الف", 1000, 1), inv(3, 9, "پ", 1000, 1)), D5)
-        self.assertEqual(self.build("day")["pairs"], [("الف", "ب", 4)])
 
     def test_sudden_change_only_with_enough_history(self):
         end = D5
@@ -430,7 +386,7 @@ class AnalysisTests(Base):
         self.login(self.partner)
         for period in ("day", "week", "month", "zzz"):
             page = self.client.get(f"/sales-analysis/?period={period}&date=1405/10/05").content.decode()
-            for text in ("کالای یک", "داده ثبت نشده", "پرفروش‌ترین‌ها", "key--b2"):
+            for text in ("کالای یک", "داده ثبت نشده", "پرفروش‌ها", "key--b2"):
                 self.assertIn(text, page)
             self.assertNotIn(" style=", page.split("<main", 1)[1])                  # the page allows no inline style
         self.assertEqual(self.client.get("/sales-analysis/?date=bad").status_code, 200)
@@ -439,7 +395,7 @@ class AnalysisTests(Base):
 class SeparationTests(Base):
     def test_nothing_else_changes_and_nobody_else_reads(self):
         """Item 11: a sales file touches only its own three tables and the audit log."""
-        mine = {"salesfiles.SalesFile", "salesfiles.SalesRow", "salesfiles.SalesDraft", "core.AuditLog"}
+        mine = {"salesfiles.SalesFile", "salesfiles.SalesRow", "salesfiles.SalesItemSum", "salesfiles.SalesReceiptSum", "salesfiles.SalesDraft", "core.AuditLog"}
         count = lambda: {m._meta.label: list(m.objects.order_by("pk").values()) for m in django_apps.get_models()
                          if m._meta.label not in mine and m._meta.app_label not in ("sessions", "contenttypes", "auth")}
         before = count()

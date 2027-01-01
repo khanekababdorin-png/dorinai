@@ -42,7 +42,7 @@ def nav(request):
             loc0 = getattr(request, "location", None)
             rm0 = getattr(request, "resolver_match", None)
             if rm0 is not None and (rm0.namespace in ("home", "warehouse", "msgs", "exits")
-                                    or rm0.view_name == "sales:analysis"):
+                                    or rm0.view_name in ("sales:analysis", "sales:analysis_part")):
                 items = []          # T-084: the home page has only the switcher (its first item = «داشبورد»); T-091: + «انبار»; T-100: + exits pages
             elif loc0 is not None and loc0.kind == Location.Kind.BRANCH:
                 items = branch_tab_items(loc0)
@@ -270,13 +270,14 @@ def owner_groups(section=None, cache=None, here=None):
         ("هزینه‌ها", [("جمع هر هزینه در ماه", reverse("home:expense_month"), ("home:expense_month",))]),      # T-107d (D-129)
         ("پرسنل و فایل‌ها", [("پرسنل شعب", reverse("owner:personnel"), ("owner:personnel",)),
                              ("فایل‌ها", reverse("owner:files"), ("owner:files", "files:"))]),
-        ("تحلیل فروش", [("تحلیل فروش", reverse("sales:analysis"), ("sales:analysis",)),      # T-093c (D-111)
+        ("تحلیل فروش", [("تحلیل فروش", reverse("sales:analysis"), ("sales:analysis", "sales:analysis_part")),      # T-093c (D-111)
                         ("شماره‌های کم فایل فروش", reverse("sales:gaps_owner"), ("sales:gaps_owner",)),     # T-110 part B
                         *[(f"فایل فروش {loc.name}", reverse("sales:files", args=[loc.code]), ("sales:",)) for loc in live]]),
         ("مسابقه", [("مسابقه",reverse("home:contest"), ("home:contest",))]),          # T-085 (D-100)
         ("تنظیمات", [("کاربران و آنلاین‌ها", reverse("accounts:user_list"), ("accounts:user",)),
                      ("حد هشدار کسری", reverse("owner:allowances"), ("owner:allowances",)),     # T-060 (D-074)
                      ("سقف تسویه نرم مدیران", reverse("owner:soft_limit"), ("owner:soft_limit",)),      # T-107b (D-127)
+                     ("بخش‌های تحلیل فروش", reverse("sales:analysis_settings"), ("sales:analysis_settings",)),     # T-110 part D
                      ("سایت", reverse("website:home"), ("website:",)),
                      ("سوابق عملیات", reverse("owner:audit_log"), ("owner:audit_log", "owner:record")),
                      ("تغییر رمز", reverse("accounts:password_change"), ("accounts:password",))]),

@@ -128,6 +128,7 @@ ACTION_LABELS = {
     "accountant.start": "تاریخ شروع بررسی",
     "accountant.question": "سؤال درباره‌ی یک ثبت",
     "accountant.question_close": "بستن سؤال",
+    "sales.analysis_settings": "بخش‌های تحلیل فروش",              # T-110 part D
     "sales.gap_answer": "شماره‌ی کم فایل فروش",                  # T-110 part B
     "sales.gap_clear": "برداشتن جواب شماره‌ی کم فایل فروش",
     "branch_invoice.create": "ثبت فاکتور خرید شعبه",             # T-110 (D-130)

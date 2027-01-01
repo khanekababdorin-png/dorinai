@@ -1,0 +1,5 @@
+{% load sales_tags %}{% if r.lines %}<details class="sf-item"><summary><span class="sumline__label"><bdi>{{ r.label }}</bdi>{% if r.sub %} <small class="muted">{{ r.sub }}</small>{% endif %}</span><span class="sumline__amt">{{ r.value }}</span>
+  {% if r.bars %}<span class="sf-bars" aria-hidden="true">{% for css, w in r.bars %}{% bar css w %}{% endfor %}</span>{% endif %}</summary>
+  <div class="sf-more">{% for l, v in r.lines %}<div class="sumline"><span class="sumline__label"><bdi>{{ l }}</bdi></span><span class="sumline__amt">{{ v }}</span></div>{% endfor %}</div></details>
+{% else %}<div class="sa-row"><div class="sumline"><span class="sumline__label">{% if r.url %}<a href="{{ r.url }}">{{ r.label }}</a>{% else %}<bdi>{{ r.label }}</bdi>{% endif %}{% if r.sub %} <small class="muted">{{ r.sub }}</small>{% endif %}</span><span class="sumline__amt">{{ r.value }}</span></div>
+  {% if r.bars %}<span class="sf-bars" aria-hidden="true">{% for css, w in r.bars %}{% bar css w %}{% endfor %}</span>{% endif %}</div>{% endif %}

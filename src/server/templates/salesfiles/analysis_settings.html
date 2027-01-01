@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% load fa %}
+{% block title %}بخش‌های تحلیل فروش{% endblock %}
+{% block content %}
+<div class="page-head"><h1>بخش‌های تحلیل فروش</h1>{% url 'sales:analysis' as back %}{% include "branch/_back.html" with url=back %}</div>
+<form method="post" class="card form narrow" novalidate>{% csrf_token %}
+  {% for k, title, on in rows %}<label class="sa-switch"><input type="checkbox" name="on" value="{{ k }}"{% if on %} checked{% endif %}> {{ title }}</label>{% endfor %}
+  <div class="field{% if error %} has-error{% endif %}"><label for="sa-big">سفارش بزرگ یعنی بیشتر از (تومان)</label>
+    <input id="sa-big" type="text" class="amount" dir="ltr" inputmode="numeric" name="limit" value="{{ raw }}" autocomplete="off">{% if error %}<div class="field__error">{{ error }}</div>{% endif %}</div>
+  <div class="form__actions"><button type="submit" class="btn btn--primary">ذخیره</button></div></form>
+{% endblock %}

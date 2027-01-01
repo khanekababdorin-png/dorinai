@@ -13,7 +13,8 @@
 {% if may_upload %}
 <form method="post" enctype="multipart/form-data" class="card form narrow" novalidate data-sf-form data-max-mb="{{ max_mb }}" data-max-files="{{ max_files }}" data-login="{% url 'accounts:login' %}?next={{ request.path|urlencode }}">
   {% csrf_token %}
-  {% for e in errors %}<div class="msg msg--error">{{ e }}</div>{% endfor %}
+  {% if new_night %}<p><a class="btn btn--ghost btn--sm" href="{% url 'sales:analysis' %}?period=day&amp;date={{ new_night }}">دیدن تحلیل این شب</a></p>{% endif %}{# T-110 part D #}
+{% for e in errors %}<div class="msg msg--error">{{ e }}</div>{% endfor %}
   <div class="field"><label for="sf-files">یک یا چند فایل فروش (چند شب با هم هم می‌شود)</label>
     <input type="file" name="files" id="sf-files" data-no-dirty multiple required>
     <p class="sf-hint">فایل هر شب در «گزارش صندوق» همان روز، زیر «مصرف ذغال».</p>

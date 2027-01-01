@@ -106,6 +106,7 @@ class SalesFile(ReadResult):
     date_source = models.CharField("تاریخ از", max_length=8, choices=DateSource.choices, default=DateSource.PERSON)
     date_note = models.CharField("دلیل تاریخ", max_length=300, blank=True)       # why this date (owner only)
     suggest = models.JSONField("پیشنهاد برای مالک", default=dict, blank=True)    # {"day", "days": [[day, diff]]}
+    summed = models.BooleanField(default=False, editable=False)      # T-110 part D5: its small sums are stored (salesfiles.sums)
     flag = models.CharField("ناهمخوانی بعدی", max_length=300, blank=True)       # a later contradiction (owner only)
 
     class Meta:
@@ -168,6 +169,26 @@ class SalesRow(models.Model):
     class Meta:
         ordering = ["file", "line"]
         indexes = [models.Index(fields=["file", "code"])]
+
+
+class SalesItemSum(models.Model):
+    """T-110 part D5: the SALES of one item at one price in one file (salesfiles.sums is the one writer; never edited)."""
+    file = models.ForeignKey(SalesFile, on_delete=models.CASCADE, related_name="item_sums")
+    code = models.CharField(max_length=40)
+    name = models.CharField(max_length=200)
+    group = models.CharField(max_length=200, blank=True)
+    unit_price = models.BigIntegerField()
+    quantity = models.DecimalField(max_digits=16, decimal_places=3)
+    total = models.BigIntegerField()
+
+
+class SalesReceiptSum(models.Model):
+    """T-110 part D5: one receipt that is a sale: its total, quantity and the codes in it («|105|300|»)."""
+    file = models.ForeignKey(SalesFile, on_delete=models.CASCADE, related_name="receipt_sums")
+    invoice_no = models.CharField(max_length=40)
+    total = models.BigIntegerField()
+    quantity = models.DecimalField(max_digits=16, decimal_places=3)
+    codes = models.TextField()
 
 
 # ------------------------------------------------------------------ T-110 part B (D-130): missing invoice numbers

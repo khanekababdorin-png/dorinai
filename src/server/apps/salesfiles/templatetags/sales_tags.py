@@ -17,3 +17,9 @@ def bar(css, width):
 def qty(value):
     """A quantity in Persian digits: whole numbers without decimals, otherwise up to two decimals."""
     return "" if value is None else format_html('<span class="num" dir="ltr">{}</span>', fmt_qty(value))
+
+
+@register.filter
+def under(row, head):
+    """T-110 part D: the cells of a row with their column titles (a phone shows them as lines)."""
+    return list(zip(head, row))

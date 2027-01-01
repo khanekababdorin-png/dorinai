@@ -79,7 +79,7 @@ def of_files(files) -> dict:
     """{file id: Gaps} with one query for all of them."""
     ids = [f.pk for f in files]
     numbers = defaultdict(list)
-    for pk, no in SalesRow.objects.filter(file__in=ids).values_list("file_id", "invoice_no").distinct():
+    for pk, no in SalesRow.objects.filter(file__in=ids).order_by().values_list("file_id", "invoice_no").distinct():
         numbers[pk].append(no)
     return {pk: find(numbers[pk]) for pk in ids}
 

@@ -29,7 +29,7 @@ from django.utils import timezone
 from apps.branch.services import BusinessError
 from apps.core import appsettings, audit, jalali
 from apps.core.models import Location
-from . import dating, intake, names, sepidz
+from . import dating, intake, names, sepidz, sums
 from .models import DateSource, Kind, SalesDraft, SalesFile, SalesRow, SalesUploadRefusal
 
 log = logging.getLogger(__name__)
@@ -177,7 +177,8 @@ def _store(request, d, kind, start, written, journal, *, replace=None, held=Fals
         s.file.save(STORED_AS, f, save=False)
         written.append((s.file.storage, s.file.name))
         s.save()
-    SalesRow.objects.bulk_create([SalesRow(file=s, **r) for r in p.rows], batch_size=500)
+    rows = SalesRow.objects.bulk_create([SalesRow(file=s, **r) for r in p.rows], batch_size=500)
+    sums.write(s, rows)                    # T-110 part D5
     if old:
         old.replaced_by = s
         old.save(update_fields=["replaced_by"])

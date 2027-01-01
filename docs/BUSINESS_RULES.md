@@ -1248,3 +1248,9 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   about an exit, never a block, never a new right.
   (3) Dashboard: every number = the list it opens. Days before the first check day are not arrears. Owner's line: questions without
   an answer for 2 days, goods invoices without money for more than 3 days.
+* [DONE-REVIEW] (owner, D-130, T-110 part D, 1405/10/11 (2027-01-01)) **«تحلیل فروش» — 16 sections from the sales files** (owner +
+  partners). Opens on the 7 nights ending on the last night with a file, compared with the 7 nights before. (Supersedes «هفته = شنبه تا
+  جمعه» of D-111.) A sale = no staff row, no row and no receipt with total 0. Big order = above the owner's limit (start 10 million
+  toman). A missing file is «داده ثبت نشده», never 0; a comparison uses only nights that exist on both sides; a month file and night
+  files are never added. Each section has an on / off switch (owner only, also valid for partners): off = not shown, not calculated,
+  404 by address. Only the NUMBER of koobideh skewers leaves the dish analysis. Sales files still touch no account.

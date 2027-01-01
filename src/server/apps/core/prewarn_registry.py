@@ -151,7 +151,7 @@ REGISTRY = {
     # the owner's switch and the accountant's «کامل تا تاریخ»
     **_all(NONE, """warehouse:bought_void warehouse:bought_mark warehouse:bought_paper warehouse:bought_link
                     warehouse:bought_same warehouse:bought_setting warehouse:bought_upto
-                    accountant:start accountant:mark accountant:mark_invoice accountant:ask accountant:question_close"""),
+                    accountant:start accountant:mark accountant:mark_invoice accountant:ask accountant:question_close sales:analysis_settings"""),
 }
 
 

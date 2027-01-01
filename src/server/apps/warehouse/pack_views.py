@@ -77,7 +77,7 @@ def packs(request, ctx):
             {"item": str(r.item_id or ""), "first": r.first, "last": r.last, "code": r.code, "qty": f"{r.qty.normalize():f}"} for r in live]
         if not rows and p == svc.DISH:
             rows = [{"code": c, "qty": "1"} for c in svc.SUGGESTED]
-        rows = [{**r, "name": names.get(r.get("code", ""), "")} for r in rows] + [{} for _ in range(SPARE[p])]
+        rows = [{**r, "name": names.get(r.get("code", ""), "")} for r in rows] + [{} for _ in range(2 if live else SPARE[p])]
         boxes.append({"part": p, "title": TEXT[p][0], "hint": TEXT[p][1], "rows": rows, "filled": bool(live),
                       "error": error if p == part else "", "mode": mode if p == part else TODAY,
                       "versions": [{"from": v.effective_from, "by": v.created_by, "at": v.created_at} for v in rules.parts[p]]})

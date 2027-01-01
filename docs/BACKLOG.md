@@ -13,6 +13,10 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 
 ## 1. Owner actions on the server / Windows
 
+- [ ] **owner** — T-110 (D-130, version 2.2): when you say so, push the branch and tag `v2.2`; then `dorin-update` with the app stopped while migrating: 6 migrations (`accountant/0001`, `salesfiles/0007`, `0008`, `0009`, `warehouse/0018`, `0019`; no figure changes). Then `python manage.py sales_sums` must say «0 different».
+- [ ] **owner** — T-110: fill «انبار» → «کیسه و ظرف هر فاکتور» (bag, steps, skewers of the loose dishes); until then nothing is taken. The accountant sets «اولین روز بررسی» and, per branch, «فاکتورها تا تاریخ … کامل است»: without it every branch is «هنوز نهایی نیست» and is not compared.
+- [ ] **owner** — T-110: confirm the groups of «تحلیل فروش»: codes 300–399 = drinks, 200–299 = side dishes, the rest = main dishes.
+
 - [ ] **owner** — T-107a / T-107b (D-126, D-127): after the website task is on the server and you say «push»: update with the app STOPPED while migrating (stop → migrate → start the new code): 8 migrations (`core/0009`, `core/0010`, `branch/0033`, `branch/0034`, `finance/0009`, `parties/0016`, `parties/0017`, `central/0015`), no figure changes. Then run `python manage.py staff_settlement_report` once (read only) and send the two counts.
 - [ ] **owner** — T-107c (D-128): same update as T-107a / T-107b (app stopped while migrating): 2 more migrations (`salesfiles/0005`, `salesfiles/0006`; no figure changes; `0006` stores the day of the update). Then `python manage.py days_without_slips` once (read only) and send the counts.
 - [ ] **owner** — T-107d (D-129): same update as T-107a / b / c; no migration of its own. All 10 new migrations since 2524327 together: `branch/0033`, `branch/0034`, `central/0015`, `core/0009`, `core/0010`, `finance/0009`, `parties/0016`, `parties/0017`, `salesfiles/0005`, `salesfiles/0006`. Version shown afterwards: 2.1.
@@ -33,6 +37,9 @@ Status words: **owner** = waiting for the owner (action, check or decision) · *
 - [x] 1405/10/10 (2026-12-31, T-107c, D-128: no, the owner only) **owner** — T-107b: decide whether a branch manager / partner may still record a plain invoice («فاکتور بدون کالا») from the branch's own page «حساب با مرکزی» (today: yes, counted after central confirms).
 
 ## 2. Owner checks (phone 390px / desktop)
+- [ ] T-110 (version 2.2): real iPhone (Safari) and Android (Chrome) — the 3D display on the home page (tap a tower, week, month, drag, battery saver), «فاکتور خرید», the accountant's dashboard, «تحلیل فروش», «مقایسهٔ شعبه‌ها».
+- [ ] **proposed** — T-110: with the bag / container rules filled, warehouse pages need about 0.12–0.17 s more per branch and month of nights read; if the first counts get many months old, read only the nights after the last count on pages without a history.
+- [ ] **proposed** — T-110: request 27 (voice message) was left out on purpose by the prompt.
 - [ ] T-107d (D-129): real iPhone + Android — the warning window on a cash report, an expense, a purchase and a count («اصلاح» / «ثبت با همین مقدار»); «کل فیش» ≠ file and «عدد فایل را بگذار»; «هزینه‌ها» → «جمع پرداختی هر هزینه در ماه». Tell us if a limit warns too often.
 - [ ] T-109: after the next update, on the server and a real iPhone: home, warehouse and central open faster; tap a menu item (pressed + thin line), go back with the swipe: the line is gone.
 - [ ] **proposed** — T-109: staff lists read about 10 queries per person who left (`month_salary`); a batch over months is salary code: own task + finance-reviewer.

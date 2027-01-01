@@ -12,7 +12,7 @@
   <div class="card__head"><h2>{{ x.label }}</h2><span class="muted">{% for d in x.b.days %}{% if forloop.last %}تا شمارش {{ d|jdate }}{% endif %}{% endfor %}</span></div>
   {% for r in x.bars %}<details class="wh-cmp__bar"><summary><span>{{ r.label }}</span><svg viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect class="wh-cmp__bg" width="100" height="6"/><rect class="wh-cmp__{{ r.key }}" x="{{ r.x }}" width="{{ r.width }}" height="6"/></svg><strong>{{ r.text }}</strong></summary>
     <p>{% if r.key == "yield" %}مصرف فروش{% else %}{{ r.label }}{% endif %}: {{ r.value|rial }} ریال</p></details>
-  {% empty %}<p class="muted">{% if not x.b.lines %}برای این گروه در این بازه دو شمارش ثبت نشده است.{% elif x.b.incomplete %}ناقص{% else %}درصد ندارد{% endif %}</p>{% endfor %}
+  {% empty %}{% if not x.b.incomplete %}<p class="muted">{% if not x.b.lines %}برای این گروه در این بازه دو شمارش ثبت نشده است.{% else %}درصد ندارد{% endif %}</p>{% endif %}{% endfor %}
   {% if x.b.values.over %}<p class="sumline"><span class="sumline__label">اضافه</span><span class="sumline__amt is-good">{{ x.b.values.over|rial }} ریال</span></p>{% endif %}
   {% if x.b.estimate %}<p><small class="pill pill--quiet">تخمینی</small></p>{% endif %}
   {% if x.b.incomplete %}<p class="hint"><span class="pill pill--muted">ناقص</span> {{ x.b.incomplete|length|fa }} کالا در این عددها نیست: {{ x.b.reasons|join:"، " }}.</p>{% endif %}
@@ -22,7 +22,7 @@
   {% if x.rows %}<details class="wh-cmp__all"><summary>همهٔ کالاها</summary><ul class="wh-rows">{% for r in x.rows %}<li><details><summary class="sumline"><span class="sumline__label"><bdi>{{ r.x.name }}</bdi>{% if r.x.estimate %} <small class="pill pill--quiet">تخمینی</small>{% endif %}</span><span class="sumline__amt">{% if r.x.why %}<span class="muted">ناقص</span>{% elif r.over %}<span class="is-good">اضافه</span>{% else %}کسری {{ r.short }}{% endif %}</span></summary>
     {% if r.x.gap %}<p>ناقص: {{ r.x.gap }}</p>{% endif %}{% if r.x.why %}<p>{{ r.x.why }}</p>{% else %}<p>مصرف {{ r.use_text }} · {% if r.diff_text %}{% if r.over %}اضافه{% else %}کسری{% endif %} {{ r.diff_text }}{% else %}بدون کسری{% endif %} · ضایعات {{ r.waste_text }} ({{ r.waste }}) · بازدهی {{ r.yield }}</p>{% endif %}</details></li>{% endfor %}</ul></details>{% endif %}
 </section>{% endfor %}</div>
-{% if boxes %}<p class="hint">نوار کسری و ضایعات نسبت به بزرگ‌ترین عدد شعبه‌ها کشیده می‌شود. با زدن هر ردیف، مقدار را می‌بینید.</p>{% endif %}
+{% if bars %}<p class="hint">نوار کسری و ضایعات نسبت به بزرگ‌ترین عدد شعبه‌ها کشیده می‌شود. با زدن هر ردیف، مقدار را می‌بینید.</p>{% endif %}
 {% if boxes|length > 1 %}<section class="card" aria-labelledby="wh-gap"><div class="card__head"><h2 id="wh-gap">بیشترین تفاوت بین شعبه‌ها</h2></div>
   {% for g in gaps %}<details class="wh-cmp__gap"><summary class="sumline"><span class="sumline__label"><bdi>{{ g.name }}</bdi>{% if g.estimate %} <small class="pill pill--quiet">تخمینی</small>{% endif %}</span><span class="sumline__amt">{{ g.gap }} واحد درصد</span></summary>
     <ul>{% for c in g.cells %}<li>{{ c.label }}: کسری {{ c.short }}{% if c.amount %} ({% if c.over %}اضافه{% else %}کسری{% endif %} {{ c.amount }} از مصرف {{ c.use }}){% endif %}</li>{% endfor %}</ul></details>

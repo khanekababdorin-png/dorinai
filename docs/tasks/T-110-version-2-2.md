@@ -1,6 +1,6 @@
 # T-110 — Version 2.2 (owner's prompt: [version-2.2-prompt.md](version-2.2-prompt.md))
 
-Status: in progress. Decision D-130, history W-168. NOT pushed (owner says when). One commit per part.
+Status: review. Decision D-130, history W-168. NOT pushed (owner says when). One commit per part.
 
 | Part | What | State |
 |---|---|---|
@@ -8,10 +8,10 @@ Status: in progress. Decision D-130, history W-168. NOT pushed (owner says when)
 | B (25) | Missing invoice numbers | done |
 | C (24) | Accountant's «بررسی شد», «سؤال دارم», dashboard | done |
 | D (26) | Sales analysis | done |
-| F (29) | Bags and containers per invoice | open |
-| G (30) | Owner's warehouse comparison | open |
-| H (28) | 3D display of the sales analysis | open |
-| I | Version 2.2, checks, tag | open |
+| F (29) | Bags and containers per invoice | done |
+| G (30) | Owner's warehouse comparison | done |
+| H (28) | 3D display of the sales analysis | done |
+| I | Version 2.2, checks, tag | done |
 
 ## Part A — done
 * Rules: `warehouse/bought.py` (one place). Pages: `warehouse/bought_views.py`, address `/warehouse/<branch>/invoices/`. Records:
@@ -115,4 +115,12 @@ Choices made:
 3. The gold ring is hidden when not every night could be compared; the percentage then says «فقط شب‌های کامل».
 4. The first look of the week starts on Saturday, as in the sample.
 
-Next: part I.
+## Part I — done
+* Version 2.2 (`src/server/VERSION`). Separate test database with invented data: 30 addresses at 390, 820 and 1280 px as owner, partner, accountant,
+  central manager and a branch manager: nothing cut, no text under 16 px. Save, edit and the home display tried in a headless browser; void and
+  the other steps by the tests. check_balances 3144 figures (test data) and 3358 (PC dev DB): 0 different; check_links: 0 different.
+* Migrations tried on a copy first (forward and back). Times against v2.1 on the same invented data: within a few percent, ceilings not raised.
+* Not seen: a real phone, a real PostgreSQL, the server.
+
+## Result
+Full suite once (`manage.py test --parallel 8`): 1700 run, 1 skipped, 2 failed. (1) `branch.tests_t072` looked for the replaced 30-night list: test updated, green on its own. (2) `salesfiles.tests_t105 BackupMirrorTests`: Windows on this PC blocks PowerShell scripts; not from this task. check: no issues; makemigrations --check: no changes.

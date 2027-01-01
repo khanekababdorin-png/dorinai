@@ -12,11 +12,11 @@
   {% if b.part == "bag" %}<p class="hint">اگر کیسه در آنالیز یک غذا هم نوشته شده باشد، دو بار کم می‌شود؛ فقط یک جا بنویسید.</p>{% endif %}
   {% if b.error %}<div class="msg msg--error" role="alert">{{ b.error }}</div>{% endif %}
   {% for r in b.rows %}<div class="wh-pack__row wh-pack__row--{{ b.part }}">
-    {% if b.part == "box" %}<label>از چند سیخ<input name="first" value="{{ r.first|default_if_none:'' }}" inputmode="numeric" autocomplete="off"></label>
-    <label>تا چند سیخ<input name="last" value="{{ r.last|default_if_none:'' }}" inputmode="numeric" autocomplete="off"></label>{% endif %}
-    {% if b.part == "dish" %}<label>کد غذا<input name="code" value="{{ r.code }}" inputmode="numeric" autocomplete="off"></label><span class="wh-pack__name">{{ r.name }}</span>
+    {% if b.part == "box" %}<label>از چند سیخ<input type="text" name="first" value="{{ r.first|default_if_none:'' }}" inputmode="numeric" autocomplete="off"></label>
+    <label>تا چند سیخ<input type="text" name="last" value="{{ r.last|default_if_none:'' }}" inputmode="numeric" autocomplete="off"></label>{% endif %}
+    {% if b.part == "dish" %}<label>کد غذا<input type="text" name="code" value="{{ r.code }}" inputmode="numeric" autocomplete="off"></label><span class="wh-pack__name">{{ r.name }}</span>
     {% else %}<label>{% if b.part == "bag" %}کیسه{% else %}ظرف{% endif %}<select name="item"><option value="">—</option>{% for g, list in groups %}<optgroup label="{{ g.name }}">{% for i in list %}<option value="{{ i.id }}"{% if i.id == r.item %} selected{% endif %}>{{ i.name }} ({{ i.unit }})</option>{% endfor %}</optgroup>{% endfor %}</select></label>{% endif %}
-    <label>{% if b.part == "dish" %}سیخ{% else %}چند تا (یا گرم){% endif %}<input name="qty" value="{{ r.qty }}" inputmode="decimal" autocomplete="off"></label>
+    <label>{% if b.part == "dish" %}سیخ{% else %}چند تا (یا گرم){% endif %}<input type="text" name="qty" value="{{ r.qty }}" inputmode="decimal" autocomplete="off"></label>
   </div>{% endfor %}
   <fieldset class="chips-set"><legend>از کی حساب شود؟</legend><div class="chips">{% for c, l in modes %}<label class="chip"><input type="radio" name="mode" value="{{ c }}"{% if c == b.mode %} checked{% endif %}> {{ l }}</label>{% endfor %}</div></fieldset>
   <div class="form__actions"><button type="submit" class="btn btn--primary">ذخیره</button></div>

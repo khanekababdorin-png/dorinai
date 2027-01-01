@@ -291,5 +291,5 @@ def page(request, ctx):
         {"label": access.place_label(b.place), "short": _fa(x.rates["short"]), "amount": x.text(x.net) if x.net else "", "over": x.net > 0,
          "use": x.text(x.use)} for b, x in g["cells"]]} for g in gaps]
     return render(request, "warehouse/compare.html", {
-        **ctx, "boxes": boxes, "others": [access.place_label(p) for p in others], "gaps": shown, "tabs": tabs, "group": group, "mode": mode,
+        **ctx, "boxes": boxes, "others": [access.place_label(p) for p in others], "gaps": shown, "bars": any(x["bars"] for x in boxes), "tabs": tabs, "group": group, "mode": mode,
         "modes": MODES, "back": reverse("warehouse:home")})

@@ -9,7 +9,7 @@ of central to a supplier (owner, the central side, or a manager for the ticked o
 staff paid from a branch (who may open that person's page)."""
 from apps.core import jalali, prewarn
 from apps.core.money import format_amount
-from apps.core.prewarn import LIMITS, Warn
+from apps.core.prewarn import LIMITS, Warn, against, rial
 
 
 def _some(*warns):
@@ -28,7 +28,9 @@ def balance(source, day, amount, what):
     left = available_balance(source, day)
     if left < 0:
         return Warn("balance", f"این {what} ({_rial(amount)}) بیشتر از موجودی «{source.name}» ({_rial(left + amount)}) "
-                               f"است؛ موجودی منفی می‌شود.", "amount")
+                               f"است؛ موجودی منفی می‌شود.", "amount",
+                    ((f"این {what}", rial(amount)), (f"موجودی «{source.name}» در آن لحظه", rial(left + amount)),
+                     ("بیشتر از موجودی", rial(-left))))
     return None
 
 
@@ -39,7 +41,9 @@ def _duplicate(location, day, source, amount, exclude):
         return None
     d = dups[0]
     return Warn("duplicate", f"احتمالاً این هزینه قبلاً ثبت شده است: «{d.description}» {_rial(d.amount)}، همان روز و همان "
-                             f"کارت، ثبت {d.created_by.label if d.created_by else ''}.", "amount")
+                             f"کارت، ثبت {d.created_by.label if d.created_by else ''}.", "amount",
+                (("این مبلغ", rial(amount)), ("ثبت قبلی", f"«{d.description}»، {rial(d.amount)}"),
+                 ("ثبت‌کننده‌ی قبلی", d.created_by.label if d.created_by else "—")))
 
 
 def expense(location, source, day, amount, category="", description="", exclude=None):
@@ -62,6 +66,12 @@ def partner_exit(user, location, source, day, amount, title, exclude=None):
                  balance(source, day, amount, "خروج"), prewarn.old_day(day))
 
 
+def _over(what, amount, label, before, over):
+    """The facts of «more than the debt»: no debt before (or a credit) is said as such."""
+    had = rial(before) if before > 0 else "بدهی نبود" + (f" ({rial(-before)} طلب)" if before < 0 else "")
+    return (f"این {what}", rial(amount)), (label, had), ("بیشتر از بدهی", rial(over))
+
+
 def supplier_side(acc, amount, what="پرداخت", sees=True):
     """A payment / return larger than our debt to the supplier (the ONE account calculation)."""
     from apps.parties.services import account
@@ -71,9 +81,10 @@ def supplier_side(acc, amount, what="پرداخت", sees=True):
     if after is None or after >= 0:
         return None
     before, name = after + amount, acc.counterparty.name
+    facts = _over(what, amount, f"بدهی ما به «{name}» در آن لحظه", before, -after)
     if before > 0:
-        return Warn("over_debt", f"این {what} ({_rial(amount)}) بیشتر از بدهی ما به «{name}» ({_rial(before)}) است.", "amount")
-    return Warn("over_debt", f"ما به «{name}» بدهی نداریم؛ با این {what} او {_rial(-after)} به ما بدهکار می‌شود.", "amount")
+        return Warn("over_debt", f"این {what} ({_rial(amount)}) بیشتر از بدهی ما به «{name}» ({_rial(before)}) است.", "amount", facts)
+    return Warn("over_debt", f"ما به «{name}» بدهی نداریم؛ با این {what} او {_rial(-after)} به ما بدهکار می‌شود.", "amount", facts)
 
 
 def sees_debt(user, location, acc):
@@ -83,6 +94,11 @@ def sees_debt(user, location, acc):
             or acc.counterparty_id in manager_central_debts(user, location))
 
 
+def _same_day(what, amount, old):
+    who = getattr(old, "created_by", None)
+    return (f"این {what}", rial(amount)), (f"{what} قبلی همان روز", rial(old.amount)), ("ثبت‌کننده‌ی قبلی", who.label if who else "—")
+
+
 def supplier(user, location, source, day, amount, acc, exclude=None):
     """A payment to a supplier: from a card, on the branch's own account or on the central one."""
     from apps.parties.models import CounterpartyEntry
@@ -90,7 +106,8 @@ def supplier(user, location, source, day, amount, acc, exclude=None):
     if not acc.is_central:
         old = (CounterpartyEntry.objects.filter(account=acc, kind=CounterpartyEntry.Kind.PAYMENT, entry_date=day,
                                                 amount=amount, is_void=False, soft=False).exclude(pk=exclude).first())
-        dup = old and Warn("duplicate", f"همین روز یک پرداخت {_rial(amount)} به «{acc.counterparty.name}» ثبت شده است.", "amount")
+        dup = old and Warn("duplicate", f"همین روز یک پرداخت {_rial(amount)} به «{acc.counterparty.name}» ثبت شده است.", "amount",
+                          _same_day("پرداخت", amount, old))
     return _some(supplier_side(acc, amount, sees=sees_debt(user, location, acc)), dup,
                  central_debt(location, amount) if acc.is_central else None,
                  balance(source, day, amount, "پرداخت"), prewarn.old_day(day))
@@ -103,9 +120,10 @@ def central_debt(location, amount, what="پرداخت"):
     if not amount or after >= 0:
         return None
     before = after + amount
+    facts = _over(what, amount, "بدهی شعبه به مرکزی در آن لحظه", before, -after)
     if before > 0:
-        return Warn("over_debt", f"این {what} ({_rial(amount)}) بیشتر از بدهی شعبه به مرکزی ({_rial(before)}) است.", "amount")
-    return Warn("over_debt", f"شعبه به مرکزی بدهی ندارد؛ با این {what} طلب شعبه {_rial(-after)} می‌شود.", "amount")
+        return Warn("over_debt", f"این {what} ({_rial(amount)}) بیشتر از بدهی شعبه به مرکزی ({_rial(before)}) است.", "amount", facts)
+    return Warn("over_debt", f"شعبه به مرکزی بدهی ندارد؛ با این {what} طلب شعبه {_rial(-after)} می‌شود.", "amount", facts)
 
 
 def central_payment(location, day, amount, expense=None):
@@ -125,9 +143,12 @@ def central_invoice(location, inv, day, amount, ref=""):
     ref = (ref or "").strip()
     same = qs.filter(external_ref=ref).first() if ref and dup is None else None
     return _some(prewarn.far_from_usual(amount, hist, what="مبلغ این فاکتور"),
-                 dup and Warn("duplicate", f"همین روز یک فاکتور {_rial(amount)} برای این شعبه ثبت شده است.", "amount"),
+                 dup and Warn("duplicate", f"همین روز یک فاکتور {_rial(amount)} برای این شعبه ثبت شده است.", "amount",
+                             _same_day("فاکتور", amount, dup)),
                  same and Warn("duplicate", f"فاکتور شماره‌ی «{ref}» قبلاً برای این شعبه ثبت شده است ({_rial(same.amount)}، "
-                                            f"{jalali.format_date(same.invoice_date)}).", "external_ref"),
+                                            f"{jalali.format_date(same.invoice_date)}).", "external_ref",
+                              ((f"این فاکتور، شماره «{ref}»", rial(amount)),
+                               ("فاکتور قبلی با همین شماره", f"{rial(same.amount)}، {jalali.format_date(same.invoice_date)}"))),
                  prewarn.old_day(day))
 
 
@@ -135,9 +156,10 @@ def central_return(location, ret):
     from apps.central.models import CentralReturn
     hist = prewarn.recent(CentralReturn.objects.filter(location=location, is_void=False).exclude(pk=ret.pk), "return_date")
     dup = CentralReturn.objects.filter(location=location, is_void=False, return_date=ret.return_date, amount=ret.amount,
-                                       stock_item=ret.stock_item).exclude(pk=ret.pk).exists()
+                                       stock_item=ret.stock_item).exclude(pk=ret.pk).first()
     return _some(prewarn.far_from_usual(ret.amount, hist, what="مبلغ این برگشت"),
-                 dup and Warn("duplicate", f"همین روز یک برگشت {_rial(ret.amount)} ثبت شده است.", "amount"),
+                 dup and Warn("duplicate", f"همین روز یک برگشت {_rial(ret.amount)} ثبت شده است.", "amount",
+                             _same_day("برگشت", ret.amount, dup)),
                  central_debt(location, ret.amount, "برگشت"), prewarn.old_day(ret.return_date))
 
 
@@ -158,7 +180,9 @@ def staff(user, employee, rows, notes):
     sees = user.can_view_location(employee.location)
     said = [n for n in notes if n.startswith(ALERT)]
     out = [Warn("staff", _before(n) if sees else "این پرداخت بیشتر از حقوق قابل پرداخت این شخص است، یا بعد از آن چیز کمی "
-                                                 "از حقوقش می‌ماند.", "amount") for n in (said if sees else said[:1])]
+                                                 "از حقوقش می‌ماند.", "amount",
+                (("این پرداخت", rial(total)),) + tuple(("حساب حقوق در آن لحظه", _before(x)) for x in ([n] if sees else said)))
+           for n in (said if sees else said[:1])]
     return out + _some(_duplicate(first.location, first.expense_date, first.payment_source, first.amount, first.pk),
                        balance(first.payment_source, first.expense_date, total, "پرداخت"), prewarn.old_day(first.expense_date))
 
@@ -224,7 +248,8 @@ def adjustment(row):
                                            is_void=False).exclude(pk=row.pk).exists()
     return _some(row.amount and pay and row.amount >= pay and Warn(
                      "amount_far", f"این {row.get_kind_display()} ({_rial(row.amount)}) از حقوق یک ماه او ({_rial(pay)}) کمتر "
-                                   f"نیست؛ شاید یک صفر اضافه.", "amount"),
+                                   f"نیست؛ شاید یک صفر اضافه.", "amount",
+                     against(f"این {row.get_kind_display()}", row.amount, "حقوق یک ماه او", pay)),
                  twin and Warn("duplicate", f"همین {row.get_kind_display()} برای همین روز ثبت شده است.", "amount"))
 
 
@@ -260,8 +285,9 @@ def cash_report(location, day, before):
         if before.get(shift) == (reg, slips) or reg is None or not slips or slips < 0:
             continue
         if abs(reg - slips) * LIMITS["cash_part"] >= slips:
+            facts = against(f"کل صندوق، {COL_LABELS[shift]}", reg, "کل فیش", slips)
             out.append(Warn("cash_far", f"{COL_LABELS[shift]}: «کل صندوق» ({_rial(reg)}) با «کل فیش» ({_rial(slips)}) خیلی فرق "
-                                        f"دارد؛ شاید یک مبلغ جا مانده یا یک صفر اشتباه است.", "cash"))
+                                        f"دارد؛ شاید یک مبلغ جا مانده یا یک صفر اشتباه است.", "cash", facts))
     return out + _some(prewarn.old_day(day) if not before else None)
 
 

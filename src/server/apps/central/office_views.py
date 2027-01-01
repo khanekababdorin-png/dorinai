@@ -192,7 +192,7 @@ def _sale_save(request, loc, inv=None, propose=False):
             if old is not None:
                 warns = prewarn.changed({**old, "qty": None}, {"final_amount": target.amount, "invoice_date": day,
                                                                "qty": True if moved else None}, warns)
-            prewarn.saved(request, target if not propose else inv, warns, loc)
+            prewarn.saved(request, target if not propose else inv, warns, loc, entered=doc if propose else None)
         return doc, None
     except (BusinessError, pricing.LineError) as e:
         return None, str(e)
@@ -301,14 +301,15 @@ def invoice_edit(request, code, pk):
     if request.method == "POST" and form.is_valid():
         try:
             with transaction.atomic():
+                asked = None
                 if propose:
                     data = {k: form.cleaned_data[k] for k in services.CENTRAL_INVOICE_FIELDS}
                     if inv.created_side == CentralInvoice.Side.CENTRAL:      # its description follows the number
                         data["description"] = services.central_description(data)
-                    services.propose_change(request, inv, data)
+                    asked = services.propose_change(request, inv, data)
                 else:
                     services.save_central_invoice(request, location=loc, invoice=inv, data=form.cleaned_data)
-                prewarn.saved(request, inv, invoice_warns(loc, inv, form.cleaned_data, form.initial, True), loc)
+                prewarn.saved(request, inv, invoice_warns(loc, inv, form.cleaned_data, form.initial, True), loc, entered=asked)
         except BusinessError as e:
             form.add_error(None, str(e))
         else:

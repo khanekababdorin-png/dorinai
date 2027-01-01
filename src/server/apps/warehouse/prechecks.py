@@ -10,7 +10,7 @@ from decimal import Decimal
 
 from apps.core import jalali, prewarn
 from apps.core.money import format_amount
-from apps.core.prewarn import LIMITS, Warn
+from apps.core.prewarn import LIMITS, Warn, against, rial
 
 
 def _some(*warns):
@@ -41,7 +41,8 @@ def qty_far(item, qty, history, *, what="مقدار", field="qty"):
         word, tail = "خیلی کمتر از", "شاید تعداد بسته به‌جای واحد نوشته شده"
     else:
         return None
-    return Warn("qty_far", f"{what} «{item.name}» ({_amount(item, qty)}) {word} همیشه ({_amount(item, u)}) است؛ {tail}.", field)
+    return Warn("qty_far", f"{what} «{item.name}» ({_amount(item, qty)}) {word} همیشه ({_amount(item, u)}) است؛ {tail}.", field,
+                against(f"{what} «{item.name}»", Decimal(qty), "معمول همیشه", u, lambda x: _amount(item, x)))
 
 
 def _stock(place, item, day):
@@ -65,7 +66,10 @@ def leaves_stock(user, place, item, day, qty, what, *, counted=True, field="qty"
     text = f"با این {what} موجودی «{item.name}» منفی می‌شود"
     if access.can_open(user, "stock", place):
         text += f" (موجودی {_amount(item, left + qty)})" if left + qty > 0 else " (موجودی ندارد)"
-    return [Warn("stock_negative", text + ".", field)]
+    return [Warn("stock_negative", text + ".", field,
+                 ((f"{what} «{item.name}»", _amount(item, qty)),
+                  ("موجودی در آن لحظه", _amount(item, left + qty) if left + qty else "موجودی نداشت"),
+                  ("بیشتر از موجودی", _amount(item, -left))))]
 
 
 def supplier_return(user, entry):
@@ -95,7 +99,8 @@ def loan(user, row, qty=None, day=None):
         if qty >= u * LIMITS["qty_times"] or qty * LIMITS["qty_times"] <= u:
             word = "بیشتر" if qty > u else "کمتر"
             out.append(Warn("qty_far", f"مقدار «{row.goods}» ({format_qty(qty)} {row.unit}) خیلی {word} از همیشه "
-                                       f"({format_qty(u)} {row.unit}) است.", "quantity"))
+                                       f"({format_qty(u)} {row.unit}) است.", "quantity",
+                            against(f"قرض «{row.goods}»", qty, "معمول همیشه", u, lambda x: f"{format_qty(x)} {row.unit}")))
     if same.filter(lender=row.lender, borrower=row.borrower, loan_date=day, quantity=qty).exists():
         out.append(Warn("duplicate", f"همین روز همین قرض ({row.goods}، {format_qty(qty)} {row.unit}) ثبت شده است.", "quantity"))
     # a pending loan is not in the stock yet; an approved one being changed already is (with its old amount)
@@ -121,7 +126,8 @@ def back_waste(w):
                 .order_by("-day", "-pk").values_list("kg", flat=True)[:LIMITS["history_max"]])
     far = None
     if len(hist) >= LIMITS["min_history"] and w.kg >= median(hist) * LIMITS["qty_times"]:
-        far = Warn("qty_far", f"پشت‌چرخی ({_num(w.kg)} کیلو) خیلی بیشتر از همیشه ({_num(median(hist))} کیلو) است.", "kg")
+        far = Warn("qty_far", f"پشت‌چرخی ({_num(w.kg)} کیلو) خیلی بیشتر از همیشه ({_num(median(hist))} کیلو) است.", "kg",
+                   against("پشت‌چرخی", w.kg, "معمول همیشه", median(hist), lambda x: f"{_num(x)} کیلو"))
     twin = BackWaste.objects.filter(location=w.location, is_void=False, day=w.day, kg=w.kg).exclude(pk=w.pk).exists()
     return _some(far, twin and Warn("duplicate", f"همین روز {_num(w.kg)} کیلو پشت‌چرخی ثبت شده است.", "kg"),
                  prewarn.old_day(w.day, field="day"))
@@ -152,7 +158,8 @@ def counts(user, place, day, done):
         text = (f"«{c.item.name}» صفر نوشته شده، ولی باید موجودی{shown} داشته باشد." if empty else
                 f"شمارش «{c.item.name}» ({_amount(c.item, typed)}) با موجودی حساب‌شده{shown} خیلی فرق دارد؛ بسته و واحد را "
                 f"یک بار دیگر ببینید.")
-        out.append(Warn("count_far", text, f"q-{c.item_id}"))
+        out.append(Warn("count_far", text, f"q-{c.item_id}", against(f"شمارش «{c.item.name}»", typed, "موجودی حساب‌شده در آن لحظه",
+                                                                     before, lambda x, i=c.item: _amount(i, x))))
     return out + _some(prewarn.old_day(day, field="day"))
 
 
@@ -173,7 +180,8 @@ def purchase(p, user):
             if pricing.beyond_lock(now, ref):
                 out.append(Warn("price_far", f"قیمت هر {l.item.unit_word} «{l.item.name}» ({format_amount(now)} ریال) بیش از "
                                              f"{jalali.to_fa_digits(pricing.LOCK_PERCENT)}٪ با قیمت قبلی ({format_amount(ref)} "
-                                             f"ریال) فرق دارد.", "price"))
+                                             f"ریال) فرق دارد.", "price",
+                                against(f"قیمت هر {l.item.unit_word} «{l.item.name}»", now, "قیمت قبلی", ref)))
         hist = (PurchaseLine.live().filter(item=l.item, parent__isnull=True).exclude(purchase=p)
                 .order_by("-purchase__entry__entry_date", "-pk").values_list("qty", flat=True))
         out.append(qty_far(l.item, l.qty, hist, what="مقدار خرید"))
@@ -214,7 +222,8 @@ def sale(user, inv, lines, day, *, counted=True, items=None):
                  prewarn.far_from_one(inv.amount, inv.computed_amount, what="مبلغ نوشته‌شده", field="final_amount",
                                       times=LIMITS["price_times"], than="مبلغ محاسبه‌شده"),
                  twin and Warn("duplicate", f"همین روز یک فاکتور کالا با همین مبلغ ({format_amount(inv.amount)} ریال) برای این "
-                                            f"شعبه ثبت شده است.", "invoice_date"),
+                                            f"شعبه ثبت شده است.", "invoice_date",
+                              (("این فاکتور", rial(inv.amount)), ("فاکتور قبلی همان روز", rial(inv.amount)))),
                  prewarn.old_day(day, field="invoice_date"))
 
 
@@ -232,7 +241,8 @@ def similar_name(name, names, what="کالایی"):
         if not f or not flat:
             continue
         if f == flat or SequenceMatcher(None, f, flat).ratio() >= LIMITS["name_alike"]:
-            return Warn("similar", f"{what} با نام نزدیک به این از قبل هست: «{other}». اگر همان است، دوباره تعریف نکنید.", "name")
+            return Warn("similar", f"{what} با نام نزدیک به این از قبل هست: «{other}». اگر همان است، دوباره تعریف نکنید.", "name",
+                        (("نام نوشته‌شده", name), ("نام موجود", other)))
     return None
 
 
@@ -241,7 +251,8 @@ def _size(now, before, label, field):
         return None
     now, before, t = Decimal(now), Decimal(before), LIMITS["size_times"]
     if now >= before * t or now * t <= before:
-        return Warn("size_far", f"{label} ({_num(now)}) خیلی {'بیشتر' if now > before else 'کمتر'} از قبل ({_num(before)}) است.", field)
+        return Warn("size_far", f"{label} ({_num(now)}) خیلی {'بیشتر' if now > before else 'کمتر'} از قبل ({_num(before)}) است.", field,
+                    against(label, now, "مقدار قبلی", before, _num))
     return None
 
 
@@ -305,7 +316,7 @@ def _below_purchase(user, it, version, today, pricing):
         text += f" ({format_amount(sale_)} ریال) کمتر از قیمت خریدش ({format_amount(inp.purchase)} ریال) است."
     else:
         text += " کمتر از قیمت خریدش می‌شود."
-    return Warn("below_cost", text, "purchase_price")
+    return Warn("below_cost", text, "purchase_price", against(f"قیمت فروش «{it.name}»", sale_, "قیمت خرید", inp.purchase))
 
 
 def factor(it, before):
@@ -316,7 +327,8 @@ def factor(it, before):
 def dish_rows(rows):
     """T-094 / T-095: 1 gram, kilo typed as gram, too many pieces (dishes.odd_rows). The same item twice stays a block."""
     from . import dishes
-    return [Warn("dish_row", f"ردیف {jalali.to_fa_digits(n)}: {t}؛ مقدار درست است؟", f"r-{n - 1}-qty")
+    return [Warn("dish_row", f"ردیف {jalali.to_fa_digits(n)}: {t}؛ مقدار درست است؟", f"r-{n - 1}-qty",
+                 ((f"ردیف {jalali.to_fa_digits(n)}", t),))
             for n, t in dishes.odd_rows(rows)]
 
 
@@ -327,7 +339,9 @@ def pack_rows(rows):
             return r.qty > 10
         return r.qty > 20 if r.item.is_piece else not 2 <= r.qty <= 500
     return [Warn("pack_row", f"ردیف {jalali.to_fa_digits(n)}: {jalali.to_fa_digits(f'{r.qty.normalize():f}')} "
-                 f"{'سیخ' if r.item is None else 'عدد' if r.item.is_piece else 'گرم'} برای یک بار؛ درست است؟", "qty")
+                 f"{'سیخ' if r.item is None else 'عدد' if r.item.is_piece else 'گرم'} برای یک بار؛ درست است؟", "qty",
+                 ((f"ردیف {jalali.to_fa_digits(n)}، {r.item.name if r.item is not None else 'سیخ'}",
+                   f"{_num(r.qty)} {'سیخ' if r.item is None else 'عدد' if r.item.is_piece else 'گرم'} برای یک بار"),))
             for n, r in enumerate(rows, 1) if odd(r)]
 
 
@@ -369,13 +383,16 @@ def _twin(inv, goods):
         same = "با همین مبلغ" if x.total == inv.total else "با همین کالا و مقدار" if goods_of(x) == goods else ""
         if same:
             return Warn("duplicate", f"فاکتور «{x.supplier}» ({jalali.format_date(x.invoice_date)}، {format_amount(x.total)} ریال، ثبت "
-                                     f"{x.created_by.label}) {same} هست. {tail}", "invoice_date")
+                                     f"{x.created_by.label}) {same} هست. {tail}", "invoice_date",
+                        (("این فاکتور", rial(inv.total)), ("فاکتور شبیه", f"«{x.supplier}»، {rial(x.total)}، {jalali.format_date(x.invoice_date)}"),
+                         ("ثبت‌کننده‌ی قبلی", x.created_by.label)))
     if inv.account_id:
         e = (CounterpartyEntry.objects.filter(account=inv.account_id, kind=CounterpartyEntry.Kind.INVOICE, is_void=False,
                                               amount=inv.total, entry_date__range=span).exclude(pk=inv.entry_id).order_by("pk").first())
         if e is not None:
             return Warn("duplicate", f"در حساب «{inv.supplier}» یک فاکتور {format_amount(e.amount)} ریالی "
-                                     f"({jalali.format_date(e.entry_date)}) هست. {tail}", "invoice_date")
+                                     f"({jalali.format_date(e.entry_date)}) هست. {tail}", "invoice_date",
+                        (("این فاکتور", rial(inv.total)), (f"در حساب «{inv.supplier}»", f"{rial(e.amount)}، {jalali.format_date(e.entry_date)}")))
     return None
 
 

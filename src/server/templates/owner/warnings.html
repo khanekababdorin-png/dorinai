@@ -2,16 +2,41 @@
 {% load fa %}
 {% block title %}ثبت با وجود هشدار{% endblock %}
 {% block content %}
-{# T-104 part 3e (owner only, D-123): records saved in spite of a warning before saving (apps/core/prewarn.py) #}
+{# T-104 part 3e, T-111 (owner only, D-123, request 38): records saved in spite of a warning (apps/owner/warned.py) #}
 <div class="page-head"><h1>ثبت با وجود هشدار</h1>{% url 'owner:dashboard' as back %}{% include "branch/_back.html" with url=back %}</div>
-{% if unseen %}<form method="post" class="card form narrow">{% csrf_token %}
-  <p>{{ unseen|fa }} مورد تازه.</p>
-  <div class="form__actions"><button type="submit" class="btn btn--primary">دیدم</button></div></form>{% endif %}
-<section class="card"><ol class="timeline" aria-label="جدیدترین بالا">
-  {% for r in rows %}<li class="tl{% if r.is_new %} tl--wait{% else %} tl--off{% endif %}">
-    <span class="tl__date">{{ r.created_at|jdatetime }}</span>
-    <span class="tl__what">{% if r.location %}{{ r.location.name }} — {% endif %}{{ r.actor.label|default:r.actor_username }}</span>
-    <ul class="prewarn__list">{% for t in r.after.warnings %}<li>{{ t }}</li>{% endfor %}</ul>
-  </li>{% empty %}<li class="muted">موردی نیست.</li>{% endfor %}
-</ol></section>
+<nav class="subtabs" aria-label="فهرست">
+  <a href="{% url 'owner:warnings' %}"{% if not old %} class="is-active" aria-current="page"{% endif %}>منتظر دیدن</a>
+  <a href="{% url 'owner:warnings' %}?seen=1"{% if old %} class="is-active" aria-current="page"{% endif %}>دیده‌شده‌ها</a>
+</nav>
+{% if not old and rows %}<p class="wn-note">«دیدم» هیچ عددی را تغییر نمی‌دهد؛ فقط مورد را به «دیده‌شده‌ها» می‌برد.</p>{% endif %}
+{% for r in rows %}
+<article class="card wn" id="w-{{ r.pk }}">
+  <header class="wn__head">
+    <h2 class="wn__what">{{ r.kind }}{% if r.title %}<bdi class="wn__title">{{ r.title }}</bdi>{% endif %}</h2>
+    {% if r.amount is not None %}<strong class="wn__amt">{{ r.amount|rial }} <small>ریال</small></strong>
+    {% elif r.qty %}<strong class="wn__amt">{{ r.qty }}</strong>
+    {% elif r.unsure %}<span class="missing">مبلغ: آن زمان ثبت نشده</span>{% endif %}
+  </header>
+  <p class="wn__facts">
+    <span>{{ r.place }}</span>{% if r.card %}<span>{{ r.card }}</span>{% endif %}
+    {% if r.day %}<span>روز {{ r.day|jdate:"weekday" }}</span>{% elif r.unsure %}<span>روز: آن زمان ثبت نشده</span>{% endif %}
+  </p>
+  <p class="wn__who">{% if r.was_edit %}اصلاح{% else %}ثبت{% endif %}: <b>{{ r.who }}</b>، {{ r.when|jdatetime }}{% if r.first %}<br>ثبت اول: <b>{{ r.first }}</b>، {{ r.first_at|jdatetime }}{% endif %}</p>
+  {% for w in r.warnings %}<section class="wn__warn">
+    <h3>{{ w.text }}</h3>
+    {% if w.facts %}<dl>{% for f in w.facts %}<div><dt>{{ f.0 }}</dt><dd>{{ f.1 }}</dd></div>{% endfor %}</dl>
+    {% elif w.missing %}<p>عددهای این هشدار آن زمان ثبت نشده است.</p>{% endif %}
+  </section>{% endfor %}
+  {% for l in r.later %}<p class="wn__later {{ l.css }}">{{ l.text }}{% if l.now %}<br>اکنون: <b>{{ l.now }}</b>{% endif %}</p>{% endfor %}
+  <div class="wn__act">
+    {% if r.open %}<a class="btn btn--ghost" href="{% url 'owner:warning_open' r.pk %}">باز کردن ثبت</a>{% endif %}
+    {% if not old %}<form method="post">{% csrf_token %}<input type="hidden" name="id" value="{{ r.pk }}"><input type="hidden" name="page" value="{{ page.number }}">
+      <button type="submit" class="btn btn--primary">درست است، دیدم</button></form>{% endif %}
+  </div>
+</article>
+{% empty %}<p class="card muted">{% if old %}هنوز موردی دیده نشده است.{% else %}موردی منتظر دیدن نیست.{% endif %}</p>{% endfor %}
+{% if page.paginator.num_pages > 1 %}<nav class="btn-row" aria-label="صفحه‌ها">
+  {% if page.has_previous %}<a class="btn btn--ghost" href="?{% if old %}seen=1&amp;{% endif %}page={{ page.previous_page_number }}">جدیدتر</a>{% endif %}
+  {% if page.has_next %}<a class="btn btn--ghost" href="?{% if old %}seen=1&amp;{% endif %}page={{ page.next_page_number }}">قدیمی‌تر</a>{% endif %}
+</nav>{% endif %}
 {% endblock %}

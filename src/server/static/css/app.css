@@ -2047,3 +2047,29 @@ input.amount--big { font-size: var(--t-big); font-weight: 900; min-height: 58px;
 .wh-cmp__bg{fill:var(--line)}
 .wh-cmp__short{fill:#b3261e}.wh-cmp__waste{fill:var(--gold)}.wh-cmp__yield{fill:#2e7d4f}
 .wh-cmp__all>summary,.wh-cmp__gap>summary,.wh-cmp .wh-rows summary{min-height:44px;cursor:pointer}
+
+/* T-111 (request 38): «ثبت با وجود هشدار» — one card per item, the entered figure beside the usual one */
+.wn-back { margin: 0 0 12px; }
+.wn-note { margin: 12px 2px; font-size: 1rem; color: var(--ink-2); }
+.wn { padding: 16px; margin-block: 0 14px; font-size: 1rem; scroll-margin-top: 12px; }
+.wn:target { outline: 3px solid var(--gold); }
+.wn p { margin: 6px 0 0; }
+.wn__head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
+.wn__what { margin: 0; font-size: 1.05rem; color: var(--ruby-800); min-width: 0; overflow-wrap: anywhere; }
+.wn__title { display: block; font-size: 1.2rem; color: var(--ink); }
+.wn__amt { font-size: var(--t-amount); font-weight: 800; white-space: nowrap; }
+.wn__amt small { font-size: 1rem; font-weight: 600; }
+.wn__facts { display: flex; flex-wrap: wrap; gap: 4px 18px; font-weight: 700; }
+.wn__who { color: var(--ink-2); }
+.wn__warn { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: var(--gold-soft); border-inline-start: 4px solid var(--gold); }
+.wn__warn h3 { margin: 0; font-size: 1.05rem; color: #6b4e1f; overflow-wrap: anywhere; }
+.wn__warn dl { margin: 6px 0 0; }
+.wn__warn dl > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 14px; padding: 5px 0; border-top: 1px solid rgba(107, 78, 31, .25); }
+.wn__warn dt { min-width: 0; overflow-wrap: anywhere; }
+.wn__warn dd { margin: 0; margin-inline-start: auto; font-size: 1.1rem; font-weight: 800; overflow-wrap: anywhere; }
+.wn__later { padding: 8px 12px; border-radius: 10px; background: #f3f0f8; color: #4a3b66; font-weight: 700; }
+.wn__later.is-off { background: #f1eeec; color: #5e4d51; }
+.wn__act { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.wn__act form { margin: 0; display: flex; }
+.wn__act .btn { min-height: 44px; }
+@media (max-width: 480px) { .wn__act > * { flex: 1 1 140px; } .wn__act .btn { width: 100%; justify-content: center; } }

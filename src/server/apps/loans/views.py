@@ -147,12 +147,13 @@ def edit(request, code, kind, pk):
             old = {"qty": services.parse_qty(obj.quantity), "date": getattr(obj, fields[0])}
             new = {"qty": services.parse_qty(form.cleaned_data["quantity"]), "date": form.cleaned_data[fields[0]]}
             with transaction.atomic():
+                asked = None
                 if after_approval:
-                    services.request_change(request, obj, p, GoodsLoanChange.Kind.EDIT, form.cleaned_data)
+                    asked = services.request_change(request, obj, p, GoodsLoanChange.Kind.EDIT, form.cleaned_data)
                 else:
                     services.edit_pending(request, obj, p, form.cleaned_data)
                 warns = [] if kind == "return" else prechecks.loan(request.user, obj, new["qty"], new["date"])
-                prewarn.saved(request, obj, prewarn.changed(old, new, warns), p)                      # T-107d (D-129)
+                prewarn.saved(request, obj, prewarn.changed(old, new, warns), p, entered=asked)                      # T-107d (D-129)
         except BusinessError as e:
             form.add_error(None, str(e))
         else:

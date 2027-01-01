@@ -120,19 +120,41 @@ def audit_log(request):
 
 @owner_required
 def warnings_page(request):
-    """T-104 part 3e (owner, D-123): records saved in spite of a warning (core.prewarn) — which warning, who, when.
-    «دیدم» (POST) removes the line from «منتظر شما»; the list stays in the edit log."""
-    from apps.core import prewarn
-    from apps.core.models import AuditLog
+    """T-104 part 3e, T-111 (owner, D-123, request 38): records saved in spite of a warning — what was entered, the figures
+    of every warning, what happened later (apps.owner.warned). «درست است، دیدم» (POST, one item) only moves the item to
+    the history (?seen=1); no figure changes."""
+    from . import warned
+    request.session.pop(WARN_BACK, None)
+    old = request.GET.get("seen") == "1"
     if request.method == "POST":
-        prewarn.mark_seen(request)
-        messages.success(request, "دیده شد.")
+        raw = request.POST.get("id", "")
+        log = prewarn.unseen().filter(pk=int(raw)).first() if raw.isascii() and raw.isdigit() else None
+        if log is not None:
+            prewarn.mark_seen(request, log)
+            messages.success(request, "دیده شد؛ هیچ عددی تغییر نکرد.")
+        page = request.POST.get("page", "")
+        return redirect(request.path + (f"?page={page}" if page.isascii() and page.isdigit() and page != "1" else ""))
+    page = Paginator(prewarn.seen() if old else prewarn.unseen(), 15).get_page(request.GET.get("page"))
+    return render(request, "owner/warnings.html", {
+        "page": page, "rows": warned.rows(page.object_list.select_related("actor", "location")), "old": old})
+
+
+WARN_BACK = "warn_back"
+
+
+@owner_required
+def warning_open(request, pk):
+    """«باز کردن ثبت»: the record on its own day and branch; until the owner comes back, every page shows one link back to
+    this item (base.html, core.context_processors.warn_back)."""
+    from . import warned
+    log = get_object_or_404(AuditLog, pk=pk, action=prewarn.ACCEPTED)
+    obj = warned.record_of(log)
+    url = warned.url_of(obj) if obj is not None else ""
+    if not url:
+        messages.error(request, "صفحه‌ی این ثبت پیدا نشد.")
         return redirect("owner:warnings")
-    new_ids = set(prewarn.unseen().values_list("id", flat=True))
-    rows = list(AuditLog.objects.filter(action=prewarn.ACCEPTED).select_related("actor", "location").order_by("-id")[:100])
-    for r in rows:
-        r.is_new = r.id in new_ids
-    return render(request, "owner/warnings.html", {"rows": rows, "unseen": len(new_ids)})
+    request.session[WARN_BACK] = pk
+    return redirect(url)
 
 
 # ------------------------------------------------------------------ T-024: owner edits / soft-deletes any record
@@ -185,7 +207,7 @@ def record_edit(request, key, pk):
                 with transaction.atomic():                                   # T-107d (D-129): asked before the commit
                     res = re_.save_edit(request, obj, form)
                     prewarn.saved(request, res, prechecks.record_edit(old, form.instance, form.fields, form.cleaned_data),
-                                  re_.location_of(res), texts=key != "exit")
+                                  re_.location_of(res), texts=key != "exit", entered=getattr(res, "t101_proposal", None))
                 if getattr(res, "t101_proposal", None) is not None:          # T-101 B4: a confirmed invoice
                     messages.success(request, "پیشنهاد اصلاح ثبت شد؛ تا تأیید طرف مقابل، همان مبلغ قبلی حساب می‌شود.")
                     dropped = getattr(res, "t104_dropped", None)             # T-104 part 3: never silently

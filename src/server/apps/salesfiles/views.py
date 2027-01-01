@@ -399,7 +399,9 @@ def gaps(request):
                 if p.get("what") == "cooked" else []
             with transaction.atomic():
                 done = svc.answer(request, loc, day, error_number, p.get("what", ""), rows)
-                warns = [prewarn.Warn("qty_far", "تعداد این غذا زیاد است؛ درست نوشته شده؟", "qty")] if any(q > 20 for _, q in rows) else []
+                warns = [prewarn.Warn("qty_far", "تعداد این غذا زیاد است؛ درست نوشته شده؟", "qty",       # T-111: owner page
+                                      tuple((f"تعداد غذای کد {jalali.to_fa_digits(c)}", f"{jalali.to_fa_digits(f'{q.normalize():f}')} عدد")
+                                            for c, q in rows if q > 20))] if any(q > 20 for _, q in rows) else []
                 prewarn.saved(request, done, warns, loc)
             messages.success(request, "ثبت شد.")
             return redirect(f"{reverse('sales:gaps', args=[loc.code])}?date={jalali.format_input(day)}")

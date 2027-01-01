@@ -22,7 +22,10 @@ its warnings from the real new figures and ask before the commit — the blocks 
 * «usual» = the median of the app's own recent records of the same kind and place, only with at least
   LIMITS["min_history"] of them (`usual`); otherwise only the fixed checks.
 * a warning never shows a figure the user may not see: pass hidden=True and the sentence has no number.
-* the owner gets ONE line in «منتظر شما» with the count (`unseen_count`), opening the list; «دیدم» clears it.
+* the owner gets ONE line in «منتظر شما» with the count (`unseen_count`), opening the list; «دیدم» clears one item.
+* T-111 (request 38): `Warn.facts` = the figures behind a sentence, for the owner's page only (apps.owner.warned). They are
+  kept in core.WarningDetail, never in the edit log, in the window or in any page of another role, so a sentence that
+  hides a figure still hides it.
 The table of every warning (place, condition, limit, sentence) is in docs/DEVELOPER_GUIDE.md §13."""
 import hashlib
 import hmac
@@ -33,7 +36,7 @@ from statistics import median
 from django.conf import settings
 from django.utils import timezone
 
-from apps.core import audit
+from apps.core import audit, jalali
 from apps.core.jalali import to_fa_digits
 from apps.core.money import format_amount
 
@@ -67,6 +70,18 @@ class Warn:
     code: str              # stable id, e.g. "amount_far"
     text: str              # ONE short simple sentence (Persian), with the typed and the usual figure when allowed
     field: str = ""        # the form field to go back to on «اصلاح»
+    facts: tuple = ()      # T-111: ((label, value as text), …) — OWNER ONLY, never rendered in the window
+
+
+def rial(n) -> str:
+    """An amount as text; a minus stays on the left of the number."""
+    return f"\u2066−{format_amount(-n)}\u2069 ریال" if n < 0 else f"{format_amount(n)} ریال"
+
+
+def against(what, typed, than, base, show=rial) -> tuple:
+    """T-111: the typed figure beside the one it is compared with, and the difference."""
+    d = typed - base
+    return ((what, show(typed)), (than, show(base))) + ((("بیشتر" if d > 0 else "کمتر", show(abs(d))),) if d else ())
 
 
 # ------------------------------------------------------------------ the checks shared by every form
@@ -94,19 +109,20 @@ def far_from_usual(amount, history, *, what="این مبلغ", field="amount", h
     if amount is None or u is None or amount <= 0:
         return None
     t = times or LIMITS["times"]
+    facts = against(what, amount, "معمول همیشه", u, lambda n: f"{format_amount(n)} {unit}")
     if amount >= u * t:
         ratio = round(amount / u)
         tail = "؛ شاید تومان به‌جای ریال یا یک صفر اضافه" if unit == "ریال" else "؛ شاید بسته به‌جای واحد"
         if hidden:
-            return Warn(code, f"{what} خیلی بیشتر از همیشه است{tail}.", field)
+            return Warn(code, f"{what} خیلی بیشتر از همیشه است{tail}.", field, facts)
         return Warn(code, f"{what} ({format_amount(amount)} {unit}) حدود {to_fa_digits(ratio)} برابر همیشه "
-                          f"({format_amount(u)} {unit}) است{tail}.", field)
+                          f"({format_amount(u)} {unit}) است{tail}.", field, facts)
     if amount * t <= u:
         tail = "؛ شاید یک صفر کم است" if unit == "ریال" else "؛ شاید واحد به‌جای بسته"
         if hidden:
-            return Warn(code, f"{what} خیلی کمتر از همیشه است{tail}.", field)
+            return Warn(code, f"{what} خیلی کمتر از همیشه است{tail}.", field, facts)
         return Warn(code, f"{what} ({format_amount(amount)} {unit}) خیلی کمتر از همیشه "
-                          f"({format_amount(u)} {unit}) است{tail}.", field)
+                          f"({format_amount(u)} {unit}) است{tail}.", field, facts)
     return None
 
 
@@ -120,15 +136,17 @@ def far_from_one(amount, before, *, what="این مبلغ", field="amount", hidd
     if not more and amount * t > before:
         return None
     word = "خیلی بیشتر از" if more else "خیلی کمتر از"
+    facts = against(what, amount, than, before, lambda n: f"{show(n)} {unit}")
     if hidden:
-        return Warn(code, f"{what} {word} {than} است.", field)
-    return Warn(code, f"{what} ({show(amount)} {unit}) {word} {than} ({show(before)} {unit}) است.", field)
+        return Warn(code, f"{what} {word} {than} است.", field, facts)
+    return Warn(code, f"{what} ({show(amount)} {unit}) {word} {than} ({show(before)} {unit}) است.", field, facts)
 
 
 def old_day(day, *, field="date", today=None):
     today = today or timezone.localdate()
     if day is not None and (today - day).days > LIMITS["old_days"]:
-        return Warn("old_day", f"این تاریخ بیش از {to_fa_digits(LIMITS['old_days'])} روز پیش است؛ تاریخ درست است؟", field)
+        return Warn("old_day", f"این تاریخ بیش از {to_fa_digits(LIMITS['old_days'])} روز پیش است؛ تاریخ درست است؟", field,
+                    (("تاریخ نوشته‌شده", jalali.format_date(day)), ("فاصله تا روز ثبت", f"{to_fa_digits((today - day).days)} روز")))
     return None
 
 
@@ -155,23 +173,28 @@ class Gate:
         self.passed = not self.warns or hmac.compare_digest(sent, self.token)
         self.show = bool(self.warns) and not self.passed
 
-    def record(self, request, obj, location=None, texts=True):
+    def record(self, request, obj, location=None, texts=True, entered=None):
         """Saved in spite of warnings: the fact (which, who, when) in the edit log — the row mark and the owner's line
         read it. Nothing else changes. The history of a record is read by other roles too, so its line (summary) never
         holds a figure; the full sentences stay in `after`, which only the owner's pages show. texts=False (exits of
-        persons, recipes, additives): not there either (finance review)."""
+        persons, recipes, additives): not there either (finance review). T-111: what was entered and the figures of every
+        warning go to core.WarningDetail (owner's page only). entered = the proposal, when `obj` itself keeps its figures
+        until the other side approves."""
         if not self.warns or obj is None:
             return
-        from apps.core.models import AuditLog
+        from apps.core.models import AuditLog, WarningDetail
+        from apps.owner import warned
         last = (AuditLog.objects.filter(action=ACCEPTED, object_type=obj.__class__.__name__, object_id=str(obj.pk))
                 .order_by("-id").first())
         if last is not None and last.after.get("token") == self.token:
             return                                   # the same form again (double tap): noted once; a later edit = its own row
         plain = list(dict.fromkeys(PLAIN.get(w.code, "هشدار") for w in self.warns))
         said = [w.text for w in self.warns] if texts else plain
-        audit.log(request, ACCEPTED, obj=obj, location=location,
+        log = audit.log(request, ACCEPTED, obj=obj, location=location,
                   after={"codes": [w.code for w in self.warns], "warnings": said, "token": self.token},
                   summary=("ثبت با وجود هشدار: " + " / ".join(plain))[:290])
+        WarningDetail.objects.create(log=log, record=warned.stored(obj, entered),
+                                     facts=[[list(f) for f in w.facts] for w in self.warns])
 
 
 class Held(Exception):
@@ -198,12 +221,12 @@ def ask(request, warns, figures=None, done=None) -> Gate:
     return gate
 
 
-def saved(request, obj, warns, location=None, *, texts=True, repeat=False) -> Gate:
+def saved(request, obj, warns, location=None, *, texts=True, repeat=False, entered=None) -> Gate:
     """`ask` + `record` for a form that was just saved inside transaction.atomic(): the warnings are worked out from the
     real new figures, and an unconfirmed one undoes the save. repeat = a double tap gave back the first record."""
     gate = ask(request, [] if repeat else warns, done=obj if repeat else None)
     if not repeat:
-        gate.record(request, obj, location, texts=texts)
+        gate.record(request, obj, location, texts=texts, entered=entered)
     return gate
 
 
@@ -278,31 +301,46 @@ PLAIN = {"amount_far": "مبلغ خیلی دور از همیشه بود.", "bala
          "staff": "بیشتر از حقوق قابل پرداخت بود یا مانده‌ی حقوق کم می‌شد.", "side": "طرف بدهکار عوض شد.",
          "size_far": "اندازه خیلی دور از قبل بود یا عوض شد.", "below_cost": "قیمت فروش کمتر از قیمت خرید بود.",
          "count_far": "شمارش با موجودی خیلی فرق داشت.", "dish_row": "مقدار یک ردیف غذا عجیب بود.",
-         "similar": "نام مشابه از قبل بود.", "from_central": "همین کالا از مرکزی هم آمده بود.", "cash_far": "کل صندوق و کل فیش خیلی فرق داشت."}
+         "pack_row": "مقدار یک ردیف کیسه و ظرف عجیب بود.", "similar": "نام مشابه از قبل بود.", "from_central": "همین کالا از مرکزی هم آمده بود.", "cash_far": "کل صندوق و کل فیش خیلی فرق داشت."}
 
 
 # ------------------------------------------------------------------ the owner's line and the row mark
 
 def _seen_upto():
+    """Everything up to this id was seen with the one «دیدم» of the whole list (until T-111)."""
     from apps.core.models import AuditLog
-    last = AuditLog.objects.filter(action=SEEN).order_by("-id").first()
+    last = AuditLog.objects.filter(action=SEEN, object_type="").order_by("-id").first()
     return int((last.after or {}).get("upto", 0)) if last else 0
 
 
-def unseen(qs=None):
+def _marked():
+    """«دیدم» of this one item (T-111): a `warning.seen` line whose object is the warning's own log line."""
+    from django.db.models import CharField, Exists, OuterRef
+    from django.db.models.functions import Cast
     from apps.core.models import AuditLog
-    return AuditLog.objects.filter(action=ACCEPTED, id__gt=_seen_upto()).order_by("-id")
+    return Exists(AuditLog.objects.filter(action=SEEN, object_type="AuditLog", object_id=Cast(OuterRef("pk"), CharField())))
+
+
+def unseen():
+    from apps.core.models import AuditLog
+    return AuditLog.objects.filter(~_marked(), action=ACCEPTED, id__gt=_seen_upto()).order_by("-id")
+
+
+def seen():
+    """The history: the items the owner has seen, newest first."""
+    from django.db.models import Q
+    from apps.core.models import AuditLog
+    return AuditLog.objects.filter(Q(id__lte=_seen_upto()) | Q(_marked()), action=ACCEPTED).order_by("-id")
 
 
 def unseen_count() -> int:
     return unseen().count()
 
 
-def mark_seen(request):
-    """«دیدم» (owner): every warning saved so far leaves «منتظر شما» (the list itself stays in the edit log)."""
-    from apps.core.models import AuditLog
-    upto = AuditLog.objects.filter(action=ACCEPTED).order_by("-id").values_list("id", flat=True).first() or 0
-    audit.log(request, SEEN, after={"upto": upto}, summary="هشدارهای ثبت‌شده دیده شد")
+def mark_seen(request, log):
+    """«درست است، دیدم» (owner) of ONE item: it leaves «منتظر شما» and stays in the history. Changes no figure."""
+    if unseen().filter(pk=log.pk).exists():
+        audit.log(request, SEEN, obj=log, location=log.location, summary="هشدار ثبت‌شده دیده شد")
 
 
 def warned_ids(object_type) -> set:

@@ -149,8 +149,8 @@ class CardPageTests(FlowBase):
         self.assertIn("با هشدار", page)                                   # the small mark on its row
         self.assertEqual(prewarn.unseen_count(), 1)                        # the owner's line …
         self.login(self.owner)
-        self.assertContains(self.client.get("/owner/warnings/"), "برابر همیشه")
-        self.client.post("/owner/warnings/")                               # … «دیدم»
+        self.assertContains(self.client.get("/owner/warnings/"), "معمول همیشه")
+        self.client.post("/owner/warnings/", {"id": log.pk})               # … «دیدم» of this item (T-111)
         self.assertEqual(prewarn.unseen_count(), 0)
 
     def test_hidden_exit_figures_for_a_manager(self):

@@ -123,6 +123,7 @@ TEMPLATES = [
                 "apps.core.context_processors.nav",
                 "apps.core.context_processors.clock",
                 "apps.core.context_processors.app_version",   # T-039
+                "apps.core.context_processors.warn_back",     # T-111: the way back to «ثبت با وجود هشدار» (owner)
             ],
         },
     },

@@ -394,6 +394,18 @@ def clock(request):
             "clock_time": jalali.to_fa_digits(now.strftime("%H:%M"))}
 
 
+def warn_back(request):
+    """T-111 (owner, request 38): after «باز کردن ثبت» the way back to that item of «ثبت با وجود هشدار», also after an edit or
+    a void there. Cleared by that page and by the dashboard (owner.views.warnings_page, home.views.render_home)."""
+    u, s = getattr(request, "user", None), getattr(request, "session", None)
+    pk = s.get("warn_back") if s is not None and u is not None and u.is_authenticated and u.is_owner else None
+    if not pk:
+        return {}
+    from apps.core import prewarn
+    fresh = prewarn.unseen().filter(pk=pk).exists()
+    return {"warn_back_url": reverse("owner:warnings") + ("" if fresh else "?seen=1") + f"#w-{pk}"}
+
+
 def app_version(request):
     """T-039 (D-049): the version label («نسخه ۱.۶» since T-083) for the header badge and footer of every page."""
     from apps.core.version import app_version_label

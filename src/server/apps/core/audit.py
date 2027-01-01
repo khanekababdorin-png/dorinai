@@ -7,7 +7,7 @@ ACTION_LABELS = {
     "soft_settle.create": "تسویه نرم طرف‌حساب (بدون پرداخت)",      # T-107b (D-127)
     "soft_settle.limit": "تغییر سقف تسویه نرم مدیران (مالک)",
     "soft_settle.seen": "دیدن تسویه‌های نرم (مالک)",
-    "warning.seen": "دیدن هشدارهای ثبت‌شده (مالک)",
+    "warning.seen": "دیدن هشدار ثبت‌شده (مالک)",
     "owner.record_delete": "حذف نرم توسط مالک",
     "owner.record_restore": "بازگردانی توسط مالک",
     "owner.delete": "حذف مالک (با امکان برگشت)",          # T-090 (D-106)

@@ -12,6 +12,7 @@ def render_home(request):
     T-102 (owner, D-120): ALWAYS the current state — a «date» in the address and the day chosen on other pages are
     ignored (core.dayselect does not touch these two addresses either); see services.build for which card uses today
     and which the 15:00 rule."""
+    request.session.pop("warn_back", None)                   # T-111: the link back to the warnings page ends here
     ctx = services.build(request.user)
     from apps.warehouse.access import sees_warehouse
     ctx["warehouse"] = sees_warehouse(request.user)          # T-091: the «انبار» window

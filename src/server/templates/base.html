@@ -63,6 +63,7 @@
   {% endif %}
 
   <main class="page">
+    {% if warn_back_url %}<p class="wn-back"><a class="btn btn--ghost" href="{{ warn_back_url }}">→ بازگشت به «ثبت با وجود هشدار»</a></p>{% endif %}{# T-111 #}
     {% if messages %}
     <div class="messages">
       {% for m in messages %}<div class="msg msg--{{ m.tags }}" role="status">{{ m }}</div>{% endfor %}

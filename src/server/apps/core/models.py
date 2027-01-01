@@ -82,6 +82,19 @@ class AuditLog(models.Model):
         raise PermissionError("Audit log is append-only.")
 
 
+class WarningDetail(models.Model):
+    """T-111 (owner, request 38): what stood on the screen when a record was saved in spite of a warning — what was
+    entered (`record`, see apps.owner.warned.describe) and the figures behind every warning (`facts`, in the order of the
+    log line's codes). Read ONLY by the owner's page «ثبت با وجود هشدار»; the edit log itself (read by other roles too)
+    keeps its sentences without hidden figures. Written once with its log line; no calculation reads it."""
+    log = models.OneToOneField(AuditLog, on_delete=models.PROTECT, related_name="warning_detail")
+    record = models.JSONField(default=dict)
+    facts = models.JSONField(default=list)
+
+    class Meta:
+        verbose_name = "جزئیات هشدار ثبت‌شده"
+
+
 class DeletedRecord(models.Model):
     """T-090 (owner, D-106): «حذف مالک». One row per record the owner deleted (the chosen record and every record that
     goes with it, e.g. an expense + its central payment + its barat), grouped by `batch`. The records themselves stay in

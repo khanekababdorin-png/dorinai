@@ -126,12 +126,13 @@ def invoice_form(request, pk=None):
         d = form.cleaned_data
         try:
             with transaction.atomic():
+                asked = None
                 if propose:                                  # T-066 (D-084): the invoice keeps counting as it is
-                    services.propose_change(request, inv, d)
+                    asked = services.propose_change(request, inv, d)
                 else:
                     inv = services.save_invoice(request, location=loc, invoice=inv, data=d)
                 # T-107d (D-129): before the commit and before the file is stored; an edit only about what changed
-                prewarn.saved(request, inv, invoice_warns(loc, inv, d, initial, editing), loc)
+                prewarn.saved(request, inv, invoice_warns(loc, inv, d, initial, editing), loc, entered=asked)
                 if d.get("file") and not propose:            # T-066 review: no file on a confirmed invoice before approval
                     file_services.save_upload(request, location=loc, f=d["file"], title="تصویر فاکتور", linked=inv)
         except BusinessError as e:

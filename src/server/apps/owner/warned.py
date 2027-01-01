@@ -9,6 +9,7 @@ and what happened to it later. OWNER ONLY (apps.owner.views); read only: nothing
                     except what the edit log itself kept (`before` of the first later edit); never guessed."""
 import logging
 from datetime import date, timedelta
+from decimal import Decimal
 
 from django.urls import NoReverseMatch, reverse
 
@@ -155,8 +156,7 @@ def _quantity(o) -> str:
     if label in ("loans.goodsloan", "loans.goodsloanreturn"):
         return f"{o.qty_label} {o.unit}"
     if label == "loans.goodsloanchange" and (o.data or {}).get("quantity"):
-        from apps.loans.models import format_qty
-        return f"{format_qty(o.data['quantity'])} {(o.data or {}).get('unit') or o.loan.unit}"
+        return f"{_num(Decimal(str(o.data['quantity'])))} {(o.data or {}).get('unit') or o.loan.unit}"
     return ""
 
 

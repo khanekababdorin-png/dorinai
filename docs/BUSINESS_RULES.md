@@ -1271,3 +1271,7 @@ Owner answers and cash report page (1405/09/24 (2026-12-15), T-028, D-043):
   = the same weekday a week before (month: the same days of last month). A missing or incomplete report is never zero: it is named, and a
   comparison uses only nights complete on both sides. Owner and partners: all branches, percentages. A manager: only the own branch, only
   amounts against the same weekday last week; no percentage and nothing of last month is sent. Without WebGL or scripts: the tiles.
+* [DONE-REVIEW] (owner, D-131, T-111, request 38, 1405/10/11 (2027-01-01)) **«ثبت با وجود هشدار»** (owner only). Every record saved in spite of a
+  warning says what was recorded, its amount, card, day, who and when, and per warning the entered figure beside the available or usual one
+  of that moment. What was not stored at the time is «آن زمان ثبت نشده», never a guess. «دیدم» is per item and changes no figure; a later edit
+  or void is named. No money rule and no access changed.

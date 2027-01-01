@@ -528,6 +528,12 @@ the field (nothing typed is lost), «درست است، ثبت شود» sends the
 these warnings and figures (`Gate`). Nothing is saved before it; a changed figure checks again. A record saved in
 spite of a warning gets an AuditLog line `warning.accepted` (which warnings, who, when) — the row mark («⚠ با هشدار»)
 and the owner's «منتظر شما» line «ثبت با وجود هشدار» (list `owner:warnings`, «دیدم» = `warning.seen`) read it.
+**The owner's page (T-111, D-131, request 38)**: `owner.warned.rows` builds it; `describe` / `DESCRIBE` say what a record is, `OPEN` /
+`url_of` where it opens (`owner:warning_open`; the way back is kept in the session, `core.context_processors.warn_back`). The figures
+of a warning are `Warn.facts` ((label, value) pairs, made in the prechecks) and are kept with the record as it was entered in the
+owner-only table `core.WarningDetail` (`core/0011`), NEVER in the audit log, which other roles may read. No stored figures = «آن زمان
+ثبت نشده», never worked out afterwards. «درست است، دیدم» = one `warning.seen` line per item (`mark_seen`); an older whole-list
+«دیدم» still counts. A new warning with a figure must give `facts`; a new kind of record needs a line in `DESCRIBE` and `OPEN`.
 Setting `PREWARN_ENABLED` (env `DORIN_PREWARN`): on in every real database, off in the test database (older tests post
 old days without the second tap); warning tests use `override_settings(PREWARN_ENABLED=True)`.
 Standing rule: every NEW form that writes data uses this mechanism; `apps/core/prewarn_registry.py` lists every writing

@@ -1,5 +1,7 @@
 # T-110 — Version 2.2 (owner's prompt: [version-2.2-prompt.md](version-2.2-prompt.md))
 
+(Superseded 1405/10/11 (2027-01-01), T-111 / D-131: the number is 2.1; «2.2» below = this same work, now part of version 2.1, tag `v2.1`.)
+
 Status: review. Decision D-130, history W-168. NOT pushed (owner says when). One commit per part.
 
 | Part | What | State |

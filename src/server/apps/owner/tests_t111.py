@@ -235,7 +235,7 @@ class EveryKind(TestCase):
         from apps.branch.models import Receivable, ReceivablePayment
         from apps.central.models import CentralInvoice, CentralInvoiceChange
         from apps.finance.models import ShareGroup, ShareOpening
-        from apps.loans.models import GoodsLoan, GoodsLoanChange
+        GoodsLoan, GoodsLoanChange = apps.get_model("loans.goodsloan"), apps.get_model("loans.goodsloanchange")
         from apps.salesfiles.models import GapAnswer, SalesFile
         from apps.warehouse import bought
         from apps.warehouse.models import Item, ItemGroup, PackVersion
